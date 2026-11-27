@@ -6,6 +6,9 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
 import { ArgError, EcoRequest, matchIdsNeeded, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
+import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
+import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
+import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 
 initializeApp();
@@ -19,6 +22,56 @@ const LOADOUT_KEY = defineSecret('LOADOUT_PRIVATE_JWK');
 function stripTs(s: EcoSnapshot & { updatedAt?: unknown }): EcoSnapshot {
   const { updatedAt: _ts, ...rest } = s;
   return rest;
+}
+
+/** Public card on presence/{uid}: written by the server so a modified client can't fake its level. */
+async function publishCard(uid: string, s: EcoSnapshot) {
+  const level = s.eco.archers[s.character]?.level ?? 1;
+  await db.doc(`presence/${uid}`).set({ level: s.level, archer: s.character, power: powerOf(s.character, level) }, { merge: true });
+}
+
+/** Friends, gifts and invites: one transaction over both players' social docs (socialServer.ts). */
+async function socialCall(uid: string, req: EcoRequest) {
+  const t = socialTarget(req);
+  return db.runTransaction(async (tx) => {
+    const ecoSnap = await tx.get(db.doc(`economy/${uid}`));
+    const mineSnap = await tx.get(db.doc(`social/${uid}`));
+    const presence = await tx.get(db.doc(`presence/${uid}`));
+    let otherUid: string | null = t.uid ?? null;
+    let invite: Invite | null = null;
+    if (t.code) {
+      const c = await tx.get(db.doc(`codes/${t.code}`));
+      otherUid = c.exists ? (c.get('uid') as string) : null;
+    }
+    if (t.inviteId) {
+      const i = await tx.get(db.doc(`invites/${t.inviteId}`));
+      invite = i.exists ? (i.data() as Invite) : null;
+      if (invite) otherUid = invite.from === uid ? invite.to : invite.from;
+    }
+    const otherSnap = otherUid ? await tx.get(db.doc(`social/${otherUid}`)) : null;
+    const mine = mineSnap.exists ? (mineSnap.data() as SocialDoc) : null;
+    let freshCode: string | null = null;
+    if (!mine?.code) {
+      for (let i = 0; i < 5 && !freshCode; i++) {
+        const c = newCode(rng);
+        if (!(await tx.get(db.doc(`codes/${c}`))).exists) freshCode = c;
+      }
+    }
+    const out = runSocial(ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null, uid, req, Date.now(), rng, {
+      mine,
+      other: otherSnap?.exists ? (otherSnap.data() as SocialDoc) : null,
+      otherUid,
+      invite,
+      inviteId: t.inviteId ?? null,
+      freshCode,
+      myName: (presence.get('name') as string | undefined) ?? '',
+    });
+    tx.set(db.doc(`economy/${uid}`), { ...out.state, updatedAt: FieldValue.serverTimestamp() });
+    for (const [id, d] of Object.entries(out.social)) tx.set(db.doc(`social/${id}`), d);
+    if (out.invite) tx.set(db.doc(`invites/${out.invite.id}`), out.invite.doc);
+    if (out.newCode) tx.set(db.doc(`codes/${out.newCode}`), { uid });
+    return { result: out.result, state: out.state };
+  });
 }
 
 export const eco = onCall({ region: 'us-central1', enforceAppCheck: false, secrets: [LOADOUT_KEY] }, async (request) => {
@@ -56,6 +109,11 @@ export const eco = onCall({ region: 'us-central1', enforceAppCheck: false, secre
   }
 
   try {
+    if (SOCIAL_ACTIONS.has(req.action)) {
+      const s = await socialCall(uid, req);
+      await publishCard(uid, s.state);
+      return s;
+    }
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
@@ -68,6 +126,7 @@ export const eco = onCall({ region: 'us-central1', enforceAppCheck: false, secre
       for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
       return { result: r.result, state: r.state };
     });
+    await publishCard(uid, out.state);
     if (req.action === 'issueLoadout') {
       const { claim } = out.result as { claim: LoadoutClaim };
       const token = await signLoadout(claim, JSON.parse(LOADOUT_KEY.value()) as JsonWebKey);

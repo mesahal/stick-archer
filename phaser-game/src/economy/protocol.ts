@@ -11,6 +11,8 @@ export type EcoAction =
   | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge'
   /** Anti-cheat: a match ticket / online registration, and a claim for a signed loadout. */
   | 'startMatch' | 'issueLoadout'
+  /** Friends, gifts, private-duel invites — socialServer.ts (the function routes them). */
+  | 'social' | 'friendRequest' | 'respondFriend' | 'removeFriend' | 'sendGift' | 'claimGifts' | 'invite' | 'respondInvite' | 'cancelInvite'
   /** Account moves — handled in functions/src/index.ts (Firestore), never by runAction. */
   | 'transferOut' | 'transferIn';
 

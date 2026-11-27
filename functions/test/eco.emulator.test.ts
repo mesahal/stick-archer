@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
-import { connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { DEV_LOADOUT_PUBLIC_JWK } from '../../phaser-game/src/economy/dev-loadout-key';
 import { verifyLoadout } from '../../phaser-game/src/economy/loadout';
@@ -23,6 +23,14 @@ const fnsB = getFunctions(appB, 'us-central1');
 connectAuthEmulator(authB, 'http://127.0.0.1:9099', { disableWarnings: true });
 connectFunctionsEmulator(fnsB, '127.0.0.1', 5001);
 const ecoB = httpsCallable(fnsB, 'eco');
+const dbB = getFirestore(appB);
+connectFirestoreEmulator(dbB, '127.0.0.1', 8080);
+// A third player, who must not see other people's invites.
+const appC = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app-c', authDomain: 'demo-stick-archer.firebaseapp.com' }, 'c');
+const authC = getAuth(appC);
+const dbC = getFirestore(appC);
+connectAuthEmulator(authC, 'http://127.0.0.1:9099', { disableWarnings: true });
+connectFirestoreEmulator(dbC, '127.0.0.1', 8080);
 const callB = async (action: string, args?: unknown) => (await ecoB({ action, args })).data as { result: any; state: any };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,10 +38,12 @@ describe('eco callable (emulator)', () => {
   beforeAll(async () => {
     await signInAnonymously(auth);
     await signInAnonymously(authB);
+    await signInAnonymously(authC);
   });
   afterAll(async () => {
     await deleteApp(app);
     await deleteApp(appB);
+    await deleteApp(appC);
   });
 
   it('load creates a fresh player', async () => {
@@ -151,5 +161,38 @@ describe('eco callable (emulator)', () => {
     expect((await getDoc(ref)).exists()).toBe(true);
     await deleteDoc(ref);
     expect((await getDoc(ref)).exists()).toBe(false);
+  });
+
+  it('friends: code, request, accept, gift, collect, invite, accept', async () => {
+    const uidA = auth.currentUser!.uid;
+    const uidB = authB.currentUser!.uid;
+    const code = (await call('social')).result.social.code as string;
+    expect(code).toMatch(/^[A-Z2-9]{8}$/);
+    expect((await callB('friendRequest', { code })).result).toMatchObject({ ok: true });
+    expect((await call('respondFriend', { uid: uidB, accept: true })).result).toMatchObject({ ok: true, friends: true });
+    expect((await callB('social')).result.social.friends[uidA]).toBeDefined();
+
+    expect((await call('sendGift', { uid: uidB })).result).toMatchObject({ ok: true });
+    const before = (await callB('load')).state.coins;
+    const claim = await callB('claimGifts');
+    expect(claim.result).toMatchObject({ ok: true, coins: 20, claimed: 1 });
+    expect(claim.state.coins).toBe(before + 20);
+
+    const inv = (await call('invite', { uid: uidB })).result;
+    expect(inv).toMatchObject({ ok: true });
+    const mine = await getDocs(query(collection(dbB, 'invites'), where('to', '==', uidB)));
+    expect(mine.docs.map((d) => d.id)).toContain(inv.id);
+    expect((await callB('respondInvite', { id: inv.id, accept: true })).result).toMatchObject({ ok: true, status: 'accepted', room: inv.room });
+    expect((await getDoc(doc(db, 'invites', inv.id))).get('status')).toBe('accepted');
+    await expect(getDoc(doc(dbC, 'invites', inv.id))).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('presence: the owner writes name/state, anyone signed in reads it, level is server-written', async () => {
+    const uidB = authB.currentUser!.uid;
+    await setDoc(doc(dbB, 'presence', uidB), { name: 'Bee', state: 'online', at: serverTimestamp() }, { merge: true });
+    const seen = await getDoc(doc(db, 'presence', uidB));
+    expect(seen.get('name')).toBe('Bee');
+    expect(seen.get('level')).toBeGreaterThanOrEqual(1); // written by the eco function
+    await expect(setDoc(doc(dbB, 'presence', uidB), { level: 50 }, { merge: true })).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
