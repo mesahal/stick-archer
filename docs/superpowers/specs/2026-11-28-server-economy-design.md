@@ -143,7 +143,22 @@ don't change. Its backend is picked at start:
 `LocalEconomy` gains async wrappers with the same signatures for the four random actions
 (resolving immediately), so the call sites have one code path.
 
-### 4.3 Match IDs
+### 4.3 Google-link conflict
+
+*Added while planning.* Today the conflict dialog can keep this device's progress over the
+Google account's. With the economy on the server, the guest's economy lives under the guest uid.
+"Keep this device" therefore asks the server for a one-time ticket (`transferOut`, 5-minute
+expiry, stored in `transfers/{id}`, which clients can't access) before switching accounts. It then
+redeems it as the Google uid (`transferIn`), which moves `economy/{guestUid}` to
+`economy/{googleUid}`. Both actions live in `functions/src/index.ts`, not in the pure engine.
+
+### 4.4 Emulator mode
+
+`npm run dev:emulator` (Vite mode `emulator`, `.env.emulator` with a `demo-stick-archer` config
+and `VITE_FIREBASE_EMULATOR=1`) connects Auth, Firestore and Functions to the local emulators.
+This replaces the `?emulator=1` URL flag in §6.
+
+### 4.5 Match IDs
 
 `GameScene` already gives online matches a `matchId`. Practice and bot matches get one too
 (`crypto.randomUUID()`), so a report sent twice (offline queue plus retry) is paid once.
