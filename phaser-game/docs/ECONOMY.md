@@ -508,6 +508,18 @@ economy with real money, **the server owns every balance**:
 | `verifyPurchase` | Google Play receipt → gems | Google Play Developer API; each purchase token used once |
 | `issueLoadout` | signs archer + level for matchmaking | short expiry (10 min) |
 
+**Built (2026-11-28):** one callable `eco` (`functions/src/index.ts`) with an `action` name
+instead of one function per row: `load`, `selectArcher`, `selectTour`, `unlock`, `upgrade`,
+`claimTimedChest`, `startChest`, `openChest`, `skipChest`, `buyCoinBundle`, `buyPickCards`,
+`buyGemCards`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
+`reportMatch`, `reportMatches` (offline queue, max 20), plus `transferOut` / `transferIn` for the
+Google-conflict "keep this device" choice. The action list and argument checks are in
+`src/economy/protocol.ts` (pure, unit-tested; the function wraps it in a Firestore transaction).
+Server clock and server randomness decide timers and rolls. Online matches are still accepted on
+the reporting client's word within the caps (no both-players agreement yet). Social, ads,
+purchases and signed loadouts are not built. Verified on the Firebase emulator only — not
+deployed.
+
 ### 13.3 Offline play and refunds
 
 - Practice and bot matches played offline queue on the device and are sent on reconnect; the
@@ -541,11 +553,9 @@ call per player per day:
 
 | Document | Contents | Written by |
 |---|---|---|
-| `profiles/{uid}` | coins, gems, totalXp, wins, losses, displayName, prefs | server (prefs: client) |
-| `profiles/{uid}/inventory/archers` | per archer: owned, level, cards | server |
-| `profiles/{uid}/state/chests` | 4 slots: tier, unlockStartedAt | server |
-| `profiles/{uid}/state/daily` | deals day + sold slots, challenge set + progress, ad counts, rewarded-match counts | server |
-| `profiles/{uid}/state/achievements` | progress + claimed list | server |
+| `economy/{uid}` (built) | coins, gems, level, xp, totalXp, wins, losses, selected archer, paid match ids, timed-chest claims, `eco` state (archers, chests, deals, daily/weekly challenges, achievements, totals), version | server (`eco` function); the owner can read and delete it |
+| `profiles/{uid}` (built) | difficulty, displayName, prefsAt | client (preferences only) |
+| `transfers/{ticket}` (built) | from uid, expiresAt (5 min) | server |
 | `profiles/{uid}/purchases/{token}` | SKU, gems, status | server |
 | `friends/{uid}/list/{friendUid}` | status, since | server |
 | `gifts/{uid}/inbox/{id}` | from, amount, expiresAt | server |

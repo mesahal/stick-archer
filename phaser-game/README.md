@@ -17,17 +17,33 @@ npm run dev        # http://localhost:5173
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload |
-| `npm test` | Vitest (74 tests): paint helpers, arena, ballistics, AI, economy engine, networking, match referee, cloud-save merge, accounts |
+| `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
+| `npm test` | Vitest (87 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, networking, match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
 ## Economy
 
-Design: [`docs/ECONOMY.md`](docs/ECONOMY.md). Most of it is playable locally: HOME (tour, play,
-chest slots) · ARCHERS (unlock/upgrade) · SHOP (daily deals) · GOALS (challenges, achievements).
-It runs on the device save through `src/economy/` — `Economy` has one method per future Cloud
-Function, so moving it to the server swaps the storage, not the screens. Not synced to cloud save
-yet; the 5 new archers are tinted placeholders until their art exists.
+Design: [`docs/ECONOMY.md`](docs/ECONOMY.md). HOME (tour, play, chest slots) · ARCHERS
+(unlock/upgrade) · SHOP (daily deals) · GOALS (challenges, achievements). Screens call
+`economy` (`src/economy/remote.ts`): without Firebase it's the local engine on the device save;
+signed in, the server owns the balance through the `eco` Cloud Function in `../functions/`, which
+runs the same engine (`src/economy/protocol.ts`). The 5 new archers are tinted placeholders until
+their art exists.
+
+### Server economy on the Firebase emulators
+
+Needs the Firebase CLI and **Java 21+** (`JAVA_HOME` pointing at it).
+
+```bash
+npm --prefix functions install                 # once, from the repo root
+npm --prefix functions run test:emulator       # 7 tests against Auth + Firestore + Functions emulators
+npm --prefix functions run build && firebase emulators:start --only auth,firestore,functions --project demo-stick-archer
+npm --prefix phaser-game run dev:emulator      # second terminal; the game signs in as a guest on the emulator
+```
+
+The `demo-` project id can never reach a real Firebase project. Emulator data is wiped on
+restart.
 
 ## Online duels and accounts
 
@@ -62,21 +78,24 @@ src/
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
   scenes/              Boot · Menu (HOME) · Archers · Shop · Goals · Matchmaking · Game · Result
-  economy/             tables (data.ts), archer stats/power, Economy engine (one method per future Cloud Function)
+  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed)
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
   ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/reveal/odds
-  state/save.ts        profile/settings in localStorage, hourly/12 h chests, XP curve
+  state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve
   audio/sfx.ts         Web Audio synth SFX + music (no audio files)
 public/assets/         game art (the source of truth; add new art here)
   portraits/           archer card portraits (512 px JPEG), listed in src/ui/portraits.ts; full-size originals in designs/generated_portraits/
 ```
 
+`../functions/` is the `eco` Cloud Function (bundled with esbuild from the shared economy code) and
+its emulator tests; `../firebase.json` configures deploy and the emulators.
+
 World units are metres, y up, with the camera 11 units tall (kept from the Unity version).
 
 ## Not built yet
 
-The Photon adapter (needs the App ID), a run against a real Firebase project, Android/iOS
-packaging (Capacitor; Google sign-in there needs the native plugin), the server-side economy
-(Cloud Functions), gem purchases/ads, friends and private duels, tours 5–8, and art for 5 archers.
+The Photon adapter (needs the App ID), a run against a real Firebase project (the server economy
+is verified on the emulators only), Android/iOS packaging (Capacitor; Google sign-in there needs
+the native plugin), gem purchases/ads, friends and private duels, tours 5–8, and art for 5 archers.
 Not yet tested on a real phone.

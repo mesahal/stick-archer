@@ -26,18 +26,29 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
    popup.
 3. Same Google account on a second device → signs straight into the existing account.
 
-**Save data** — Firestore document `profiles/{uid}`:
-`coins, gems, level, xp, wins, losses, character, difficulty, lastHourlyClaim, last12hClaim,
-displayName, createdAt, updatedAt, rev`.
+**Save data** (built 2026-11-28, verified on the Firebase emulator):
 
-- localStorage stays as the **offline cache**: the game always plays, and syncs when online.
-- Coins/XP/wins are written with Firestore `increment()`, not "set to N", so two devices playing
-  at once can't overwrite each other's earnings.
-- Chest cooldowns use the **server's clock** (`serverTimestamp`), so changing the phone's date
-  doesn't refill chests.
-- Security rules: a player can read/write only their own document; values must be non-negative
-  and within sane per-write limits. The economy is still client-trusted (accepted for now — see
-  DECISIONS "Economy balances are client-trusted"); add a server before real-money items.
+- **Cloud save** — `profiles/{uid}` holds **preferences only**: `difficulty, displayName, prefsAt,
+  updatedAt`. Synced after a preference changes; the newer change wins (`src/account/merge.ts`).
+- **Economy** — `economy/{uid}` holds every balance and all progress (coins, gems, XP, archers,
+  chests, deals, challenges, achievements). Only the `eco` Cloud Function writes it
+  (`functions/src/index.ts`, rules in `firestore.rules`); clients can read and delete their own.
+  Details: [ECONOMY.md](ECONOMY.md) §13.2.
+- On the device, `src/economy/remote.ts` keeps the same synchronous API for the screens:
+  deterministic actions (upgrade, unlock, claim…) apply at once and the server confirms — a
+  refusal rolls back and shows a toast; rolls (match rewards, chest opens, challenge swaps) wait
+  for the server. localStorage is only a cache of the server's state.
+- **Offline while signed in:** practice/bot matches queue (max 20) and pay on reconnect; spending
+  shows "No connection". Reconnect happens on the browser's `online` event, or on the next action
+  (at most every 5 s).
+- Timers and rolls use the server's clock and randomness, so changing the phone's date or the
+  local save does nothing.
+- Signing in starts from the server's state: progress made locally before accounts existed is
+  not uploaded (owner decision).
+- **Keep this device's progress** (A1 conflict): the guest asks the server for a one-time 5-minute
+  ticket (`transferOut`), signs in to the Google account, which redeems it (`transferIn`) — the
+  guest's economy replaces the account's.
+- Without a Firebase config the economy runs on the local save, as before.
 
 **Required by Google Play:** in-app **Delete account** (Settings) that removes the cloud save and
 the login, plus a web page with the same option.
@@ -133,9 +144,9 @@ duplicate ones are ignored)
 |---|---|---|
 | A1 | Google account already has progress from another device | Ask: **keep that account's progress** (default) or **keep this device's** |
 | A2 | Sign out | Back to a fresh guest; local cache cleared |
-| A3 | Two devices play offline, then sync | Earnings add up (increments), nothing overwritten |
-| A4 | Firebase unreachable | Play offline on the cache; sync later |
-| A5 | Delete account | Confirm dialog, then cloud save and login deleted; fresh guest |
+| A3 | Two devices play offline, then sync | Each device's queued matches pay on reconnect; the server owns the balance, nothing to merge |
+| A4 | Firebase unreachable | Play offline; matches queue, spending is refused until reconnect |
+| A5 | Delete account | Confirm dialog, then cloud save, server economy and login deleted; fresh guest |
 
 ### Known limitations (accepted for launch)
 - No game server: the host's device is the referee, so a hacked **host** client could cheat. Fix
@@ -177,9 +188,11 @@ loss for the dropped player); bot fallback after 10 s searching alone.
 3. **Edge cases** M/C/G/P/A, each with a reproduction test.
 
 ## 6. What the owner needs to set up
-1. **Firebase project** (free): add a *Web app* and copy its config; enable Authentication →
-   *Anonymous* and *Google*; create a Firestore database. (The web config is a public identifier,
-   not a password.)
+1. **Firebase project** on the pay-as-you-go **Blaze** plan (Cloud Functions need it): add a *Web
+   app* and copy its config; enable Authentication → *Anonymous* and *Google*; create a Firestore
+   database; then `firebase deploy --only functions,firestore:rules` from the repo root. (The web
+   config is a public identifier, not a password.) Until then, `npm run dev:emulator` runs
+   everything locally on the Firebase emulators (see `phaser-game/README.md`).
 2. **Photon**: create a new app of type **Realtime** in the Photon dashboard and copy its App ID.
    A separate app from the Unity one keeps web players from using up Unity's 20-player limit.
 3. Later, for Android Google sign-in: the app signing key's SHA-1 fingerprint, added in Firebase.

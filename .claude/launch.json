@@ -4,14 +4,48 @@
     {
       "name": "designs",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8412", "--directory", "designs"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8412",
+        "--directory",
+        "designs"
+      ],
       "port": 8412
     },
     {
       "name": "phaser-game",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "phaser-game", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "phaser-game",
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "emulators",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "JAVA_HOME=$(/usr/libexec/java_home -v 21) PATH=\"$(/usr/libexec/java_home -v 21)/bin:$PATH\" firebase emulators:start --only auth,firestore,functions --project demo-stick-archer"
+      ],
+      "port": 5001
+    },
+    {
+      "name": "phaser-game-emulator",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "phaser-game",
+        "run",
+        "dev:emulator",
+        "--",
+        "--port",
+        "5174"
+      ],
+      "port": 5174
     }
   ]
 }

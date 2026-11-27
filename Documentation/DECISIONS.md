@@ -13,6 +13,30 @@
 
 ---
 
+## Server-authoritative economy
+
+**Date:** 2026-11-28. Owner decision. **Supersedes** "Economy balances are client-trusted
+plaintext JSON — accepted, but only until IAP" (below) for signed-in players.
+
+The server owns every balance: one callable Cloud Function `eco` (an `action` name, not 15
+functions) runs the same pure engine the device uses (`src/economy/protocol.ts` → `Economy`)
+inside a Firestore transaction on `economy/{uid}`, which clients can read but not write. Choices:
+
+- **Predict, then confirm:** deterministic actions apply on the device at once and the server
+  confirms (a refusal rolls back); actions with a roll wait for the server. Keeps the screens
+  synchronous and instant without trusting the device.
+- **Versioned snapshots:** answers older than the state already shown are ignored, except a
+  `load`, which is a full resync. A guest → Google transfer bumps the version past both accounts.
+- **Offline:** matches queue (max 20) and pay on reconnect; spending is refused. Simpler and safer
+  than replaying offline spending.
+- **Fresh start:** local progress from before accounts is not uploaded — it can't be trusted.
+- **No Firebase config → local economy**, unchanged, so the game still runs anywhere.
+- Cloud save (`profiles/{uid}`) shrank to preferences only; the add-the-deltas merge is gone.
+
+Spec: `docs/superpowers/specs/2026-11-28-server-economy-design.md`.
+
+---
+
 ## Meta screens: navy/gold → royal blue
 
 **Date:** 2026-11-28. Owner decision. **Reverses** the "Pack C navy/gold" palette lock
