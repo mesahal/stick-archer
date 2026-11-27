@@ -1,5 +1,10 @@
 # Economy & Progression — Coins, Gems, Roster, Tours, Level
 
+> **Phaser build (2026-11-27):** the economy for the Phaser game is
+> [`phaser-game/docs/ECONOMY.md`](../phaser-game/docs/ECONOMY.md). It reuses many tables here, but
+> **reverses §3.5** (strong upgrade power instead of +2% per level) and moves balances to a server.
+> See DECISIONS "Phaser economy". This document remains the Unity design record.
+
 > **Product/design source of truth for the economy.** What each currency is for, where it
 > comes from, what it is spent on, and how progression paces access to content.
 >
@@ -274,6 +279,9 @@ how Cricket League controls progression.
 a floor value — CL does the same thing and it matters more than it sounds.
 
 ### 3.5 Stat effect — deliberately shallow
+
+> **Superseded for the Phaser build** by strong power (`phaser-game/docs/ECONOMY.md` §4).
+> The text below is the Unity design.
 
 Each upgrade level grants **+2%** to that archer's stat block (speed, power, health), so
 level 10 is **+18%** over level 1. Rarity sets the *base* stats; upgrades narrow but never

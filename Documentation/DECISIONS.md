@@ -9,6 +9,52 @@
 
 ---
 
+## Phaser economy: strong upgrade power, balanced by headshots and Power matchmaking
+
+**Date:** 2026-11-27. Owner decision. **Reverses** `FEATURES_COINS_GEMS_LEVEL.md` §3.5
+("+2% per level, deliberately shallow") for the Phaser build.
+
+Upgrades now follow Cricket League: by level 10 an archer has +45% health, +36% damage and −27%
+draw time. A maxed Legendary has ~5× a starter's Power rating. The shallow design was fairer but
+gave little reason to collect and spend. Strong power is kept in check by:
+
+- **A headshot always kills**, whatever the target's health.
+- **Matchmaking by Power** (±15%, widening), with disguised bots generated at the player's own
+  Power.
+- **Everything gems buy, play earns.** Payers are ~2.5× faster in the pacing model, not in a
+  different game.
+
+Upgrade **coin** costs now double per level like card costs. At today's coin income the old
+linear table was paid off within days. The `power_delta` and upset-rate metrics
+(`phaser-game/docs/ECONOMY.md` §15) are how we'll know if this tips into pay-to-win. Full design:
+`phaser-game/docs/ECONOMY.md`.
+
+---
+
+## Phaser economy: the server owns every balance (Firebase Cloud Functions)
+
+**Date:** 2026-11-27. Owner decision; resolves `FEATURES_COINS_GEMS_LEVEL.md` §13 #7.
+
+Before any real-money sale, coins, gems, cards, archer levels, chests and goals move to
+server-write-only Firestore fields changed only by Cloud Functions. Google Play receipts are
+verified there, and refunds are clawed back. The client-side three-way merge
+(`phaser-game/src/account/merge.ts`) stays only for preferences. Online matches carry a
+server-signed loadout so nobody can claim an archer they don't own. This needs Firebase's
+pay-as-you-go plan (roughly $50–100/month at 10k daily players). Detail: ECONOMY.md §13.
+
+---
+
+## Phaser economy scope: challenges, achievements, friends in; leagues and season pass later
+
+**Date:** 2026-11-27. Owner decision.
+
+In addition to the Cricket League core (cards, archers, tours, chests, deals, shop, ads), the
+Phaser economy includes daily/weekly challenges, achievements, and friends with private duels and
+gifts. Private duels pay XP only, so two friends can't farm coins. Trophy leagues and a season
+pass are deferred. The design leaves room for both without changing existing tables.
+
+---
+
 ## Online duel: a lost connection is a loss, and refereeing never waits for the screen
 
 **Date:** 2026-11-27. Phaser build (`phaser-game/src/net/`).

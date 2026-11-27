@@ -1,0 +1,658 @@
+# Stick Archer economy — Phaser build
+
+> **Status: DESIGN, approved direction 2026-11-27, nothing below is built yet** (what *is* built:
+> coins, gems, XP/levels, hourly + 12 h chests, match rewards — `src/state/save.ts`).
+> Modelled on Miniclip's *Cricket League*, with the changes in §1.
+> Supersedes `Documentation/FEATURES_COINS_GEMS_LEVEL.md` for this build; that doc stays as the
+> Unity history and is the source of several tables reused here. Decisions:
+> `Documentation/DECISIONS.md` ("strong power", "server-authoritative economy", "economy scope").
+>
+> **Every number here is a Remote Config default (§14), not a constant.** Pacing figures (§12)
+> come from an expected-value model of these exact tables.
+
+---
+
+## 1. Goals, and what we change from Cricket League
+
+**Goals:** a free player always has something worth doing in 2 minutes; paying is a shortcut,
+never the only door; a match is still decided mostly by aim and timing.
+
+| Cricket League | Stick Archer | Why |
+|---|---|---|
+| Coins, gems, player cards | ✅ same three resources | proven loop |
+| Cards + coins unlock and upgrade characters | ✅ same | collection is the long-term spine |
+| **Strong stat growth from upgrades** | ✅ adopted — up to +45% health, +36% damage, −27% draw time (§4) | owner decision: upgrades must feel powerful |
+| Cities (tours) gated by level, higher = more coins | ✅ 8 tours (§5) | |
+| Timed card packs | ✅ 4 chest tiers, 4 slots (§8) | |
+| Daily deals, rotating offers, gem IAP ladder | ✅ (§9, §11) | |
+| Challenges, achievements, friends | ✅ (§9, §10) | owner decision |
+| — | **Headshot always kills**, whatever the target's health | the counterweight to strong power: skill can beat stats |
+| Leagues / trophies, Elite Pass | ⏸ not now | owner decision — later phases |
+| Equipment (bats, balls) | ❌ | archers already carry the power curve; a second one doubles pay-to-win pressure |
+| Entry fees in some modes | ❌ off | punishes losing streaks — the players most likely to quit |
+| Friendly matches with rewards | **Friendly duels pay XP only** | stops two friends farming coins off each other |
+| Pack odds in small print | **Odds screen in-app** (§8) | Google Play and several countries require disclosure |
+| Bots fill empty queues | **Disguised bots matched to your power** (§5) | owner decision; fairness comes from the power match |
+| Client-side wallet | **Server owns every balance** (§13) | real money needs it |
+
+---
+
+## 2. The loop
+
+```
+                ┌──────── coins · XP · chest (on a win) ────────┐
+ play a duel ───┤                                                │
+                └──► level up ──► new tour ──► bigger coin multiplier
+                                                                 │
+ chest ──► cards + coins ──► unlock / upgrade archers ──► more Power ──► win more, higher tours
+ challenges · achievements · friend gifts · daily chests ──► coins / gems / cards
+ gems ──► chest skips · card bundles · coin bundles · daily deals
+ real money ──► gems (only)            rewarded ads ──► coins · gems · a free chest skip
+```
+
+Coins pace the early game; **cards pace the long game** — they are the one thing that can only
+come from chests, deals and goals, and the one thing money never buys directly.
+
+---
+
+## 3. Currencies
+
+Three resources. Every change goes through one server function with a `reason` (§13); no
+balance can go negative; every gem sink has a free route.
+
+### 3.1 Coins (soft)
+
+| Faucet | Amount | Cap / gate | Key |
+|---|---|---|---|
+| Match played (online, bot) | 10 × tour | rewarded-match cap §7 | `coins_per_match` |
+| Match won (online, bot) | +25 × tour | same | `coins_per_win` |
+| Practice vs computer | 50% of the above | 10 rewarded practice matches/day | `practice_reward_mult` |
+| Chests | 150 / 350 / 700 / 1,200 × tour | slots + timers §8 | `chest_coins_<tier>` |
+| Hourly chest | 100 | 60 min cooldown, server time | `coins_hourly` |
+| 12-hour chest | 600 | 12 h cooldown | `coins_12h` |
+| Level up | 50 × new level | per level | `coins_per_level_up` |
+| XP past level 50 | 1 per XP | — | `overflow_xp_to_coins` |
+| Rewarded ad "double reward" | +35 × tour | 5/day | `rewarded_coins` |
+| Daily challenges | 50–200 each | 3/day | §9 |
+| Friend gifts | 20 each | receive ≤ 10/day | `gift_coins` |
+| Surplus cards on a maxed archer | 5 / 10 / 25 / 60 per card | — | `card_overflow_coins_<rarity>` |
+| Gem → coin bundle | 100 gems → 10,000 coins | 1/day in daily deals | `gem_coin_bundle_rate` |
+
+| Sink | Cost |
+|---|---|
+| Archer unlock (coin route) | Common 500 · Rare 2,500 / 4,000 / 6,000 · Epic 12,000 · Legendary 30,000 (§4.4) |
+| Archer upgrade | doubles each level, from 100 / 250 / 500 / 1,000 (§4.4) |
+| Daily deal: targeted cards | 400–3,000 (§9.2) |
+
+### 3.2 Gems (hard)
+
+| Faucet | Amount | Cap | Key |
+|---|---|---|---|
+| 12-hour chest | 5 | 2/day | `gems_12h` |
+| Gold / Epic chest | 3 / 15 | slots | `chest_gems_<tier>` |
+| Every 5th level | 10 | — | `gems_per_milestone_level` |
+| Weekly challenge | 10 | 1/week | `challenge_gems_weekly` |
+| Achievements | 2–25 each | one-time (§9.4) | |
+| Rewarded ad "bonus gems" | 2 | 1/day | `rewarded_gems` |
+| **Link a Google account** | **100, once** | once per account | `gems_account_link` |
+| IAP | 80 – 6,500 | §11 | |
+
+| Sink | Cost |
+|---|---|
+| Chest skip | `ceil(remaining minutes / 10)` gems |
+| Targeted card bundle | 2 / 6 / 15 / 40 gems per card by rarity (§9.2) |
+| Coin bundle | 100 gems → 10,000 coins |
+| Epic archer direct buy | 450 gems |
+| Legendary archer direct buy | 1,200 gems |
+| Extra daily-deal refresh | 20 gems, 1/day |
+
+### 3.3 Archer cards
+
+One count **per archer**, including archers you don't own yet (they fill your unlock bar).
+Earned from chests (main source), daily deals, achievements and challenges. Spent on unlocks and
+upgrades together with coins. Cards for a maxed archer convert to coins automatically. **Never
+sold for money directly** — money buys gems, gems buy card bundles.
+
+---
+
+## 4. Archers and power
+
+### 4.1 Roster
+
+A data table (`ArcherDef[]`), so adding an archer is a row plus art.
+
+| # | Archer | Rarity | Unlock | Art |
+|---|---|---|---|---|
+| 0 | Adventurer | Common | owned at install | ✅ |
+| 1 | Soldier | Common | 500 coins **or** 20 cards | ✅ |
+| 2 | TBD | Rare | 2,500 coins **or** 50 cards | needs art |
+| 3 | TBD | Rare | 4,000 coins **or** 50 cards | needs art |
+| 4 | TBD | Rare | 6,000 coins **or** 50 cards | needs art |
+| 5 | TBD | Epic | 12,000 coins **or** 450 gems **or** 125 cards | needs art |
+| 6 | TBD | Legendary | 30,000 coins **or** 1,200 gems **or** 250 cards | needs art |
+
+Buying with coins keeps any cards already collected; they go into the upgrade track. Each unlock
+also grants 1 card of that archer.
+
+### 4.2 Stats
+
+Three stats per archer, replacing today's fixed values (`MAX_HP = 100`, `DAMAGE`,
+`CHARGE.maxTime = 1.5` in `src/config.ts`):
+
+| Rarity | Health | Damage × | Draw time (to full power) |
+|---|---|---|---|
+| Common | 100 | 1.00 | 1.50 s |
+| Rare | 110 | 1.08 | 1.40 s |
+| Epic | 120 | 1.15 | 1.30 s |
+| Legendary | 130 | 1.22 | 1.20 s |
+
+**Each upgrade level (1 → 10)** adds +5% health, +4% damage and −3% draw time (linear, from the
+level-1 value): **+45% / +36% / −27% at level 10.**
+
+Damage × multiplies body (30) and leg (15) hits. **A headshot always kills**, whatever the
+target's health — the rule that keeps a skilled shot stronger than any stat line. Arrow speed is
+**not** a stat: draw time only changes how fast you reach full power, so flight physics, the
+trajectory preview and the AI stay the same for every archer.
+
+### 4.3 Power
+
+Shown on every archer card and in matchmaking:
+
+```
+Power = round(1000 × health/100 × damage × (1.5 / drawTime))
+```
+
+| Rarity | Level 1 | Level 5 | Level 10 |
+|---|---|---|---|
+| Common | 1,000 | 1,582 | 2,701 |
+| Rare | 1,273 | 2,013 | 3,438 |
+| Epic | 1,592 | 2,519 | 4,301 |
+| Legendary | 1,982 | 3,136 | 5,355 |
+
+What that means in a duel (body hits to kill, full-power shots, no misses):
+
+| | vs Common L1 | vs Common L10 | vs Legendary L10 |
+|---|---|---|---|
+| **Common L1** | 4 hits (6.0 s) | 5 hits (7.5 s) | 7 hits (10.5 s) |
+| **Common L10** | 3 hits (3.3 s) | — | — |
+| **Legendary L10** | 3 hits (2.6 s) | — | — |
+
+Strong, as intended — which is why matchmaking matches on Power (§5) and headshots ignore it.
+
+### 4.4 Unlock and upgrade costs
+
+```
+cards  (step L→L+1)  Common 2·4·8·15·30·60·120·250·500   = 989
+                     Rare   1·2·4·8·15·30·60·125·250     = 495
+                     Epic   1·1·2·4·8·15·30·60·125       = 246
+                     Legendary 1·1·1·2·4·8·15·30·60      = 122
+coins  (step L→L+1)  base × 2^(L−1), base Common 100 · Rare 250 · Epic 500 · Legendary 1,000
+                     totals: 51,100 · 127,750 · 255,500 · 511,000
+unlock by cards      Common 20 · Rare 50 · Epic 125 · Legendary 250
+```
+
+Card tables are carried over from the Unity design (Legendary added). Coin costs now **double each
+level** like cards do — the earlier linear table was paid off within days at today's coin income
+(§12), which would have made coins meaningless.
+
+**Surplus cards** on a level-10 archer convert to coins at 5 / 10 / 25 / 60 per card.
+
+### 4.5 What this changes in the online duel
+
+- The referee (`src/net/match.ts` `reportHit`) computes damage from the **shooter's damage ×**
+  and checks it against the **victim's health**, instead of the fixed `DAMAGE` / `MAX_HP`.
+- A player's archer and level travel with them into the room as a **loadout token signed by the
+  server** (§13.4), so a modified client can't claim a maxed archer it doesn't own. The host
+  verifies the signature before the match starts.
+- `validateFire` (`src/net/protocol.ts`) keeps its speed check unchanged — arrow speed isn't a
+  stat — and gains a draw-time check: a shot can't be released sooner after the previous one than
+  that archer can draw.
+
+---
+
+## 5. Tours and matchmaking
+
+| Tour | Name | Unlock at level | Coin × | Arena art |
+|---|---|---|---|---|
+| 1 | Forest | 1 | 1.00 | ✅ |
+| 2 | Canyon | 3 | 1.20 | ✅ |
+| 3 | Fortress | 6 | 1.45 | ✅ |
+| 4 | Duel Grounds | 10 | 1.75 | ✅ |
+| 5 | TBD | 15 | 2.10 | needs art |
+| 6 | TBD | 22 | 2.50 | needs art |
+| 7 | TBD | 32 | 3.00 | needs art |
+| 8 | TBD | 45 | 3.60 | needs art |
+
+- The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
+- **Matchmaking:** same tour, **Power within ±15%**, widening by 10 points of percentage every
+  3 s. After 10 s, a disguised bot (owner decision) takes the seat.
+- **The bot is generated at your Power ±5%** (rarity + level picked to land there) and plays at
+  a difficulty matched to your recent win rate (aim noise from `AI_TUNING`), so a new player
+  never meets a maxed roster and a maxed player never farms a weak bot.
+- Tours 5–8 ship when their arena art lands; until then the table ends at 4.
+
+---
+
+## 6. Account level and XP
+
+- Curve unchanged: `XP to next level = 100 + (L − 1) × 50` (built: `xpToAdvance`).
+- **XP per match:** 25, +75 for a win (up from today's 20/+50, the earlier approved values).
+- **Level cap 50**; XP beyond it pays 1 coin per XP.
+- **Every 5th level:** +10 gems. **Tour gate levels:** a celebration screen naming the new tour.
+
+---
+
+## 7. Match rewards by mode
+
+| Mode | Coins | XP | Chest on win | Counts for challenges |
+|---|---|---|---|---|
+| Online duel | 10 + 25 win, × tour | 25 + 75 win | ✅ | ✅ |
+| Disguised bot | same as online | same | ✅ | ✅ |
+| Practice vs computer | 50% | 50% | ❌ | only "practice" ones |
+| Friendly (private) duel | 0 | 25 + 75 win | ❌ | only "play a friend" |
+| Left / lost connection | 0 | 0 | ❌ | ❌ — and counts as a loss |
+
+**Rewarded-match cap:** 40 online/bot matches per day pay full rewards; after that, XP only.
+Practice: 10 rewarded per day. These stop scripted farming without touching a normal player
+(an engaged player plays ~20).
+
+---
+
+## 8. Chests
+
+| Tier | Unlock time | Coins (× tour) | Gems | Cards |
+|---|---|---|---|---|
+| Basic | 15 min | 150 | — | 8 |
+| Silver | 1 h | 350 | — | 20 |
+| Gold | 3 h | 700 | 3 | 45 |
+| Epic | 8 h | 1,200 | 15 | 100 |
+
+- **4 slots.** A win earns a chest if a slot is free. One chest unlocks at a time; the rest wait.
+- **Skip:** `ceil(remaining minutes / 10)` gems, or **one free skip a day** by watching an ad.
+- **Tier odds on a win:** Basic 55% · Silver 30% · Gold 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
+- **Card rarities inside a chest:**
+
+  | Tier | Common | Rare | Epic | Legendary |
+  |---|---|---|---|---|
+  | Basic | 100% | — | — | — |
+  | Silver | 85% | 15% | — | — |
+  | Gold | 70% | 24% | 5% | 1% |
+  | Epic | 55% | 30% | 12% | 3% |
+
+  Within a rarity, the archer is drawn evenly across **all** archers of that rarity, owned or not.
+  Tours multiply coins and gems, **not** cards.
+- **Odds screen:** every chest has an "odds" button showing both tables above. Chests can't be
+  bought with money or gems — only earned, and only their timer can be skipped.
+
+---
+
+## 9. Retention
+
+### 9.1 Timed chests (built)
+
+Hourly: 100 coins. 12-hour: 600 coins + 5 gems. Moved to server time (§13) so changing the
+phone's clock can't refill them.
+
+### 9.2 Daily deals
+
+Three slots, new every day at 00:00 UTC, chosen by the server:
+
+| Slot | Offer | Price |
+|---|---|---|
+| 1 | Coin bundle — 10,000 coins | 100 gems |
+| 2 | **Cards for an archer you choose** — Common 20 · Rare 6 · Epic 3 · Legendary 1 card | 400 · 1,000 · 1,500 · 3,000 coins |
+| 3 | Gem card bundle for a rolled archer — 10 / 10 / 5 / 2 cards | 2 / 6 / 15 / 40 gems per card |
+
+One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all three once a day.
+**Slot 2 is the important one:** chests scatter cards across the roster; slot 2 is where coins
+become progress on the archer you actually want.
+
+### 9.3 Challenges
+
+3 daily (new at 00:00 UTC) + 1 weekly (Monday), drawn from these pools:
+
+| Daily | Reward |
+|---|---|
+| Win 2 duels | 100 coins |
+| Win 4 duels | 200 coins |
+| Land 5 headshots | 150 coins |
+| Hit 3 headshots in one match | 200 coins |
+| Win without losing a round | 200 coins |
+| Win a duel in your highest tour | 150 coins |
+| Hit a bird | 50 coins |
+| Open 2 chests | 100 coins + 5 cards |
+| Play 5 duels | 100 coins |
+| Win a duel with a Rare-or-better archer | 150 coins |
+| Play a friend (private duel) | 100 coins |
+| Send 3 gifts | 50 coins |
+
+| Weekly | Reward |
+|---|---|
+| Win 15 duels | 10 gems |
+| Land 30 headshots | 10 gems |
+| Open 10 chests | 10 gems + 20 cards |
+
+Rules: online and bot duels count; practice counts only for "play" challenges; friendly duels
+count only for "play a friend". One free re-roll per day.
+
+### 9.4 Achievements
+
+One-time, no reset. Tracked by the server from match reports.
+
+| Achievement | Reward |
+|---|---|
+| First win | 5 gems |
+| First headshot | 5 gems |
+| Win 10 / 100 / 1,000 duels | 10 / 25 / 50 gems |
+| 100 / 1,000 headshots | 10 / 25 gems |
+| Flawless win (5–0) | 10 gems |
+| Unlock your first new archer | 20 cards (that archer) |
+| Unlock every Rare | 25 gems |
+| Max an archer to level 10 | 25 gems |
+| Reach tour 4 / tour 8 | 10 / 25 gems |
+| Reach level 10 / 25 / 50 | 10 / 15 / 25 gems |
+| Open 50 chests | 15 gems |
+| Add 5 friends | 10 gems |
+| Win 10 friendly duels | 10 gems |
+| Link a Google account | 100 gems (the link bonus) |
+
+### 9.5 Not in scope now
+
+Login streaks, spin wheel, limited-time event modes, leagues/trophies, season pass. They slot in
+later without changing anything here.
+
+---
+
+## 10. Friends and private duels
+
+- **Adding friends:** a short friend code (8 characters, shown on the Account screen), or "Add" on
+  a recent opponent (last 20). Requests must be accepted. Up to 100 friends.
+- **Friends list:** name, level, Power of their favourite archer, and online / in a match /
+  offline.
+- **Private duel:** "Challenge" sends an invite that lasts 60 s; accepting opens a private room
+  (hidden from random matchmaking). Same rules as a normal duel; rewards per §7 (XP only).
+  Both players can rematch.
+- **Gifts:** send 20 coins to each friend once a day (free — the coins come from the game, not
+  your wallet). Received gifts wait in an inbox for 7 days; you can collect at most 10 a day.
+- **Abuse limits:** private duels never pay coins, chests or normal challenge progress; gifts are
+  capped on both ends; friend requests are rate-limited (20/day).
+
+---
+
+## 11. Monetization
+
+### 11.1 Shape
+
+Hybrid free-to-play: ads carry the free majority, purchases carry revenue, gems connect them.
+**Real money buys gems only** — never coins, cards or archers directly. Every paid shortcut has a
+free route (§3).
+
+### 11.2 Gem packs (Google Play)
+
+| Pack | Gems | Price (USD) | Gems per $ |
+|---|---|---|---|
+| Handful | 80 | $0.99 | 81 |
+| Pouch | 250 | $2.99 | 84 |
+| Bag | 500 | $4.99 | 100 |
+| Chest | 1,200 | $9.99 | 120 |
+| Crate | 2,500 | $19.99 | 125 |
+| Vault | 6,500 | $49.99 | 130 |
+
+**Starter Bundle** — $2.99, once per account, offered after the 3rd match for 72 h: 300 gems +
+5,000 coins + 50 cards for a Rare archer of your choice (exactly enough to unlock it). It's priced
+below the Bag to read as obvious value.
+
+**Limited offer** — one featured bundle at a time, rotating daily (e.g. *Archer's Cache*:
+500 gems + 40 cards + 5,000 coins for $9.99), shown as "Save n%". The saving is **calculated
+against real gem prices** — never a made-up "was" price. One purchase per rotation.
+
+**No "Remove ads" purchase** (existing decision): rewarded ads are opt-in, and interstitials are
+fenced too tightly to be worth paying to remove.
+
+### 11.3 Rewarded ads (opt-in, never forced)
+
+| Where | Reward | Per day |
+|---|---|---|
+| Result screen: "Double your coins" | +35 × tour | 5 |
+| Chest: "Skip free" | one skip | 1 |
+| Hourly chest: "Claim 2×" | +100 coins | 3 |
+| 12-hour chest: "Bonus gems" | +2 gems | 1 |
+
+At most **6 rewarded ads a day** in total.
+
+### 11.4 Interstitial ads
+
+At most one every 3rd match end and 90 s apart; never in the first 24 h after install, never in
+the tutorial, never after a loss in the player's first 3 matches of a session, never after a
+friendly duel.
+
+### 11.5 Is strong power fair enough?
+
+Paying makes you stronger faster — that is the Cricket League model you chose. It stays
+acceptable because:
+
+1. **Matchmaking pairs similar Power** (§5), so a payer mostly meets other strong rosters.
+2. **Headshots ignore stats** — a well-timed shot beats any upgrade.
+3. **Everything gems buy, play earns** — a payer is ahead, never in a different game (§12 shows
+   payers are ~2.5× faster, not unreachable).
+4. **Cards can't be bought with money directly**, and chests can't be bought at all.
+
+---
+
+## 12. Pacing model
+
+Expected values from the tables above (no luck). Assumptions:
+
+| Player | Matches/day | Wins | Chests opened/day | Daily chests claimed | Ads/day | Buys gems |
+|---|---|---|---|---|---|---|
+| Casual free | 8 | 50% | 3 | 2 hourly + 1 × 12 h | 3 | — |
+| Engaged free | 20 | 50% | 8 (uses free gems on skips) | 4 hourly + 1.5 × 12 h | 6 | — |
+| Light payer | as engaged | | | | | 500 gems/month ($5) |
+| Payer | as engaged | | | | | 6,500 gems/month ($50) |
+
+Daily income (engaged free player): **~4,700 coins at tour 1 → ~12,600 at tour 8, ~16 gems,
+~146 cards** (118 Common, 23 Rare, 4.3 Epic, 0.9 Legendary). Casual: ~2,200 coins, ~10 gems,
+~55 cards.
+
+**Days to max one archer** (focusing it from day 1, using the daily slot-2 deal; payers spend
+their gems on that archer's cards):
+
+| | Common | Rare (unlock / max) | Epic (unlock / max) | Legendary (unlock / max) |
+|---|---|---|---|---|
+| Casual free | 24 | 6 / 62 | 28 / 88 | 186 / 275 |
+| Engaged free | 13 | 4 / **40** | 18 / 51 | 129 / 191 |
+| Light payer | 11 | 3 / 28 | 13 / 39 | 90 / 133 |
+| Payer | 7 | 1 / 16 | 6 / 30 | 32 / 61 |
+
+**Tours:** an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
+casual player day 6 and ~day 104.
+
+Targets met: the first Rare maxes in ~6 weeks for an engaged free player; the Legendary is a
+half-year goal; payers are ~2.5× faster. Maxing the *whole* roster takes an engaged free player
+well over a year — there's always a next thing.
+
+Re-run the model whenever a table changes; it's the check that the tables still agree.
+
+---
+
+## 13. Server authority (Firebase)
+
+### 13.1 What changes
+
+Today the profile is client-owned and merged across devices (`src/account/merge.ts`). For an
+economy with real money, **the server owns every balance**:
+
+- `profiles/{uid}` economy fields (coins, gems, totalXp, cards, archer levels, chests, deals,
+  challenges, achievements, purchases) become **server-write-only** in `firestore.rules`.
+- The client keeps only settings and preferences (selected archer, difficulty, name) — the merge
+  logic stays for those.
+- Every economy action is a **Cloud Function** call; the client shows the server's answer.
+
+### 13.2 Functions
+
+| Function | Does | Guards |
+|---|---|---|
+| `reportMatch` | grants match coins/XP, rolls the chest, advances challenges and achievements | per-mode daily caps (§7); one grant per match id; online: both players report and the server grants when they agree, or accepts the host's report with the caps |
+| `claimTimedChest` | hourly / 12 h | server clock |
+| `startChest` / `openChest` / `skipChest` | chest slots | server clock; gem price recomputed server-side |
+| `unlockArcher` / `upgradeArcher` | spend coins/cards/gems | costs from Remote Config, checked server-side |
+| `buyDeal` / `refreshDeals` | daily deals | server-seeded rotation, one buy per slot |
+| `claimChallenge` / `rerollChallenge` / `claimAchievement` | goals | progress tracked server-side from `reportMatch` |
+| `sendGift` / `claimGifts` | friends | caps both ends |
+| `friendRequest` / `respondFriend` / `invitePrivateDuel` | social | rate limits |
+| `grantAdReward` | rewarded ads | daily caps; verified with the ad network's server-side callback |
+| `verifyPurchase` | Google Play receipt → gems | Google Play Developer API; each purchase token used once |
+| `issueLoadout` | signs archer + level for matchmaking | short expiry (10 min) |
+
+### 13.3 Offline play and refunds
+
+- Practice and bot matches played offline queue on the device and are sent on reconnect; the
+  server applies them within the same daily caps.
+- **Refunds / chargebacks:** a daily job reads Google Play's voided purchases and removes those
+  gems; if they're already spent, the balance goes to 0 and the account is flagged — repeat
+  cases lose purchasing.
+
+### 13.4 Signed loadouts (online fairness)
+
+Before matchmaking, `issueLoadout` returns `{uid, archerId, level, power, expiresAt}` signed with
+a server key. Clients attach it to their room profile; the host verifies the signature (public
+key in the client) and refuses mismatches. This stops a modified client claiming a stronger
+archer than it owns.
+
+### 13.5 Cost (approximate — check current Firebase pricing)
+
+Requires the pay-as-you-go **Blaze** plan. At ~40 function calls and ~3 database operations per
+call per player per day:
+
+| Daily players | Function calls / month | Rough monthly cost |
+|---|---|---|
+| 1,000 | ~1.2 M | ~$0–10 (mostly inside free tiers) |
+| 10,000 | ~12 M | ~$50–100 |
+
+---
+
+## 14. Data and tunables
+
+### 14.1 Firestore documents
+
+| Document | Contents | Written by |
+|---|---|---|
+| `profiles/{uid}` | coins, gems, totalXp, wins, losses, displayName, prefs | server (prefs: client) |
+| `profiles/{uid}/inventory/archers` | per archer: owned, level, cards | server |
+| `profiles/{uid}/state/chests` | 4 slots: tier, unlockStartedAt | server |
+| `profiles/{uid}/state/daily` | deals day + sold slots, challenge set + progress, ad counts, rewarded-match counts | server |
+| `profiles/{uid}/state/achievements` | progress + claimed list | server |
+| `profiles/{uid}/purchases/{token}` | SKU, gems, status | server |
+| `friends/{uid}/list/{friendUid}` | status, since | server |
+| `gifts/{uid}/inbox/{id}` | from, amount, expiresAt | server |
+| `invites/{id}` | from, to, expiresAt, roomName | server |
+| Presence | online / in match | Realtime Database (cheap presence with disconnect detection) |
+
+### 14.2 Remote Config keys (defaults are the numbers in this document)
+
+- **Match:** `coins_per_match` 10 · `coins_per_win` 25 · `xp_per_match` 25 · `xp_per_win` 75 ·
+  `practice_reward_mult` 0.5 · `daily_rewarded_matches` 40 · `daily_rewarded_practice` 10 ·
+  `score_to_win` 5.
+- **Level:** `max_account_level` 50 · `coins_per_level_up` 50 · `gems_per_milestone_level` 10 ·
+  `milestone_level_interval` 5 · `overflow_xp_to_coins` 1.
+- **Tours:** `tour_levels` [1,3,6,10,15,22,32,45] · `tour_coin_multipliers` [1,1.2,1.45,1.75,2.1,2.5,3,3.6].
+- **Archers:** `archer_base_stats_<rarity>` · `upgrade_step_health` 0.05 · `upgrade_step_damage` 0.04 ·
+  `upgrade_step_draw` 0.03 · `card_upgrade_costs_<rarity>` · `coin_upgrade_base_<rarity>` ·
+  `card_unlock_count_<rarity>` · `archer_unlock_coins` · `card_overflow_coins_<rarity>`.
+- **Chests:** `chest_slot_count` 4 · `chest_minutes_<tier>` · `chest_coins_<tier>` ·
+  `chest_gems_<tier>` · `chest_cards_<tier>` · `chest_rarity_split_<tier>` · `chest_tier_odds_win` ·
+  `chest_tier_odds_flawless` · `chest_skip_minutes_per_gem` 10.
+- **Timed chests:** `coins_hourly` 100 · `coins_12h` 600 · `gems_12h` 5.
+- **Deals:** `deal_card_counts` · `deal_card_coin_prices` · `deal_gem_per_card` ·
+  `gem_coin_bundle_rate` · `deal_refresh_gems` 20.
+- **Goals:** `challenge_pool_daily` · `challenge_pool_weekly` · `challenge_rerolls_per_day` 1 ·
+  `achievements`.
+- **Social:** `gift_coins` 20 · `gift_receive_cap` 10 · `gift_expiry_days` 7 · `max_friends` 100 ·
+  `friend_requests_per_day` 20 · `invite_seconds` 60.
+- **Matchmaking:** `mm_power_band` 0.15 · `mm_band_widen` 0.10 · `mm_widen_seconds` 3 ·
+  `mm_bot_seconds` 10 · `bot_power_band` 0.05.
+- **Ads & IAP:** `rewarded_daily_cap` 6 · `rewarded_cap_<placement>` · `rewarded_coins` 35 ·
+  `rewarded_gems` 2 · `interstitial_every_n` 3 · `interstitial_min_seconds` 90 ·
+  `interstitial_grace_hours` 24 · `starter_bundle_enabled` · `gems_account_link` 100.
+
+---
+
+## 15. Analytics and targets
+
+**Events:** `currency_earned` / `currency_spent` (with `currency_type`, `reason`, `balance`) ·
+`match_end` (`mode`, `tour`, `won`, `opponent_is_bot`, **`power_delta`**, `headshot_decided`) ·
+`archer_unlocked` · `archer_upgraded` · `cards_earned` / `cards_spent` / `cards_overflow` ·
+`chest_earned` / `chest_opened` / `chest_skipped` (`gems` or `ad`) · `deal_purchased` ·
+`challenge_completed` / `challenge_rerolled` · `achievement_claimed` · `friend_added` ·
+`private_duel` · `gift_sent` / `gift_claimed` · `ad_watched` (`placement`) ·
+`iap_purchased` (`sku`, `first_purchase`) · `tour_unlocked` · `level_up`.
+
+**Watch:**
+
+| Measure | Healthy starting target |
+|---|---|
+| Day-1 / 7 / 30 retention | 35% / 12% / 5% |
+| Paying players | 1.5–3% |
+| Matches decided by a large power gap (> 30%) | under 15% |
+| Upsets: lower-Power player wins | 30–40% |
+| Free players' coins sitting unspent | not growing week over week |
+
+`power_delta` and upset rate are how we know whether "strong power" has become "pay to win".
+
+---
+
+## 16. Screens needed
+
+| Screen | Purpose |
+|---|---|
+| Shop | gem packs, starter bundle, limited offer, daily deals |
+| Roster | all archers, owned/locked, card bars (`17 / 50`), Power |
+| Archer detail | stats, upgrade button with card + coin cost, next-level preview |
+| Chest bar (on the menu) | 4 slots, timers, skip / ad-skip / open |
+| Chest opening | card reveal |
+| Chest odds | the §8 tables |
+| Tour select | tours, lock levels, multipliers |
+| Challenges | 3 daily + weekly, progress, claim, re-roll |
+| Achievements | list with progress |
+| Friends | list, presence, challenge, gift, add by code, requests |
+| Gift inbox | collect gifts |
+| Level-up / tour unlock | celebration |
+
+**Art needed:** 5 new archers (4 + Legendary) with idle/charge/fire/ragdoll poses and avatars;
+arena backgrounds for tours 5–8; chest art for 4 tiers (closed/open); card frames per rarity;
+shop pack icons.
+
+---
+
+## 17. Compliance
+
+- **Random rewards:** chests show their odds in-app (§8) and can't be bought.
+- **Age rating:** stylised archery combat → target 13+ and stay out of the Google Play *Families*
+  program (which restricts ads and data). Pick an ad network certified for that audience.
+- **Account deletion:** in-app (built) plus a web page, as Google Play requires.
+- **Refunds:** handled via voided purchases (§13.3). Prices use Google Play's regional tiers.
+- **Privacy:** declare Firebase (auth, database, analytics) and the ad network in the Play Data
+  Safety form and privacy policy.
+
+---
+
+## 18. Open questions (need data, not opinions)
+
+- Revenue targets (revenue per daily player, payer conversion, lifetime value) to tune §11 and §12
+  against.
+- Ad mediation partner.
+- Whether the 15% Power band leaves queues too empty at launch player counts — tune
+  `mm_power_band` from real wait times.
+
+---
+
+## 19. Suggested build order
+
+1. Server authority: Cloud Functions, server-owned balances, rules, offline queue.
+2. Roster and power: archer table, stats in the duel, upgrades, Roster and Archer screens,
+   signed loadouts.
+3. Chests: slots, timers, opening, odds screen.
+4. Shop: daily deals, gem packs, purchase verification, starter bundle, rewarded ads.
+5. Challenges and achievements.
+6. Friends, presence, private duels, gifts.
+7. Tours 5–8 and the Legendary, as art lands.

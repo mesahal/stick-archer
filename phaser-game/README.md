@@ -23,6 +23,11 @@ npm run dev        # http://localhost:5173
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 | `npm run import-art` | Re-copy art from `../Assets` (crops and scales it; needs Python + Pillow) |
 
+## Economy design
+
+Coins, gems, archer cards, upgrades, tours, chests, shop, challenges, friends and the
+server-side rules: [`docs/ECONOMY.md`](docs/ECONOMY.md) (design; not built yet).
+
 ## Online duels and accounts
 
 Design and edge cases: [`docs/ONLINE_AND_ACCOUNTS.md`](docs/ONLINE_AND_ACCOUNTS.md).
