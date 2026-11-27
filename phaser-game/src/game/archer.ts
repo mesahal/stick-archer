@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHARGE, CharacterId, MAX_HP, PPU, SWAY } from '../config';
-import { DEG, lerp, sx, sy, Vec } from '../util/math';
+import { DEG, lerp, sx, sy, Vec, viewSign } from '../util/math';
 import { HitZones, speedForCharge, velocityFor } from './ballistics';
 import { bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
@@ -18,7 +18,10 @@ const ORIGIN_Y = 450 / CANVAS_H;
 export type Pose = 'idle' | 'charge' | 'fire';
 
 export class Archer {
+  /** World-space facing: seat 0 (left) faces +x. */
   readonly facing: 1 | -1;
+  /** Hide the sway arrow (an online opponent's aim isn't synced, so it would lie). */
+  showAim = true;
   feet: Vec = { x: 0, y: 0 };
   hp = MAX_HP;
   dead = false;
@@ -48,12 +51,17 @@ export class Archer {
     this.sprite = scene.add
       .image(0, 0, `${character}_idle`)
       .setScale(SPRITE_SCALE)
-      .setOrigin(this.facing === 1 ? ORIGIN_X : 1 - ORIGIN_X, ORIGIN_Y)
-      .setFlipX(this.facing === -1)
+      .setOrigin(this.screenFacing === 1 ? ORIGIN_X : 1 - ORIGIN_X, ORIGIN_Y)
+      .setFlipX(this.screenFacing === -1)
       .setDepth(20);
     // Ghost arrow showing the current sway angle — the timing read the whole game is about.
     this.ghost = scene.add.image(0, 0, 'arrow').setOrigin(0.15, 0.5).setAlpha(0.55).setDepth(21);
     this.ghost.setDisplaySize(0.95 * PPU * 0.9, (0.95 * PPU * 0.9 * 224) / 1530);
+  }
+
+  /** Facing on screen (flips when the view is mirrored). */
+  get screenFacing(): 1 | -1 {
+    return (this.facing * viewSign()) as 1 | -1;
   }
 
   placeAt(feet: Vec) {
@@ -101,9 +109,9 @@ export class Archer {
     }
 
     const bow = this.bowPoint();
-    const ang = this.facing === 1 ? -this.aimDeg * DEG : Math.PI + this.aimDeg * DEG;
+    const ang = this.screenFacing === 1 ? -this.aimDeg * DEG : Math.PI + this.aimDeg * DEG;
     this.ghost
-      .setVisible(true)
+      .setVisible(this.showAim)
       .setPosition(sx(bow.x), sy(bow.y))
       .setRotation(ang)
       .setAlpha(this.charging ? 0.9 : 0.5);
@@ -144,6 +152,15 @@ export class Archer {
     return { origin, vel, power };
   }
 
+  /** Show a release without simulating one (an online opponent's shot arrived over the network). */
+  playRelease() {
+    if (this.dead) return;
+    this.charging = false;
+    this.chargeTime = 0;
+    this.setPose('fire');
+    this.fireTimer = 0.35;
+  }
+
   zones(): HitZones {
     return zonesFor(this.feet, this.facing);
   }
@@ -168,10 +185,10 @@ export class Archer {
     const c = this.scene.add
       .image(this.sprite.x, this.sprite.y - 0.6 * PPU, `${this.character}_ragdoll`)
       .setScale(SPRITE_SCALE)
-      .setFlipX(this.facing === -1)
+      .setFlipX(this.screenFacing === -1)
       .setDepth(19);
     this.corpse = c;
-    const dir = Math.sign(push.x) || -this.facing;
+    const dir = (Math.sign(push.x) || -this.facing) * viewSign();
     this.scene.tweens.add({
       targets: c,
       x: c.x + dir * 1.4 * PPU,

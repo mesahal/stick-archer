@@ -5,15 +5,67 @@ import { AIController } from '../game/ai';
 import { Archer } from '../game/archer';
 import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
-import { settings } from '../state/save';
+import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
+import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
+import { DRAW_WINDOW_MS, MatchEndReason, Seat } from '../net/protocol';
+import type { ConnectionState, NetClient } from '../net/types';
+import { markActiveMatch, settings } from '../state/save';
+import { confirm } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, hpColor, plainLabel } from '../ui/theme';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
-import { rand, segmentCircle, sx, sy, Vec } from '../util/math';
+import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
+
+/**
+ * - cpu:    practice vs the computer (labelled CPU)
+ * - bot:    the matchmaking fallback — the computer shown as a player (owner decision, DECISIONS)
+ * - online: a real opponent; the OnlineMatch host referees hits and score
+ */
+export type GameMode = 'cpu' | 'bot' | 'online';
+
+export interface OpponentInfo {
+  name: string;
+  level: number;
+  character: CharacterId;
+}
+
+export interface GameSceneData {
+  mode?: GameMode;
+  difficulty: Difficulty;
+  character: CharacterId;
+  opponent?: OpponentInfo;
+  online?: { match: OnlineMatch; net: NetClient; firstRound: RoundInfo };
+}
+
+interface RoundInfo {
+  round: number;
+  seed: number;
+  startAt: number;
+  scores: [number, number];
+}
+
+export interface MatchResult {
+  mode: GameMode;
+  won: boolean;
+  draw: boolean;
+  reason: MatchEndReason;
+  matchId?: string;
+  /** [me, opponent] */
+  scores: [number, number];
+  character: CharacterId;
+  opponent: OpponentInfo;
+  difficulty: Difficulty;
+  headshots: number;
+  shots: number;
+  hits: number;
+  online?: { match: OnlineMatch; net: NetClient };
+}
 
 interface ArrowState {
   pos: Vec;
   vel: Vec;
-  owner: 0 | 1;
+  seat: Seat;
+  shotId: string;
+  firedAt: number;
   age: number;
   stuck: boolean;
   stuckAge: number;
@@ -22,49 +74,38 @@ interface ArrowState {
   history: Vec[];
 }
 
-interface Bird {
-  pos: Vec;
-  vx: number;
-  sprite: Phaser.GameObjects.Image;
-  alive: boolean;
-  t: number;
-}
-
-export interface GameSceneData {
-  difficulty: Difficulty;
-  character: CharacterId;
-}
-
-export interface MatchResult {
-  won: boolean;
-  scores: [number, number];
-  character: CharacterId;
-  opponent: CharacterId;
-  difficulty: Difficulty;
-  headshots: number;
-  shots: number;
-  hits: number;
-}
-
 const HUD_STRIP = GAME_H * 0.13;
 
-export class GameScene extends Phaser.Scene {
-  private data0!: GameSceneData;
+export class GameScene extends Phaser.Scene implements MatchView {
+  private d!: GameSceneData;
+  private mode: GameMode = 'cpu';
+  private mySeat: Seat = 0;
   private layout!: ArenaLayout;
   private env!: Env;
   private arenaLayer!: Phaser.GameObjects.Container;
   private bg!: Phaser.GameObjects.Image;
   private archers!: [Archer, Archer];
-  private ai!: AIController;
+  private ai: AIController | null = null;
+  private match: OnlineMatch | null = null;
+  private net: NetClient | null = null;
   private arrows: ArrowState[] = [];
-  private birds: Bird[] = [];
-  private birdTimer = 4;
+  private birdSpecs: BirdSpec[] = [];
+  private birdSprites = new Map<number, Phaser.GameObjects.Image>();
+  private birdsDown = new Set<number>();
   private accumulator = 0;
+  private lastFrameAt = 0;
   private round = 0;
+  private roundStartAt = 0;
+  private roundPending = false;
   private roundLive = false;
   private paused = false;
   private matchOver = false;
+  private netBlocked = false;
+  private shotSeq = 0;
+  private scores: [number, number] = [0, 0];
   private stats = { headshots: 0, shots: 0, hits: 0 };
+  /** Local referee (cpu/bot): first kill of the round and the draw window (G1). */
+  private ending: { victim: Seat; at: number; closesAt: number; second: Seat | null } | null = null;
 
   // HUD
   private hpBars: { fill: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; shown: number; barX: number; right: boolean }[] = [];
@@ -76,62 +117,135 @@ export class GameScene extends Phaser.Scene {
   private chargeLabel!: Phaser.GameObjects.Text;
   private preview!: Phaser.GameObjects.Graphics;
   private fireBtn!: Phaser.GameObjects.Container;
+  private statusText!: Phaser.GameObjects.Text;
+  private statusBg!: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('Game');
   }
 
   init(data: GameSceneData) {
-    this.data0 = data;
+    this.d = data;
+    this.mode = data.mode ?? 'cpu';
+    this.match = data.online?.match ?? null;
+    this.net = data.online?.net ?? null;
+    this.mySeat = this.match ? this.match.mySeat : 0;
     this.arrows = [];
-    this.birds = [];
+    this.birdSprites = new Map();
+    this.birdsDown = new Set();
     this.round = 0;
     this.matchOver = false;
     this.paused = false;
+    this.netBlocked = false;
     this.accumulator = 0;
+    this.scores = [0, 0];
     this.stats = { headshots: 0, shots: 0, hits: 0 };
     this.hpBars = [];
+    this.ending = null;
+    this.ai = null;
+  }
+
+  private get me() {
+    return this.archers[this.mySeat];
+  }
+  private get oppSeat(): Seat {
+    return (1 - this.mySeat) as Seat;
+  }
+  private get opponent(): OpponentInfo {
+    if (this.d.opponent) return this.d.opponent;
+    return { name: `CPU · ${this.d.difficulty.toUpperCase()}`, level: 1, character: this.d.character === 'adventurer' ? 'soldier' : 'adventurer' };
+  }
+  /** Shared clock: the server's in online play, the scene's otherwise. */
+  private nowMs() {
+    return this.net ? this.net.serverTime() : this.time.now;
   }
 
   create() {
-    const opp: CharacterId = this.data0.character === 'adventurer' ? 'soldier' : 'adventurer';
+    // Online guests see a mirrored world so they are on the left too.
+    view.mirror = this.mySeat === 1;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      view.mirror = false;
+    });
+
     this.bg = this.add.image(GAME_W / 2, GAME_H / 2, 'arena_duel').setDepth(0);
     this.arenaLayer = this.add.container(0, 0).setDepth(10);
     this.preview = this.add.graphics().setDepth(24);
-    this.archers = [new Archer(this, 0, this.data0.character), new Archer(this, 1, opp)];
+    const chars: [CharacterId, CharacterId] = this.mySeat === 0 ? [this.d.character, this.opponent.character] : [this.opponent.character, this.d.character];
+    this.archers = [new Archer(this, 0, chars[0]), new Archer(this, 1, chars[1])];
 
-    this.ai = new AIController(this.archers[1], this.archers[0], this.data0.difficulty, () => this.env, () => this.layout.solids);
-    this.ai.fire = () => this.fire(1);
+    if (this.mode === 'online') {
+      this.archers[this.oppSeat].showAim = false; // their sway isn't synced
+      this.match!.setView(this);
+      markActiveMatch(this.match!.matchId);
+      // If rendering stalls (hidden or throttled tab), keep the match running on the network clock.
+      const off = this.net!.on('tick', (ms) => {
+        if (performance.now() - this.lastFrameAt > 250 && !this.matchOver) this.simulate(Math.min(ms / 1000, 1));
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+      // ?autoplay=1 — the computer plays your side (testing online matches between two tabs).
+      if (new URLSearchParams(location.search).has('autoplay')) {
+        this.ai = new AIController(this.me, this.archers[this.oppSeat], 'normal', () => this.env, () => this.layout.solids);
+        this.ai.fire = () => this.fire(this.mySeat);
+      }
+    } else {
+      this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids);
+      this.ai.fire = () => this.fire(1);
+    }
 
     this.buildHud();
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
-    this.startRound();
+    if (this.match) {
+      // Start from the match's current round, not the one that opened this screen: a hidden tab
+      // can open the game screen late (Phaser pauses scene changes while hidden).
+      const cur = this.match.currentRound;
+      this.roundStart(cur.round > 0 ? cur : this.d.online!.firstRound);
+      if (cur.round > 0) {
+        this.archers[0].hp = cur.hp[0];
+        this.archers[1].hp = cur.hp[1];
+        this.updateHp(0, true);
+        this.updateHp(1, true);
+      }
+    } else this.startLocalRound();
   }
 
   // ── Round flow ────────────────────────────────────────────────────────────
-  private startRound() {
-    this.round++;
-    this.layout = generateArena((Math.random() * 2 ** 31) | 0);
+  private startLocalRound() {
+    const seed = (Math.random() * 2 ** 31) | 0;
+    this.setupRound({ round: this.round + 1, seed, startAt: this.nowMs() + 1150, scores: this.scores });
+  }
+
+  /** MatchView: a round begins (from the host in online play). */
+  roundStart(info: RoundInfo) {
+    this.setupRound(info);
+  }
+
+  private setupRound(info: RoundInfo) {
+    this.round = info.round;
+    this.scores = [...info.scores] as [number, number];
+    this.updateScore();
+    this.layout = generateArena(info.seed);
     this.env = envFor(this.layout);
     this.bg.setTexture(this.layout.background);
     this.bg.setDisplaySize(GAME_W * 1.02, GAME_H * 1.02);
     this.buildArena();
     this.arrows.forEach((a) => this.destroyArrow(a));
     this.arrows = [];
+    this.birdSprites.forEach((s) => s.destroy());
+    this.birdSprites.clear();
+    this.birdsDown.clear();
+    this.birdSpecs = birdSchedule(info.seed);
+    this.ending = null;
     this.archers.forEach((a, i) => {
       a.respawn({ x: this.layout.platforms[i].x, y: this.layout.surfaces[i] });
-      this.updateHp(i as 0 | 1, true);
+      this.updateHp(i as Seat, true);
     });
-    this.ai.reset();
+    this.ai?.reset();
     this.updateWind();
     this.roundLive = false;
-    // Gate on the scene clock, not the banner tween: tweens run on the real frame clock, so
-    // game state tied to them can't be stepped deterministically (tests, future netcode).
+    this.roundPending = true;
+    this.roundStartAt = info.startAt;
     this.banner(`ROUND ${this.round}`, CSS.white);
-    this.time.delayedCall(1150, () => {
-      if (!this.matchOver) this.roundLive = true;
-    });
   }
 
   private buildArena() {
@@ -139,30 +253,18 @@ export class GameScene extends Phaser.Scene {
     const L = this.layout;
     const rectImage = (key: string, r: { x: number; y: number; w: number; h: number }) =>
       this.add.image(sx(r.x), sy(r.y), key).setDisplaySize(r.w * PPU, r.h * PPU);
-    // pillar first so the platforms draw over its top
     this.arenaLayer.add(rectImage('platform_pillar', L.pillar));
     L.platforms.forEach((p) => {
-      // drop shadow under the plank
       this.arenaLayer.add(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25));
       this.arenaLayer.add(rectImage('platform_top', { ...p, h: p.h * 1.08 }));
     });
     L.crates.forEach((cr) => this.arenaLayer.add(rectImage('crate', cr)));
   }
 
-  private banner(text: string, color: string, done?: () => void) {
+  private banner(text: string, color: string) {
     const t = this.add.text(GAME_W / 2, GAME_H * 0.42, text, gameLabel(110, color)).setOrigin(0.5).setDepth(60).setScale(0.4).setAlpha(0);
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 280, ease: 'Back.Out' });
-    this.tweens.add({
-      targets: t,
-      alpha: 0,
-      scale: 1.15,
-      delay: 900,
-      duration: 260,
-      onComplete: () => {
-        t.destroy();
-        done?.();
-      },
-    });
+    this.tweens.add({ targets: t, alpha: 0, scale: 1.15, delay: 900, duration: 260, onComplete: () => t.destroy() });
   }
 
   // ── Input ─────────────────────────────────────────────────────────────────
@@ -178,82 +280,198 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => this.openPause());
   }
 
+  private canAct() {
+    return this.roundLive && !this.paused && !this.matchOver && !this.netBlocked && !this.ending;
+  }
+
   private playerPress() {
-    if (!this.roundLive || this.paused || this.matchOver) return;
-    if (this.archers[0].beginCharge()) Sfx.startDraw();
+    if (!this.canAct()) return;
+    if (this.me.beginCharge()) {
+      Sfx.startDraw();
+      this.match?.localCharge(true);
+    }
   }
 
   private playerRelease() {
-    if (!this.archers[0].charging) return;
-    if (!this.roundLive || this.paused) {
-      this.archers[0].cancelCharge();
+    if (!this.me.charging) return;
+    if (!this.canAct()) {
+      this.me.cancelCharge();
       Sfx.cancelDraw();
+      this.match?.localCharge(false);
       return;
     }
-    this.fire(0);
+    this.fire(this.mySeat);
   }
 
-  private fire(i: 0 | 1) {
-    const shot = this.archers[i].release();
+  private fire(seat: Seat) {
+    const shot = this.archers[seat].release();
     if (!shot) return;
-    if (i === 0) {
+    let shotId = `${seat}-${this.round}-${++this.shotSeq}`;
+    if (this.match && seat === this.mySeat) {
+      const id = this.match.localFire(shot.origin, shot.vel);
+      if (!id) return;
+      shotId = id;
+    }
+    if (seat === this.mySeat) {
       this.stats.shots++;
       Sfx.release(shot.power);
       Sfx.vibrate(15);
     } else {
       Sfx.release(shot.power * 0.7);
     }
-    const sprite = this.add.image(sx(shot.origin.x), sy(shot.origin.y), 'arrow').setDepth(25);
+    this.spawnArrow(seat, shotId, shot.origin, shot.vel, this.nowMs(), 0);
+  }
+
+  private spawnArrow(seat: Seat, shotId: string, origin: Vec, vel: Vec, firedAt: number, fastForwardMs: number) {
+    const sprite = this.add.image(sx(origin.x), sy(origin.y), 'arrow').setDepth(25);
     sprite.setDisplaySize(ARROW.length * PPU, (ARROW.length * PPU * 47) / 320);
     const trail = this.add.graphics().setDepth(24);
-    this.arrows.push({ pos: shot.origin, vel: shot.vel, owner: i, age: 0, stuck: false, stuckAge: 0, sprite, trail, history: [] });
+    const a: ArrowState = { pos: { ...origin }, vel: { ...vel }, seat, shotId, firedAt, age: 0, stuck: false, stuckAge: 0, sprite, trail, history: [] };
+    // Catch a remote arrow up to where it is "now" (latency), so it lands in sync.
+    for (let t = 0; t < fastForwardMs / 1000; t += SIM_DT) {
+      step(a.pos, a.vel, this.env, SIM_DT);
+      a.age += SIM_DT;
+    }
+    this.arrows.push(a);
+  }
+
+  // ── MatchView (online) ────────────────────────────────────────────────────
+  remoteCharge(seat: Seat, on: boolean) {
+    const a = this.archers[seat];
+    if (on) a.beginCharge();
+    else a.cancelCharge();
+  }
+
+  remoteFire(msg: FireMsg, ageMs: number) {
+    this.archers[msg.seat].playRelease();
+    Sfx.release(0.7);
+    this.spawnArrow(msg.seat, msg.shotId, msg.origin, msg.vel, msg.firedAt, ageMs);
+  }
+
+  hit(msg: HitMsg) {
+    const victim = this.archers[msg.victim];
+    victim.hp = msg.hp[msg.victim];
+    this.archers[1 - msg.victim].hp = msg.hp[1 - msg.victim];
+    this.updateHp(0);
+    this.updateHp(1);
+    const shooterSeat = Number(msg.shotId.split('-')[0]) as Seat;
+    if (shooterSeat === this.mySeat && msg.victim === this.oppSeat) {
+      this.stats.hits++;
+      if (msg.zone === 'head') this.stats.headshots++;
+    }
+    const at = victim.zones().body;
+    this.hitFeedback({ x: at.x, y: at.y + 0.2 }, msg.dmg, msg.zone === 'head');
+    if (msg.killed && !victim.dead) {
+      victim.die({ x: msg.victim === 0 ? -1 : 1, y: 0 });
+      this.roundLive = false;
+      this.cameras.main.shake(300, 0.01);
+    }
+  }
+
+  roundEnd(info: { scores: [number, number]; draw: boolean; nextAt: number }) {
+    this.scores = [...info.scores] as [number, number];
+    this.updateScore(true);
+    if (info.draw) this.banner('DRAW', CSS.gold);
+    else Sfx.point();
+  }
+
+  matchEnd(r: MatchResultInfo) {
+    this.finishMatch({
+      won: r.winner === this.mySeat,
+      draw: r.winner === null,
+      reason: r.reason,
+      matchId: r.matchId,
+      seatScores: r.scores,
+    });
+  }
+
+  opponentStatus(state: 'here' | 'reconnecting', secondsLeft: number) {
+    if (state === 'here') return this.setStatus(null);
+    this.setStatus(`Opponent reconnecting… ${secondsLeft}`);
+  }
+
+  selfConnection(state: ConnectionState) {
+    if (state === 'reconnecting') this.setStatus('Connection lost — reconnecting…');
+    else if (state === 'online') this.setStatus(null);
+  }
+
+  rematch() {
+    /* handled on the result screen */
+  }
+
+  private setStatus(text: string | null) {
+    this.netBlocked = text !== null;
+    this.statusBg.setVisible(text !== null);
+    this.statusText.setVisible(text !== null).setText(text ?? '');
+    if (text !== null && this.me.charging) {
+      this.me.cancelCharge();
+      Sfx.cancelDraw();
+    }
   }
 
   // ── Main loop ─────────────────────────────────────────────────────────────
   update(_time: number, deltaMs: number) {
-    if (this.paused) return;
+    this.lastFrameAt = performance.now();
+    if (this.paused && this.mode !== 'online') return;
     const dt = Math.min(deltaMs / 1000, 1 / 20);
+    this.simulate(dt);
+    this.renderArrows(dt);
+    this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
+    this.updateChargeHud();
+    this.drawPreview();
+    this.hpBars.forEach((_, i) => this.animateHp(i as Seat, dt));
+  }
+
+  /**
+   * Game logic (round start, sway/charge, AI, arrows and hits). Normally run per frame; in an
+   * online match whose rendering stalls (hidden or throttled tab) the network tick runs it instead —
+   * otherwise a host in a background tab would stop refereeing and freeze the match.
+   */
+  private simulate(dt: number) {
+    const now = this.nowMs();
+    if (this.roundPending && !this.matchOver && now >= this.roundStartAt) {
+      this.roundPending = false;
+      this.roundLive = true;
+    }
     this.archers.forEach((a) => a.update(dt));
-    if (this.roundLive && !this.matchOver) this.ai.update(dt);
+    if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.mode === 'online') && !this.netBlocked) this.ai.update(dt);
 
     this.accumulator += dt;
     while (this.accumulator >= SIM_DT) {
       this.stepArrows(SIM_DT);
       this.accumulator -= SIM_DT;
     }
-    this.renderArrows(dt);
-    this.updateBirds(dt);
-    this.updateChargeHud();
-    this.drawPreview();
-    this.hpBars.forEach((_, i) => this.animateHp(i as 0 | 1, dt));
+    // Local referee: close the draw window (cpu/bot).
+    if (!this.match && this.ending && now >= this.ending.closesAt) this.closeLocalRound();
   }
 
   private stepArrows(dt: number) {
+    const roundT = (this.nowMs() - this.roundStartAt) / 1000;
     for (const a of this.arrows) {
       if (a.stuck) continue;
       a.age += dt;
       const prev = { ...a.pos };
       step(a.pos, a.vel, this.env, dt);
 
-      // candidates: archers' zones, birds, solids — earliest contact wins
       let bestT = Infinity;
       let resolve: (() => void) | null = null;
-
       this.archers.forEach((archer, idx) => {
         if (archer.dead) return;
-        if (idx === a.owner && a.age < ARROW.grace) return;
+        if (idx === a.seat && a.age < ARROW.grace) return;
         const hit = segmentZones(prev, a.pos, archer.zones());
         if (hit && hit.t < bestT) {
           bestT = hit.t;
-          resolve = () => this.onArcherHit(a, idx as 0 | 1, hit.zone, prev);
+          resolve = () => this.onArcherHit(a, idx as Seat, hit.zone, prev);
         }
       });
-      for (const b of this.birds) {
-        if (!b.alive) continue;
-        const t = segmentCircle(prev, a.pos, b.pos, 0.32);
+      for (const b of this.birdSpecs) {
+        if (this.birdsDown.has(b.id)) continue;
+        const p = birdPos(b, roundT);
+        if (!p) continue;
+        const t = segmentCircle(prev, a.pos, p, BIRD_RADIUS);
         if (t >= 0 && t < bestT) {
           bestT = t;
-          resolve = () => this.onBirdHit(a, b);
+          resolve = () => this.onBirdHit(a, b, p);
         }
       }
       const ts = firstSolid(prev, a.pos, this.layout.solids);
@@ -278,7 +496,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       a.sprite.setPosition(sx(a.pos.x), sy(a.pos.y));
-      a.sprite.setRotation(Math.atan2(-a.vel.y, a.vel.x));
+      a.sprite.setRotation(Math.atan2(-a.vel.y, a.vel.x * viewSign()));
       a.history.push({ ...a.pos });
       if (a.history.length > 10) a.history.shift();
       a.trail.clear();
@@ -298,29 +516,76 @@ export class GameScene extends Phaser.Scene {
   private stick(a: ArrowState, at: Vec) {
     a.stuck = true;
     a.pos = at;
-    // bury the tip a little
     const d = Math.hypot(a.vel.x, a.vel.y) || 1;
     a.sprite.setPosition(sx(at.x + (a.vel.x / d) * 0.18), sy(at.y + (a.vel.y / d) * 0.18));
     Sfx.thud();
     this.puff(at, 'dust', 0.6);
   }
 
-  private onArcherHit(a: ArrowState, victimIdx: 0 | 1, zone: ZoneName, prev: Vec) {
-    const victim = this.archers[victimIdx];
-    const dmg = zone === 'head' ? DAMAGE.head : zone === 'body' ? DAMAGE.body : DAMAGE.limb;
-    a.age = Infinity; // arrow is consumed
-    if (a.owner === 0 && victimIdx === 1) this.stats.hits++;
-    const killed = victim.takeDamage(dmg);
-    this.updateHp(victimIdx);
+  private onArcherHit(a: ArrowState, victimSeat: Seat, zone: ZoneName, prev: Vec) {
+    a.age = Infinity; // the arrow is consumed either way
     const at = { x: (prev.x + a.pos.x) / 2, y: (prev.y + a.pos.y) / 2 };
-    this.puff(at, 'hit_burst', 0.9);
-    this.damageNumber(at, dmg, zone === 'head');
 
-    if (zone === 'head') {
+    if (this.match) {
+      // Online: the host referees. Show the impact now; damage arrives with HIT (G4).
+      this.puff(at, 'hit_burst', 0.9);
+      this.match.reportHit(a.shotId, victimSeat, zone);
+      return;
+    }
+
+    // Local referee (cpu/bot).
+    const victim = this.archers[victimSeat];
+    if (this.ending && a.firedAt > this.ending.at) {
+      this.puff(at, 'hit_burst', 0.6); // fired after the round was decided: no damage (G1)
+      return;
+    }
+    const dmg = zone === 'head' ? DAMAGE.head : zone === 'body' ? DAMAGE.body : DAMAGE.limb;
+    if (a.seat === this.mySeat && victimSeat === this.oppSeat) {
+      this.stats.hits++;
+      if (zone === 'head') this.stats.headshots++;
+    }
+    const killed = victim.takeDamage(dmg);
+    this.updateHp(victimSeat);
+    this.hitFeedback(at, dmg, zone === 'head');
+    if (!killed) return;
+
+    victim.die(a.vel);
+    this.roundLive = false;
+    this.cameras.main.shake(300, 0.01);
+    if (!this.ending) {
+      const now = this.nowMs();
+      this.ending = { victim: victimSeat, at: now, closesAt: now + DRAW_WINDOW_MS, second: null };
+      if (this.me.charging) this.me.cancelCharge();
+    } else if (victimSeat !== this.ending.victim) {
+      this.ending.second = victimSeat;
+    }
+  }
+
+  private closeLocalRound() {
+    const e = this.ending!;
+    this.ending = null;
+    const draw = e.second !== null;
+    if (!draw) this.scores[(1 - e.victim) as Seat]++;
+    this.updateScore(!draw);
+    if (draw) this.banner('DRAW', CSS.gold);
+    else Sfx.point();
+    const winner = this.scores.findIndex((s) => s >= MATCH.scoreToWin);
+    if (winner >= 0) {
+      this.time.delayedCall(800, () =>
+        this.finishMatch({ won: winner === this.mySeat, draw: false, reason: 'score', seatScores: this.scores }),
+      );
+    } else {
+      this.time.delayedCall(Math.max(500, MATCH.respawnDelay * 1000 - DRAW_WINDOW_MS), () => !this.matchOver && this.startLocalRound());
+    }
+  }
+
+  private hitFeedback(at: Vec, dmg: number, head: boolean) {
+    this.puff(at, 'hit_burst', 0.9);
+    this.damageNumber(at, dmg, head);
+    if (head) {
       Sfx.headshot();
       Sfx.vibrate(80);
       this.cameras.main.shake(260, 0.012);
-      if (a.owner === 0) this.stats.headshots++;
       const t = this.add.text(GAME_W / 2, GAME_H * 0.3, 'HEADSHOT!', gameLabel(90, CSS.gold)).setOrigin(0.5).setDepth(61).setScale(0.3);
       this.tweens.add({ targets: t, scale: 1, duration: 220, ease: 'Back.Out' });
       this.tweens.add({ targets: t, alpha: 0, y: t.y - 40, delay: 700, duration: 300, onComplete: () => t.destroy() });
@@ -329,55 +594,41 @@ export class GameScene extends Phaser.Scene {
       Sfx.vibrate(30);
       this.cameras.main.shake(140, 0.005);
     }
-
-    if (killed) {
-      victim.die(a.vel);
-      this.roundLive = false;
-      const shooter = this.archers[a.owner === victimIdx ? 1 - victimIdx : a.owner];
-      shooter.score++;
-      this.scoreText.setText(`${this.archers[0].score}  :  ${this.archers[1].score}`);
-      this.tweens.add({ targets: this.scoreText, scale: 1.35, duration: 120, yoyo: true });
-      Sfx.point();
-      this.cameras.main.shake(300, 0.01);
-      if (shooter.score >= MATCH.scoreToWin) {
-        this.time.delayedCall(1200, () => this.endMatch());
-      } else {
-        this.time.delayedCall(MATCH.respawnDelay * 1000, () => !this.matchOver && this.startRound());
-      }
-    }
   }
 
-  private onBirdHit(a: ArrowState, b: Bird) {
+  private onBirdHit(a: ArrowState, b: BirdSpec, p: Vec) {
     a.age = Infinity;
-    b.alive = false;
+    this.birdsDown.add(b.id);
     Sfx.bird();
-    this.puff(b.pos, 'smoke', 0.5);
-    this.tweens.add({ targets: b.sprite, angle: b.vx > 0 ? 160 : -160, y: sy(-6), alpha: 0.2, duration: 900, ease: 'Quad.In', onComplete: () => b.sprite.destroy() });
+    this.puff(p, 'smoke', 0.5);
+    const s = this.birdSprites.get(b.id);
+    if (s) {
+      this.birdSprites.delete(b.id);
+      this.tweens.add({ targets: s, angle: b.dir * viewSign() > 0 ? 160 : -160, y: sy(-6), alpha: 0.2, duration: 900, ease: 'Quad.In', onComplete: () => s.destroy() });
+    }
   }
 
-  private updateBirds(dt: number) {
-    this.birdTimer -= dt;
-    if (this.birdTimer <= 0 && this.roundLive && this.birds.length < 2) {
-      this.birdTimer = rand(6, 12);
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const pos = { x: -dir * 11, y: rand(2.2, 4.4) };
-      const sprite = this.add.image(sx(pos.x), sy(pos.y), 'bird').setDepth(18).setDisplaySize(0.8 * PPU, 0.62 * PPU);
-      sprite.setFlipX(dir < 0); // art faces right
-      this.birds.push({ pos, vx: dir * rand(2, 3.2), sprite, alive: true, t: Math.random() * 6 });
-    }
-    for (const b of this.birds) {
-      if (!b.alive) continue;
-      b.t += dt;
-      b.pos.x += b.vx * dt;
-      b.pos.y += Math.sin(b.t * 3) * 0.3 * dt;
-      b.sprite.setPosition(sx(b.pos.x), sy(b.pos.y));
-      b.sprite.scaleY = Math.abs(b.sprite.scaleX) * (0.62 / 0.8) * (0.85 + 0.15 * Math.sin(b.t * 14));
-      if (Math.abs(b.pos.x) > 12) {
-        b.alive = false;
-        b.sprite.destroy();
+  /** Birds are a pure function of round time, so they match on both phones online. */
+  private updateBirds(roundT: number) {
+    for (const b of this.birdSpecs) {
+      if (this.birdsDown.has(b.id)) continue;
+      const p = this.roundLive || this.ending ? birdPos(b, roundT) : null;
+      let s = this.birdSprites.get(b.id);
+      if (!p) {
+        if (s) {
+          s.destroy();
+          this.birdSprites.delete(b.id);
+        }
+        continue;
       }
+      if (!s) {
+        s = this.add.image(0, 0, 'bird').setDepth(18).setDisplaySize(0.8 * PPU, 0.62 * PPU);
+        s.setFlipX(b.dir * viewSign() < 0); // art faces right
+        this.birdSprites.set(b.id, s);
+      }
+      s.setPosition(sx(p.x), sy(p.y));
+      s.scaleY = Math.abs(s.scaleX) * (0.62 / 0.8) * (0.85 + 0.15 * Math.sin((roundT - b.spawnAt) * 14));
     }
-    this.birds = this.birds.filter((b) => b.alive || b.sprite.active);
   }
 
   // ── FX ────────────────────────────────────────────────────────────────────
@@ -396,11 +647,10 @@ export class GameScene extends Phaser.Scene {
 
   private drawPreview() {
     this.preview.clear();
-    const me = this.archers[0];
+    const me = this.me;
     if (!settings.aimAssist || !me.charging || me.dead) return;
     const vel = velocityFor(me.aimDeg, me.facing, speedForCharge(me.charge01));
-    const bow = me.bowPoint();
-    const pts = tracePath(bow, vel, this.env, this.layout.solids, 0.9, 5);
+    const pts = tracePath(me.bowPoint(), vel, this.env, this.layout.solids, 0.9, 5);
     pts.forEach((p, i) => {
       if (i === 0) return;
       const k = 1 - i / pts.length;
@@ -414,18 +664,18 @@ export class GameScene extends Phaser.Scene {
     const depth = 50;
     makeIconButton(this, 70, 66, 'pause', 80, () => this.openPause()).setDepth(depth);
 
-    const card = (i: 0 | 1) => {
-      const right = i === 1;
+    // Left card = me, right card = opponent, whatever the seats.
+    const card = (seat: Seat, right: boolean) => {
       const x0 = right ? GAME_W - 140 - 440 : 140;
       const g = this.add.graphics().setDepth(depth);
       g.fillStyle(0x000000, 0.3).fillRoundedRect(x0, 26 + 5, 440, 84, 42);
       g.fillStyle(COLORS.ink, 0.85).fillRoundedRect(x0, 26, 440, 84, 42);
-      g.lineStyle(3, i === 0 ? COLORS.gold : COLORS.gem, 0.6).strokeRoundedRect(x0, 26, 440, 84, 42);
-      const archer = this.archers[i];
+      g.lineStyle(3, right ? COLORS.gem : COLORS.gold, 0.6).strokeRoundedRect(x0, 26, 440, 84, 42);
+      const archer = this.archers[seat];
       const avX = right ? x0 + 440 - 46 : x0 + 46;
-      this.add.circle(avX, 68, 36, i === 0 ? COLORS.gold : COLORS.gem).setDepth(depth);
+      this.add.circle(avX, 68, 36, right ? COLORS.gem : COLORS.gold).setDepth(depth);
       this.add.image(avX, 68, CHARACTERS[archer.character].avatar).setDisplaySize(64, 64).setDepth(depth);
-      const name = i === 0 ? 'YOU' : `CPU · ${this.data0.difficulty.toUpperCase()}`;
+      const name = right ? this.opponentLabel() : 'YOU';
       const nameX = right ? x0 + 440 - 96 : x0 + 96;
       this.add.text(nameX, 50, name, gameLabel(26)).setOrigin(right ? 1 : 0, 0.5).setDepth(depth);
       const barX = right ? x0 + 34 : x0 + 96;
@@ -433,12 +683,11 @@ export class GameScene extends Phaser.Scene {
       barBg.fillStyle(0x0f1421, 1).fillRoundedRect(barX, 76, 310, 22, 11);
       const fill = this.add.graphics().setDepth(depth);
       const text = this.add.text(right ? barX + 6 : barX + 310 - 6, 87, '100', bodyText(16, CSS.white, 800)).setOrigin(right ? 0 : 1, 0.5).setDepth(depth + 1);
-      this.hpBars[i] = { fill, text, shown: MAX_HP, barX, right };
+      this.hpBars[seat] = { fill, text, shown: MAX_HP, barX, right };
     };
-    card(0);
-    card(1);
+    card(this.mySeat, false);
+    card(this.oppSeat, true);
 
-    // centre score pill
     const g = this.add.graphics().setDepth(depth);
     g.fillStyle(0x000000, 0.3).fillRoundedRect(GAME_W / 2 - 130, 22 + 5, 260, 92, 46);
     g.fillStyle(COLORS.ink, 0.9).fillRoundedRect(GAME_W / 2 - 130, 22, 260, 92, 46);
@@ -446,11 +695,9 @@ export class GameScene extends Phaser.Scene {
     this.scoreText = this.add.text(GAME_W / 2, 64, '0  :  0', gameLabel(58)).setOrigin(0.5).setDepth(depth);
     this.add.text(GAME_W / 2, 132, `FIRST TO ${MATCH.scoreToWin}`, bodyText(18, CSS.tertiary, 800)).setOrigin(0.5).setDepth(depth);
 
-    // wind
     this.windIcon = this.add.image(GAME_W / 2 - 60, 172, 'wind_arrow').setDepth(depth).setDisplaySize(52, 36);
     this.windText = this.add.text(GAME_W / 2 - 24, 172, '', plainLabel(26)).setOrigin(0, 0.5).setDepth(depth);
 
-    // charge meter (bottom-right)
     const mx = GAME_W - 80 - 380;
     const my = GAME_H - 86;
     const m = this.add.graphics().setDepth(depth);
@@ -461,7 +708,6 @@ export class GameScene extends Phaser.Scene {
     this.chargeAt = { x: mx, y: my };
     this.chargeLabel = this.add.text(mx + 190, my - 1, 'HOLD TO DRAW', gameLabel(26)).setOrigin(0.5).setDepth(depth + 1);
 
-    // fire button (bottom-left thumb target)
     this.fireBtn = this.add.container(150, GAME_H - 150).setDepth(depth);
     const ring = this.add.circle(0, 6, 92, 0x000000, 0.35);
     const disc = this.add.circle(0, 0, 92, COLORS.ink, 0.85).setStrokeStyle(5, COLORS.gold, 0.8);
@@ -475,97 +721,141 @@ export class GameScene extends Phaser.Scene {
     });
     disc.on('pointerup', () => this.fireBtn.setScale(1));
     disc.on('pointerout', () => this.fireBtn.setScale(1));
+
+    // Connection banner (opponent reconnecting / we are reconnecting).
+    this.statusBg = this.add.rectangle(GAME_W / 2, GAME_H * 0.62, 880, 96, COLORS.ink, 0.9).setDepth(70).setStrokeStyle(3, COLORS.gold, 0.6).setVisible(false);
+    this.statusText = this.add.text(GAME_W / 2, GAME_H * 0.62, '', gameLabel(40)).setOrigin(0.5).setDepth(71).setVisible(false);
+  }
+
+  private opponentLabel() {
+    const o = this.opponent;
+    return this.mode === 'cpu' ? o.name : `${o.name} · LV ${o.level}`;
+  }
+
+  private updateScore(pop = false) {
+    this.scoreText.setText(`${this.scores[this.mySeat]}  :  ${this.scores[this.oppSeat]}`);
+    if (pop) this.tweens.add({ targets: this.scoreText, scale: 1.35, duration: 120, yoyo: true });
   }
 
   private updateWind() {
     const w = this.layout.wind;
     const strength = Math.abs(w);
-    this.windIcon.setFlipX(w < 0);
+    this.windIcon.setFlipX(w * viewSign() < 0);
     this.windIcon.setAlpha(strength < 0.5 ? 0.35 : 1);
     this.windText.setText(strength < 0.5 ? 'CALM' : `WIND ${strength.toFixed(1)}`);
     const grav = this.layout.gravityMultiplier;
     if (grav < 0.75 || grav > 1.25) this.windText.setText(`${this.windText.text}  ·  ${grav < 1 ? 'LOW' : 'HIGH'} GRAVITY`);
   }
 
-  private updateHp(i: 0 | 1, instant = false) {
-    const bar = this.hpBars[i];
+  private updateHp(seat: Seat, instant = false) {
+    const bar = this.hpBars[seat];
     if (!bar) return;
-    if (instant) bar.shown = this.archers[i].hp;
-    bar.text.setText(String(this.archers[i].hp));
-    this.drawHp(i);
+    if (instant) bar.shown = this.archers[seat].hp;
+    bar.text.setText(String(this.archers[seat].hp));
+    this.drawHp(seat);
   }
 
-  private animateHp(i: 0 | 1, dt: number) {
-    const bar = this.hpBars[i];
-    const target = this.archers[i].hp;
+  private animateHp(seat: Seat, dt: number) {
+    const bar = this.hpBars[seat];
+    const target = this.archers[seat].hp;
     if (Math.abs(bar.shown - target) < 0.5) return;
     bar.shown += (target - bar.shown) * Math.min(1, dt * 10);
-    this.drawHp(i);
+    this.drawHp(seat);
   }
 
-  private drawHp(i: 0 | 1) {
-    const bar = this.hpBars[i];
-    const meta = bar;
+  private drawHp(seat: Seat) {
+    const bar = this.hpBars[seat];
     const pct = Math.max(0, bar.shown / MAX_HP);
     bar.fill.clear();
     if (pct <= 0) return;
     const w = Math.max(22, 310 * pct);
     bar.fill.fillStyle(hpColor(pct), 1);
-    bar.fill.fillRoundedRect(meta.right ? meta.barX + 310 - w : meta.barX, 76, w, 22, 11);
-    bar.fill.fillStyle(0xffffff, 0.25).fillRoundedRect(meta.right ? meta.barX + 310 - w + 4 : meta.barX + 4, 79, w - 8, 6, 3);
+    bar.fill.fillRoundedRect(bar.right ? bar.barX + 310 - w : bar.barX, 76, w, 22, 11);
+    bar.fill.fillStyle(0xffffff, 0.25).fillRoundedRect(bar.right ? bar.barX + 310 - w + 4 : bar.barX + 4, 79, w - 8, 6, 3);
   }
 
   private updateChargeHud() {
-    const me = this.archers[0];
-    const meta = { mx: this.chargeAt.x, my: this.chargeAt.y };
+    const me = this.me;
     this.chargeFill.clear();
     if (me.charging) {
       const p = me.charge01;
-      const color = p < 0.5 ? Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(51, 184, 89), new Phaser.Display.Color(255, 217, 51), 100, p * 200)
-        : Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(255, 217, 51), new Phaser.Display.Color(242, 63, 63), 100, (p - 0.5) * 200);
-      const c = Phaser.Display.Color.GetColor(color.r, color.g, color.b);
+      const color =
+        p < 0.5
+          ? Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(51, 184, 89), new Phaser.Display.Color(255, 217, 51), 100, p * 200)
+          : Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(255, 217, 51), new Phaser.Display.Color(242, 63, 63), 100, (p - 0.5) * 200);
       const w = Math.max(40, 364 * p);
-      this.chargeFill.fillStyle(c, 1).fillRoundedRect(meta.mx + 8, meta.my - 22, w, 44, 22);
+      this.chargeFill.fillStyle(Phaser.Display.Color.GetColor(color.r, color.g, color.b), 1).fillRoundedRect(this.chargeAt.x + 8, this.chargeAt.y - 22, w, 44, 22);
       this.chargeLabel.setText(`${Math.round(p * 100)}%`);
     } else {
-      this.chargeLabel.setText(this.roundLive ? 'HOLD TO DRAW' : '');
+      this.chargeLabel.setText(this.roundLive && !this.netBlocked ? 'HOLD TO DRAW' : '');
     }
   }
 
-  // ── Pause / end ───────────────────────────────────────────────────────────
+  // ── Pause / leave / end ───────────────────────────────────────────────────
   private openPause() {
     if (this.paused || this.matchOver) return;
+    if (this.me.charging) {
+      this.me.cancelCharge();
+      Sfx.cancelDraw();
+    }
+    if (this.mode === 'online') {
+      // An online match can't be paused — the opponent keeps playing. Offer to leave.
+      this.paused = true;
+      confirm(
+        this,
+        'LEAVE MATCH?',
+        'The match keeps running while this is open.\nLeaving counts as a loss.',
+        'LEAVE',
+        () => this.leaveOnline(),
+        () => (this.paused = false),
+      );
+      return;
+    }
     this.paused = true;
-    this.archers[0].cancelCharge();
-    Sfx.cancelDraw();
-    // Freeze in-flight effects (corpse fall, banners) but not the modal's own open animation.
     const frozen = this.tweens.getTweens();
     frozen.forEach((t) => t.pause());
     const m = makeModal(this, 640, 520, 'PAUSED', () => {
       this.paused = false;
       frozen.forEach((t) => t.isPaused() && t.resume());
     });
-    m.content.add(this.add.text(0, m.headerY + 60, `Round ${this.round}  ·  ${this.archers[0].score} : ${this.archers[1].score}`, bodyText(24)).setOrigin(0.5));
+    m.content.add(this.add.text(0, m.headerY + 60, `Round ${this.round}  ·  ${this.scores[this.mySeat]} : ${this.scores[this.oppSeat]}`, bodyText(24)).setOrigin(0.5));
     m.content.add(makeButton(this, 0, 20, 360, 96, 'RESUME', () => m.close(), { skin: 'lime', icon: 'play' }));
-    m.content.add(makeButton(this, 0, 140, 360, 96, 'QUIT', () => {
-      this.matchOver = true;
-      this.scene.start('Menu');
-    }, { skin: 'danger', icon: 'exit' }));
+    m.content.add(
+      makeButton(this, 0, 140, 360, 96, 'QUIT', () => {
+        this.matchOver = true;
+        this.scene.start('Menu');
+      }, { skin: 'danger', icon: 'exit' }),
+    );
   }
 
-  private endMatch() {
+  private leaveOnline() {
+    if (this.matchOver) return;
+    const matchId = this.match!.matchId;
+    this.net!.leave();
+    this.net!.disconnect();
+    this.match!.dispose();
+    this.finishMatch({ won: false, draw: false, reason: 'abandon', matchId, seatScores: this.scores, dropOnline: true });
+  }
+
+  private finishMatch(r: { won: boolean; draw: boolean; reason: MatchEndReason; matchId?: string; seatScores: [number, number]; dropOnline?: boolean }) {
     if (this.matchOver) return;
     this.matchOver = true;
+    this.roundLive = false;
     const result: MatchResult = {
-      won: this.archers[0].score >= MATCH.scoreToWin,
-      scores: [this.archers[0].score, this.archers[1].score],
-      character: this.archers[0].character,
-      opponent: this.archers[1].character,
-      difficulty: this.data0.difficulty,
+      mode: this.mode,
+      won: r.won,
+      draw: r.draw,
+      reason: r.reason,
+      matchId: r.matchId,
+      scores: [r.seatScores[this.mySeat], r.seatScores[this.oppSeat]],
+      character: this.me.character,
+      opponent: { ...this.opponent, character: this.archers[this.oppSeat].character },
+      difficulty: this.d.difficulty,
       ...this.stats,
+      online: this.match && !r.dropOnline ? { match: this.match, net: this.net! } : undefined,
     };
     this.cameras.main.fadeOut(400, 10, 14, 28);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Result', result));
   }
-}
 
+}

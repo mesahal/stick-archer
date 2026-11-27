@@ -18,10 +18,23 @@ npm run dev        # http://localhost:5173
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload |
-| `npm test` | Vitest: arena generation, ballistics, AI solvability, economy |
+| `npm test` | Vitest (50 tests): arena, ballistics, AI, economy, networking, match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 | `npm run import-art` | Re-copy art from `../Assets` (crops and scales it; needs Python + Pillow) |
+
+## Online duels and accounts
+
+Design and edge cases: [`docs/ONLINE_AND_ACCOUNTS.md`](docs/ONLINE_AND_ACCOUNTS.md).
+
+- **Without any keys** (today): online duels run on a local server shared by browser tabs on this
+  machine. Open `http://localhost:5173/?profile=a` and `?profile=b` in two tabs and pick
+  **ONLINE DUEL** in both (`&autoplay=1` lets the computer play a side). Accounts show
+  "Cloud save is not set up".
+- **Firebase** (accounts + cloud save): copy `.env.example` to `.env.local` and fill in the web
+  config; deploy `firestore.rules`.
+- **Photon** (real internet play): the adapter is the remaining piece — it implements
+  `src/net/types.ts` `NetClient` with the Photon JS SDK.
 
 ## Controls
 
@@ -42,7 +55,9 @@ src/
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
-  scenes/              Boot (loading) · Menu · Game · Result
+  scenes/              Boot (loading) · Menu · Matchmaking · Game · Result
+  net/                 online duel: protocol, match referee, local room server (hub), client
+  account/             accounts + cloud save: merge rules, Firebase backend, account flow
   ui/                  theme tokens, widgets (buttons, modal, toggle, slider, badge), modals
   state/save.ts        profile/settings in localStorage, rewards, chests, XP curve
   audio/sfx.ts         Web Audio synth SFX + music (no audio files)
@@ -54,5 +69,6 @@ World units match Unity (metres, y up, camera 11 units tall) so formulas port 1:
 
 ## Not built yet
 
-Online PvP (Photon has a JavaScript SDK; needs the app ID), Android/iOS packaging (Capacitor),
-shop/IAP/ads, archer upgrades and tours. Not yet tested on a real phone.
+The Photon adapter (needs the App ID), a run against a real Firebase project, Android/iOS
+packaging (Capacitor; Google sign-in there needs the native plugin), shop/IAP/ads, archer upgrades
+and tours. Not yet tested on a real phone.

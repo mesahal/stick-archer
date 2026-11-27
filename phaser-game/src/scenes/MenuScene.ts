@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHARACTERS, CharacterId, Difficulty, GAME_H, GAME_W } from '../config';
 import { startMusic, unlockAudio } from '../audio/sfx';
 import { commitProfile, hasClaimableChest, onProfileChanged, profile } from '../state/save';
-import { openDailyRewards, openSettings } from '../ui/modals';
+import { openAccount, openDailyRewards, openSettings } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from '../ui/theme';
 import { makeButton, makeIconButton, makeProfileBadge, toast } from '../ui/widgets';
 import { Sfx } from '../audio/sfx';
@@ -31,6 +31,9 @@ export class MenuScene extends Phaser.Scene {
 
     // Header
     makeIconButton(this, 70, 66, 'gear', 84, () => openSettings(this));
+    // Account (guest / Google, cloud save).
+    const acct = makeIconButton(this, 170, 66, CHARACTERS[profile.character].avatar, 84, () => openAccount(this));
+    (acct.list[2] as Phaser.GameObjects.Image).setDisplaySize(64, 64);
     makeProfileBadge(this, GAME_W - 40, 66);
     const daily = makeButton(this, GAME_W - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: 'chest_hourly' });
     if (hasClaimableChest()) {
@@ -68,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     makeButton(this, cx, 712, 600, 132, 'PLAY', () => this.startMatch(), { skin: 'lime', size: 64, icon: 'play' });
-    makeButton(this, cx, 856, 600, 96, 'ONLINE DUEL', () => toast(this, 'Online duels are coming soon'), { skin: 'primary', size: 38, icon: 'globe' });
+    makeButton(this, cx, 856, 600, 96, 'ONLINE DUEL', () => this.go('Matchmaking'), { skin: 'primary', size: 38, icon: 'globe' });
 
     // Footer
     this.add.text(40, GAME_H - 30, 'v0.1 · Phaser build', bodyText(18, 'rgba(255,255,255,0.45)')).setOrigin(0, 0.5);
@@ -84,6 +87,11 @@ export class MenuScene extends Phaser.Scene {
       this.chipRedraws.forEach((fn) => fn());
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+
+    if (this.registry.get('abandonedLoss')) {
+      this.registry.set('abandonedLoss', false);
+      this.time.delayedCall(600, () => toast(this, 'Your last online match was left unfinished — counted as a loss'));
+    }
 
     if (!dailyShownThisSession && hasClaimableChest()) {
       dailyShownThisSession = true;
@@ -130,11 +138,13 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private startMatch() {
+    this.go('Game', { mode: 'cpu', difficulty: profile.difficulty, character: profile.character });
+  }
+
+  private go(scene: string, data?: object) {
     unlockAudio();
     startMusic();
     this.cameras.main.fadeOut(250, 10, 14, 28);
-    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () =>
-      this.scene.start('Game', { difficulty: profile.difficulty, character: profile.character }),
-    );
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(scene, data));
   }
 }

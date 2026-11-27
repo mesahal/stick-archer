@@ -1,0 +1,75 @@
+import type { CharacterId } from '../config';
+import type { Vec } from '../util/math';
+import type { ZoneName } from '../game/ballistics';
+
+/**
+ * Online duel wire protocol (docs/ONLINE_AND_ACCOUNTS.md §2). Bump PROTOCOL_VERSION on any
+ * incompatible change — players on different versions are never matched (edge case M4).
+ */
+export const PROTOCOL_VERSION = 'sa-1';
+
+/** Seconds a dropped player has to come back before forfeiting (C1–C5). */
+export const PLAYER_TTL_MS = 15_000;
+/** Seconds of searching before the (disguised) bot match starts (M1). */
+export const BOT_FALLBACK_MS = 10_000;
+/** Lead time between ROUND_START and the round going live, so both phones start together. */
+export const ROUND_LEAD_MS = 1_600;
+/** After the first kill, arrows already in flight may still land; a second kill in this window is a draw (G1). */
+export const DRAW_WINDOW_MS = 1_500;
+/** Rematch offers expire after this (P3). */
+export const REMATCH_TIMEOUT_MS = 15_000;
+/** Shots faster than this or closer together than this are rejected by the host (G5). */
+export const MAX_SHOT_SPEED = 18.05;
+export const MIN_SHOT_INTERVAL_MS = 250;
+
+export interface PeerProfile {
+  uid: string;
+  name: string;
+  level: number;
+  character: CharacterId;
+}
+
+/** Seat 0 is the left platform in canonical (host) coordinates; seat 1 the right. */
+export type Seat = 0 | 1;
+
+export type NetMsg =
+  | { t: 'hello'; profile: PeerProfile; proto: string }
+  | { t: 'roundStart'; round: number; seed: number; startAt: number; scores: [number, number] }
+  | { t: 'charge'; seat: Seat; on: boolean; round: number }
+  | { t: 'fire'; seat: Seat; shotId: string; origin: Vec; vel: Vec; firedAt: number; round: number }
+  | { t: 'hit'; shotId: string; victim: Seat; zone: ZoneName; dmg: number; hp: [number, number]; killed: boolean; round: number }
+  | { t: 'roundEnd'; round: number; scores: [number, number]; draw: boolean; nextAt: number }
+  | { t: 'matchEnd'; winner: Seat | null; reason: MatchEndReason; scores: [number, number]; matchId: string }
+  | { t: 'rematch'; seat: Seat; action: 'request' | 'accept' | 'decline' };
+
+export type MatchEndReason = 'score' | 'forfeit' | 'abandon';
+
+/** Authoritative match state kept in room properties so a rejoining player can resync (C3, C7). */
+export interface RoomMatchState {
+  matchId: string;
+  phase: 'waiting' | 'countdown' | 'live' | 'ending' | 'over';
+  round: number;
+  seed: number;
+  startAt: number;
+  scores: [number, number];
+  hp: [number, number];
+  winner: Seat | null;
+  reason: MatchEndReason | null;
+  /** uid per seat — a rejoiner finds its seat by uid. */
+  seats: [string, string];
+}
+
+/** Host-side sanity check on a FIRE message (G5). Returns a reason string when rejected. */
+export function validateFire(
+  msg: Extract<NetMsg, { t: 'fire' }>,
+  bow: Vec,
+  lastShotAt: number | undefined,
+  round: number,
+): string | null {
+  if (msg.round !== round) return 'stale round';
+  const speed = Math.hypot(msg.vel.x, msg.vel.y);
+  if (!Number.isFinite(speed) || speed > MAX_SHOT_SPEED) return 'too fast';
+  if (Math.hypot(msg.origin.x - bow.x, msg.origin.y - bow.y) > 0.6) return 'origin not at bow';
+  if (lastShotAt !== undefined && msg.firedAt - lastShotAt < MIN_SHOT_INTERVAL_MS) return 'too frequent';
+  return null;
+}

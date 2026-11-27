@@ -17,10 +17,18 @@ export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.mi
 export const rand = (lo: number, hi: number, r: () => number = Math.random) => lo + (hi - lo) * r();
 export const DEG = Math.PI / 180;
 
+/**
+ * Render transform. Online, the simulation always runs in canonical (host) coordinates — seat 0
+ * on the left — and the guest's screen is mirrored so every player sees themselves on the left.
+ */
+export const view = { mirror: false };
+/** +1, or −1 when the view is mirrored: multiply a world-space x direction by this to draw it. */
+export const viewSign = () => (view.mirror ? -1 : 1);
+
 /** World units (y up, origin centre) → screen pixels. */
-export const sx = (x: number) => GAME_W / 2 + x * PPU;
+export const sx = (x: number) => GAME_W / 2 + x * viewSign() * PPU;
 export const sy = (y: number) => GAME_H / 2 - y * PPU;
-export const toWorldX = (px: number) => (px - GAME_W / 2) / PPU;
+export const toWorldX = (px: number) => ((px - GAME_W / 2) / PPU) * viewSign();
 export const toWorldY = (py: number) => (GAME_H / 2 - py) / PPU;
 
 export interface Vec { x: number; y: number }

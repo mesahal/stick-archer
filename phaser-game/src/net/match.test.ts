@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import { MATCH } from '../config';
+import { MatchResultInfo, MatchView, OnlineMatch } from './match';
+import { DRAW_WINDOW_MS, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION, ROUND_LEAD_MS, Seat } from './protocol';
+import { makeNet } from './testkit';
+
+const BOWS = { 0: { x: -5, y: 0 }, 1: { x: 5, y: 0 } };
+
+class FakeView implements MatchView {
+  log: string[] = [];
+  rounds: { round: number; seed: number; scores: [number, number] }[] = [];
+  hits: { victim: Seat; hp: [number, number]; killed: boolean }[] = [];
+  fires: string[] = [];
+  result: MatchResultInfo | null = null;
+  ends: { scores: [number, number]; draw: boolean }[] = [];
+  opp: string[] = [];
+  rematchStates: string[] = [];
+  roundStart(i: { round: number; seed: number; startAt: number; scores: [number, number] }) {
+    this.rounds.push(i);
+  }
+  remoteCharge() {}
+  remoteFire(msg: { shotId: string }) {
+    this.fires.push(msg.shotId);
+  }
+  hit(m: { victim: Seat; hp: [number, number]; killed: boolean }) {
+    this.hits.push(m);
+  }
+  roundEnd(i: { scores: [number, number]; draw: boolean }) {
+    this.ends.push(i);
+  }
+  matchEnd(r: MatchResultInfo) {
+    this.result = r;
+  }
+  opponentStatus(s: string) {
+    if (this.opp[this.opp.length - 1] !== s) this.opp.push(s);
+  }
+  selfConnection() {}
+  rematch(s: string) {
+    this.rematchStates.push(s);
+  }
+}
+
+const profile = (uid: string): PeerProfile => ({ uid, name: uid.toUpperCase(), level: 3, character: 'adventurer' });
+
+async function setup() {
+  const net = makeNet();
+  const a = net.client();
+  const b = net.client();
+  await Promise.all([a.connect('host'), b.connect('guest'), net.step(100)]);
+  const ja = a.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...profile('host') } });
+  await net.step(100);
+  const jb = b.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...profile('guest') } });
+  await net.step(100);
+  await ja;
+  await jb;
+  const va = new FakeView();
+  const vb = new FakeView();
+  const host = new OnlineMatch(a, profile('host'), va, (s) => BOWS[s]);
+  const guest = new OnlineMatch(b, profile('guest'), vb, (s) => BOWS[s]);
+  const step = async (ms: number) => {
+    for (let e = 0; e < ms; e += 50) {
+      await net.step(50);
+      host.update(0);
+      guest.update(0);
+    }
+  };
+  host.begin();
+  await step(ROUND_LEAD_MS + 200);
+  return { net, a, b, host, guest, va, vb, step };
+}
+
+/** Host-side: a registered shot from `seat` kills `victim` with a headshot. */
+async function kill(env: Awaited<ReturnType<typeof setup>>, shooter: Seat, victim: Seat) {
+  const m = shooter === 0 ? env.host : env.guest;
+  const id = m.localFire(BOWS[shooter], { x: shooter === 0 ? 15 : -15, y: 2 })!;
+  await env.step(150);
+  env.host.reportHit(id, victim, 'head');
+  await env.step(100);
+}
+
+describe('online match: rounds and scoring', () => {
+  it('assigns seats and starts round 1 with the same seed on both phones', async () => {
+    const env = await setup();
+    expect(env.host.mySeat).toBe(0);
+    expect(env.guest.mySeat).toBe(1);
+    expect(env.va.rounds[0].seed).toBe(env.vb.rounds[0].seed);
+    expect(env.host.phase).toBe('live');
+    expect(env.guest.phase).toBe('live');
+  });
+
+  it("a guest's shot reaches the host, and the host's hit reaches the guest", async () => {
+    const env = await setup();
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 })!;
+    await env.step(100);
+    expect(env.va.fires).toContain(id);
+    env.host.reportHit(id, 0, 'body');
+    await env.step(100);
+    expect(env.vb.hits).toEqual([{ shotId: id, victim: 0, zone: 'body', dmg: 30, hp: [70, 100], killed: false, round: 1, t: 'hit' }].map(({ victim, hp, killed }) => expect.objectContaining({ victim, hp, killed })));
+  });
+
+  it('only the host decides hits (G4)', async () => {
+    const env = await setup();
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 })!;
+    await env.step(100);
+    env.guest.reportHit(id, 0, 'head'); // guest's prediction is ignored
+    await env.step(100);
+    expect(env.va.hits).toHaveLength(0);
+  });
+
+  it('a kill scores after the draw window and the next round starts', async () => {
+    const env = await setup();
+    await kill(env, 0, 1);
+    await env.step(DRAW_WINDOW_MS + 100);
+    expect(env.vb.ends.at(-1)).toEqual(expect.objectContaining({ scores: [1, 0], draw: false }));
+    await env.step(MATCH.respawnDelay * 1000 + 200);
+    expect(env.vb.rounds.at(-1)).toEqual(expect.objectContaining({ round: 2, scores: [1, 0] }));
+  });
+
+  it('both archers killed by arrows already in flight = draw round, no point (G1)', async () => {
+    const env = await setup();
+    const g = env.guest.localFire(BOWS[1], { x: -15, y: 2 })!; // guest's arrow already flying
+    await env.step(100);
+    await kill(env, 0, 1); // host kills guest first
+    env.host.reportHit(g, 0, 'head'); // guest's earlier arrow lands
+    await env.step(DRAW_WINDOW_MS + 100);
+    expect(env.vb.ends.at(-1)).toEqual(expect.objectContaining({ scores: [0, 0], draw: true }));
+  });
+
+  it('arrows fired after the first kill do not count (G1)', async () => {
+    const env = await setup();
+    await kill(env, 0, 1);
+    const late = env.guest.localFire(BOWS[1], { x: -15, y: 2 })!;
+    await env.step(100);
+    env.host.reportHit(late, 0, 'head');
+    await env.step(DRAW_WINDOW_MS + 100);
+    expect(env.vb.ends.at(-1)).toEqual(expect.objectContaining({ scores: [1, 0], draw: false }));
+  });
+
+  it('impossible shots are rejected by the host (G5)', async () => {
+    const env = await setup();
+    const fast = env.guest.localFire(BOWS[1], { x: -90, y: 0 })!; // way over 18 m/s
+    await env.step(100);
+    expect(env.va.fires).not.toContain(fast);
+    env.host.reportHit(fast, 0, 'head');
+    await env.step(100);
+    expect(env.va.hits).toHaveLength(0);
+  });
+
+  it('stale-round shots are ignored (G2) and duplicates dropped (G3)', async () => {
+    const env = await setup();
+    env.b.send({ t: 'fire', seat: 1, shotId: 'old', origin: BOWS[1], vel: { x: -10, y: 0 }, firedAt: env.b.serverTime(), round: 0 });
+    const id = env.guest.localFire(BOWS[1], { x: -10, y: 1 })!;
+    env.b.send({ t: 'fire', seat: 1, shotId: id, origin: BOWS[1], vel: { x: -10, y: 1 }, firedAt: env.b.serverTime(), round: 1 });
+    await env.step(100);
+    expect(env.va.fires).toEqual([id]);
+  });
+
+  it(`first to ${MATCH.scoreToWin} ends the match with the same result and id on both phones`, async () => {
+    const env = await setup();
+    for (let i = 0; i < MATCH.scoreToWin; i++) {
+      await env.step(ROUND_LEAD_MS + 100);
+      await kill(env, 1, 0);
+      await env.step(DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + 300);
+    }
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 1, reason: 'score', scores: [0, 5] }));
+    expect(env.vb.result).toEqual(expect.objectContaining({ winner: 1, reason: 'score', scores: [0, 5] }));
+    expect(env.va.result!.matchId).toBe(env.vb.result!.matchId);
+  });
+});
+
+describe('online match: connection problems', () => {
+  it('opponent drops briefly: countdown shows, then the round replays at the same score (C1/C3)', async () => {
+    const env = await setup();
+    await kill(env, 0, 1);
+    await env.step(DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + ROUND_LEAD_MS + 300); // 1:0, round 2 live
+    env.b.conditions.blackout = true;
+    await env.step(6_000);
+    expect(env.va.opp).toContain('reconnecting');
+    env.b.conditions.blackout = false;
+    await env.step(4_000);
+    expect(env.va.opp.at(-1)).toBe('here');
+    expect(env.vb.rounds.at(-1)).toEqual(expect.objectContaining({ round: 2, scores: [1, 0] }));
+    expect(env.vb.result).toBeNull();
+  });
+
+  it('opponent gone past the TTL: forfeit win for the one who stayed (C2/C6)', async () => {
+    const env = await setup();
+    env.b.conditions.blackout = true;
+    await env.step(PLAYER_TTL_MS + 6_000);
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 0, reason: 'forfeit' }));
+    expect(env.vb.result).toEqual(expect.objectContaining({ winner: 0, reason: 'abandon' }));
+  });
+
+  it('the host leaving for good: the guest becomes host and wins by forfeit (C7)', async () => {
+    const env = await setup();
+    env.a.conditions.blackout = true;
+    await env.step(PLAYER_TTL_MS + 6_000);
+    expect(env.guest.isHost).toBe(true);
+    expect(env.vb.result).toEqual(expect.objectContaining({ winner: 1, reason: 'forfeit' }));
+  });
+
+  it('the host drops briefly: the guest takes over refereeing and the match carries on (C7)', async () => {
+    const env = await setup();
+    await kill(env, 0, 1);
+    await env.step(DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + ROUND_LEAD_MS + 300);
+    env.a.conditions.blackout = true;
+    await env.step(6_000);
+    expect(env.guest.isHost).toBe(true);
+    env.a.conditions.blackout = false;
+    await env.step(5_000);
+    expect(env.host.isHost).toBe(false);
+    // the new host can still score a kill and end the round
+    await env.step(ROUND_LEAD_MS + 200);
+    const id = env.guest.localFire(BOWS[1], { x: -15, y: 2 })!;
+    await env.step(150);
+    env.guest.reportHit(id, 0, 'head');
+    await env.step(DRAW_WINDOW_MS + 200);
+    expect(env.va.ends.at(-1)).toEqual(expect.objectContaining({ scores: [1, 1] }));
+  });
+});
+
+describe('online match: rematch', () => {
+  async function finished() {
+    const env = await setup();
+    for (let i = 0; i < MATCH.scoreToWin; i++) {
+      await env.step(ROUND_LEAD_MS + 100);
+      await kill(env, 0, 1);
+      await env.step(DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + 300);
+    }
+    return env;
+  }
+
+  it('both accept → a fresh match with a new id starts at 0:0 (P3)', async () => {
+    const env = await finished();
+    const oldId = env.va.result!.matchId;
+    env.guest.requestRematch();
+    await env.step(200);
+    expect(env.va.rematchStates.at(-1)).toBe('requestedByThem');
+    env.host.requestRematch();
+    await env.step(ROUND_LEAD_MS + 300);
+    expect(env.vb.rounds.at(-1)).toEqual(expect.objectContaining({ round: 1, scores: [0, 0] }));
+    expect(env.host.matchId).not.toBe(oldId);
+    expect(env.guest.matchId).toBe(env.host.matchId);
+  });
+
+  it('the opponent leaving the result screen cancels the rematch (P3)', async () => {
+    const env = await finished();
+    env.guest.requestRematch();
+    await env.step(200);
+    env.a.leave();
+    await env.step(300);
+    expect(env.vb.rematchStates.at(-1)).toBe('declined');
+  });
+});

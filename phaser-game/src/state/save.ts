@@ -9,13 +9,23 @@ export interface Profile {
   coins: number;
   gems: number;
   level: number;
+  /** XP into the current level (derived from totalXp). */
   xp: number;
+  /** All XP ever earned. Level and xp are derived from it, so cloud saves can merge it by adding. */
+  totalXp: number;
   wins: number;
   losses: number;
   character: CharacterId;
   difficulty: Difficulty;
   lastHourlyClaim: number; // epoch ms, 0 = never
   last12hClaim: number;
+  /** Online match in progress; still set on next launch = the app was closed mid-match (C6). */
+  activeMatchId: string | null;
+  /** Recent match ids already paid out, so a result screen reload can't pay twice (P1). */
+  rewardedMatchIds: string[];
+  /** Stable player id until Firebase sign-in provides one. */
+  localUid: string;
+  displayName: string;
 }
 
 export interface Settings {
@@ -26,7 +36,19 @@ export interface Settings {
   aimAssist: boolean;
 }
 
-const PROFILE_KEY = 'stickarcher.profile.v1';
+/**
+ * `?profile=NAME` in the URL gives that tab its own save — lets two tabs on one machine play an
+ * online duel against each other as different players (development/testing).
+ */
+const PROFILE_SLOT = (() => {
+  try {
+    const p = new URLSearchParams(globalThis.location?.search ?? '').get('profile');
+    return p ? `.${p.replace(/[^\w-]/g, '')}` : '';
+  } catch {
+    return '';
+  }
+})();
+const PROFILE_KEY = `stickarcher.profile.v1${PROFILE_SLOT}`;
 const SETTINGS_KEY = 'stickarcher.settings.v1';
 
 const DEFAULT_PROFILE: Profile = {
@@ -34,12 +56,17 @@ const DEFAULT_PROFILE: Profile = {
   gems: 5,
   level: 1,
   xp: 0,
+  totalXp: 0,
   wins: 0,
   losses: 0,
   character: 'adventurer',
   difficulty: 'normal',
   lastHourlyClaim: 0,
   last12hClaim: 0,
+  activeMatchId: null,
+  rewardedMatchIds: [],
+  localUid: '',
+  displayName: '',
 };
 
 const DEFAULT_SETTINGS: Settings = { sfx: 1, music: 0.4, vibration: true, muted: false, aimAssist: true };
@@ -66,6 +93,8 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 
 export const profile: Profile = load(PROFILE_KEY, DEFAULT_PROFILE);
+// Saves from before totalXp existed: rebuild it from level + xp.
+if (!profile.totalXp && (profile.level > 1 || profile.xp > 0)) profile.totalXp = totalXpFor(profile.level, profile.xp);
 export const settings: Settings = load(SETTINGS_KEY, DEFAULT_SETTINGS);
 
 export function onProfileChanged(fn: Listener): () => void {
@@ -83,7 +112,26 @@ export function commitSettings() {
 }
 
 /** XP needed to go from level L to L+1 — Unity ProfileManager curve. */
-export const xpToAdvance = (level: number) => 100 + (level - 1) * 50;
+export function xpToAdvance(level: number) {
+  return 100 + (level - 1) * 50;
+}
+
+/** Level and in-level XP for a lifetime XP total. */
+export function levelFromTotalXp(total: number): { level: number; xp: number } {
+  let level = 1;
+  let xp = Math.max(0, Math.floor(total));
+  while (xp >= xpToAdvance(level)) {
+    xp -= xpToAdvance(level);
+    level++;
+  }
+  return { level, xp };
+}
+
+export function totalXpFor(level: number, xp: number) {
+  let total = xp;
+  for (let l = 1; l < level; l++) total += xpToAdvance(l);
+  return total;
+}
 
 export interface MatchRewards {
   coins: number;
@@ -92,7 +140,12 @@ export interface MatchRewards {
   levelUpCoins: number;
 }
 
-export function grantMatchRewards(won: boolean): MatchRewards {
+export function grantMatchRewards(won: boolean, matchId?: string): MatchRewards {
+  if (matchId) {
+    if (profile.rewardedMatchIds.includes(matchId)) return { coins: 0, xp: 0, levelsGained: 0, levelUpCoins: 0 };
+    profile.rewardedMatchIds = [...profile.rewardedMatchIds, matchId].slice(-30);
+    if (profile.activeMatchId === matchId) profile.activeMatchId = null;
+  }
   const coins = ECONOMY.coinsPerMatch + (won ? ECONOMY.coinsPerWin : 0);
   const xp = ECONOMY.xpPerMatch + (won ? ECONOMY.xpPerWin : 0);
   profile.coins += coins;
@@ -101,6 +154,7 @@ export function grantMatchRewards(won: boolean): MatchRewards {
 
   let levelsGained = 0;
   let levelUpCoins = 0;
+  profile.totalXp += xp;
   profile.xp += xp;
   while (profile.xp >= xpToAdvance(profile.level)) {
     profile.xp -= xpToAdvance(profile.level);
@@ -114,9 +168,19 @@ export function grantMatchRewards(won: boolean): MatchRewards {
   return { coins, xp, levelsGained, levelUpCoins };
 }
 
+/**
+ * Server clock correction (set by cloud sync), so chest cooldowns can't be skipped by changing
+ * the phone's date.
+ */
+let clockOffsetMs = 0;
+export function setClockOffset(ms: number) {
+  clockOffsetMs = ms;
+}
+export const nowMs = () => Date.now() + clockOffsetMs;
+
 export type ChestKind = 'hourly' | 'twelve';
 
-export function chestRemainingMs(kind: ChestKind, now = Date.now()): number {
+export function chestRemainingMs(kind: ChestKind, now = nowMs()): number {
   const last = kind === 'hourly' ? profile.lastHourlyClaim : profile.last12hClaim;
   const cd = kind === 'hourly' ? ECONOMY.hourlyCooldownMs : ECONOMY.twelveCooldownMs;
   return Math.max(0, last + cd - now);
@@ -129,18 +193,30 @@ export function claimChest(kind: ChestKind): boolean {
   if (!canClaim(kind)) return false;
   if (kind === 'hourly') {
     profile.coins += ECONOMY.hourlyCoins;
-    profile.lastHourlyClaim = Date.now();
+    profile.lastHourlyClaim = nowMs();
   } else {
     profile.coins += ECONOMY.twelveCoins;
     profile.gems += ECONOMY.twelveGems;
-    profile.last12hClaim = Date.now();
+    profile.last12hClaim = nowMs();
   }
   commitProfile();
   return true;
 }
 
 export function resetProgress() {
-  Object.assign(profile, DEFAULT_PROFILE, { character: profile.character, difficulty: profile.difficulty });
+  Object.assign(profile, DEFAULT_PROFILE, {
+    character: profile.character,
+    difficulty: profile.difficulty,
+    localUid: profile.localUid,
+    displayName: profile.displayName,
+  });
+  commitProfile();
+}
+
+/** Back to a brand-new player (sign out / account deleted): new id and name too (A2, A5). */
+export function resetToFreshGuest() {
+  Object.assign(profile, DEFAULT_PROFILE, { rewardedMatchIds: [] });
+  ensureIdentity();
   commitProfile();
 }
 
@@ -153,3 +229,42 @@ export function formatCountdown(ms: number): string {
 }
 
 export const formatNumber = (n: number) => n.toLocaleString('en-US');
+
+/** Mark an online match as running (cleared when its result is recorded). */
+export function markActiveMatch(matchId: string) {
+  profile.activeMatchId = matchId;
+  commitProfile();
+}
+
+/** Leaving or losing the connection: a loss, no coins or XP (C4, C6). Idempotent per match. */
+export function recordAbandon(matchId: string) {
+  if (profile.rewardedMatchIds.includes(matchId)) return;
+  profile.rewardedMatchIds = [...profile.rewardedMatchIds, matchId].slice(-30);
+  profile.losses++;
+  if (profile.activeMatchId === matchId) profile.activeMatchId = null;
+  commitProfile();
+}
+
+/** On launch: an online match still marked active means the app was closed mid-match (C6). */
+export function settleAbandonedMatch(): boolean {
+  const id = profile.activeMatchId;
+  if (!id) return false;
+  recordAbandon(id);
+  return true;
+}
+
+const ADJ = ['Swift', 'Silent', 'Iron', 'Golden', 'Shadow', 'Wild', 'Brave', 'Lucky', 'Storm', 'Red'];
+const NOUN = ['Archer', 'Hawk', 'Fox', 'Arrow', 'Wolf', 'Bolt', 'Ranger', 'Falcon', 'Hunter', 'Viper'];
+
+/** A stable id and display name for this install (replaced by the Firebase account later). */
+export function ensureIdentity() {
+  if (profile.localUid && profile.displayName) return;
+  const rnd = () => Math.random().toString(36).slice(2, 10);
+  profile.localUid ||= `local-${rnd()}${rnd()}`;
+  profile.displayName ||= `${ADJ[Math.floor(Math.random() * ADJ.length)]}${NOUN[Math.floor(Math.random() * NOUN.length)]}${Math.floor(Math.random() * 90 + 10)}`;
+  commitProfile();
+}
+
+export function randomPlayerName() {
+  return `${ADJ[Math.floor(Math.random() * ADJ.length)]}${NOUN[Math.floor(Math.random() * NOUN.length)]}${Math.floor(Math.random() * 900 + 100)}`;
+}

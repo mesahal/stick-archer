@@ -9,6 +9,35 @@
 
 ---
 
+## Online duel: a lost connection is a loss, and refereeing never waits for the screen
+
+**Date:** 2026-11-27. Phaser build (`phaser-game/src/net/`).
+
+- **Dropping out for more than 15 s counts as a loss, with no rewards, even if the opponent dropped
+  too.** With no server, nobody can tell who disconnected first. Treating it as "no contest"
+  would let anyone dodge a losing match by turning Wi-Fi off. The design doc's original C8
+  ("both drop → void") was changed to this.
+- **Match logic runs on the network timer, not Phaser's render loop.** Phaser stops rendering in
+  a hidden tab, and the host's device referees hits. When drawing stalls, the network tick runs the
+  simulation instead, so a host in a background tab doesn't freeze the match for the opponent.
+  Found in two-tab testing, where the hidden guest tab ran at 1 fps.
+
+---
+
+## Phaser build backend: Firebase for accounts, Photon for duels, no game server (yet)
+
+**Date:** 2026-11-27. Owner choice, over Nakama (one self-hosted server) and Supabase + Colyseus.
+
+Firebase gives guest accounts that link to Google and a cloud save; Photon (the existing vendor)
+runs matches. Nothing to host, and both have free tiers. The cost is that there is **no
+authoritative server**: the room's host device referees hits, so a hacked host could cheat. That's
+accepted for launch and must be revisited before any real-money rewards. When no opponent is
+found within 10 s the player gets a **disguised bot** (as in Unity), by owner decision; such matches
+must never count toward a ranked leaderboard. Full design and edge cases:
+`phaser-game/docs/ONLINE_AND_ACCOUNTS.md`.
+
+---
+
 ## Phaser web build: a parallel from-scratch version in `phaser-game/`
 
 **Date:** 2026-11-27. Owner request after six months of AI-assisted Unity work that still wasn't

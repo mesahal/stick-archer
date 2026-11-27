@@ -1,0 +1,185 @@
+# Accounts, cloud save and online duels — design
+
+Status: **built 2026-11-27, except the Photon adapter** (online play runs on the local hub until
+the Photon App ID arrives) and **not yet run against a real Firebase project**. Owner choices:
+Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; disguised bot after
+10 s with no opponent.
+
+| Part | Code | Tests |
+|---|---|---|
+| Room server stand-in (Photon semantics) | `src/net/hub.ts`, `hubClient.ts`, `hubWorker.ts` | `net.test.ts` (9) |
+| Match referee + edge cases | `src/net/match.ts`, `protocol.ts` | `match.test.ts` (15) |
+| Online game screen, matchmaking, result/rematch | `src/scenes/GameScene.ts`, `MatchmakingScene.ts`, `ResultScene.ts` | two-tab runs (below) |
+| Cloud save merge | `src/account/merge.ts` | `merge.test.ts` (8) |
+| Account flow (guest, Google link, conflict, sign out, delete, retry) | `src/account/account.ts`, `firebaseBackend.ts` | `account.test.ts` (8, fake backend) |
+| Firestore rules | `firestore.rules` | not deployed yet |
+
+---
+
+## 1. Accounts and cloud save (Firebase)
+
+**Sign-in flow**
+1. First launch → Firebase **anonymous** sign-in. The player gets a permanent ID immediately and
+   never sees a login wall.
+2. Settings → **"Sign in with Google"** *links* Google to that same account, so guest progress
+   carries over. On Android this uses the native Google sheet (Capacitor Firebase plugin); on web a
+   popup.
+3. Same Google account on a second device → signs straight into the existing account.
+
+**Save data** — Firestore document `profiles/{uid}`:
+`coins, gems, level, xp, wins, losses, character, difficulty, lastHourlyClaim, last12hClaim,
+displayName, createdAt, updatedAt, rev`.
+
+- localStorage stays as the **offline cache**: the game always plays, and syncs when online.
+- Coins/XP/wins are written with Firestore `increment()`, not "set to N", so two devices playing
+  at once can't overwrite each other's earnings.
+- Chest cooldowns use the **server's clock** (`serverTimestamp`), so changing the phone's date
+  doesn't refill chests.
+- Security rules: a player can read/write only their own document; values must be non-negative
+  and within sane per-write limits. The economy is still client-trusted (accepted for now — see
+  DECISIONS "Economy balances are client-trusted"); add a server before real-money items.
+
+**Required by Google Play:** in-app **Delete account** (Settings) that removes the cloud save and
+the login, plus a web page with the same option.
+
+---
+
+## 2. Online duel (Photon Realtime, JavaScript SDK)
+
+**Why it's simpler than most shooters:** archers never move. The only things in motion are arrows
+and birds, and arrows are pure physics from a known start. So both phones can compute the same
+flight from one small "I fired" message — no position streaming, no lag compensation for movement.
+
+**Roles**
+- Both players run the same arena (same seed) and simulate every arrow locally.
+- The room's **host** (Photon master client) is the referee: it decides hits, HP, score, round
+  start and match end, and stores the match state in room properties so a reconnecting player can
+  resync. Photon hands the host role over automatically if the host drops.
+
+**Messages** (reliable Photon events; every message carries `round` and a sequence id so stale or
+duplicate ones are ignored)
+
+| Event | Sender | Payload |
+|---|---|---|
+| `HELLO` | each | name, level, character, uid, protocol version |
+| `ROUND_START` | host | round, arena seed, start time (Photon server clock) |
+| `CHARGE` | shooter | started / cancelled (drives the opponent's draw animation) |
+| `FIRE` | shooter | shot id, origin, velocity vector, fire time |
+| `HIT` | host | shot id, victim, zone, damage, both HPs, killed? |
+| `ROUND_END` | host | scores, next round time |
+| `MATCH_END` | host | winner, reason (`score` / `forfeit` / `abandon`) |
+| `REMATCH` | each | request / accept / decline |
+
+- `FIRE` sends the **velocity vector**, not an angle: the flight then uses only `+ − ×`, which give
+  identical results on every device. (`Math.sin/cos` can differ slightly between browsers.)
+- The remote arrow is **fast-forwarded by the measured latency**, so it lands at the same moment
+  on both screens.
+- The host **validates** each `FIRE`: speed ≤ 18 m/s, origin at the shooter's bow, at most one
+  shot per minimum draw time, right round. Impossible shots are dropped.
+
+**Matchmaking**
+- Join a random open room with the same protocol version, or create one (2 players).
+- One fixed Photon region at launch, so a small player base isn't split across regions.
+- After **10 s** with no opponent → the room is **closed first**, then a disguised bot match
+  starts, using the existing AI and a plausible name, level and character.
+
+---
+
+## 3. Edge cases
+
+### Matchmaking
+| # | Situation | Behaviour |
+|---|---|---|
+| M1 | No opponent in 10 s | Close the room, then start the disguised bot match |
+| M2 | A human joins at the same instant the bot timer fires | Room closing decides: if the human got in first, cancel the bot and play the human |
+| M3 | Player taps Cancel while searching | Leave the room; back to menu; no penalty |
+| M4 | Different game versions | Never matched (protocol version in Photon app version + room filter) |
+| M5 | Photon free plan full (20 players online) | Treat as "no opponent": bot match |
+| M6 | No internet | "You're offline" + **Play vs Computer** button |
+| M7 | Same account in two tabs/devices | Photon rejects the same user twice in a room; the second sees "Already in a match" |
+
+### Connection during a match
+| # | Situation | Behaviour |
+|---|---|---|
+| C1 | Opponent's connection drops | Game pauses with "Opponent reconnecting… 15"; they can rejoin within 15 s |
+| C2 | Opponent doesn't come back in 15 s | You win by forfeit; full win rewards |
+| C3 | **Your** connection drops | Auto-reconnect and rejoin; state restored from room properties |
+| C4 | You can't get back in 15 s | Counted as a loss, no rewards (recorded on your next launch if the app died) |
+| C5 | App sent to background (call, app switch) | Same as a drop: 15 s to come back |
+| C6 | Player closes the app mid-match (rage quit) | Loss for the quitter, forfeit win for the other |
+| C7 | Host drops | Photon promotes the other player to host, who continues from room state |
+| C8 | Both drop | Each side sees its own connection lost → each gets a loss. Without a server nobody can tell who dropped first; "void" would let anyone dodge a loss by pulling the cable |
+| C9 | Very high ping (> 400 ms) | Small "weak connection" icon; play continues |
+
+### Gameplay sync
+| # | Situation | Behaviour |
+|---|---|---|
+| G1 | Both archers killed by arrows in flight at once | **Draw round:** no point, round replays |
+| G2 | Arrow still flying when the round ends | Ignored (wrong round number) |
+| G3 | Duplicate / late / out-of-order message | Ignored by round + sequence id |
+| G4 | A phone predicted a hit but the host says miss | Host wins; HP bar corrects |
+| G5 | Modified client sends an impossible shot | Host drops it (speed, origin, rate checks) |
+| G6 | Player charging when the opponent disconnects | Charge cancelled; resumes after rejoin |
+
+### After the match
+| # | Situation | Behaviour |
+|---|---|---|
+| P1 | Rewards | Granted once per match id, even if the result screen reloads |
+| P2 | Cloud write fails | Queued and retried; local cache already updated |
+| P3 | Rematch | Both must accept within 15 s; if one leaves → "Opponent left" |
+
+### Accounts
+| # | Situation | Behaviour |
+|---|---|---|
+| A1 | Google account already has progress from another device | Ask: **keep that account's progress** (default) or **keep this device's** |
+| A2 | Sign out | Back to a fresh guest; local cache cleared |
+| A3 | Two devices play offline, then sync | Earnings add up (increments), nothing overwritten |
+| A4 | Firebase unreachable | Play offline on the cache; sync later |
+| A5 | Delete account | Confirm dialog, then cloud save and login deleted; fresh guest |
+
+### Known limitations (accepted for launch)
+- No game server: the host's device is the referee, so a hacked **host** client could cheat. Fix
+  later with Photon server plugins or a small authoritative server, before real-money rewards.
+- Disguised bot matches must be excluded from any future ranked leaderboard.
+
+---
+
+## 4. Testing
+
+**Automated** (`npm test`): the tables above, all on the in-memory hub with a fake clock.
+
+**Two tabs, no Photon** — the dev server runs a shared local hub in a SharedWorker:
+
+```
+http://localhost:5173/?profile=a            # player A (its own save)
+http://localhost:5173/?profile=b            # player B
+add &autoplay=1 to let the computer play that side
+```
+
+In the browser console, `__net.conditions.blackout = true` simulates a dead connection
+(`= false` to restore); `__net.conditions.latencyMs = 150` adds lag.
+
+Verified this way on 2026-11-27: pairing; a full match to 5–2 with identical results and match id
+on both tabs; rematch (request → accept → new match at 0:0); a 7 s drop (both sides show the
+reconnect banner, round replays at the same score); a drop past 15 s (forfeit win for the host,
+loss for the dropped player); bot fallback after 10 s searching alone.
+
+### Original plan
+- All networking goes through one `Transport` interface with two implementations: **Photon**, and
+  a **local** one that links two browser tabs and can inject latency, packet loss and disconnects.
+  Every edge case above gets reproduced on the local transport, including in automated tests,
+  before trying it on real Photon.
+- Then two real devices on Photon, then mobile data and background/foreground on a phone.
+
+## 5. Build order
+1. **Accounts + cloud save** (guest, Google link, sync, delete account).
+2. **Online happy path** (match, play, result) on the local transport, then Photon.
+3. **Edge cases** M/C/G/P/A, each with a reproduction test.
+
+## 6. What the owner needs to set up
+1. **Firebase project** (free): add a *Web app* and copy its config; enable Authentication →
+   *Anonymous* and *Google*; create a Firestore database. (The web config is a public identifier,
+   not a password.)
+2. **Photon**: create a new app of type **Realtime** in the Photon dashboard and copy its App ID.
+   A separate app from the Unity one keeps web players from using up Unity's 20-player limit.
+3. Later, for Android Google sign-in: the app signing key's SHA-1 fingerprint, added in Firebase.

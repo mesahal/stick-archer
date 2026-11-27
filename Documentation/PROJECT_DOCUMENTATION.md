@@ -176,10 +176,12 @@ A from-scratch TypeScript + Phaser 3 version of the game, reusing the Unity art.
 | Arena generation (seeded), birds, trajectory preview, HUD, pause | ✅ | |
 | Main menu, Settings, Daily Rewards, Results, local save (coins/gems/XP/levels) | ✅ | Daily Rewards claim + claimed state verified in browser |
 | Procedural SFX + music | 🟡 | Synthesized; not listened to on a device |
-| Online PvP (Photon JS SDK) | ⬜ | Needs the Photon app ID; arena generation is already seed-deterministic |
+| Online duel: matchmaking, host-refereed match, rematch, reconnect/forfeit edge cases | 🟡 | Built and tested (24 automated tests + two-tab runs) on a local room server; **Photon adapter not built** (needs the App ID), so no internet play yet — `phaser-game/docs/ONLINE_AND_ACCOUNTS.md` |
+| Bot fallback after 10 s, shown as a player | ✅ | Owner decision (DECISIONS) |
+| Accounts + cloud save (guest, Google link, conflict choice, sign out, delete account, offline retry) | 🟡 | Built; 16 tests with a fake backend. **Not yet run against a real Firebase project** (needs the config) |
 | Android/iOS packaging (Capacitor) | ⬜ | |
 | Tested on a real phone | ⬜ | Browser-emulated phone sizes only |
-| Automated tests | 🟡 | `npm test` (Vitest): arena, ballistics, AI solvability, economy. No UI tests |
+| Automated tests | 🟡 | `npm test` (Vitest, 50 tests): arena, ballistics, AI, economy, networking, match referee, cloud-save merge, account flow. No UI tests |
 
 ---
 

@@ -1,18 +1,27 @@
 import Phaser from 'phaser';
 import { CHARACTERS, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
-import { formatNumber, grantMatchRewards, profile, xpToAdvance } from '../state/save';
+import type { MatchResultInfo, MatchView } from '../net/match';
+import { formatNumber, grantMatchRewards, MatchRewards, profile, recordAbandon, xpToAdvance } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
-import { makeButton, makeProfileBadge } from '../ui/widgets';
-import type { MatchResult } from './GameScene';
+import { Button, makeButton, makeProfileBadge } from '../ui/widgets';
+import type { GameSceneData, MatchResult } from './GameScene';
 
-export class ResultScene extends Phaser.Scene {
+/** Victory / defeat. In online play it also keeps the connection alive and runs the rematch vote. */
+export class ResultScene extends Phaser.Scene implements MatchView {
+  private r!: MatchResult;
+  private rematchBtn: Button | null = null;
+  private rematchNote!: Phaser.GameObjects.Text;
+
   constructor() {
     super('Result');
   }
 
   create(r: MatchResult) {
-    const rewards = grantMatchRewards(r.won);
+    this.r = r;
+    this.rematchBtn = null;
+    const rewards = this.settle(r);
+
     this.add.image(GAME_W / 2, GAME_H / 2, r.won ? 'bg_victory' : 'bg_defeat').setDisplaySize(GAME_W, GAME_H);
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.25);
     this.cameras.main.fadeIn(350, 10, 14, 28);
@@ -21,11 +30,13 @@ export class ResultScene extends Phaser.Scene {
     else Sfx.defeat();
 
     const title = this.add
-      .text(GAME_W / 2, 200, r.won ? 'VICTORY' : 'DEFEAT', gameLabel(150, r.won ? CSS.goldTitle : CSS.danger))
+      .text(GAME_W / 2, 190, r.won ? 'VICTORY' : 'DEFEAT', gameLabel(150, r.won ? CSS.goldTitle : CSS.danger))
       .setOrigin(0.5)
       .setScale(0.3)
       .setAlpha(0);
     this.tweens.add({ targets: title, scale: 1, alpha: 1, duration: 450, ease: 'Back.Out' });
+    const why = this.reasonText(r);
+    if (why) this.add.text(GAME_W / 2, 282, why, bodyText(26, CSS.secondary, 800)).setOrigin(0.5);
 
     // Score card
     const g = this.add.graphics();
@@ -35,10 +46,10 @@ export class ResultScene extends Phaser.Scene {
     const side = (x: number, char: keyof typeof CHARACTERS, name: string, color: number) => {
       this.add.circle(x, 400, 62, color);
       this.add.image(x, 400, CHARACTERS[char].avatar).setDisplaySize(110, 110);
-      this.add.text(x, 490, name, gameLabel(30)).setOrigin(0.5);
+      this.add.text(x, 490, name, gameLabel(name.length > 14 ? 24 : 30)).setOrigin(0.5);
     };
     side(GAME_W / 2 - 250, r.character, 'YOU', COLORS.gold);
-    side(GAME_W / 2 + 250, r.opponent, `CPU ${r.difficulty.toUpperCase()}`, COLORS.gem);
+    side(GAME_W / 2 + 250, r.opponent.character, r.opponent.name, COLORS.gem);
     this.add.text(GAME_W / 2, 425, `${r.scores[0]}  –  ${r.scores[1]}`, gameLabel(110)).setOrigin(0.5);
 
     const acc = r.shots ? Math.round((r.hits / r.shots) * 100) : 0;
@@ -46,58 +57,155 @@ export class ResultScene extends Phaser.Scene {
       .text(GAME_W / 2, 585, `Shots ${r.shots}   ·   Hits ${r.hits}   ·   Accuracy ${acc}%   ·   Headshots ${r.headshots}`, bodyText(24))
       .setOrigin(0.5);
 
-    // Rewards strip
-    const strip = this.add.container(GAME_W / 2, 680).setAlpha(r.won ? 1 : 0.8);
+    this.rewardsStrip(rewards);
+
+    // Buttons
+    const canRematch = r.mode !== 'online' || (r.online && r.reason === 'score');
+    if (canRematch) {
+      this.rematchBtn = makeButton(this, GAME_W / 2 - 200, 930, 360, 110, 'REMATCH', () => this.onRematch(), { skin: 'lime', icon: 'retry' });
+    } else {
+      makeButton(this, GAME_W / 2 - 200, 930, 360, 110, 'FIND MATCH', () => this.go('Matchmaking'), { skin: 'lime', icon: 'globe' });
+    }
+    makeButton(this, GAME_W / 2 + 200, 930, 360, 110, 'MENU', () => this.toMenu(), { skin: 'primary', icon: 'home' });
+    this.rematchNote = this.add.text(GAME_W / 2 - 200, 1010, '', bodyText(20, CSS.secondary, 800)).setOrigin(0.5);
+
+    if (r.online) r.online.match.setView(this);
+  }
+
+  private settle(r: MatchResult): MatchRewards | null {
+    if (r.reason === 'abandon') {
+      if (r.matchId) recordAbandon(r.matchId);
+      return null;
+    }
+    return grantMatchRewards(r.won, r.matchId);
+  }
+
+  private reasonText(r: MatchResult) {
+    if (r.reason === 'forfeit') return r.won ? 'Your opponent left the match' : '';
+    if (r.reason === 'abandon') return 'You left or lost connection — counts as a loss';
+    return '';
+  }
+
+  private rewardsStrip(rewards: MatchRewards | null) {
+    const strip = this.add.container(GAME_W / 2, 680).setAlpha(this.r.won ? 1 : 0.8);
     const sg = this.add.graphics();
     sg.fillStyle(COLORS.ink, 0.85).fillRoundedRect(-330, -50, 660, 100, 50);
     strip.add(sg);
-    strip.add(this.add.image(-230, 0, 'coin').setDisplaySize(56, 56));
-    const coinText = this.add.text(-190, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
-    strip.add(coinText);
-    strip.add(this.add.image(90, 0, 'xp').setDisplaySize(60, 60));
-    const xpText = this.add.text(132, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
-    strip.add(xpText);
-    const counter = { c: 0, x: 0 };
-    this.tweens.add({
-      targets: counter,
-      c: rewards.coins,
-      x: rewards.xp,
-      duration: 900,
-      delay: 500,
-      onStart: () => Sfx.coins(),
-      onUpdate: () => {
-        coinText.setText(`+${Math.round(counter.c)}`);
-        xpText.setText(`+${Math.round(counter.x)} XP`);
-      },
-    });
+    if (!rewards) {
+      strip.add(this.add.text(0, -2, 'No rewards', gameLabel(40, CSS.tertiary)).setOrigin(0.5));
+    } else {
+      strip.add(this.add.image(-230, 0, 'coin').setDisplaySize(56, 56));
+      const coinText = this.add.text(-190, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
+      strip.add(coinText);
+      strip.add(this.add.image(90, 0, 'xp').setDisplaySize(60, 60));
+      const xpText = this.add.text(132, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
+      strip.add(xpText);
+      const counter = { c: 0, x: 0 };
+      this.tweens.add({
+        targets: counter,
+        c: rewards.coins,
+        x: rewards.xp,
+        duration: 900,
+        delay: 500,
+        onStart: () => rewards.coins && Sfx.coins(),
+        onUpdate: () => {
+          coinText.setText(`+${Math.round(counter.c)}`);
+          xpText.setText(`+${Math.round(counter.x)} XP`);
+        },
+      });
+      if (rewards.levelsGained > 0) {
+        const lv = this.add
+          .text(GAME_W / 2, 330, `LEVEL UP!  LV ${profile.level}   +${formatNumber(rewards.levelUpCoins)}`, gameLabel(54, CSS.gold))
+          .setOrigin(0.5)
+          .setDepth(10)
+          .setAlpha(0);
+        this.tweens.add({ targets: lv, alpha: 1, y: 300, delay: 1500, duration: 300, hold: 1600, yoyo: true });
+        this.time.delayedCall(1500, () => Sfx.point());
+      }
+    }
 
-    // XP progress toward the next level
     const need = xpToAdvance(profile.level);
     const bx = GAME_W / 2 - 300;
     const bar = this.add.graphics();
     bar.fillStyle(COLORS.track, 1).fillRoundedRect(bx, 760, 600, 20, 10);
     bar.fillStyle(COLORS.gem, 1).fillRoundedRect(bx, 760, Math.max(20, (600 * profile.xp) / need), 20, 10);
     this.add.text(GAME_W / 2, 800, `LV ${profile.level}  ·  ${profile.xp} / ${need} XP`, bodyText(20, CSS.secondary, 800)).setOrigin(0.5, 0);
+  }
 
-    if (rewards.levelsGained > 0) {
-      const lv = this.add
-        .text(GAME_W / 2, 330, `LEVEL UP!  LV ${profile.level}   +${formatNumber(rewards.levelUpCoins)}`, gameLabel(54, CSS.gold))
-        .setOrigin(0.5)
-        .setDepth(10)
-        .setAlpha(0);
-      this.tweens.add({ targets: lv, alpha: 1, y: 300, delay: 1500, duration: 300, hold: 1600, yoyo: true });
-      this.time.delayedCall(1500, () => Sfx.point());
+  private onRematch() {
+    const r = this.r;
+    if (r.online) {
+      r.online.match.requestRematch();
+      return;
     }
+    const data: GameSceneData = { mode: r.mode, difficulty: r.difficulty, character: profile.character, opponent: r.mode === 'cpu' ? undefined : r.opponent };
+    this.go('Game', data);
+  }
 
-    makeButton(this, GAME_W / 2 - 200, 930, 360, 110, 'REMATCH', () => this.go('Game', { difficulty: r.difficulty, character: profile.character }), {
-      skin: 'lime',
-      icon: 'retry',
-    });
-    makeButton(this, GAME_W / 2 + 200, 930, 360, 110, 'MENU', () => this.go('Menu'), { skin: 'primary', icon: 'home' });
+  private toMenu() {
+    if (this.r.online) {
+      this.r.online.match.declineRematch();
+      this.r.online.match.dispose();
+      this.r.online.net.leave();
+      this.r.online.net.disconnect();
+    }
+    this.go('Menu');
   }
 
   private go(scene: string, data?: object) {
     this.cameras.main.fadeOut(250, 10, 14, 28);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(scene, data));
   }
+
+  // ── MatchView: rematch vote while on this screen ─────────────────────────────
+  rematch(state: 'none' | 'requestedByMe' | 'requestedByThem' | 'starting' | 'declined' | 'expired') {
+    const btn = this.rematchBtn;
+    if (!btn) return;
+    switch (state) {
+      case 'requestedByMe':
+        btn.setLabel('WAITING…');
+        btn.setEnabled(false);
+        this.rematchNote.setText('Waiting for your opponent');
+        break;
+      case 'requestedByThem':
+        btn.setLabel('ACCEPT');
+        this.rematchNote.setText(`${this.r.opponent.name} wants a rematch!`);
+        break;
+      case 'starting':
+        btn.setLabel('STARTING…');
+        btn.setEnabled(false);
+        break;
+      case 'declined':
+        btn.setLabel('LEFT');
+        btn.setEnabled(false);
+        this.rematchNote.setText('Your opponent left');
+        break;
+      case 'expired':
+        btn.setLabel('EXPIRED');
+        btn.setEnabled(false);
+        this.rematchNote.setText('Rematch offer expired');
+        break;
+    }
+  }
+
+  roundStart(info: { round: number; seed: number; startAt: number; scores: [number, number] }) {
+    const r = this.r;
+    if (!r.online) return;
+    const data: GameSceneData = {
+      mode: 'online',
+      difficulty: r.difficulty,
+      character: profile.character,
+      opponent: r.opponent,
+      online: { match: r.online.match, net: r.online.net, firstRound: info },
+    };
+    this.scene.start('Game', data);
+  }
+
+  remoteCharge() {}
+  remoteFire() {}
+  hit() {}
+  roundEnd() {}
+  matchEnd(_r: MatchResultInfo) {}
+  opponentStatus() {}
+  selfConnection() {}
 }

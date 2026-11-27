@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CHARACTERS, CharacterId, ECONOMY } from '../config';
+import { account, AccountState } from '../account/account';
 import { applyVolumes, Sfx } from '../audio/sfx';
 import {
   canClaim,
@@ -136,8 +137,8 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   return m;
 }
 
-export function confirm(scene: Phaser.Scene, title: string, body: string, okLabel: string, onOk: () => void) {
-  const m = makeModal(scene, 760, 460, title, undefined, 200);
+export function confirm(scene: Phaser.Scene, title: string, body: string, okLabel: string, onOk: () => void, onClosed?: () => void) {
+  const m = makeModal(scene, 760, 460, title, onClosed, 200);
   m.content.add(scene.add.text(0, -30, body, { ...bodyText(26, CSS.secondary), align: 'center' }).setOrigin(0.5));
   // Cancel is the safe default: neutral blue; the destructive action is red.
   m.content.add(makeButton(scene, -150, 120, 260, 84, 'CANCEL', () => m.close(), { skin: 'primary', size: 34 }));
@@ -219,5 +220,94 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
 
   const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: () => refreshers.forEach((r) => r()) });
   m.root.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  return m;
+}
+
+// ── Account — docs/ONLINE_AND_ACCOUNTS.md §1 ─────────────────────────────────────────────
+export function openAccount(scene: Phaser.Scene) {
+  const W = 800;
+  const H = 720;
+  const m = makeModal(scene, W, H, 'ACCOUNT');
+  const c = m.content;
+  const top = m.headerY + 90;
+
+  c.add(scene.add.circle(-250, top + 40, 66, COLORS.gold));
+  c.add(scene.add.image(-250, top + 40, CHARACTERS[profile.character].avatar).setDisplaySize(118, 118));
+  const name = scene.add.text(-150, top + 10, profile.displayName, gameLabel(40)).setOrigin(0, 0.5);
+  const stats = scene.add.text(-150, top + 62, `LV ${profile.level}   ·   ${profile.wins} wins   ·   ${profile.losses} losses`, bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
+  c.add([name, stats]);
+
+  const statusText = scene.add.text(0, top + 170, '', { ...bodyText(24, CSS.white, 700), align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5);
+  c.add(statusText);
+  const buttons = scene.add.container(0, 0);
+  c.add(buttons);
+
+  const render = (s: AccountState) => {
+    name.setText(profile.displayName);
+    stats.setText(`LV ${profile.level}   ·   ${profile.wins} wins   ·   ${profile.losses} losses`);
+    buttons.removeAll(true);
+    let text = '';
+    switch (s.status) {
+      case 'disabled':
+        text = 'Cloud save is not set up in this build.\nYour progress is saved on this device.';
+        break;
+      case 'starting':
+        text = 'Connecting to your account…';
+        break;
+      case 'error':
+        text = "Couldn't reach the account service.\nYou can keep playing — progress is saved on this device.";
+        break;
+      case 'guest':
+        text = 'Playing as a guest. Sign in with Google to keep your progress\nif you lose this device or play on another one.';
+        buttons.add(makeButton(scene, 0, top + 300, 520, 96, 'SIGN IN WITH GOOGLE', () => void link(), { skin: 'lime', size: 32, icon: 'globe' }));
+        break;
+      case 'google':
+        text = `Signed in with Google${s.email ? `\n${s.email}` : ''}`;
+        buttons.add(makeButton(scene, 0, top + 300, 360, 90, 'SIGN OUT', () =>
+          confirm(scene, 'SIGN OUT?', 'Your progress stays in your Google account.\nThis device starts over as a new guest.', 'SIGN OUT', () => void account.signOut()),
+        { skin: 'primary', size: 32, icon: 'exit' }));
+        break;
+    }
+    if (s.status === 'guest' || s.status === 'google') {
+      const sync = s.syncing ? 'Saving…' : s.pending ? 'Waiting to save (offline?)' : s.lastSync ? 'All progress saved to the cloud' : '';
+      if (sync) text += `\n\n${sync}`;
+      const del = scene.add.text(0, H / 2 - 72 - 26, 'Delete account', plainLabel(24, CSS.danger)).setOrigin(0.5);
+      del.setInteractive({ useHandCursor: true }).on('pointerup', () =>
+        confirm(scene, 'DELETE ACCOUNT?', 'This permanently deletes your progress, coins, gems\nand sign-in. This cannot be undone.', 'DELETE', () =>
+          void account.deleteAccount().then(() => toast(scene, 'Account deleted')).catch(() => toast(scene, "Couldn't delete — try again", CSS.danger)),
+        ),
+      );
+      buttons.add([del, scene.add.rectangle(0, del.y + 17, del.width - 6, 2, 0xff7070)]);
+    }
+    statusText.setText(text);
+  };
+
+  const link = async () => {
+    const r = await account.linkGoogle();
+    if (r.kind === 'linked') toast(scene, 'Signed in — progress saved', CSS.gold);
+    else if (r.kind === 'error') toast(scene, "Couldn't sign in", CSS.danger);
+    else if (r.kind === 'conflict') {
+      // A1: that Google account already has progress somewhere else.
+      const q = makeModal(scene, 860, 520, 'ALREADY USED', undefined, 200);
+      q.content.add(
+        scene.add
+          .text(0, -50, 'This Google account already has saved progress.\nWhich progress do you want to keep?', { ...bodyText(26, CSS.secondary), align: 'center' })
+          .setOrigin(0.5),
+      );
+      q.content.add(makeButton(scene, -200, 120, 360, 90, "ACCOUNT'S", () => {
+        q.close();
+        void account.resolveConflict(r.pending, 'account');
+      }, { skin: 'lime', size: 30 }));
+      q.content.add(makeButton(scene, 200, 120, 360, 90, "THIS DEVICE'S", () =>
+        confirm(scene, 'OVERWRITE?', "The Google account's saved progress will be\nreplaced by this device's. This cannot be undone.", 'OVERWRITE', () => {
+          q.close();
+          void account.resolveConflict(r.pending, 'device');
+        }),
+      { skin: 'danger', size: 30 }));
+    }
+  };
+
+  const off = account.on(render);
+  m.root.once(Phaser.GameObjects.Events.DESTROY, () => off());
   return m;
 }
