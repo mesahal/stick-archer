@@ -362,7 +362,8 @@ One-time, no reset. Tracked by the server from match reports.
 ### 9.5 Not in scope now
 
 Login streaks, spin wheel, limited-time event modes, leagues/trophies, season pass. They slot in
-later without changing anything here.
+later without changing anything here. Cricket League's numbers for the spin wheel, leagues and
+season pass are recorded in Appendix A as a starting point.
 
 ---
 
@@ -659,3 +660,40 @@ shop pack icons.
 5. Challenges and achievements.
 6. Friends, presence, private duels, gifts.
 7. Tours 5–8 and the Legendary, as art lands.
+
+---
+
+## Appendix A. Cricket League reference (screenshots, 2026-11-28)
+
+What the live game showed on 2026-11-28, from 20 phone screenshots of two accounts: a brand-new
+guest account (2,000 coins, 20 gems) and a Facebook-linked account (130,840 coins, 41 gems, level
+85). **This is reference only.** It records what Cricket League does, not what we adopt. The
+decisions in §1 and the numbers in §3–§11 still apply. The screenshots aren't in the repo because
+the art belongs to Miniclip. Prices are in BDT because the account is in Bangladesh.
+
+### A.1 Covered by this design (for comparison)
+
+| Cricket League | Observed | Ours |
+|---|---|---|
+| Link account bonus | Facebook link: 100 gems, plus friends, cloud save and gifts | Google link: 100 gems (§3.2) |
+| Free coins on the home screen | 100 coins free, then rewarded-ad steps: 150 → 250 coins (new) or 750 → 850 (level 85), a pack that opens immediately, 5 gems | Hourly chest + rewarded ads (§9.1, §11.3) |
+| Daily deals | Free 100 coins · ad for 150 coins · basic pack 9 gems · single cards by rarity: Common 10 · Rare 75 · Epic 250 gems | 3 slots (§9.2) |
+| Card counts on cards | `1/4`, `1/3`, `2/3`; an over-full count like `452/200` shows when coins are short | `17 / 50` (§16) |
+| Locked roster | Silhouettes with "Find it in Tour N+" | Roster screen (§16) |
+| Gem IAP ladder | 200 gems BDT 145 · 600 (+20%) 360 · 1,400 (+40%) 729 · 3,000 (+50%) 1,450 · 8,000 (+60%) 3,645 · 20,000 (+100%) 7,290 | §11.2 |
+| Coin IAP | 150,000 · 400,000 · 1,000,000 coins (+50% to +100%) | ❌ money buys gems only (§11.1) |
+| Remove ads | "Make any purchase to remove ad breaks" | ❌ no remove-ads (§11.2) |
+| Character bundles | Common pack: 50 cards + 25 ball items, BDT 360, "2X value", 6 d 23 h timer · Epic batsman pack: 20,000 coins + 1 epic card + 200 gems, BDT 290 | Starter bundle / limited offer (§11.2); we don't sell cards for money |
+
+### A.2 Not in this design yet
+
+| Mechanic | What it showed | Notes for us |
+|---|---|---|
+| **Tour entry fee and prize** | Tour 1 (Mumbai): entry 100 coins, prize 200 coins; "Players online: 1,750" | Entry fees are ❌ in §1. A "players online" count per tour is worth considering on Tour select (§16) |
+| **Spin & Win** | One free spin a day; prizes: Basic pack · Deluxe pack · Elite pack · 10,000 coins · 10 gems | Deferred (§9.5) |
+| **Season pass ("Super Over Season")** | ~3-week season; points per match; 30 points per tier; free track (e.g. 200 coins, a card, a ball item) and paid Elite track (an epic card, 15 gems per tier); Elite also makes packs unlock **2× faster** | Deferred (§1, §9.5). 2× faster unlocking would act on our chest timers (§8) |
+| **Upgrade-reward bar ("P" points)** | Every upgrade gives P points (e.g. +10); a bar (`0/30`, `90/150`) pays a reward when full | Not designed. Cheap to add: it rewards spending, which our coin sinks need (§12) |
+| **Weekly leagues** | Three tabs, ranked by coins earned this week, season ends weekly. **League** (Rookie tier, ~28 players): 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250 coins. **Country**: 1st 500 · 2nd 250 · 3rd–10th 75 · 11th–50th 15 gems. **World**: 1st 1,750 · 2nd 1,200 · 3rd–10th 700 · 11th–99th 300 gems. "Last week's result" button | Deferred (§1). Ranking by coins earned rewards grinding, not skill; if we add leagues, consider wins or a rating instead |
+| **Per-character skill and stat bars** | Card shows skill `35 (out of 45)` and +5 on upgrade; five stat bars (e.g. Accuracy, Planning, Timing, plus one per delivery type); a separate **Mastery** tab | We use three stats and Power (§4.2–4.3). Showing them as bars with the upgrade gain in green would read well on Archer detail |
+| **Upgrade cost at high level** | One upgrade at level 8 cost 150,000 coins | Ours, level 9 → 10: 25,600 (Common) to 256,000 (Legendary) (§4.4) |
+| **Profile stats** | Matches, wins, win rate, current and best win streak, coins earned, world best / country best; clubs unlock at level 6; level 1 needs 136 XP | Not designed. Win streak is also a natural challenge (§9.3) |
