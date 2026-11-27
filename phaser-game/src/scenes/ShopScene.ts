@@ -5,8 +5,8 @@ import { economy } from '../economy';
 import { ARCHER_IDS, ARCHERS, DEALS, RARITY_STYLE } from '../economy/data';
 import { formatNumber, profile } from '../state/save';
 import { buildShell, untilUtcMidnight } from '../ui/shell';
-import { bodyText, COLORS, CSS, gameLabel, plainLabel } from '../ui/theme';
-import { archerAvatar, makeButton, makeModal, restartWithToast, toast } from '../ui/widgets';
+import { bodyText, CSS, gameLabel } from '../ui/theme';
+import { archerAvatar, makeButton, makeModal, restartWithToast, shopTile, tabStrip, toast } from '../ui/widgets';
 
 /** Gem packs (ECONOMY.md §11.2) — real purchases need Google Play, so they're shown, not sold. */
 const GEM_PACKS: [string, number, string][] = [
@@ -18,20 +18,31 @@ const GEM_PACKS: [string, number, string][] = [
   ['VAULT', 6500, '$49.99'],
 ];
 
+/** "+n%" more gems per dollar than the Handful pack; null when under 5%. */
+function gemBonus(gems: number, price: string): string | null {
+  const base = 80 / 0.99;
+  const pct = Math.round((gems / Number(price.slice(1)) / base - 1) * 100);
+  return pct >= 5 ? `+${pct}%` : null;
+}
+
 /** SHOP: daily deals and gem packs (docs/ECONOMY.md §9.2, §11). */
 export class ShopScene extends Phaser.Scene {
   constructor() {
     super('Shop');
   }
 
-  create() {
+  create(data?: { tab?: number }) {
     economy.ensureDaily();
     buildShell(this, 'Shop');
+    const tab = data?.tab ?? 0;
     this.add.text(GAME_W / 2, 92, 'SHOP', gameLabel(80, CSS.goldTitle)).setOrigin(0.5);
+    tabStrip(this, 150, 200, ['DAILY DEALS', 'GEMS'], tab, (i) => this.scene.restart({ tab: i }));
+    if (tab === 0) this.dailyDeals();
+    else this.gems();
+  }
 
-    // Daily deals
-    this.add.text(150, 200, 'DAILY DEALS', gameLabel(36, CSS.gold)).setOrigin(0, 0.5);
-    const timer = this.add.text(470, 202, '', bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
+  private dailyDeals() {
+    const timer = this.add.text(GAME_W - 520, 202, '', bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
     const tick = () => timer.setText(`New deals in ${untilUtcMidnight()}`);
     tick();
     this.time.addEvent({ delay: 30_000, loop: true, callback: tick });
@@ -39,92 +50,79 @@ export class ShopScene extends Phaser.Scene {
       const r = economy.refreshDeals();
       if (!r.ok) return toast(this, r.reason, CSS.danger);
       Sfx.click();
-      this.scene.restart();
+      this.scene.restart({ tab: 0 });
     }, { skin: 'primary', size: 26, icon: 'gem' });
     refresh.setEnabled(profile.eco.deals.refreshes < 1);
 
     const sold = profile.eco.deals.sold;
     const xs = [GAME_W / 2 - 560, GAME_W / 2, GAME_W / 2 + 560];
-    const y = 440;
+    const y = 590;
+    const W = 500;
+    const H = 560;
+    const buy = (fn: () => { ok: boolean; reason?: string }) => () => {
+      const r = fn();
+      if (!r.ok) return toast(this, r.reason ?? 'Not possible', CSS.danger);
+      Sfx.coins();
+      restartWithToast(this, 'Purchased!', CSS.gold);
+    };
 
-    // 1: coin bundle
-    this.dealCard(xs[0], y, sold[0], 'COIN BUNDLE', (c) => {
-      c.add(this.add.image(0, -50, 'coin').setDisplaySize(120, 120));
-      c.add(this.add.text(0, 40, `${formatNumber(DEALS.coinBundle.coins)} COINS`, gameLabel(36)).setOrigin(0.5));
-    }, `${DEALS.coinBundle.gems}`, 'gem', () => economy.buyCoinBundle());
-
-    // 2: cards for an archer you pick (coins) — the antidote to random chests
-    this.dealCard(xs[1], y, sold[1], 'CARDS — YOU CHOOSE', (c) => {
-      c.add(this.add.image(0, -50, 'star').setDisplaySize(110, 110));
-      c.add(this.add.text(0, 30, 'Cards for any archer', gameLabel(30)).setOrigin(0.5));
-      c.add(this.add.text(0, 68, 'Common 20 · Rare 6 · Epic 3 · Legendary 1', bodyText(18, CSS.secondary, 800)).setOrigin(0.5));
-    }, 'CHOOSE', 'star', () => {
-      this.pickArcher();
-      return null;
+    shopTile(this, xs[0], y, W, H, {
+      title: 'COIN BUNDLE',
+      amount: `${formatNumber(DEALS.coinBundle.coins)}`,
+      art: (c) => c.add(this.add.image(0, 10, 'coin').setDisplaySize(180, 180)),
+      price: `${DEALS.coinBundle.gems}`,
+      priceIcon: 'gem',
+      onBuy: buy(() => economy.buyCoinBundle()),
+      sold: sold[0],
     });
 
-    // 3: gem card bundle for the day's archer
+    shopTile(this, xs[1], y, W, H, {
+      title: 'CARDS — YOU CHOOSE',
+      art: (c) => {
+        c.add(this.add.image(0, -40, 'star').setDisplaySize(150, 150));
+        c.add(this.add.text(0, 70, 'Cards for any archer', gameLabel(30)).setOrigin(0.5));
+        c.add(this.add.text(0, 110, 'Common 20 · Rare 6 · Epic 3 · Legendary 1', bodyText(18, CSS.white, 800)).setOrigin(0.5));
+      },
+      price: 'CHOOSE',
+      priceIcon: 'star',
+      onBuy: () => this.pickArcher(),
+      sold: sold[1],
+    });
+
     const g = economy.gemDeal();
     const rs = RARITY_STYLE[ARCHERS[g.id].rarity];
-    this.dealCard(xs[2], y, sold[2], `${rs.label} CARDS`, (c) => {
-      c.add(this.add.circle(0, -50, 64, rs.color));
-      c.add(archerAvatar(this, 0, -50, g.id, 112));
-      c.add(this.add.text(0, 40, `+${g.cards} ${ARCHERS[g.id].name}`, gameLabel(32, rs.css)).setOrigin(0.5));
-    }, `${g.gems}`, 'gem', () => economy.buyGemCards());
-
-    // Gem packs
-    this.add.text(150, 680, 'GEMS', gameLabel(36, CSS.gold)).setOrigin(0, 0.5);
-    this.add.text(290, 682, 'Available in the Google Play version', bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
-    GEM_PACKS.forEach(([name, gems, price], i) => {
-      const x = GAME_W / 2 - 5 * 145 + i * 290;
-      const gr = this.add.graphics();
-      gr.fillStyle(COLORS.ink, 0.9).fillRoundedRect(x - 130, 720, 260, 200, 24);
-      gr.lineStyle(3, COLORS.gem, 0.6).strokeRoundedRect(x - 130, 720, 260, 200, 24);
-      this.add.text(x, 750, name, gameLabel(24, CSS.gem)).setOrigin(0.5);
-      this.add.image(x, 810, 'gem').setDisplaySize(64 + i * 6, 64 + i * 6);
-      this.add.text(x, 862, formatNumber(gems), gameLabel(34)).setOrigin(0.5);
-      this.add.text(x, 900, price, plainLabel(24, CSS.secondary)).setOrigin(0.5);
-      this.add
-        .rectangle(x, 820, 260, 200, 0xffffff, 0.001)
-        .setInteractive({ useHandCursor: true })
-        .on('pointerup', () => toast(this, 'Gem purchases come with the Google Play release'));
+    shopTile(this, xs[2], y, W, H, {
+      title: `${rs.label} CARDS`,
+      titleColor: rs.css,
+      amount: `+${g.cards} ${ARCHERS[g.id].name}`,
+      art: (c) => {
+        c.add(this.add.circle(0, 20, 96, rs.color));
+        c.add(archerAvatar(this, 0, 20, g.id, 170));
+      },
+      price: `${g.gems}`,
+      priceIcon: 'gem',
+      onBuy: buy(() => economy.buyGemCards()),
+      flag: '2X VALUE',
+      sold: sold[2],
     });
   }
 
-  private dealCard(
-    x: number,
-    y: number,
-    isSold: boolean,
-    title: string,
-    body: (c: Phaser.GameObjects.Container) => void,
-    price: string,
-    icon: string,
-    buy: () => { ok: boolean; reason?: string } | null,
-  ) {
-    const w = 500;
-    const h = 380;
-    const c = this.add.container(x, y);
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 28);
-    g.fillStyle(COLORS.ink, 0.92).fillRoundedRect(-w / 2, -h / 2, w, h, 28);
-    g.lineStyle(4, COLORS.gold, 0.6).strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
-    c.add(g);
-    c.add(this.add.text(0, -h / 2 + 34, title, gameLabel(28, CSS.gold)).setOrigin(0.5));
-    body(c);
-    if (isSold) {
-      c.add(this.add.rectangle(0, 0, w, h, 0x000000, 0.55));
-      c.add(this.add.text(0, 0, 'SOLD', gameLabel(64, CSS.secondary)).setOrigin(0.5).setAngle(-10));
-      return;
-    }
-    c.add(
-      makeButton(this, 0, h / 2 - 60, 300, 84, price, () => {
-        const r = buy();
-        if (!r) return;
-        if (!r.ok) return toast(this, r.reason ?? 'Not possible', CSS.danger);
-        Sfx.coins();
-        restartWithToast(this, 'Purchased!', CSS.gold);
-      }, { skin: 'lime', size: 32, icon }),
-    );
+  private gems() {
+    this.add.text(GAME_W - 150, 202, 'Available in the Google Play version', bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
+    GEM_PACKS.forEach(([name, gems, price], i) => {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const x = GAME_W / 2 - 520 + col * 520;
+      const y = 420 + row * 330;
+      shopTile(this, x, y, 480, 300, {
+        title: name,
+        amount: formatNumber(gems),
+        art: (c) => c.add(this.add.image(0, 10, 'gem').setDisplaySize(70 + i * 10, 70 + i * 10)),
+        price,
+        onBuy: () => toast(this, 'Gem purchases come with the Google Play release'),
+        bonus: gemBonus(gems, price) ?? undefined,
+      });
+    });
   }
 
   /** Deal 2: pick the archer to get cards for. */
