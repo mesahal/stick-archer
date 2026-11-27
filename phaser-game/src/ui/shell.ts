@@ -4,8 +4,9 @@ import { Sfx, startMusic, unlockAudio } from '../audio/sfx';
 import { economy } from '../economy';
 import { profile } from '../state/save';
 import { openAccount, openSettings } from './modals';
-import { COLORS, CSS, gameLabel } from './theme';
-import { archerAvatar, makeIconButton, makeProfileBadge, showQueuedToast } from './widgets';
+import { COLORS, CSS, gameLabel, ROYAL } from './theme';
+import { archerAvatar, currencyBar, makeIconButton, showQueuedToast } from './widgets';
+import { addRoyalBackdrop } from './paint';
 
 export type Tab = 'Menu' | 'Archers' | 'Shop' | 'Goals';
 
@@ -25,7 +26,7 @@ export const HEADER_H = 130;
  */
 export function buildShell(scene: Phaser.Scene, active: Tab) {
   scene.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg').setDisplaySize(GAME_W, GAME_H);
-  scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x0a0e1c, active === 'Menu' ? 0.25 : 0.55);
+  addRoyalBackdrop(scene, GAME_W, GAME_H, active === 'Menu' ? 0.72 : 0.85);
   scene.cameras.main.fadeIn(220, 10, 14, 28);
   scene.input.once('pointerdown', () => {
     unlockAudio();
@@ -38,22 +39,26 @@ export function buildShell(scene: Phaser.Scene, active: Tab) {
   const img = acct.list[2] as Phaser.GameObjects.Image;
   img.destroy();
   acct.add(archerAvatar(scene, 0, 0, profile.character, 64));
-  makeProfileBadge(scene, GAME_W - 40, 66).setDepth(40);
+  currencyBar(scene, GAME_W - 40, 66, () => goTo(scene, 'Shop')).setDepth(40);
 
   // Bottom tabs
   const y = GAME_H - NAV_H / 2;
   const w = GAME_W / TABS.length;
   const bar = scene.add.graphics().setDepth(40);
-  bar.fillStyle(0x000000, 0.35).fillRect(0, GAME_H - NAV_H - 6, GAME_W, 6);
-  bar.fillStyle(COLORS.ink, 0.96).fillRect(0, GAME_H - NAV_H, GAME_W, NAV_H);
+  bar.fillStyle(0x000000, 0.4).fillRect(0, GAME_H - NAV_H - 8, GAME_W, 8);
+  bar.fillStyle(ROYAL.navBgHex, 1).fillRect(0, GAME_H - NAV_H, GAME_W, NAV_H);
+  bar.fillStyle(0xffffff, 0.08).fillRect(0, GAME_H - NAV_H, GAME_W, 3);
   const counts = economy.pendingCounts();
   const badgeFor: Partial<Record<Tab, number>> = { Archers: counts.archers, Goals: counts.goals };
   TABS.forEach((t, i) => {
     const x = w * i + w / 2;
     const on = t.key === active;
     if (on) {
-      bar.fillStyle(COLORS.success, 1).fillRect(w * i, GAME_H - NAV_H, w, NAV_H);
-      bar.fillStyle(0x5bd980, 1).fillRect(w * i, GAME_H - NAV_H, w, 6);
+      bar.fillStyle(0x258f44, 1).fillRect(w * i, GAME_H - NAV_H - 10, w, NAV_H + 10);
+      bar.fillStyle(COLORS.success, 1).fillRect(w * i + 4, GAME_H - NAV_H - 6, w - 8, NAV_H + 6);
+      bar.fillStyle(0x7be39a, 1).fillRect(w * i + 4, GAME_H - NAV_H - 6, w - 8, 6);
+    } else if (i > 0) {
+      bar.fillStyle(0xffffff, 0.08).fillRect(w * i, GAME_H - NAV_H + 16, 2, NAV_H - 32);
     }
     const icon = scene.add.image(x, y - 16, t.icon).setDisplaySize(58, 58).setDepth(41);
     if (!on) icon.setAlpha(0.75);

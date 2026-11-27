@@ -3,7 +3,7 @@ import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { formatNumber, onProfileChanged, profile } from '../state/save';
 import { ARCHERS, ArcherId } from '../economy/data';
-import { bodyText, COLORS, CSS, gameLabel, PANEL, plainLabel, ROYAL, TILE } from './theme';
+import { bodyText, COLORS, CSS, gameLabel, PANEL, ROYAL, TILE } from './theme';
 import { addFlag, addPanel, addRibbon, archerCardTexture, CARD_STRIP } from './paint';
 
 export type ButtonSkin = 'lime' | 'gold' | 'primary' | 'success' | 'danger';
@@ -194,46 +194,6 @@ export function makeSlider(scene: Phaser.Scene, x: number, y: number, w: number,
   });
   scene.input.on('pointermove', (p: Phaser.Input.Pointer) => dragging && p.isDown && setFromPointer(p));
   scene.input.on('pointerup', () => (dragging = false));
-  return c;
-}
-
-/** ★ LV · gems · coins pill, top-right of meta screens; re-renders on profile change. */
-export function makeProfileBadge(scene: Phaser.Scene, rightX: number, y: number) {
-  const c = scene.add.container(0, y);
-  const bg = scene.add.graphics();
-  const star = scene.add.image(0, 0, 'star').setDisplaySize(40, 40);
-  const lv = scene.add.text(0, 0, '', plainLabel(30, CSS.gold)).setOrigin(0, 0.5);
-  const gem = scene.add.image(0, 0, 'gem').setDisplaySize(38, 38);
-  const gems = scene.add.text(0, 0, '', gameLabel(30)).setOrigin(0, 0.5);
-  const coin = scene.add.image(0, 0, 'coin').setDisplaySize(40, 40);
-  const coins = scene.add.text(0, 0, '', gameLabel(30)).setOrigin(0, 0.5);
-  c.add([bg, star, lv, gem, gems, coin, coins]);
-  const render = () => {
-    lv.setText(`LV ${profile.level}`);
-    gems.setText(formatNumber(profile.gems));
-    coins.setText(formatNumber(profile.coins));
-    const pad = 28;
-    const gap = 36;
-    let x = pad;
-    const place = (icon: Phaser.GameObjects.Image, text: Phaser.GameObjects.Text) => {
-      icon.setPosition(x + 20, 0);
-      x += 40 + 10;
-      text.setPosition(x, -2);
-      x += text.width + gap;
-    };
-    place(star, lv);
-    place(gem, gems);
-    place(coin, coins);
-    const w = x - gap + pad;
-    bg.clear();
-    bg.fillStyle(0x000000, 0.35).fillRoundedRect(0, -34 + 5, w, 68, 34);
-    bg.fillStyle(COLORS.ink, 0.88).fillRoundedRect(0, -34, w, 68, 34);
-    bg.lineStyle(3, COLORS.gold, 0.55).strokeRoundedRect(0, -34, w, 68, 34);
-    c.x = rightX - w;
-  };
-  render();
-  const off = onProfileChanged(render);
-  c.once(Phaser.GameObjects.Events.DESTROY, off);
   return c;
 }
 

@@ -6,7 +6,7 @@ import { economy, MatchReward } from '../economy';
 import { CHESTS, TOURS } from '../economy/data';
 import { formatNumber, profile, recordAbandon, xpToAdvance } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
-import { archerAvatar, Button, makeButton, makeProfileBadge, toast } from '../ui/widgets';
+import { archerAvatar, Button, makeButton, currencyBar, toast } from '../ui/widgets';
 import type { GameSceneData, MatchResult } from './GameScene';
 
 /** Victory / defeat. In online play it also keeps the connection alive and runs the rematch vote. */
@@ -27,7 +27,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     this.add.image(GAME_W / 2, GAME_H / 2, r.won ? 'bg_victory' : 'bg_defeat').setDisplaySize(GAME_W, GAME_H);
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.25);
     this.cameras.main.fadeIn(350, 10, 14, 28);
-    makeProfileBadge(this, GAME_W - 40, 66);
+    currencyBar(this, GAME_W - 40, 66);
     if (r.won) Sfx.victory();
     else Sfx.defeat();
 
