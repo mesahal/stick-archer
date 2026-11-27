@@ -1,0 +1,87 @@
+import type { MatchEvent } from './economy';
+
+/** Rules that bound what a modified client can earn (docs/superpowers/specs/2026-11-28-anti-cheat-design.md). Pure. */
+export const MIN_MATCH_MS = 20_000; // 5 rounds × the 1.6 s round lead + arrow flight
+export const TICKET_TTL_MS = 30 * 60_000;
+export const MAX_OPEN_TICKETS = 3;
+export const PENDING_TIMEOUT_MS = 5 * 60_000;
+
+export interface Ticket {
+  id: string;
+  mode: 'cpu' | 'bot';
+  issuedAt: number;
+}
+
+export interface MatchReport {
+  won: boolean;
+  /** [reporter, opponent] */
+  scores: [number, number];
+  headshots: number;
+  birds: number;
+  at: number;
+}
+
+/** `matches/{matchId}` — server-only. */
+export interface MatchDoc {
+  players: [string, string];
+  /** uid → when that player registered. */
+  joined: Record<string, number>;
+  reports: Record<string, MatchReport>;
+}
+
+export interface PendingWin {
+  matchId: string;
+  event: MatchEvent;
+  at: number;
+}
+
+export type Verdict = 'stats' | 'payLoss' | 'payWin' | 'pending';
+
+const live = (t: Ticket, now: number) => now - t.issuedAt <= TICKET_TTL_MS;
+
+export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number): Ticket[] {
+  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now }].slice(-MAX_OPEN_TICKETS);
+}
+
+/** Closes the ticket for this match; 'pay' only if it was open, the right mode, and the match was long enough. */
+export function takeTicket(tickets: Ticket[], matchId: string | undefined, mode: string, now: number): { tickets: Ticket[]; verdict: 'pay' | 'stats' } {
+  const t = tickets.find((x) => x.id === matchId);
+  const rest = tickets.filter((x) => x !== t && live(x, now));
+  const ok = !!t && t.mode === mode && now - t.issuedAt >= MIN_MATCH_MS && live(t, now);
+  return { tickets: rest, verdict: ok ? 'pay' : 'stats' };
+}
+
+/** A player registers an online match. null = they aren't one of its players. */
+export function registerOnline(doc: MatchDoc | null, me: string, opponent: string, now: number): MatchDoc | null {
+  if (!doc) return { players: [me, opponent], joined: { [me]: now }, reports: {} };
+  if (!doc.players.includes(me)) return null;
+  return { ...doc, joined: { ...doc.joined, [me]: doc.joined[me] ?? now } };
+}
+
+const other = (doc: MatchDoc, me: string) => (doc.players[0] === me ? doc.players[1] : doc.players[0]);
+const agree = (mine: MatchReport, theirs: MatchReport) =>
+  !theirs.won && mine.scores[0] === theirs.scores[1] && mine.scores[1] === theirs.scores[0];
+
+/** Records my report (the first one sticks) and decides what it pays. */
+export function judgeOnline(doc: MatchDoc | null, me: string, report: MatchReport, now: number): { doc: MatchDoc | null; verdict: Verdict } {
+  if (!doc || !doc.players.includes(me)) return { doc, verdict: 'stats' };
+  const opp = other(doc, me);
+  const a = doc.joined[me];
+  const b = doc.joined[opp];
+  if (a === undefined || b === undefined || now - Math.max(a, b) < MIN_MATCH_MS) return { doc, verdict: 'stats' };
+  const next: MatchDoc = doc.reports[me] ? doc : { ...doc, reports: { ...doc.reports, [me]: report } };
+  const mine = next.reports[me]!;
+  if (!mine.won) return { doc: next, verdict: 'payLoss' };
+  const theirs = next.reports[opp];
+  if (!theirs) return { doc: next, verdict: 'pending' };
+  return { doc: next, verdict: agree(mine, theirs) ? 'payWin' : 'payLoss' };
+}
+
+/** At the start of every call: does a held win pay yet? 'drop' = the match doc is gone. */
+export function settlePending(p: PendingWin, doc: MatchDoc | null, me: string, now: number): 'payWin' | 'payLoss' | 'wait' | 'drop' {
+  if (!doc) return 'drop';
+  const mine = doc.reports[me];
+  const theirs = doc.reports[other(doc, me)];
+  if (mine && theirs) return agree(mine, theirs) ? 'payWin' : 'payLoss';
+  return now - p.at >= PENDING_TIMEOUT_MS ? 'payWin' : 'wait';
+}
