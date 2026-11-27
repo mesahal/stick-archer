@@ -380,7 +380,20 @@ public class Archer : MonoBehaviourPun, IPunInstantiateMagicCallback, IPunObserv
 
         transform.position = SpawnAlignment.AlignFeetTo(gameObject, target);
 
-        if (rb != null) { rb.velocity = Vector2.zero; rb.angularVelocity = 0; rb.WakeUp(); }
+        if (rb != null)
+        {
+            rb.simulated       = true;
+            rb.velocity        = Vector2.zero;
+            rb.angularVelocity = 0f;
+            // Restore upright stance after the death tumble (which unfroze rotation).
+            rb.constraints     = RigidbodyConstraints2D.FreezeRotation;
+            rb.rotation        = 0f;
+            rb.WakeUp();
+        }
+        var respawnCol = GetComponent<Collider2D>();
+        if (respawnCol != null) respawnCol.enabled = true;
+        spriteController?.SetRagdollMode(false);
+        spriteController?.SetBodyVisible(true);
         chargeTimer        = 0f;
         isCharging         = false;
         touchHoldInput     = false;
@@ -401,23 +414,32 @@ public class Archer : MonoBehaviourPun, IPunInstantiateMagicCallback, IPunObserv
     {
         animator?.SetTrigger("Ragdoll");
 
-        // Articulated ragdoll death: hide the live sprite, park the body, spawn the jointed
-        // skeleton that flails and tumbles.
+        // Painted death pose (archer_ragdoll) tumbling on the body rigidbody.
+        // ArcherSpriteController already swaps to the ragdoll sprite once isDead is set —
+        // keep the body VISIBLE so it can. See ArcherLocal.TriggerRagdoll for why the
+        // articulated Ragdoll2D skeleton is no longer used.
         if (spriteController == null) spriteController = GetComponent<ArcherSpriteController>();
-        spriteController?.SetBodyVisible(false);
+        spriteController?.SetBodyVisible(true);
+        spriteController?.SetRagdollMode(true);
 
-        var bodyCol = GetComponent<Collider2D>();
-        if (bodyCol != null) bodyCol.enabled = false;
-        if (rb != null) { rb.velocity = Vector2.zero; rb.angularVelocity = 0f; rb.simulated = false; }
+        LaunchDeathTumble();
+    }
 
+    /// <summary>Pop-and-tumble impulse on the body rigidbody, derived from the killing blow.</summary>
+    void LaunchDeathTumble()
+    {
         Vector3 force = lastHitForce * 2.2f;
         if (force.sqrMagnitude < 9f)
             force = new Vector3(playerIndex == 1 ? 5f : -5f, 4f, 0f);
         force.y += 5f;
 
-        var ragdoll = GetComponent<Ragdoll2D>();
-        if (ragdoll == null) ragdoll = gameObject.AddComponent<Ragdoll2D>();
-        ragdoll.Activate(force, lastHitPoint != Vector3.zero ? lastHitPoint : transform.position + Vector3.up * 0.8f);
+        if (rb == null) return;
+        rb.simulated = true;
+        rb.velocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+        rb.constraints = RigidbodyConstraints2D.None;   // let the body spin as it flies
+        rb.AddForce(force, ForceMode2D.Impulse);
+        rb.AddTorque(playerIndex == 1 ? -6f : 6f, ForceMode2D.Impulse);
     }
 
     public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
@@ -469,19 +491,19 @@ public class Archer : MonoBehaviourPun, IPunInstantiateMagicCallback, IPunObserv
     }
 }
 
-// Helper for runtime sprite creation when the cached _WhiteSquare asset isn't available
+// Tiny 1×1 white sprite for aim lines / trails / debug quads.
+// Built at runtime — the old Resources/_WhiteSquare asset was removed in the
+// 2026-07-28 graphics cutover (not a shipped art asset).
 public static class WhiteSquareSpriteCache
 {
     static Sprite _cached;
     public static Sprite Get()
     {
         if (_cached != null) return _cached;
-        var loaded = Resources.Load<Sprite>("_WhiteSquare");
-        if (loaded != null) { _cached = loaded; return _cached; }
-        // Fallback: build at runtime
-        var tex = new Texture2D(2, 2);
+        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
         tex.SetPixels(new Color[] { Color.white, Color.white, Color.white, Color.white });
         tex.Apply();
+        tex.filterMode = FilterMode.Point;
         _cached = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 2f);
         return _cached;
     }

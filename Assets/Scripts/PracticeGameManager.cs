@@ -26,6 +26,12 @@ public class PracticeGameManager : MonoBehaviour
         scoreToWin = RemoteConfig.GetInt("score_to_win", scoreToWin);
     }
 
+    void Start()
+    {
+        // Seed the HUD so the score and ROUND badges are correct before the first kill.
+        UIManager.Instance?.UpdateScore(player1Score, player2Score);
+    }
+
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
@@ -58,8 +64,13 @@ public class PracticeGameManager : MonoBehaviour
 
         if (UIManager.Instance != null)
         {
-            var p1Text = UIManager.Instance.player1ScoreText?.GetComponent<RectTransform>();
-            var p2Text = UIManager.Instance.player2ScoreText?.GetComponent<RectTransform>();
+            // Unity "fake null": destroyed TMP refs fail C# ?. — guard with (UnityEngine.Object) cast.
+            var p1Score = UIManager.Instance.player1ScoreText;
+            var p2Score = UIManager.Instance.player2ScoreText;
+            RectTransform p1Text = (p1Score as UnityEngine.Object) != null
+                ? p1Score.GetComponent<RectTransform>() : null;
+            RectTransform p2Text = (p2Score as UnityEngine.Object) != null
+                ? p2Score.GetComponent<RectTransform>() : null;
             if (shooterPlayerIndex == 1 && p1Text != null)
                 ButtonAnimator.PopText(p1Text, 1.4f);
             else if (shooterPlayerIndex == 2 && p2Text != null)
@@ -174,7 +185,7 @@ public class PracticeGameManager : MonoBehaviour
         if (Time.timeScale != 0f) Time.timeScale = 1f;
 
         Analytics.MatchEnded(playerWon ? 1 : 2, playerWon, player1Score, player2Score);
-        ProfileManager.Instance?.GrantMatchRewards(playerWon, "practice");
+        ProfileManager.Instance?.GrantMatchRewards(playerWon, MatchSession.IsBotFallback ? "bot_fallback" : "practice");
 
         CancelInvoke(nameof(ResetRound));
         if (_rebuildCo != null)
@@ -214,6 +225,7 @@ public class PracticeGameManager : MonoBehaviour
 
     public void ReturnToMenu()
     {
+        MatchSession.Clear();
         SceneManager.LoadScene("MainMenu");
     }
 }

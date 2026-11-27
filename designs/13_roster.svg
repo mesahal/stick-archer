@@ -1,0 +1,398 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    13 — ROSTER / ARCHERS · NEW 2026-08-02
+    Spec: docs/superpowers/specs/2026-08-02-economy-progression-design.md §4
+      6 archers · 2 Common / 3 Rare / 1 Epic · upgrade levels 1-10
+      Unlocks 500 / 2,500 / 4,000 / 6,000 / 12,000c-or-450g · full roster 90,250 coins
+    Epic purple #C77DFF and Rare #4DA3FF are the EXISTING tokens from
+    DESIGN_CONSISTENCY.md §2 / BuildCharacterCard CardTier — not new values.
+    Owned archers use the real avatar art; locked ones stay silhouetted until their
+    portraits are supplied (asset manifest §14).
+  -->
+  <!-- BOARD: 13 — ROSTER / ARCHERS · 1920×1080 · cards unlock AND upgrade (FEATURES §3.2–3.3) · states: equipped · owned · ready-to-upgrade · locked-affordable · locked-unaffordable · epic dual-price -->
+  <defs>
+    <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4DA3FF"/>
+      <stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5BD980"/>
+      <stop offset="100%" stop-color="#258F44"/>
+    </linearGradient>
+    <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF7070"/>
+      <stop offset="100%" stop-color="#D63232"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/>
+      <stop offset="100%" stop-color="#E6B800"/>
+    </linearGradient>
+    <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3A0"/>
+      <stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="100%" stop-color="#C9990A"/>
+    </linearGradient>
+    <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252B45"/>
+      <stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2552"/>
+      <stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="100%" stop-color="#0A0E1C"/>
+    </linearGradient>
+    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dx="0" dy="4"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/>
+      <feOffset dx="0" dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- Rarity strokes — established tokens: Epic #C77DFF @70%, Rare #4DA3FF @70% -->
+    <linearGradient id="rCommon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9A9AA8"/><stop offset="100%" stop-color="#5E5E6B"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <!-- Card token — no PNG asset yet; drawn inline. ART_ASSET_PROMPTS row C1. -->
+    <symbol id="iconCard" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rRare)" stroke="#CFE6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.55"/>
+      <path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.55"/>
+    </symbol>
+    <symbol id="iconCardEpic" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rEpic)" stroke="#EED6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#1A0B2E" opacity="0.55"/>
+      <path d="M8 27 q8 -9 16 0 z" fill="#1A0B2E" opacity="0.55"/>
+    </symbol>
+    <clipPath id="pAdv"><circle cx="72" cy="72" r="72"/></clipPath>
+    <clipPath id="pSol"><circle cx="72" cy="72" r="72"/></clipPath>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+      <!-- Locked / empty / recessed card plate — the counterpart to gPanel -->
+    <linearGradient id="gPanelDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1F33"/><stop offset="100%" stop-color="#0E1220"/>
+    </linearGradient>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="avaClip"><circle cx="44" cy="44" r="44"/></clipPath>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <g stroke="rgba(255,255,255,0.04)" stroke-width="1">
+    <line x1="0" y1="176" x2="1920" y2="176"/>
+  </g>
+
+  <!-- ── Top bar ─────────────────────────────────────────── -->
+  <g transform="translate(60,52)">
+    <g filter="url(#shadowDeep)">
+      <circle r="40" cx="40" cy="40" fill="rgba(31,36,56,0.85)" stroke="rgba(255,255,255,0.15)"/>
+      <path d="M50 25 L30 40 L50 55" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <text x="960" y="86" text-anchor="middle" font-size="52" font-weight="800" fill="#FFFFFF" letter-spacing="6">ARCHERS</text>
+  <text x="960" y="126" text-anchor="middle" font-size="22" font-weight="400" fill="rgba(255,255,255,0.55)" letter-spacing="4">Collect cards to unlock · spend cards + coins to upgrade — 2 of 6 owned</text>
+
+  <!-- ProfileBadge 414×88 — right edge ~1880 -->
+  <g transform="translate(1466,40)" filter="url(#shadowSoft)">
+    <rect x="34" y="0" width="380" height="88" rx="26" ry="26" fill="url(#gPanel)"/>
+    <rect x="37" y="3" width="374" height="82" rx="23" ry="23" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <circle cx="44" cy="44" r="44" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="88" height="88" clip-path="url(#avaClip)"/>
+    <circle cx="44" cy="44" r="42" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="116" y="28" width="32" height="32"/>
+    <text x="158" y="54" font-size="26" font-weight="800" fill="#FFFFFF">65</text>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="250" y="28" width="32" height="32"/>
+    <text x="292" y="54" font-size="26" font-weight="800" fill="#FFFFFF">8,420</text>
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="52" y="52" width="48" height="48"/>
+    <text x="76" y="85" text-anchor="middle" font-size="20" font-weight="900" fill="#141A29">12</text>
+  </g>
+
+  <!--
+    GRID — 3 across x 2 rows. Card 520x360, gap 80, margin 100.
+    x = 100 / 700 / 1300      y = 220 / 620
+  -->
+
+  <!-- ═══ 1. ADVENTURER — Common, owned, EQUIPPED ═══ -->
+  <g transform="translate(100,220)">
+    <g filter="url(#shadowDeep)">
+      <rect width="520" height="360" rx="32" fill="url(#gPanel)"/>
+      <rect width="520" height="360" rx="32" fill="url(#cardSheen)"/>
+      <rect x="0" y="0" width="520" height="360" rx="32" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    </g>
+    <!-- equipped ribbon -->
+    <g transform="translate(260,0)">
+      <rect x="-86" y="-16" width="172" height="34" rx="17" fill="url(#gGold)"/>
+      <text y="8" text-anchor="middle" font-size="18" font-weight="800" fill="#141A29" letter-spacing="3">EQUIPPED</text>
+    </g>
+    <!-- portrait -->
+    <g transform="translate(48,78)">
+      <circle cx="72" cy="72" r="72" fill="rgba(255,217,51,0.10)"/>
+      <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="144" height="144" clip-path="url(#pAdv)"/>
+      <circle cx="72" cy="72" r="71" fill="none" stroke="url(#gGold)" stroke-width="3"/>
+    </g>
+    <text x="228" y="112" font-size="34" font-weight="800" fill="#FFFFFF" letter-spacing="2">ADVENTURER</text>
+    <g transform="translate(228,132)">
+      <rect width="104" height="26" rx="13" fill="rgba(154,154,168,0.18)" stroke="#9A9AA8" stroke-width="1.5"/>
+      <text x="52" y="18" text-anchor="middle" font-size="15" font-weight="700" fill="#C8C8D4" letter-spacing="2">COMMON</text>
+    </g>
+    <!-- level + power on one line -->
+    <text x="228" y="190" font-size="20" font-weight="700" fill="rgba(255,255,255,0.6)" letter-spacing="2">LEVEL 4 / 10</text>
+    <text x="480" y="190" text-anchor="end" font-size="24" font-weight="900" fill="#FFD933">1,240</text>
+    <g transform="translate(228,200)">
+      <rect width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect width="101" height="12" rx="6" fill="url(#gGold)"/>
+    </g>
+    <!-- card collection toward the next level -->
+    <g transform="translate(228,248)">
+      <use xlink:href="#iconCard" href="#iconCard" x="0" y="-15" width="20" height="20"/>
+      <text x="28" font-size="17" font-weight="700" fill="rgba(255,255,255,0.5)" letter-spacing="1">CARDS</text>
+      <text x="252" text-anchor="end" font-size="19" font-weight="900" fill="#8FC4FF">12 / 15</text>
+      <rect y="10" width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect y="10" width="202" height="12" rx="6" fill="url(#rRare)"/>
+    </g>
+    <!-- CTA -->
+    <g transform="translate(228,296)">
+      <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="252" height="48" preserveAspectRatio="none"/>
+      <text x="126" y="31" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">UPGRADE</text>
+    </g>
+  </g>
+
+  <!-- ═══ 2. SOLDIER — Common, owned ═══ -->
+  <g transform="translate(700,220)">
+    <g filter="url(#shadowDeep)">
+      <rect width="520" height="360" rx="32" fill="url(#gPanel)"/>
+      <rect width="520" height="360" rx="32" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="517" height="357" rx="30.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+    </g>
+    <g transform="translate(48,78)">
+      <circle cx="72" cy="72" r="72" fill="rgba(154,154,168,0.10)"/>
+      <image xlink:href="assets/icons/avatar_p2.png" href="assets/icons/avatar_p2.png" x="0" y="0" width="144" height="144" clip-path="url(#pSol)"/>
+      <circle cx="72" cy="72" r="71" fill="none" stroke="#9A9AA8" stroke-width="3"/>
+    </g>
+    <text x="228" y="112" font-size="34" font-weight="800" fill="#FFFFFF" letter-spacing="2">SOLDIER</text>
+    <g transform="translate(228,132)">
+      <rect width="104" height="26" rx="13" fill="rgba(154,154,168,0.18)" stroke="#9A9AA8" stroke-width="1.5"/>
+      <text x="52" y="18" text-anchor="middle" font-size="15" font-weight="700" fill="#C8C8D4" letter-spacing="2">COMMON</text>
+    </g>
+    <text x="228" y="190" font-size="20" font-weight="700" fill="rgba(255,255,255,0.6)" letter-spacing="2">LEVEL 1 / 10</text>
+    <text x="480" y="190" text-anchor="end" font-size="24" font-weight="900" fill="#FFD933">1,050</text>
+    <g transform="translate(228,200)">
+      <rect width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect width="25" height="12" rx="6" fill="url(#gGold)"/>
+    </g>
+    <!-- card collection — ready to upgrade (2 / 2) -->
+    <g transform="translate(228,248)">
+      <use xlink:href="#iconCard" href="#iconCard" x="0" y="-15" width="20" height="20"/>
+      <text x="28" font-size="17" font-weight="700" fill="rgba(255,255,255,0.5)" letter-spacing="1">CARDS</text>
+      <text x="252" text-anchor="end" font-size="19" font-weight="900" fill="#5BD980">2 / 2</text>
+      <rect y="10" width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect y="10" width="252" height="12" rx="6" fill="url(#gSuccess)"/>
+    </g>
+    <g transform="translate(228,296)">
+      <rect width="252" height="48" rx="24" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+      <text x="126" y="31" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">EQUIP</text>
+    </g>
+  </g>
+
+  <!-- ═══ 3. RANGER — Rare, locked, affordable ═══ -->
+  <g transform="translate(1300,220)">
+    <g filter="url(#shadowDeep)">
+      <rect width="520" height="360" rx="32" fill="url(#gPanelDeep)"/>
+      <rect width="520" height="360" rx="32" fill="url(#cardSheen)"/>
+      <rect x="0" y="0" width="520" height="360" rx="32" fill="none" stroke="url(#rRare)" stroke-width="3"/>
+    </g>
+    <g transform="translate(120,150)" opacity="0.45">
+      <circle r="72" fill="rgba(38,140,242,0.12)" stroke="#4DA3FF" stroke-width="3"/>
+      <circle cx="0" cy="-14" r="30" fill="#2A3050"/>
+      <path d="M-26 40 Q0 12 26 40 L26 52 L-26 52 Z" fill="#2A3050"/>
+    </g>
+    <!-- lock badge over portrait -->
+    <g transform="translate(120,150)">
+      <circle r="30" fill="rgba(10,14,28,0.82)" stroke="rgba(255,255,255,0.25)" stroke-width="2"/>
+      <rect x="-11" y="-4" width="22" height="18" rx="4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+      <path d="M-11 -4 L-11 -12 Q-11 -20 0 -20 Q11 -20 11 -12 L11 -4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+    </g>
+    <text x="228" y="112" font-size="34" font-weight="800" fill="rgba(255,255,255,0.85)" letter-spacing="2">RANGER</text>
+    <g transform="translate(228,132)">
+      <rect width="84" height="26" rx="13" fill="rgba(38,140,242,0.20)" stroke="#4DA3FF" stroke-width="1.5"/>
+      <text x="42" y="18" text-anchor="middle" font-size="15" font-weight="700" fill="#8FC4FF" letter-spacing="2">RARE</text>
+    </g>
+    <text x="228" y="196" font-size="18" font-weight="500" fill="rgba(255,255,255,0.45)" letter-spacing="1">Fast draw · long range</text>
+    <g transform="translate(228,222)">
+      <text font-size="18" fill="rgba(255,255,255,0.5)" letter-spacing="2">BASE POWER</text>
+      <text x="252" text-anchor="end" font-size="26" font-weight="900" fill="rgba(255,255,255,0.75)">1,400</text>
+    </g>
+        <!-- collect route: cards accumulate on a LOCKED archer -->
+    <g transform="translate(228,262)">
+      <use xlink:href="#iconCard" href="#iconCard" x="0" y="-15" width="20" height="20"/>
+      <text x="26" font-size="15" font-weight="700" fill="rgba(255,255,255,0.5)" letter-spacing="0">CARDS TO UNLOCK</text>
+      <text x="252" text-anchor="end" font-size="19" font-weight="900" fill="#8FC4FF">12 / 50</text>
+      <rect y="10" width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect y="10" width="60" height="12" rx="6" fill="url(#rRare)"/>
+    </g>
+    <!-- unlock CTA — affordable -->
+    <g transform="translate(228,296)">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="252" height="48" preserveAspectRatio="none"/>
+      <circle cx="28" cy="24" r="13" fill="#FFFFFF" opacity="0.35"/>
+      <circle cx="28" cy="24" r="13" fill="none" stroke="#141A29" stroke-width="2" opacity="0.35"/>
+      <text x="126" y="32" text-anchor="middle" font-size="21" font-weight="900" fill="#141A29" letter-spacing="2" filter="url(#btnLabelShadowLight)">2,500</text>
+    </g>
+  </g>
+
+  <!-- ═══ 4. HUNTRESS — Rare, locked, NOT affordable ═══ -->
+  <g transform="translate(100,620)">
+    <g filter="url(#shadowDeep)">
+      <rect width="520" height="360" rx="32" fill="url(#gPanelDeep)"/>
+      <rect width="520" height="360" rx="32" fill="url(#cardSheen)"/>
+      <rect x="0" y="0" width="520" height="360" rx="32" fill="none" stroke="url(#rRare)" stroke-width="3"/>
+    </g>
+    <g transform="translate(120,150)" opacity="0.35">
+      <circle r="72" fill="rgba(38,140,242,0.10)" stroke="#4DA3FF" stroke-width="3"/>
+      <circle cx="0" cy="-14" r="30" fill="#2A3050"/>
+      <path d="M-26 40 Q0 12 26 40 L26 52 L-26 52 Z" fill="#2A3050"/>
+    </g>
+    <g transform="translate(120,150)">
+      <circle r="30" fill="rgba(10,14,28,0.82)" stroke="rgba(255,255,255,0.25)" stroke-width="2"/>
+      <rect x="-11" y="-4" width="22" height="18" rx="4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+      <path d="M-11 -4 L-11 -12 Q-11 -20 0 -20 Q11 -20 11 -12 L11 -4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+    </g>
+    <text x="228" y="112" font-size="34" font-weight="800" fill="rgba(255,255,255,0.7)" letter-spacing="2">HUNTRESS</text>
+    <g transform="translate(228,132)">
+      <rect width="84" height="26" rx="13" fill="rgba(38,140,242,0.14)" stroke="rgba(38,140,242,0.6)" stroke-width="1.5"/>
+      <text x="42" y="18" text-anchor="middle" font-size="15" font-weight="700" fill="rgba(124,192,255,0.8)" letter-spacing="2">RARE</text>
+    </g>
+    <text x="228" y="196" font-size="18" font-weight="500" fill="rgba(255,255,255,0.35)" letter-spacing="1">Piercing shot · steady aim</text>
+    <g transform="translate(228,222)">
+      <text font-size="18" fill="rgba(255,255,255,0.4)" letter-spacing="2">BASE POWER</text>
+      <text x="252" text-anchor="end" font-size="26" font-weight="900" fill="rgba(255,255,255,0.55)">1,520</text>
+    </g>
+        <!-- collect route: cards accumulate on a LOCKED archer -->
+    <g transform="translate(228,262)">
+      <use xlink:href="#iconCard" href="#iconCard" x="0" y="-15" width="20" height="20"/>
+      <text x="26" font-size="15" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="0">CARDS TO UNLOCK</text>
+      <text x="252" text-anchor="end" font-size="19" font-weight="900" fill="#8FC4FF">4 / 50</text>
+      <rect y="10" width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect y="10" width="20" height="12" rx="6" fill="url(#rRare)"/>
+    </g>
+    <!-- unlock CTA — cannot afford (disabled 40% per UIDesignSystem.DisabledAlpha) -->
+    <g transform="translate(228,296)" opacity="0.4">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="252" height="48" preserveAspectRatio="none"/>
+      <circle cx="28" cy="24" r="13" fill="#FFFFFF" opacity="0.35"/>
+      <text x="126" y="32" text-anchor="middle" font-size="21" font-weight="900" fill="#141A29" letter-spacing="2" filter="url(#btnLabelShadowLight)">4,000</text>
+    </g>
+  </g>
+
+  <!-- ═══ 5. MARKSMAN — Rare, locked ═══ -->
+  <g transform="translate(700,620)">
+    <g filter="url(#shadowDeep)">
+      <rect width="520" height="360" rx="32" fill="url(#gPanelDeep)"/>
+      <rect width="520" height="360" rx="32" fill="url(#cardSheen)"/>
+      <rect x="0" y="0" width="520" height="360" rx="32" fill="none" stroke="url(#rRare)" stroke-width="3"/>
+    </g>
+    <g transform="translate(120,150)" opacity="0.35">
+      <circle r="72" fill="rgba(38,140,242,0.10)" stroke="#4DA3FF" stroke-width="3"/>
+      <circle cx="0" cy="-14" r="30" fill="#2A3050"/>
+      <path d="M-26 40 Q0 12 26 40 L26 52 L-26 52 Z" fill="#2A3050"/>
+    </g>
+    <g transform="translate(120,150)">
+      <circle r="30" fill="rgba(10,14,28,0.82)" stroke="rgba(255,255,255,0.25)" stroke-width="2"/>
+      <rect x="-11" y="-4" width="22" height="18" rx="4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+      <path d="M-11 -4 L-11 -12 Q-11 -20 0 -20 Q11 -20 11 -12 L11 -4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+    </g>
+    <text x="228" y="112" font-size="34" font-weight="800" fill="rgba(255,255,255,0.7)" letter-spacing="2">MARKSMAN</text>
+    <g transform="translate(228,132)">
+      <rect width="84" height="26" rx="13" fill="rgba(38,140,242,0.14)" stroke="rgba(38,140,242,0.6)" stroke-width="1.5"/>
+      <text x="42" y="18" text-anchor="middle" font-size="15" font-weight="700" fill="rgba(124,192,255,0.8)" letter-spacing="2">RARE</text>
+    </g>
+    <text x="228" y="196" font-size="18" font-weight="500" fill="rgba(255,255,255,0.35)" letter-spacing="1">Heavy draw · wind immune</text>
+    <g transform="translate(228,222)">
+      <text font-size="18" fill="rgba(255,255,255,0.4)" letter-spacing="2">BASE POWER</text>
+      <text x="252" text-anchor="end" font-size="26" font-weight="900" fill="rgba(255,255,255,0.55)">1,680</text>
+    </g>
+    <!-- collect route: cards accumulate on a LOCKED archer -->
+    <g transform="translate(228,262)">
+      <use xlink:href="#iconCard" href="#iconCard" x="0" y="-15" width="20" height="20"/>
+      <text x="26" font-size="15" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="0">CARDS TO UNLOCK</text>
+      <text x="252" text-anchor="end" font-size="19" font-weight="900" fill="#8FC4FF">0 / 50</text>
+      <rect y="10" width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect y="10" width="0" height="12" rx="6" fill="url(#rRare)"/>
+    </g>
+    <g transform="translate(228,296)" opacity="0.4">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="252" height="48" preserveAspectRatio="none"/>
+      <circle cx="28" cy="24" r="13" fill="#FFFFFF" opacity="0.35"/>
+      <text x="126" y="32" text-anchor="middle" font-size="21" font-weight="900" fill="#141A29" letter-spacing="2" filter="url(#btnLabelShadowLight)">6,000</text>
+    </g>
+  </g>
+
+  <!-- ═══ 6. WARDEN — Epic, locked, gem OR coin ═══ -->
+  <g transform="translate(1300,620)">
+    <g filter="url(#shadowDeep)">
+      <rect width="520" height="360" rx="32" fill="url(#gPanelDeep)"/>
+      <rect width="520" height="360" rx="32" fill="url(#cardSheen)"/>
+      <rect x="0" y="0" width="520" height="360" rx="32" fill="none" stroke="url(#rEpic)" stroke-width="4"/>
+    </g>
+    <g transform="translate(120,150)" opacity="0.45">
+      <circle r="72" fill="rgba(180,91,255,0.14)" stroke="#C77DFF" stroke-width="3"/>
+      <circle cx="0" cy="-14" r="30" fill="#2E2450"/>
+      <path d="M-26 40 Q0 12 26 40 L26 52 L-26 52 Z" fill="#2E2450"/>
+    </g>
+    <g transform="translate(120,150)">
+      <circle r="30" fill="rgba(10,14,28,0.82)" stroke="rgba(180,91,255,0.5)" stroke-width="2"/>
+      <rect x="-11" y="-4" width="22" height="18" rx="4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+      <path d="M-11 -4 L-11 -12 Q-11 -20 0 -20 Q11 -20 11 -12 L11 -4" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+    </g>
+    <text x="228" y="112" font-size="34" font-weight="800" fill="#FFFFFF" letter-spacing="2">WARDEN</text>
+    <g transform="translate(228,132)">
+      <rect width="76" height="26" rx="13" fill="rgba(180,91,255,0.22)" stroke="#C77DFF" stroke-width="1.5"/>
+      <text x="38" y="18" text-anchor="middle" font-size="15" font-weight="700" fill="#E2B6FF" letter-spacing="2">EPIC</text>
+    </g>
+    <text x="228" y="196" font-size="18" font-weight="500" fill="rgba(255,255,255,0.45)" letter-spacing="1">Explosive arrows · elite</text>
+    <g transform="translate(228,222)">
+      <text font-size="18" fill="rgba(255,255,255,0.5)" letter-spacing="2">BASE POWER</text>
+      <text x="252" text-anchor="end" font-size="26" font-weight="900" fill="#E2B6FF">2,100</text>
+    </g>
+        <!-- collect route: cards accumulate on a LOCKED archer -->
+    <g transform="translate(228,262)">
+      <use xlink:href="#iconCardEpic" href="#iconCardEpic" x="0" y="-15" width="20" height="20"/>
+      <text x="26" font-size="15" font-weight="700" fill="rgba(255,255,255,0.5)" letter-spacing="0">CARDS TO UNLOCK</text>
+      <text x="252" text-anchor="end" font-size="19" font-weight="900" fill="#E2B6FF">31 / 125</text>
+      <rect y="10" width="252" height="12" rx="6" fill="#0F1421"/>
+      <rect y="10" width="63" height="12" rx="6" fill="url(#rEpic)"/>
+    </g>
+    <!-- dual price: gems (affordable) + coins (not) — medallion pill exceptions -->
+    <g transform="translate(228,296)">
+      <g>
+        <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="120" height="48" preserveAspectRatio="none"/>
+        <polygon points="26,14 38,24 32,38 20,38 14,24" fill="#FFFFFF" opacity="0.9"/>
+        <text x="82" y="32" text-anchor="middle" font-size="21" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">450</text>
+      </g>
+      <g transform="translate(132,0)" opacity="0.4">
+        <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="120" height="48" preserveAspectRatio="none"/>
+        <circle cx="28" cy="24" r="12" fill="#FFFFFF" opacity="0.35"/>
+        <text x="82" y="31" text-anchor="middle" font-size="19" font-weight="900" fill="#141A29" filter="url(#btnLabelShadowLight)">12,000</text>
+      </g>
+    </g>
+  </g>
+
+</svg>

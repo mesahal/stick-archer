@@ -146,7 +146,7 @@ stick-archer/
 
 | Script | Role |
 |--------|------|
-| `TouchControls.cs` | Drag-to-aim input handler. Drag away from target to aim (Angry Birds style). Calculates aim direction and charge ratio from drag delta. Works with both touch and mouse. |
+| `TouchControls.cs` | Tap-and-hold input handler: hold anywhere below the HUD strip to draw, release to fire (aim comes from `BowSwayController`, not from drag). Also receives the bottom-left `FireBtn` press via `SetHoldFromButton`. Works with both touch and mouse. |
 | `AIController.cs` | Solves projectile motion equations to compute optimal launch angle. Adds difficulty-based noise to angle and charge. Fires on a randomized timer. |
 
 ### Scoring & Flow
@@ -163,7 +163,7 @@ stick-archer/
 | Script | Role |
 |--------|------|
 | `ArenaGenerator.cs` | Procedurally generates 6 arena layouts using Kenney pixel platformer tiles and grid-based logic. |
-| `ArenaBackground.cs` | Creates layered mountain silhouette backgrounds with parallax depth, using Kenney background sprites. |
+| `ArenaBackground.cs` | Places the painted backdrop (`UI/Backgrounds/menu_bg`, shared with the main menu) behind the arena and sets the camera clear colour. |
 | `EnvironmentManager.cs` | Manages arena transitions between rounds with fade effects. |
 | `WindSystem.cs` | Randomizes wind force and gravity multiplier each round. Applies horizontal force to arrows via `FixedUpdate`. Updates wind direction UI text. |
 | `GameArenaBootstrap.cs` | **Scene entry point.** Destroys pre-placed objects, generates arena, spawns archers, sets up all subsystems (VFX, UI, wind, touch controls). |

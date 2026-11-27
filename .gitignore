@@ -48,6 +48,9 @@ _downloads/
 
 # JetBrains Rider
 .idea/
+
+# Brainstorming visual-companion sessions
+.superpowers/
 *.sln.DotSettings.user
 
 # VSCode

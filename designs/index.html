@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stick Archer — Prototype</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0A0E1C;color:#fff;font:14px/1.5 Inter,-apple-system,Segoe UI,Roboto,sans-serif;
+     display:flex;height:100vh;overflow:hidden}
+aside{width:270px;flex:0 0 270px;background:#12172A;border-right:1px solid rgba(255,255,255,.08);
+      overflow-y:auto;padding:16px 0}
+h1{font-size:15px;letter-spacing:3px;margin:0 20px 2px;color:#FFD933;font-weight:800}
+.sub{margin:0 20px 14px;font-size:12px;color:rgba(255,255,255,.45)}
+.grp{margin:16px 20px 5px;font-size:11px;letter-spacing:2px;color:rgba(255,255,255,.32);font-weight:700}
+/* Button rule (mirrors the SVG boards): icon pinned to the left rail, label centred
+   on the WHOLE button, slight ink shadow under the label. */
+.i{position:relative;display:flex;align-items:center;justify-content:center;width:100%;
+   background:none;border:0;color:rgba(255,255,255,.8);
+   font:inherit;text-align:center;padding:8px 34px;cursor:pointer;
+   text-shadow:0 1px 2px rgba(10,14,28,.7)}
+.i:hover{background:rgba(255,255,255,.06);color:#fff}
+.i.on{background:rgba(255,217,51,.12);color:#FFD933;font-weight:700;box-shadow:inset 3px 0 #FFD933}
+.d{position:absolute;left:20px;top:50%;transform:translateY(-50%);width:8px;height:8px;border-radius:50%}
+.d.reconciled{background:#33B859}.d.new{background:#4DA3FF}.d.target{background:#C77DFF}.d.ref{background:#737380}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{padding:12px 22px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:12px}
+#t{font-size:16px;font-weight:800;letter-spacing:1px}
+#b{font-size:10px;font-weight:700;letter-spacing:1.5px;padding:3px 9px;border-radius:20px}
+.reconciled{background:rgba(51,184,89,.18);color:#5BD980}.new{background:rgba(77,163,255,.18);color:#8FC4FF}
+.target{background:rgba(199,125,255,.18);color:#E2B6FF}.ref{background:rgba(115,115,128,.2);color:#C8C8D4}
+.sp{flex:1}
+button.tool{position:relative;display:inline-flex;align-items:center;justify-content:center;
+  white-space:nowrap;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);
+  color:#fff;font:inherit;font-size:12px;padding:6px 12px;border-radius:8px;cursor:pointer;
+  text-shadow:0 1px 2px rgba(10,14,28,.7)}
+button.tool:hover{background:rgba(255,255,255,.16)}
+button.tool.act{background:rgba(255,217,51,.2);border-color:#FFD933;color:#FFD933}
+/* an icon on the left rail needs symmetric padding so the label still centres on the button */
+button.tool:has(.ic){padding:6px 26px}
+button.tool .ic{position:absolute;left:9px;top:50%;transform:translateY(-50%);
+  line-height:1;font-size:13px;text-shadow:none}
+.wrap{flex:1;overflow:auto;padding:22px;display:flex;align-items:flex-start;justify-content:center}
+.stage{position:relative;width:100%;max-width:1500px;aspect-ratio:16/9;border-radius:10px;
+       box-shadow:0 20px 60px rgba(0,0,0,.5);background:#0A0E1C;overflow:hidden}
+.stage object{width:100%;height:100%;display:block;pointer-events:none}
+.hs{position:absolute;cursor:pointer;border-radius:6px;background:transparent;border:0;padding:0}
+.hs:hover{background:rgba(255,217,51,.22);box-shadow:inset 0 0 0 2px #FFD933}
+.hs .lab{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;
+  background:#141A29;color:#FFD933;font-size:11px;font-weight:700;padding:3px 8px;border-radius:5px;
+  opacity:0;pointer-events:none;letter-spacing:.5px}
+.hs:hover .lab{opacity:1}
+body.reveal .hs{background:rgba(255,217,51,.14);box-shadow:inset 0 0 0 2px rgba(255,217,51,.65)}
+body.reveal .hs .lab{opacity:.92}
+.none.dead{color:#FF9A9A;background:rgba(60,12,12,.92);max-width:72%;text-align:center;line-height:1.5}
+.none{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:12px;
+  color:rgba(255,255,255,.4);background:rgba(10,14,28,.8);padding:5px 12px;border-radius:6px}
+.legend{margin:18px 20px;font-size:11px;color:rgba(255,255,255,.4);line-height:1.9}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+</style></head><body>
+<aside>
+  <h1>STICK ARCHER</h1>
+  <p class="sub">Prototype · 20 boards · 57 links</p>
+  <div class="grp">Meta</div>
+<button class="i" data-s="01_main_menu"><span class="d target"></span>Main Menu</button>
+<button class="i" data-s="02_character_select"><span class="d target"></span>Character Select</button>
+<button class="i" data-s="04_lobby"><span class="d reconciled"></span>Lobby / Matchmaking</button>
+<button class="i" data-s="13_roster"><span class="d new"></span>Roster / Archers</button>
+<button class="i" data-s="14_archer_detail"><span class="d new"></span>Archer Detail</button>
+<button class="i" data-s="16_tour_select"><span class="d new"></span>Tour Select</button>
+<button class="i" data-s="15_shop_daily_deals"><span class="d new"></span>Shop / Daily Deals</button>
+<button class="i" data-s="19_gem_shop"><span class="d new"></span>Gem Shop / IAP</button>
+<button class="i" data-s="17_chests"><span class="d new"></span>Chest Slots</button>
+<button class="i" data-s="18_chest_open"><span class="d new"></span>Chest Open</button>
+<div class="grp">Gameplay</div>
+<button class="i" data-s="05_game_hud"><span class="d reconciled"></span>Game HUD</button>
+<button class="i" data-s="07_round_transition"><span class="d reconciled"></span>Round Transition</button>
+<button class="i" data-s="06_pause_menu"><span class="d reconciled"></span>Pause Menu</button>
+<div class="grp">Results</div>
+<button class="i" data-s="08_results_victory"><span class="d target"></span>Results — Victory</button>
+<button class="i" data-s="09_results_defeat"><span class="d target"></span>Results — Defeat</button>
+<div class="grp">Modals</div>
+<button class="i" data-s="03_settings_modal"><span class="d reconciled"></span>Settings</button>
+<button class="i" data-s="10_error_modal"><span class="d reconciled"></span>Error Modal</button>
+<button class="i" data-s="11_level_up"><span class="d reconciled"></span>Level Up</button>
+<button class="i" data-s="12_login_rewards"><span class="d reconciled"></span>Daily Rewards</button>
+<div class="grp">Targets</div>
+<div class="grp">System</div>
+<button class="i" data-s="00_design_system"><span class="d ref"></span>Design System</button>
+
+  <div class="legend">
+    <div><i style="background:#33B859"></i>built &amp; shipping</div>
+    <div><i style="background:#C77DFF"></i>partly built</div>
+    <div><i style="background:#4DA3FF"></i>designed, not built</div>
+    <div><i style="background:#737380"></i>reference sheet</div>
+    <div style="margin-top:8px;line-height:1.5;color:rgba(255,255,255,.3)">Every board is the design<br>we are building. Status lives in<br>PROJECT_DOCUMENTATION.md &sect;3.</div>
+  </div>
+</aside>
+<main>
+  <header>
+    <button class="tool" id="back"><span class="ic">&#8592;</span>Back</button>
+    <div id="t">&mdash;</div><div id="b"></div>
+    <div class="sp"></div>
+    <button class="tool" id="rev">Show hotspots (H)</button>
+  </header>
+  <div class="wrap"><div class="stage" id="stage"><object id="v" type="image/svg+xml"></object></div></div>
+</main>
+<script>
+const FLOW={"01_main_menu": [[760, 862, 400, 128, "PLAY", "02_character_select"], [40, 300, 320, 164, "Archers", "13_roster"], [40, 496, 320, 164, "Tours", "16_tour_select"], [1560, 300, 320, 164, "Chests", "17_chests"], [1560, 496, 320, 164, "Shop", "15_shop_daily_deals"], [60, 60, 96, 96, "Settings", "03_settings_modal"], [1612, 152, 268, 64, "Free coins", "12_login_rewards"], [1466, 40, 414, 88, "Profile", "13_roster"]], "02_character_select": [[62, 42, 96, 96, "Back", "01_main_menu"], [660, 950, 600, 100, "Confirm", "04_lobby"], [160, 740, 240, 160, "Adventurer", "14_archer_detail"], [700, 740, 240, 160, "Ranger", "15_shop_daily_deals"]], "04_lobby": [[700, 910, 520, 120, "Cancel", "01_main_menu"], [1060, 260, 560, 640, "Match found → arena", "07_round_transition"], [700, 180, 520, 90, "Connection fails", "10_error_modal"]], "07_round_transition": [[0, 0, 1920, 1080, "Round starts → HUD", "05_game_hud"]], "05_game_hud": [[1812, 152, 88, 88, "Pause", "06_pause_menu"], [876, 16, 168, 52, "Next round", "07_round_transition"], [20, 20, 180, 120, "You win the match", "08_results_victory"], [1720, 20, 180, 120, "You lose the match", "09_results_defeat"]], "06_pause_menu": [[1200, 208, 72, 72, "Close", "05_game_hud"], [690, 570, 540, 80, "Quit to menu", "01_main_menu"]], "08_results_victory": [[470, 936, 460, 100, "Rematch", "04_lobby"], [990, 936, 460, 100, "Main menu", "01_main_menu"], [440, 682, 1040, 140, "Rewards → level up", "11_level_up"], [440, 838, 1040, 78, "Watch video → 2× coins", "08_results_victory"]], "09_results_defeat": [[470, 934, 460, 100, "Rematch", "04_lobby"], [990, 934, 460, 100, "Main menu", "01_main_menu"]], "03_settings_modal": [[1228, 88, 64, 64, "Close", "01_main_menu"], [90, 263, 260, 64, "Adventurer", "03_settings_modal"], [410, 263, 260, 64, "Soldier", "03_settings_modal"]], "12_login_rewards": [[1272, 262, 56, 56, "Close", "01_main_menu"], [610, 772, 700, 68, "Watch video → 2× claim", "12_login_rewards"]], "10_error_modal": [[670, 630, 280, 80, "OK", "01_main_menu"], [970, 630, 280, 80, "Retry", "04_lobby"]], "11_level_up": [[680, 790, 560, 80, "Continue", "01_main_menu"]], "13_roster": [[60, 52, 80, 80, "Back", "01_main_menu"], [328, 516, 252, 48, "Upgrade Adventurer", "14_archer_detail"], [928, 516, 252, 48, "Equip Soldier", "14_archer_detail"], [1528, 516, 252, 48, "Unlock Ranger", "15_shop_daily_deals"]], "14_archer_detail": [[62, 42, 96, 96, "Back", "13_roster"], [880, 722, 500, 100, "Upgrade (needs cards)", "17_chests"]], "15_shop_daily_deals": [[62, 42, 96, 96, "Back", "01_main_menu"], [250, 660, 320, 86, "Buy coins", "15_shop_daily_deals"], [800, 660, 320, 86, "Buy cards", "13_roster"], [1400, 40, 480, 88, "Get gems", "19_gem_shop"]], "16_tour_select": [[62, 42, 96, 96, "Back", "01_main_menu"], [660, 900, 600, 120, "Play this tour", "04_lobby"]], "17_chests": [[62, 42, 96, 96, "Back", "01_main_menu"], [600, 660, 300, 80, "Open chest", "18_chest_open"], [160, 634, 300, 72, "Skip with gems", "18_chest_open"], [160, 736, 300, 46, "Free skip (watch video)", "18_chest_open"]], "18_chest_open": [[660, 982, 600, 100, "Collect", "17_chests"]], "19_gem_shop": [[62, 42, 96, 96, "Back", "15_shop_daily_deals"], [640, 364, 240, 66, "Starter bundle", "19_gem_shop"], [1520, 360, 240, 66, "Limited offer", "19_gem_shop"], [1002, 848, 268, 428, "Most popular pack", "19_gem_shop"]]}, META={"01_main_menu": {"t": "Main Menu", "st": "target"}, "02_character_select": {"t": "Character Select", "st": "target"}, "04_lobby": {"t": "Lobby / Matchmaking", "st": "reconciled"}, "13_roster": {"t": "Roster / Archers", "st": "new"}, "14_archer_detail": {"t": "Archer Detail", "st": "new"}, "16_tour_select": {"t": "Tour Select", "st": "new"}, "15_shop_daily_deals": {"t": "Shop / Daily Deals", "st": "new"}, "17_chests": {"t": "Chest Slots", "st": "new"}, "18_chest_open": {"t": "Chest Open", "st": "new"}, "19_gem_shop": {"t": "Gem Shop / IAP", "st": "new"}, "05_game_hud": {"t": "Game HUD", "st": "reconciled"}, "07_round_transition": {"t": "Round Transition", "st": "reconciled"}, "06_pause_menu": {"t": "Pause Menu", "st": "reconciled"}, "08_results_victory": {"t": "Results — Victory", "st": "target"}, "09_results_defeat": {"t": "Results — Defeat", "st": "target"}, "03_settings_modal": {"t": "Settings", "st": "reconciled"}, "10_error_modal": {"t": "Error Modal", "st": "reconciled"}, "11_level_up": {"t": "Level Up", "st": "reconciled"}, "12_login_rewards": {"t": "Daily Rewards", "st": "reconciled"}, "00_design_system": {"t": "Design System", "st": "ref"}};
+const DEAD={};
+const stage=document.getElementById('stage'), v=document.getElementById('v'),
+      t=document.getElementById('t'), b=document.getElementById('b'),
+      btns=[...document.querySelectorAll('.i')];
+let hist=[];
+
+function render(slug,push=true){
+  const m=META[slug]; if(!m) return;
+  if(push && hist[hist.length-1]!==slug) hist.push(slug);
+  // cache-bust: <object> holds on to a board hard, so edits look like they did nothing
+  v.data=slug+'.svg?r='+Date.now(); t.textContent=m.t;
+  b.className=m.st; b.textContent=m.st.toUpperCase();
+  btns.forEach(x=>x.classList.toggle('on',x.dataset.s===slug));
+  [...stage.querySelectorAll('.hs,.none')].forEach(n=>n.remove());
+  const spots=FLOW[slug]||[];
+  spots.forEach(([x,y,w,h,label,target])=>{
+    const el=document.createElement('button'); el.className='hs';
+    el.style.left=(x/1920*100)+'%'; el.style.top=(y/1080*100)+'%';
+    el.style.width=(w/1920*100)+'%'; el.style.height=(h/1080*100)+'%';
+    el.innerHTML='<span class="lab">'+label+' &#8594; '+(META[target]?META[target].t:target)+'</span>';
+    el.onclick=()=>render(target);
+    stage.appendChild(el);
+  });
+  if(DEAD[slug]){
+    const n=document.createElement('div'); n.className='none dead';
+    n.textContent='\u26A0 '+DEAD[slug]; stage.appendChild(n);
+  } else if(!spots.length){
+    const n=document.createElement('div'); n.className='none';
+    n.textContent='No outgoing links on this board'; stage.appendChild(n);
+  }
+  location.hash=slug;
+}
+btns.forEach(x=>x.onclick=()=>render(x.dataset.s));
+document.getElementById('back').onclick=()=>{ if(hist.length>1){hist.pop(); render(hist[hist.length-1],false);} };
+const rev=document.getElementById('rev');
+rev.onclick=()=>{document.body.classList.toggle('reveal'); rev.classList.toggle('act');};
+addEventListener('keydown',e=>{
+  if(e.key==='h'||e.key==='H') rev.click();
+  if(e.key==='Backspace'){e.preventDefault();document.getElementById('back').click();}
+});
+render(location.hash.slice(1)||'01_main_menu');
+</script></body></html>

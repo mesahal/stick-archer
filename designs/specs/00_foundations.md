@@ -44,7 +44,17 @@ All numbers are in **reference-resolution pixels (1920×1080)**. The Canvas Scal
 | **UI Scale Mode** | Scale With Screen Size | Responsive to device size |
 | **Reference Resolution** | 1920 × 1080 | Baseline (all specs in reference px) |
 | **Screen Match Mode** | Match Width Or Height | Both dimensions scale smoothly |
-| **Match** | 0.5 | Balances width/height scaling |
+| **Match** | **1.0 (height)** | Landscape-locked, 1080-tall design; phones are wider than 16:9 |
+
+> **Don't hand-build canvases.** Call `UIOverlay.CreateCanvas(name, UIOverlay.Layer.X)`
+> (`Assets/Scripts/UI/UIOverlay.cs`) — it applies the table above and takes a *named*
+> sorting layer instead of a magic number. Match was **0.5** in an earlier revision of
+> this spec; at 0.5 a 2400×1080 phone only shows 966 of the 1080 design rows, so the top
+> and bottom of every layout clipped. See `Documentation/DECISIONS.md`.
+>
+> Consequence of matching height: on narrower-than-16:9 landscape (4:3 tablets) the
+> layout is cropped *horizontally* instead. Keep essential content within a **~1440-wide
+> safe band** — nothing critical past ±720 from centre.
 
 ### Layer Structure
 
@@ -109,10 +119,20 @@ Button (RectTransform)
 ├─ Fill Image          sprite = Gradients/btn_primary (or btn_success/danger/gold)
 │                      Type = Simple, anchors stretch, offsets (0,0,0,0),
 │                      Raycast Target = OFF
-├─ Icon Image          (optional) sprite = Icons/<name>, white, ~40×40,
-│                      left-aligned, Raycast Target = OFF
-└─ Label TMP           "BUTTON LABEL", Body 36 Bold, TextHi, Center, Raycast Target = OFF
+├─ Icon Image          (optional) sprite = Icons/<name>, white, ~0.38×H square,
+│                      anchor Middle-Left, anchoredPos.x = round(0.06 × W) clamp 16-36,
+│                      Raycast Target = OFF
+└─ Label TMP           "BUTTON LABEL", Body 36 Bold, TextHi, Raycast Target = OFF
+                       anchors STRETCH to the full button rect, offsets (0,0,0,0),
+                       alignment = Center + Middle,
+                       Underlay: offset (0,-0.35), dilate 0.1, softness 0.25, #0A0E1C @ 55%
+                       (on a gold/light plate use #FFFFFF @ 55% instead)
 ```
+
+**Label centring is on the whole button**, not on the space left over beside the icon — do
+*not* parent the label into a HorizontalLayoutGroup with the icon, and do not shift its x to
+compensate. The icon floats on the left rail; the label reads centred on the plate. Same rule
+the SVG boards follow — [`DESIGN_CONSISTENCY.md` §2.1](../DESIGN_CONSISTENCY.md).
 
 **Variants** (swap Fill sprite):
 
@@ -190,6 +210,12 @@ Button (RectTransform, 96×96)
 
 Use for pause (HUD top-right) and settings gear.
 
+> **`Icons/gear` redrawn 2026-08-02** — the shipped asset was a *brightness* glyph (a ring
+> with eight detached spokes), which reads as a display/sun control, not settings. It is now
+> a true cogwheel: 8 tapered teeth fused to a solid hub with a centre bore. Replaced in
+> `Assets/Art/UI/Icons/gear.png`, `Assets/Resources/UI/Icons/gear.png` and
+> `designs/assets/icons/gear.png` — same size and import settings, so no prefab rewiring.
+
 ---
 
 ## 5. Button feedback
@@ -198,7 +224,8 @@ Add `ButtonAnimator` (existing, `Assets/Scripts/ButtonAnimator.cs`) to every but
 ## 6. Notes carried from the comps
 - Menu has **no difficulty selector** and **no status text** — `MainMenuController` already null-checks both, so leave those Inspector fields empty. AI difficulty defaults to Normal (`GameMode.Difficulty`).
 - HUD has **no kill feed**.
-- Results cards show **final score only**.
+- The results **score card** shows the final score only — reward numbers live in the separate
+  `RewardsStrip` below it (spec 08), shown on victory and defeat.
 
 ---
 
@@ -259,8 +286,10 @@ ModalRoot
 ### J. Premium checklist (every screen)
 
 - [ ] Buttons use gradient fill + top highlight strip + `shadowSoft`
+- [ ] Button labels centred on the full button rect, icon on the left rail, label Underlay on (§4A)
 - [ ] Cards use `gPanel` + white @ 8-12% stroke + `shadowSoft`
 - [ ] Standard defs IDs: `gPrimary`, `gSuccess`, `gDanger`, `gGold`, `gPanel`, `gBgVert`, `shadowSoft`, `shadowDeep`, `goldTitle`
 - [ ] Meta screens show ProfileBadge where applicable
-- [ ] ASCII-only text in SVG footer labels
+- [ ] ASCII-only text in SVG label text
+- [ ] Board renders only player-facing text — notes/ghosts/legends live in XML comments
 

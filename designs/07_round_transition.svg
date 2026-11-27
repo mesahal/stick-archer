@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!-- BOARD: 07 — ROUND TRANSITION · 1920×1080 · ~1.2s with swipe wipe -->
   <defs>
     <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#4DA3FF"/>
@@ -110,28 +111,8 @@
     <text y="48" font-size="22" font-weight="500" fill="rgba(255,255,255,0.65)" letter-spacing="6">FIRST TO 5 WINS</text>
   </g>
 
-  <!-- ==== STATE VARIANTS (small previews top-right) ==== -->
-  <g transform="translate(1540,40)" font-family="'Inter',sans-serif">
-    <text font-size="16" font-weight="600" fill="rgba(255,255,255,0.45)" letter-spacing="3">ROUND COLOR STATES</text>
-    <!-- Round 1 (green) -->
-    <g transform="translate(0,30)">
-      <rect width="100" height="60" rx="10" fill="rgba(0,0,0,0.4)"/>
-      <text x="50" y="20" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.55)">R 1-2</text>
-      <text x="50" y="50" text-anchor="middle" font-size="32" font-weight="900" fill="#33B859">1</text>
-    </g>
-    <!-- Round 3 (gold) -->
-    <g transform="translate(110,30)">
-      <rect width="100" height="60" rx="10" fill="rgba(0,0,0,0.4)"/>
-      <text x="50" y="20" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.55)">R 3</text>
-      <text x="50" y="50" text-anchor="middle" font-size="32" font-weight="900" fill="#FFD933">3</text>
-    </g>
-    <!-- Round 5 (red final) -->
-    <g transform="translate(220,30)">
-      <rect width="100" height="60" rx="10" fill="rgba(0,0,0,0.4)"/>
-      <text x="50" y="20" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.55)">R 5 FINAL</text>
-      <text x="50" y="50" text-anchor="middle" font-size="32" font-weight="900" fill="#F23F3F">5</text>
-    </g>
-  </g>
+  <!-- The round-colour swatch legend (green rounds 1-2 / gold 3-4 / red match point)
+       lived here. Removed from the board 2026-08-03 — it is a spec legend, never on screen.
+       The colour rule itself is in Documentation/GAMEPLAY_SYSTEMS.md. -->
 
-  <text x="40" y="40" font-size="14" fill="rgba(255,255,255,0.45)">07 — ROUND TRANSITION · 1920×1080 · ~1.2s with swipe wipe</text>
 </svg>

@@ -1,116 +1,183 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    12 — DAILY / LOGIN REWARDS · RECONCILED 2026-08-02 against the shipped build.
+    Geometry: UIPrefabKitBuilder.BuildScreenLoginRewards() + BuildRewardCard()
+    Presenter: Assets/Scripts/UI/DailyRewardsScreen.cs
+
+    Panel 800x640 · cards 300x360 at (∓200,-30) · claim 220x56 at (0,-118)
+    Values are the real constants: ProfileManager.HourlyRewardCoins = 100,
+    TwelveHourRewardCoins = 600, TwelveHourRewardGems = 5.
+
+    Corrected from the stale version:
+      · Modal uses vector plate recipe (gPanel + cardSheen + gold accent + hairline)
+      · Real chest_hourly / chest_mega art instead of drawn boxes
+      · Card frames use the accent at 55% alpha over a #171C30 inner (kit spec), and the
+        header banner takes DARK ink on gold / WHITE on blue — the kit's own contrast rule
+      · TopAccent gold bar is part of the vector modal recipe (clipped sheen group)
+
+    KNOWN INCONSISTENCY (UI_AUDIT D-2) — not a drawing error:
+      the non-claimable state has TWO looks. A painted claim button dims via CanvasGroup
+      alpha 0.4; the unpainted fallback tints the image to white @12%, which is nearly
+      invisible. UIDesignSystem.DisabledAlpha (0.4) should be the single source.
+      Both states are shown side by side below the panel for reference.
+  -->
+  <!-- BOARD: 12 — DAILY / LOGIN REWARDS · 1920×1080 · hourly 100 · 12h 600 + 5 gems shipped · rewarded 2× = PROPOSAL (FEATURES §8.3) -->
   <defs>
     <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4DA3FF"/>
-      <stop offset="100%" stop-color="#1F73D9"/>
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
     </linearGradient>
     <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#5BD980"/>
-      <stop offset="100%" stop-color="#258F44"/>
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
     </linearGradient>
     <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF7070"/>
-      <stop offset="100%" stop-color="#D63232"/>
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
     </linearGradient>
     <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="100%" stop-color="#E6B800"/>
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
     </linearGradient>
     <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFF3A0"/>
-      <stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
       <stop offset="100%" stop-color="#C9990A"/>
     </linearGradient>
     <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#252B45"/>
-      <stop offset="100%" stop-color="#181D30"/>
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
     </linearGradient>
     <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/>
-      <stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
       <stop offset="100%" stop-color="#0A0E1C"/>
     </linearGradient>
-    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="4"/>
-      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
-      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
     </filter>
     <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/>
-      <feOffset dx="0" dy="8"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <radialGradient id="overlay" cx="50%" cy="45%" r="70%">
-      <stop offset="0%" stop-color="#1A2552" stop-opacity="0.88"/>
-      <stop offset="100%" stop-color="#0A0E1C" stop-opacity="0.94"/>
-    </radialGradient>
-    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2A3258"/>
-      <stop offset="100%" stop-color="#161B30"/>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="chestGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="100%" stop-color="#E6A800"/>
-    </linearGradient>
-    <linearGradient id="chestPurple" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#8BA8FF"/>
-      <stop offset="100%" stop-color="#4A6BE6"/>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+      <clipPath id="modalClip"><rect width="800" height="640" rx="32"/></clipPath>
+      <!-- Locked / empty / recessed card plate — the counterpart to gPanel -->
+    <linearGradient id="gPanelDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1F33"/><stop offset="100%" stop-color="#0E1220"/>
     </linearGradient>
   </defs>
 
+  <defs>
+    <symbol id="glyphVideo" viewBox="0 0 40 32">
+      <rect x="1.5" y="3" width="27" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="3.4"/>
+      <path d="M29.5 13 L38 7.5 v17 L29.5 19 z" fill="currentColor"/>
+      <path d="M11.5 10.5 L20.5 16 L11.5 21.5 z" fill="currentColor"/>
+    </symbol>
+  </defs>
   <rect width="1920" height="1080" fill="url(#gBgVert)"/>
-  <rect width="1920" height="1080" fill="rgba(0,0,0,0.65)"/>
+  <g filter="url(#blurBg)">
+    <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg"
+           x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  </g>
+  <!-- Dim — #000 @65% -->
+  <rect width="1920" height="1080" fill="#000000" opacity="0.65"/>
 
-  <g transform="translate(560,240)" filter="url(#shadowDeep)">
-    <rect width="800" height="600" rx="32" fill="url(#gPanel)" stroke="rgba(255,255,255,0.1)" stroke-width="2"/>
-    <rect x="2" y="2" width="796" height="6" rx="3" fill="#FFD933"/>
-    <text x="400" y="72" text-anchor="middle" font-size="48" font-weight="900" fill="#FFFFFF" letter-spacing="4">DAILY REWARDS</text>
-    <text x="400" y="110" text-anchor="middle" font-size="22" font-weight="500" fill="rgba(255,255,255,0.55)">Claim free coins and gems</text>
+  <!-- ═══ Panel — 800×640 centred, vector plate recipe ═══════════ -->
+  <g transform="translate(560,220)" filter="url(#shadowDeep)">
+    <rect width="800" height="640" rx="32" fill="url(#gPanel)"/>
+    <g clip-path="url(#modalClip)">
+      <rect width="800" height="640" fill="url(#cardSheen)"/>
+      <rect width="800" height="6" fill="url(#gGold)"/>
+    </g>
+    <rect x="1.5" y="1.5" width="797" height="637" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
 
-    <g transform="translate(80,160)" filter="url(#shadowSoft)">
-      <rect width="300" height="320" rx="24" fill="url(#gPanel)" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
-      <text x="150" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="rgba(255,255,255,0.7)" letter-spacing="3">HOURLY</text>
-      <g transform="translate(150,150)">
-        <rect x="-70" y="-20" width="140" height="90" rx="12" fill="url(#chestGold)"/>
-        <rect x="-70" y="-50" width="140" height="40" rx="10" fill="#FFD933"/>
-        <rect x="-12" y="-36" width="24" height="24" rx="4" fill="#C9990A"/>
+    <!-- Title (0,250) 44pt Black spacing 4 · Subtitle (0,200) 22pt @72% -->
+    <text x="400" y="84" text-anchor="middle" font-size="44" font-weight="900" fill="#FFFFFF" letter-spacing="4">DAILY REWARDS</text>
+    <text x="400" y="128" text-anchor="middle" font-size="22" font-weight="500" fill="rgba(255,255,255,0.72)">Claim free coins and gems</text>
+
+    <!-- CloseButton (340,250) 56×56 -->
+    <g transform="translate(712,42)">
+      <circle cx="28" cy="30" r="28" fill="#000000" opacity="0.3"/>
+      <circle cx="28" cy="28" r="28" fill="#1F2438" fill-opacity="0.85"/>
+      <image xlink:href="assets/icons/close.png" href="assets/icons/close.png" x="14" y="14" width="28" height="28"/>
+    </g>
+
+    <!-- ── HourlyCard (-200,-30) 300×360 · gold accent ───────────── -->
+    <g transform="translate(50,170)">
+      <rect x="0" y="8" width="300" height="360" rx="24" fill="#000000" opacity="0.30"/>
+      <rect width="300" height="360" rx="24" fill="#FFD933" fill-opacity="0.55"/>
+      <rect x="4" y="4" width="292" height="352" rx="22.5" fill="url(#gPanelDeep)"/>
+      <!-- HeaderBanner (0,140) 248×42 — dark ink on gold -->
+      <g transform="translate(26,39)">
+        <rect width="248" height="42" rx="21" fill="#FFD933"/>
+        <text x="124" y="28" text-anchor="middle" font-size="20" font-weight="800" fill="#141A29" letter-spacing="3">HOURLY</text>
       </g>
-      <circle cx="80" cy="250" r="12" fill="#FFD933"/>
-      <text x="104" y="256" font-size="24" font-weight="800" fill="#FFD933">+100</text>
-      <g transform="translate(150,290)" filter="url(#shadowSoft)">
-        <rect x="-110" y="-24" width="220" height="48" rx="24" fill="url(#gSuccess)"/>
-        <rect x="-102" y="-16" width="204" height="12" rx="6" fill="#FFFFFF" opacity="0.15"/>
-        <text x="0" y="8" text-anchor="middle" font-size="22" font-weight="800" fill="#FFFFFF">CLAIM</text>
+      <!-- Chest (0,42) 120×120 -->
+      <image xlink:href="assets/icons/chest_hourly.png" href="assets/icons/chest_hourly.png"
+             x="90" y="118" width="120" height="120" preserveAspectRatio="xMidYMid meet"/>
+      <!-- RewardRow (0,-48) -->
+      <g transform="translate(150,248)">
+        <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="-56" y="-16" width="32" height="32"/>
+        <text x="-16" y="10" font-size="26" font-weight="800" fill="#FFD933">+100</text>
+      </g>
+      <!-- ClaimButton (0,-118) 220×56 · vector success -->
+      <g transform="translate(40,290)">
+        <image xlink:href="assets/chrome/btn_shell_success.png" href="assets/chrome/btn_shell_success.png" x="0" y="0" width="220" height="56" preserveAspectRatio="none"/>
+        <text x="110" y="37" text-anchor="middle" font-size="24" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">CLAIM</text>
       </g>
     </g>
 
-    <g transform="translate(420,160)" filter="url(#shadowSoft)">
-      <rect width="300" height="320" rx="24" fill="url(#gPanel)" stroke="rgba(107,140,255,0.35)" stroke-width="2"/>
-      <text x="150" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="#6B8CFF" letter-spacing="3">12 HOUR</text>
-      <g transform="translate(150,150)">
-        <rect x="-80" y="-24" width="160" height="96" rx="14" fill="url(#chestPurple)"/>
-        <rect x="-80" y="-58" width="160" height="44" rx="12" fill="#6B8CFF"/>
-        <rect x="-14" y="-42" width="28" height="28" rx="5" fill="#4A6BE6"/>
+    <!-- ── TwelveHourCard (200,-30) 300×360 · gem-blue accent ────── -->
+    <g transform="translate(450,170)">
+      <rect x="0" y="8" width="300" height="360" rx="24" fill="#000000" opacity="0.30"/>
+      <rect width="300" height="360" rx="24" fill="#6B8CFF" fill-opacity="0.55"/>
+      <rect x="4" y="4" width="292" height="352" rx="22.5" fill="url(#gPanelDeep)"/>
+      <g transform="translate(26,39)">
+        <rect width="248" height="42" rx="21" fill="#6B8CFF"/>
+        <text x="124" y="28" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF" letter-spacing="3">12 HOUR</text>
       </g>
-      <circle cx="70" cy="238" r="12" fill="#FFD933"/>
-      <text x="94" y="244" font-size="22" font-weight="800" fill="#FFD933">+600</text>
-      <polygon points="190,232 204,244 196,260 184,260 176,244" fill="#6B8CFF"/>
-      <text x="214" y="244" font-size="22" font-weight="800" fill="#6B8CFF">+5</text>
-      <g transform="translate(150,290)">
-        <rect x="-110" y="-24" width="220" height="48" rx="24" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.25)" stroke-width="2"/>
-        <text x="0" y="8" text-anchor="middle" font-size="20" font-weight="800" fill="rgba(255,255,255,0.85)">WATCH AD</text>
+      <image xlink:href="assets/icons/chest_mega.png" href="assets/icons/chest_mega.png"
+             x="90" y="118" width="120" height="120" preserveAspectRatio="xMidYMid meet"/>
+      <!-- RewardRow — coin + gem (HorizontalLayoutGroup, spacing 12) -->
+      <g transform="translate(150,248)">
+        <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="-104" y="-16" width="32" height="32"/>
+        <text x="-66" y="10" font-size="24" font-weight="800" fill="#FFD933">+600</text>
+        <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="14" y="-16" width="32" height="32"/>
+        <text x="52" y="10" font-size="24" font-weight="800" fill="#8BA8FF">+5</text>
       </g>
-      <text x="150" y="340" text-anchor="middle" font-size="16" fill="rgba(255,255,255,0.4)">Available in 4h 12m</text>
+      <g transform="translate(40,290)">
+        <image xlink:href="assets/chrome/btn_shell_success.png" href="assets/chrome/btn_shell_success.png" x="0" y="0" width="220" height="56" preserveAspectRatio="none"/>
+        <text x="110" y="37" text-anchor="middle" font-size="24" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">CLAIM</text>
+      </g>
     </g>
 
-    <g transform="translate(720,24)">
-      <circle cx="0" cy="0" r="24" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.2)"/>
-      <line x1="-10" y1="-10" x2="10" y2="10" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
-      <line x1="10" y1="-10" x2="-10" y2="10" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+    <!-- ═══ REWARDED AD — 2× the claim · opt-in (FEATURES §8.3) ═══ -->
+    <g transform="translate(50,552)">
+      <rect width="700" height="68" rx="34" fill="rgba(91,217,128,0.12)" stroke="#5BD980" stroke-width="2.5"/>
+      <g color="#5BD980">
+        <use xlink:href="#glyphVideo" href="#glyphVideo" x="32" y="20" width="34" height="28"/>
+      </g>
+      <text x="82" y="42" font-size="21" font-weight="900" fill="#5BD980" letter-spacing="2">WATCH VIDEO</text>
+      <line x1="290" y1="18" x2="290" y2="50" stroke="rgba(91,217,128,0.35)" stroke-width="2"/>
+      <text x="318" y="42" font-size="20" font-weight="800" fill="#FFFFFF" letter-spacing="1">2× THIS CLAIM</text>
+      <g transform="translate(520,14)">
+        <rect width="152" height="40" rx="20" fill="url(#gSuccess)"/>
+        <text x="76" y="27" text-anchor="middle" font-size="20" font-weight="900" fill="#FFFFFF">+100 → +200</text>
+      </g>
     </g>
   </g>
 
-  <text x="40" y="40" font-size="14" fill="rgba(255,255,255,0.45)">12 - LOGIN REWARDS - 1920x1080</text>
+  <!-- A reference block comparing the two on-cooldown CLAIM treatments (painted at
+       CanvasGroup alpha 0.4 vs the near-invisible white-@12% fallback) sat here, plus a note
+       that a timer line replaces the label. Removed from the board 2026-08-03 — it is an
+       audit exhibit, never on screen. The finding itself is UI_AUDIT D-2. -->
+
 </svg>

@@ -227,9 +227,12 @@ public class AIController : MonoBehaviour
 
             // Apply accuracy noise (angle only).
             aimDir = RotateDir(aimDir, AccuracyNoiseDeg());
+            // Weak (lob) shots carry difficulty-scaled power noise too; full-power shots don't.
+            if (chosenRatio < 0.999f)
+                chosenRatio = Mathf.Clamp(chosenRatio + ChargeFractionNoise(), 0.08f, 1f);
 
-            // Charge to full power, then release.
-            yield return Fire(aimDir);
+            // Charge to the chosen power (full unless a weaker lob was needed), then release.
+            yield return Fire(aimDir, chosenRatio);
 
             // Hard mode: occasionally throw a second arrow quickly
             if (difficulty == Difficulty.Hard && Random.value < 0.15f
@@ -241,7 +244,7 @@ public class AIController : MonoBehaviour
                 {
                     // Vary the arc slightly for the follow-up shot
                     Vector2 followDir = RotateDir(aimDir, Random.Range(-5f, 5f));
-                    yield return Fire(followDir);
+                    yield return Fire(followDir, chosenRatio);
                 }
             }
         }
@@ -259,27 +262,63 @@ public class AIController : MonoBehaviour
     /// Brute-force search across all bow angles and charge levels.
     /// Finds the combination whose simulated arc passes closest to targetPos.
     /// </summary>
-    float FixedSpeed()
+    // Launch speed for a given charge ratio (0..1) — mirrors ArcherLocal.FireArrow:
+    // force = Lerp(minLaunchForce, maxLaunchForce, ratio), speed = force / arrow mass.
+    float SpeedForRatio(float ratio)
     {
-        // AI always charges to full, so it solves arcs at max-power launch speed.
-        float force = _archer.maxLaunchForce > 0f ? _archer.maxLaunchForce : 9f;
-        return force / (_archer.arrowMass > 0f ? _archer.arrowMass : 0.5f);
+        float minF = _archer.minLaunchForce > 0f ? _archer.minLaunchForce : 3f;
+        float maxF = _archer.maxLaunchForce > 0f ? _archer.maxLaunchForce : 9f;
+        return Mathf.Lerp(minF, maxF, Mathf.Clamp01(ratio))
+               / (_archer.arrowMass > 0f ? _archer.arrowMass : 0.5f);
     }
+
+    // AI normally charges to full, so it solves arcs at max-power launch speed.
+    float FixedSpeed() => SpeedForRatio(1f);
 
     bool TryFindBestShot(Vector2 targetPos, float g, float wind,
         out Vector2 aimDir, out float ratio)
     {
         aimDir = AimDirFromAngle(20f);
-        ratio  = 1f; // unused now (fixed power) but kept for signature compatibility
+        ratio  = 1f; // charge ratio of the best shot found (1 = full power)
 
         float bestErr   = float.MaxValue;
         Vector2 bestDir = aimDir;
 
         float aStep = AngleStep();
-        float speed = FixedSpeed();
 
-        // Fixed power now — only the launch ANGLE is searched. Prefer arcs that clear
-        // cover (WorldTrajectoryError penalizes blocked paths), so rounds don't stall.
+        // Pass 1 — full power, searching only the launch ANGLE. Prefer arcs that clear
+        // cover (WorldTrajectoryError penalizes blocked paths).
+        SearchAngles(1f, aStep, targetPos, g, wind, ref bestErr, ref bestDir, ref ratio);
+
+        // Pass 2 — full power can be unsolvable or merely poor: in a low-gravity round, with the target
+        // below the muzzle and the centre pillar blocking flat shots, every arc that clears
+        // cover overshoots (measured: best error ~3.1 at the 5° floor, so the AI fired the
+        // same flat shot into the pillar forever and the round never ended). Fall back to
+        // weaker charges (keeping the lowest-error one), which shorten the range enough to land a
+        // lob on the target.
+        if (bestErr > GoodError)
+        {
+            for (float r = 0.9f; r >= 0.1f - 1e-3f; r -= 0.1f)
+            {
+                SearchAngles(r, aStep, targetPos, g, wind, ref bestErr, ref bestDir, ref ratio);
+            }
+        }
+
+        aimDir = bestDir;
+        // Accept any shot within ~one body-width of the target.
+        return bestErr <= AcceptError;
+    }
+
+    const float AcceptError = 1.6f;
+    // A shot this close actually lands (target capsule is ~0.4 wide x 1.5 tall). Between this
+    // and AcceptError the arc is "plausible" but usually misses, so weaker charges are tried too.
+    const float GoodError = 0.6f;
+
+    // Scans the bow's angle range at one charge ratio; keeps the best (lowest-error) result.
+    void SearchAngles(float chargeRatio, float aStep, Vector2 targetPos, float g, float wind,
+        ref float bestErr, ref Vector2 bestDir, ref float bestRatio)
+    {
+        float speed = SpeedForRatio(chargeRatio);
         for (float a = MinAimAngle; a <= MaxAimAngle + 1e-3f; a += aStep)
         {
             Vector2 dir = AimDirFromAngle(a);
@@ -288,12 +327,9 @@ public class AIController : MonoBehaviour
             {
                 bestErr = err;
                 bestDir = dir;
+                bestRatio = chargeRatio;
             }
         }
-
-        aimDir = bestDir;
-        // Accept any shot within ~one body-width of the target.
-        return bestErr <= 1.6f;
     }
 
     /// <summary>
@@ -389,7 +425,7 @@ public class AIController : MonoBehaviour
         return Mathf.Sqrt(best);
     }
 
-    IEnumerator Fire(Vector2 aimDir)
+    IEnumerator Fire(Vector2 aimDir, float chargeRatio = 1f)
     {
         _isFiring = true;
         _archer.SetAimDirection(aimDir);
@@ -397,7 +433,10 @@ public class AIController : MonoBehaviour
 
         // Hold past full charge so the shot launches at max power, keeping the aim locked
         // the whole time (the archer's own HandleCharge builds the charge and fires on release).
-        float hold = _archer.maxChargeTime + 0.1f;
+        // A weaker shot is released early: the archer's charge ratio = held time / maxChargeTime.
+        float hold = chargeRatio >= 0.999f
+            ? _archer.maxChargeTime + 0.1f
+            : Mathf.Clamp01(chargeRatio) * _archer.maxChargeTime;
         float elapsed = 0f;
         while (elapsed < hold)
         {

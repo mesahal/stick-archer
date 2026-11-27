@@ -75,9 +75,41 @@ public class ArrowTrail : MonoBehaviour
 
     void SetupArrowVisual()
     {
-        Sprite sprite = WhiteSquareSpriteCache.Get();
+        // Prefer painted projectile; fall back to composed white-quad parts.
+        var painted = Resources.Load<Sprite>("Sprites/arrow");
+        if (painted == null)
+        {
+            var all = Resources.LoadAll<Sprite>("Sprites/arrow");
+            if (all != null && all.Length > 0) painted = all[0];
+        }
 
         SpriteRenderer rootSprite = GetComponent<SpriteRenderer>();
+        if (painted != null)
+        {
+            if (rootSprite == null) rootSprite = gameObject.AddComponent<SpriteRenderer>();
+            rootSprite.enabled = true;
+            rootSprite.sprite = painted;
+            rootSprite.color = Color.white;
+            rootSprite.sortingOrder = 12;
+            // Painted export is a full 2K plate — shrink to gameplay arrow length (~0.85u).
+            float sw = painted.bounds.size.x;
+            float targetLen = 0.85f;
+            float s = sw > 0.001f ? targetLen / sw : 1f;
+            transform.localScale = new Vector3(s, s, 1f);
+            foreach (var name in new[] { "Shaft", "Tip", "FletchTop", "FletchBottom", "Fletch" })
+            {
+                var t = transform.Find(name);
+                if (t != null)
+                {
+                    var sr = t.GetComponent<SpriteRenderer>();
+                    if (sr != null) sr.enabled = false;
+                }
+            }
+            return;
+        }
+
+        Sprite sprite = WhiteSquareSpriteCache.Get();
+
         if (rootSprite != null)
             rootSprite.enabled = false;
 

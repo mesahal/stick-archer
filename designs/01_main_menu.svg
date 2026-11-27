@@ -1,163 +1,313 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    01 — MAIN MENU · 1920x1080 · DESIGN SOURCE OF TRUTH (updated 2026-08-02)
+
+    This board describes the menu we are BUILDING, not a snapshot of the current build.
+    For what is actually implemented today, read
+    Documentation/PROJECT_DOCUMENTATION.md #3 — that matrix is the single status source.
+    (The former split of 01_main_menu.svg "current" + 01_main_menu-target.svg "target"
+    was collapsed into this one file; two boards for one screen is how designs drift.)
+
+    SHIPPED TODAY — geometry read from UIPrefabKitBuilder.BuildScreenMainMenu() +
+    ProfileBadge.cs + MainMenuController.PolishFreeCoinsChipLayout():
+      · title 104pt @ y=242 (no subtitle) · hero cut-out 369x540, feet on the floor at 815
+      · PLAY 400x128 @ (760,862) — single CTA; MainMenuController hides practiceButton
+      · GearButton (60,60) 96x96 · ProfileBadge (1466,40) 414x88 · FreeCoinsChip (1612,152) 268x64
+        (profile + free coins top-right; settings top-left — swapped 2026-08-05)
+      · real menu_bg painting, vector primary/gold CTAs
+
+    PLANNED — the economy entry points, none of which exist in code yet:
+      · LEFT rail  : ARCHERS - TOURS      (what you own / where you play)
+      · RIGHT rail : CHESTS  - SHOP       (what you collect / what you spend)
+      · tour line under PLAY, notification pips on the cards
+      Spec: Documentation/FEATURES_COINS_GEMS_LEVEL.md #3 roster #4 tours #7 shop #6.2 chests
+
+    WHY THE RAILS, not a row across the bottom (owner call, 2026-08-02): an earlier
+    revision shrank the title to 88pt and the hero to 208x304 to clear room for a
+    3-wide entry row under PLAY. That weakened the strongest part of the screen to solve
+    a problem the side rails already solve for free. Hero art occupies x 776-1145 and its
+    glow reaches x 640-1280, so everything outside x<600 / x>1320 is dead space. Two
+    320-wide rails at x=40 and x=1560 sit entirely clear of it, read as a symmetrical
+    frame rather than a shelf, and clip before the hero or the CTA ever does on a
+    narrower viewport.
+  -->
+  <!-- BOARD: 01 — MAIN MENU · 1920×1080 · design source of truth · shipped composition + planned side rails -->
   <defs>
     <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4DA3FF"/>
-      <stop offset="100%" stop-color="#1F73D9"/>
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
     </linearGradient>
     <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#5BD980"/>
-      <stop offset="100%" stop-color="#258F44"/>
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
     </linearGradient>
     <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF7070"/>
-      <stop offset="100%" stop-color="#D63232"/>
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
     </linearGradient>
     <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="100%" stop-color="#E6B800"/>
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
     </linearGradient>
     <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFF3A0"/>
-      <stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
       <stop offset="100%" stop-color="#C9990A"/>
     </linearGradient>
     <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#252B45"/>
-      <stop offset="100%" stop-color="#181D30"/>
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
     </linearGradient>
     <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/>
-      <stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
       <stop offset="100%" stop-color="#0A0E1C"/>
     </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
     <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="4"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/>
-      <feOffset dx="0" dy="8"/>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7"/><feOffset dx="0" dy="6"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/>
-      <stop offset="55%" stop-color="#0F1A38"/>
-      <stop offset="100%" stop-color="#0A0E1C"/>
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+    <radialGradient id="heroGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="45%" stop-color="#FFD933" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#FFD933" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="contactShadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="35%" stop-color="#000000" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="avaClip"><circle cx="44" cy="44" r="44"/></clipPath>
+    <symbol id="cardRare" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rRare)" stroke="#CFE6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.55"/>
+      <path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.55"/>
+    </symbol>
+
+    <!-- ── Entry-card recipe (the four rail tiles) ──────────────────
+         Card shape + medallion clip live in the card group's LOCAL space,
+         so one pair of clipPaths serves all four tiles. -->
+    <clipPath id="cardClip"><rect width="320" height="164" rx="24"/></clipPath>
+    <clipPath id="medClip"><circle cx="66" cy="62" r="38"/></clipPath>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    <filter id="titleShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="8"/>
-      <feComponentTransfer><feFuncA type="linear" slope="0.7"/></feComponentTransfer>
-      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    <linearGradient id="rGem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A8B8FF"/><stop offset="100%" stop-color="#5A76E8"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#000000" flood-opacity="0.45"/>
     </filter>
   </defs>
 
-  <!-- Sky background -->
-  <rect width="1920" height="1080" fill="url(#bgSky)"/>
+  <!-- Background — unchanged from the shipped screen -->
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg"
+         x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
 
-  <!-- Stars (parallax far layer) -->
-  <g fill="#FFFFFF" opacity="0.5">
-    <circle cx="160" cy="120" r="1.5"/><circle cx="280" cy="80" r="2"/><circle cx="440" cy="180" r="1"/>
-    <circle cx="640" cy="60" r="1.5"/><circle cx="820" cy="140" r="2"/><circle cx="1000" cy="90" r="1"/>
-    <circle cx="1180" cy="160" r="1.5"/><circle cx="1340" cy="70" r="2"/><circle cx="1520" cy="130" r="1"/>
-    <circle cx="1680" cy="100" r="1.5"/><circle cx="1820" cy="180" r="2"/>
-    <circle cx="220" cy="240" r="1"/><circle cx="900" cy="220" r="1"/><circle cx="1440" cy="240" r="1"/>
+  <!-- ═══ CENTRE — identical geometry to 01_main_menu.svg ═══════════ -->
+
+  <g filter="url(#titleShadow)">
+    <text x="960" y="242" text-anchor="middle" font-size="104" font-weight="800"
+          fill="url(#goldTitle)" letter-spacing="8">STICK ARCHER</text>
   </g>
 
-  <!-- Distant mountains -->
-  <path d="M0 720 L180 580 L320 660 L520 540 L720 640 L900 560 L1100 660 L1300 580 L1520 660 L1740 580 L1920 640 L1920 1080 L0 1080 Z" fill="#1A2440" opacity="0.85"/>
-  <!-- Near mountains -->
-  <path d="M0 820 L160 720 L380 800 L580 700 L820 790 L1060 720 L1280 800 L1480 720 L1720 790 L1920 740 L1920 1080 L0 1080 Z" fill="#0F1A2E"/>
-  <!-- Ground -->
-  <rect y="900" width="1920" height="180" fill="#080C1A"/>
-  <rect y="900" width="1920" height="6" fill="#FFD933" opacity="0.15"/>
+  <ellipse cx="960" cy="570" rx="320" ry="320" fill="url(#heroGlow)"/>
+  <ellipse cx="960" cy="812" rx="196" ry="36" fill="url(#contactShadow)"/>
+  <image xlink:href="assets/icons/hero_cutout.png" href="assets/icons/hero_cutout.png"
+         x="776" y="275" width="369" height="540" preserveAspectRatio="xMidYMax meet"/>
 
-  <!-- ==== PROFILE BADGE (top-left) — level, coins, gems ==== -->
-  <g transform="translate(40,40)" filter="url(#shadowSoft)">
-    <rect width="480" height="72" rx="20" fill="rgba(26,31,51,0.34)" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-    <!-- Level -->
-    <g transform="translate(36,36)">
-      <circle r="20" fill="rgba(255,217,51,0.18)"/>
-      <polygon points="0,-12 3.5,-4 12,-4 5,1 7.5,10 0,5 -7.5,10 -5,1 -12,-4 -3.5,-4" fill="#FFD933"/>
+  <g transform="translate(760,862)">
+    <ellipse cx="200" cy="136" rx="176" ry="14" fill="#000000" opacity="0.28"/>
+    <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="400" height="128" preserveAspectRatio="none"/>
+    <text x="200" y="80" text-anchor="middle" font-size="44" font-weight="800"
+          fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">PLAY</text>
+  </g>
+
+  <!-- Current tour — one quiet line under PLAY, so the CTA states where it sends you -->
+  <text x="960" y="1040" text-anchor="middle" font-size="20" font-weight="600"
+        fill="rgba(255,255,255,0.45)" letter-spacing="3">TOUR 4 · DUEL GROUNDS · ×1.75 COINS</text>
+
+  <!-- GearButton — top-left (60,60) -->
+  <g transform="translate(60,60)">
+    <circle cx="48" cy="52" r="48" fill="#000000" opacity="0.30"/>
+    <circle cx="48" cy="48" r="48" fill="#1F2438" fill-opacity="0.85"/>
+    <image xlink:href="assets/icons/gear.png" href="assets/icons/gear.png" x="22" y="22" width="52" height="52"/>
+  </g>
+
+  <!-- ProfileBadge — top-right (1466,40) = 1920−40−414 -->
+  <g transform="translate(1466,40)" filter="url(#shadowSoft)">
+    <rect x="34" y="0" width="380" height="88" rx="26" ry="26" fill="url(#gPanel)"/>
+    <rect x="37" y="3" width="374" height="82" rx="23" ry="23" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <circle cx="44" cy="44" r="44" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="88" height="88" clip-path="url(#avaClip)"/>
+    <circle cx="44" cy="44" r="42" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="116" y="28" width="32" height="32"/>
+    <text x="158" y="54" font-size="26" font-weight="800" fill="#FFFFFF">65</text>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="250" y="28" width="32" height="32"/>
+    <text x="292" y="54" font-size="26" font-weight="800" fill="#FFFFFF">8,420</text>
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="52" y="52" width="48" height="48"/>
+    <text x="76" y="85" text-anchor="middle" font-size="20" font-weight="900" fill="#141A29">12</text>
+  </g>
+
+  <!-- FreeCoinsChip — top-right under badge (1612,152) = 1920−40−268 -->
+  <g transform="translate(1612,152)">
+    <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="268" height="64" preserveAspectRatio="none"/>
+    <image xlink:href="assets/icons/chest_hourly.png" href="assets/icons/chest_hourly.png"
+           x="16" y="14" width="36" height="36"/>
+    <text x="134" y="39" text-anchor="middle" font-size="20" font-weight="700" fill="#141A29"
+          letter-spacing="1.5" filter="url(#btnLabelShadowLight)">FREE COINS</text>
+  </g>
+
+  <!-- ═══ RAIL ENTRY CARDS ════════════════════════════════════════
+       320x164 at x=40 / x=1560, y=300 / 496 — footprint unchanged, so the
+       prototype hotspots in index.html still line up.
+
+       REBUILT 2026-08-02 — earlier tiles stretched a square PNG to 320x164, which
+       fattened the gold top band and squashed corner arcs; icons floated over centred
+       titles in dead space. Three fixes:
+         1. VECTOR PLATE — the documented card recipe (gPanel + cardSheen + hairline
+            + accent top bar), so nothing warps at any size.
+         2. PAINTED MEDALLION ART on all four. bow.png and globe.png are 1.7k/4.4k
+            flat white glyphs sitting next to the painted chest and gem, which is why
+            the left rail read cheaper than the right. ARCHERS now wears the player's
+            own archer portrait (avatar_p1) and TOURS the painted trophy.
+         3. HORIZONTAL LAYOUT + PROGRESS METER — medallion left, title/status right,
+            segmented meter along the bottom. The meter is what earns the 164 height:
+            every tile now states how far along you are, not just where it goes.
+       Accent colour is carried by the medallion ring + top bar + meter, never by the
+       frame — four gold frames competed with the gold title. -->
+
+  <text x="60" y="278" font-size="17" font-weight="800" fill="rgba(255,255,255,0.5)" letter-spacing="4">YOUR ARMY</text>
+  <rect x="60" y="288" width="52" height="3" rx="1.5" fill="url(#gGold)" opacity="0.7"/>
+
+  <!-- ARCHERS — rare-blue accent -->
+  <g transform="translate(40,300)" filter="url(#cardShadow)">
+    <rect width="320" height="164" rx="24" fill="url(#gPanel)"/>
+    <g clip-path="url(#cardClip)">
+      <rect width="320" height="164" fill="url(#cardSheen)"/>
+      <rect width="320" height="6" fill="url(#rRare)"/>
     </g>
-    <text x="68" y="44" font-size="28" font-weight="800" fill="#FFFFFF">12</text>
-    <line x1="128" y1="18" x2="128" y2="54" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-    <!-- Coins -->
-    <circle cx="168" cy="36" r="16" fill="#FFD933"/>
-    <circle cx="168" cy="36" r="10" fill="none" stroke="#1A1A1A" stroke-width="2" opacity="0.3"/>
-    <text x="196" y="44" font-size="28" font-weight="800" fill="#FFFFFF">1,240</text>
-    <line x1="308" y1="18" x2="308" y2="54" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-    <!-- Gems -->
-    <polygon points="348,24 364,36 356,52 340,52 332,36" fill="#6B8CFF" stroke="#FFFFFF" stroke-width="2"/>
-    <text x="384" y="44" font-size="28" font-weight="800" fill="#FFFFFF">18</text>
-  </g>
-
-  <!-- ==== TOP BAR ==== -->
-  <!-- gear icon top right — vertically centered with ProfileBadge row (y=76) -->
-  <g transform="translate(1844,76)" filter="url(#shadowSoft)">
-    <circle r="36" fill="rgba(31,36,56,0.85)" stroke="rgba(255,255,255,0.15)" stroke-width="2"/>
-    <g fill="#FFFFFF">
-      <circle r="12" fill="none" stroke="#FFFFFF" stroke-width="5"/>
-      <g><rect x="-4" y="-28" width="8" height="12" rx="2"/><rect x="-4" y="16" width="8" height="12" rx="2"/>
-         <rect x="-28" y="-4" width="12" height="8" rx="2"/><rect x="16" y="-4" width="12" height="8" rx="2"/></g>
-      <g transform="rotate(45)"><rect x="-4" y="-28" width="8" height="12" rx="2"/><rect x="-4" y="16" width="8" height="12" rx="2"/>
-         <rect x="-28" y="-4" width="12" height="8" rx="2"/><rect x="16" y="-4" width="12" height="8" rx="2"/></g>
+    <rect x="1" y="1" width="318" height="162" rx="22.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="2"/>
+    <circle cx="66" cy="62" r="46" fill="#4DA3FF" opacity="0.15"/>
+    <circle cx="66" cy="62" r="38" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png"
+           x="28" y="24" width="76" height="76" clip-path="url(#medClip)"/>
+    <circle cx="66" cy="62" r="38" fill="none" stroke="url(#rRare)" stroke-width="3"/>
+    <text x="126" y="58" font-size="27" font-weight="800" fill="#FFFFFF" letter-spacing="1">ARCHERS</text>
+    <text x="126" y="88" font-size="17" font-weight="600" fill="rgba(255,255,255,0.55)">2 of 6 owned</text>
+    <!-- 6 slots, 2 owned -->
+    <rect x="25" y="116" width="270" height="1.5" fill="rgba(255,255,255,0.10)"/>
+    <g transform="translate(25,132)">
+      <rect x="0"   width="40" height="10" rx="5" fill="url(#rRare)"/>
+      <rect x="46"  width="40" height="10" rx="5" fill="url(#rRare)"/>
+      <rect x="92"  width="40" height="10" rx="5" fill="#0F1421"/>
+      <rect x="138" width="40" height="10" rx="5" fill="#0F1421"/>
+      <rect x="184" width="40" height="10" rx="5" fill="#0F1421"/>
+      <rect x="230" width="40" height="10" rx="5" fill="#0F1421"/>
+    </g>
+    <!-- card-ready pip: an archer has enough cards to level up -->
+    <g transform="translate(286,24)">
+      <circle r="17" fill="#0F1730"/>
+      <circle r="16" fill="#5BD980"/>
+      <use xlink:href="#cardRare" href="#cardRare" x="-11" y="-11" width="22" height="22"/>
     </g>
   </g>
 
-  <!-- ==== TITLE ==== -->
-  <g transform="translate(960,260)" text-anchor="middle" filter="url(#titleShadow)">
-    <text font-size="160" font-weight="900" fill="url(#goldTitle)" stroke="#3A2200" stroke-width="4" letter-spacing="8">STICK ARCHER</text>
-  </g>
-  <text x="960" y="340" text-anchor="middle" font-size="28" font-weight="500" fill="rgba(255,255,255,0.7)" letter-spacing="12">BATTLE OF THE BOWS</text>
-
-  <!-- decorative ornaments under title -->
-  <g transform="translate(960,370)" stroke="#FFD933" stroke-width="2" fill="none" opacity="0.7">
-    <line x1="-200" y1="0" x2="-40" y2="0"/>
-    <polygon points="-30,-6 -18,0 -30,6" fill="#FFD933"/>
-    <line x1="40" y1="0" x2="200" y2="0"/>
-    <polygon points="30,-6 18,0 30,6" fill="#FFD933"/>
-    <circle cx="0" cy="0" r="6" fill="#FFD933"/>
-  </g>
-
-  <!-- ==== ACTION COLUMN ==== -->
-  <!-- Play Online primary -->
-  <g transform="translate(640,470)" filter="url(#shadowSoft)">
-    <rect width="640" height="140" rx="70" fill="url(#gPrimary)"/>
-    <!-- globe icon (online) -->
-    <g transform="translate(100,70)" fill="none" stroke="#FFFFFF" stroke-width="4">
-      <circle r="30"/>
-      <ellipse rx="14" ry="30"/>
-      <line x1="-30" y1="0" x2="30" y2="0"/>
-      <path d="M-27 -13 Q0 -4 27 -13"/>
-      <path d="M-27 13 Q0 4 27 13"/>
+  <!-- TOURS — gold accent -->
+  <g transform="translate(40,496)" filter="url(#cardShadow)">
+    <rect width="320" height="164" rx="24" fill="url(#gPanel)"/>
+    <g clip-path="url(#cardClip)">
+      <rect width="320" height="164" fill="url(#cardSheen)"/>
+      <rect width="320" height="6" fill="url(#gGold)"/>
     </g>
-    <text x="340" y="90" text-anchor="middle" font-size="44" font-weight="800" fill="#FFFFFF" letter-spacing="3">PLAY ONLINE</text>
-  </g>
-
-  <!-- VS Computer success -->
-  <g transform="translate(640,650)" filter="url(#shadowSoft)">
-    <rect width="640" height="140" rx="70" fill="url(#gSuccess)"/>
-    <!-- robot icon (AI) -->
-    <g transform="translate(100,70)">
-      <rect x="-28" y="-24" width="56" height="48" rx="12" fill="#FFFFFF"/>
-      <rect x="-7" y="-36" width="14" height="14" rx="3" fill="#FFFFFF"/>
-      <circle cy="-40" r="5" fill="#FFFFFF"/>
-      <circle cx="-12" cy="-4" r="6" fill="#258F44"/>
-      <circle cx="12" cy="-4" r="6" fill="#258F44"/>
-      <rect x="-12" y="10" width="24" height="5" rx="2.5" fill="#258F44"/>
+    <rect x="1" y="1" width="318" height="162" rx="22.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="2"/>
+    <circle cx="66" cy="62" r="46" fill="#FFD933" opacity="0.15"/>
+    <circle cx="66" cy="62" r="38" fill="#0F1730"/>
+    <image xlink:href="assets/icons/trophy.png" href="assets/icons/trophy.png" x="39" y="35" width="54" height="54"/>
+    <circle cx="66" cy="62" r="38" fill="none" stroke="url(#gGold)" stroke-width="3"/>
+    <text x="126" y="58" font-size="27" font-weight="800" fill="#FFFFFF" letter-spacing="1">TOURS</text>
+    <text x="126" y="88" font-size="17" font-weight="600" fill="rgba(255,255,255,0.55)">4 of 8 unlocked</text>
+    <!-- 8 tours, 4 unlocked -->
+    <rect x="25" y="116" width="270" height="1.5" fill="rgba(255,255,255,0.10)"/>
+    <g transform="translate(25,132)">
+      <rect x="0"     width="28.5" height="10" rx="5" fill="url(#gGold)"/>
+      <rect x="34.5"  width="28.5" height="10" rx="5" fill="url(#gGold)"/>
+      <rect x="69"    width="28.5" height="10" rx="5" fill="url(#gGold)"/>
+      <rect x="103.5" width="28.5" height="10" rx="5" fill="url(#gGold)"/>
+      <rect x="138"   width="28.5" height="10" rx="5" fill="#0F1421"/>
+      <rect x="172.5" width="28.5" height="10" rx="5" fill="#0F1421"/>
+      <rect x="207"   width="28.5" height="10" rx="5" fill="#0F1421"/>
+      <rect x="241.5" width="28.5" height="10" rx="5" fill="#0F1421"/>
     </g>
-    <text x="340" y="90" text-anchor="middle" font-size="44" font-weight="800" fill="#FFFFFF" letter-spacing="3">VS COMPUTER</text>
   </g>
 
-  <!-- ==== FOOTER ==== -->
-  <!-- version footer -->
-  <text x="40" y="1050" font-size="18" fill="rgba(255,255,255,0.35)">v1.0.0 · Build 142</text>
-  <text x="1880" y="1050" text-anchor="end" font-size="18" fill="rgba(255,255,255,0.35)">© Stick Archer 2026</text>
+  <text x="1860" y="278" text-anchor="end" font-size="17" font-weight="800" fill="rgba(255,255,255,0.5)" letter-spacing="4">EARN &amp; SPEND</text>
+  <rect x="1808" y="288" width="52" height="3" rx="1.5" fill="url(#gGold)" opacity="0.7"/>
 
-  <!-- annotation -->
-  <text x="40" y="40" font-size="14" fill="rgba(255,255,255,0.25)">01 — MAIN MENU · 1920×1080 landscape</text>
+  <!-- CHESTS — success-green accent -->
+  <g transform="translate(1560,300)" filter="url(#cardShadow)">
+    <rect width="320" height="164" rx="24" fill="url(#gPanel)"/>
+    <g clip-path="url(#cardClip)">
+      <rect width="320" height="164" fill="url(#cardSheen)"/>
+      <rect width="320" height="6" fill="url(#gSuccess)"/>
+    </g>
+    <rect x="1" y="1" width="318" height="162" rx="22.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="2"/>
+    <circle cx="66" cy="62" r="46" fill="#5BD980" opacity="0.15"/>
+    <circle cx="66" cy="62" r="38" fill="#0F1730"/>
+    <image xlink:href="assets/icons/chest_mega.png" href="assets/icons/chest_mega.png" x="36" y="35" width="60" height="55"/>
+    <circle cx="66" cy="62" r="38" fill="none" stroke="url(#gSuccess)" stroke-width="3"/>
+    <text x="126" y="58" font-size="27" font-weight="800" fill="#FFFFFF" letter-spacing="1">CHESTS</text>
+    <text x="126" y="88" font-size="17" font-weight="700" fill="#5BD980">1 ready &#183; 3 of 4 slots</text>
+    <!-- 4 slots, 3 full — the leftmost is the one that has finished unlocking -->
+    <rect x="25" y="116" width="270" height="1.5" fill="rgba(255,255,255,0.10)"/>
+    <g transform="translate(25,132)">
+      <rect x="0"   width="63" height="10" rx="5" fill="#8FF0AE"/>
+      <rect x="69"  width="63" height="10" rx="5" fill="url(#gSuccess)"/>
+      <rect x="138" width="63" height="10" rx="5" fill="url(#gSuccess)"/>
+      <rect x="207" width="63" height="10" rx="5" fill="#0F1421"/>
+    </g>
+    <g transform="translate(286,24)">
+      <circle r="17" fill="#0F1730"/>
+      <circle r="16" fill="#5BD980"/>
+      <text y="6" text-anchor="middle" font-size="19" font-weight="900" fill="#FFFFFF">1</text>
+    </g>
+  </g>
+
+  <!-- SHOP — gem-violet accent -->
+  <g transform="translate(1560,496)" filter="url(#cardShadow)">
+    <rect width="320" height="164" rx="24" fill="url(#gPanel)"/>
+    <g clip-path="url(#cardClip)">
+      <rect width="320" height="164" fill="url(#cardSheen)"/>
+      <rect width="320" height="6" fill="url(#rGem)"/>
+    </g>
+    <rect x="1" y="1" width="318" height="162" rx="22.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="2"/>
+    <circle cx="66" cy="62" r="46" fill="#6B8CFF" opacity="0.15"/>
+    <circle cx="66" cy="62" r="38" fill="#0F1730"/>
+    <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="40" y="36" width="52" height="52"/>
+    <circle cx="66" cy="62" r="38" fill="none" stroke="url(#rGem)" stroke-width="3"/>
+    <text x="126" y="58" font-size="27" font-weight="800" fill="#FFFFFF" letter-spacing="1">SHOP</text>
+    <text x="126" y="88" font-size="17" font-weight="700" fill="#FFD933">2 deals today</text>
+    <!-- 3 daily slots, 2 still available (slot 3 sold out) — matches 15_shop_daily_deals -->
+    <rect x="25" y="116" width="270" height="1.5" fill="rgba(255,255,255,0.10)"/>
+    <g transform="translate(25,132)">
+      <rect x="0"   width="86" height="10" rx="5" fill="url(#gGold)"/>
+      <rect x="92"  width="86" height="10" rx="5" fill="url(#gGold)"/>
+      <rect x="184" width="86" height="10" rx="5" fill="#0F1421"/>
+    </g>
+    <g transform="translate(286,24)">
+      <circle r="17" fill="#0F1730"/>
+      <circle r="16" fill="#F23F3F"/>
+      <text y="6" text-anchor="middle" font-size="19" font-weight="900" fill="#FFFFFF">2</text>
+    </g>
+  </g>
+
 </svg>

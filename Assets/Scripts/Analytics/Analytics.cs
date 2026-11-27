@@ -14,8 +14,8 @@ namespace StickArcher.Analytics
         public static void SetUserProperty(string key, string value)
             => AnalyticsManager.Instance?.SetUserProperty(key, value);
 
-        public static void MatchStarted(string mode, string difficulty, int character)
-            => AnalyticsManager.Instance?.MatchStarted(mode, difficulty, character);
+        public static void MatchStarted(string mode, string difficulty, int character, string opponentType = "human")
+            => AnalyticsManager.Instance?.MatchStarted(mode, difficulty, character, opponentType);
 
         public static void KillRecorded(int shooterSlot, int victimSlot, int p1Score, int p2Score)
             => AnalyticsManager.Instance?.KillRecorded(shooterSlot, victimSlot, p1Score, p2Score);

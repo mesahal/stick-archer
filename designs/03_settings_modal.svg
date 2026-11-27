@@ -1,119 +1,171 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    03 — SETTINGS MODAL · RECONCILED 2026-08-02 against the shipped build.
+    Geometry: UIPrefabKitBuilder.BuildScreenSettings() + BuildInlineToggleRow()
+              + BuildInlineSlider();  presenter RuntimeSettings.cs.
+
+    Corrected from the stale version:
+      · Modal uses vector plate recipe (gPanel + cardSheen + gold accent + hairline)
+      · ADDED the CHARACTER section (chips) — shipping, never drawn
+      · CHIP SELECTION STATE: selected = gold vector pill + dark ink ·
+        unselected = secondary hollow (white stroke) + white ink.
+      · SLIDER HANDLE 22x22 -> 44x44 (was ~1/4 of UIDesignSystem.MinTouch on the one
+        control users drag). Whole row is now a drag target via a transparent HitArea.
+      · Sliders shown at their real defaults: SFX 100%, Music 40%.
+  -->
+  <!-- BOARD: 03 — SETTINGS MODAL · 1920×1080 · reconciled · chip selection + 44px slider knob fixes -->
   <defs>
     <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4DA3FF"/>
-      <stop offset="100%" stop-color="#1F73D9"/>
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
     </linearGradient>
     <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#5BD980"/>
-      <stop offset="100%" stop-color="#258F44"/>
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
     </linearGradient>
     <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF7070"/>
-      <stop offset="100%" stop-color="#D63232"/>
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
     </linearGradient>
     <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="100%" stop-color="#E6B800"/>
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
     </linearGradient>
     <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFF3A0"/>
-      <stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
       <stop offset="100%" stop-color="#C9990A"/>
     </linearGradient>
     <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#252B45"/>
-      <stop offset="100%" stop-color="#181D30"/>
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
     </linearGradient>
     <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/>
-      <stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
       <stop offset="100%" stop-color="#0A0E1C"/>
     </linearGradient>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
     <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="4"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/>
-      <feOffset dx="0" dy="8"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/><stop offset="100%" stop-color="#0A0E1C"/>
-    </linearGradient>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+      <clipPath id="modalClip"><rect width="760" height="940" rx="32"/></clipPath>
   </defs>
 
-  <!-- Dimmed background showing menu beneath -->
-  <rect width="1920" height="1080" fill="url(#bgSky)"/>
-  <g opacity="0.25">
-    <text x="960" y="320" text-anchor="middle" font-size="160" font-weight="900" fill="#FFD933" letter-spacing="8">STICK ARCHER</text>
-    <rect x="440" y="500" width="640" height="140" rx="70" fill="#268CF2"/>
-    <rect x="440" y="680" width="640" height="140" rx="70" fill="#33B859"/>
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <g filter="url(#blurBg)">
+    <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg"
+           x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  </g>
+  <rect width="1920" height="1080" fill="#000000" opacity="0.65"/>
+
+  <!-- ═══ Modal — centred 760×940, vector plate recipe ═══════════ -->
+  <g transform="translate(580,70)" filter="url(#shadowDeep)">
+    <rect width="760" height="940" rx="32" fill="url(#gPanel)"/>
+    <g clip-path="url(#modalClip)">
+      <rect width="760" height="940" fill="url(#cardSheen)"/>
+      <rect width="760" height="6" fill="url(#gGold)"/>
+    </g>
+    <rect x="1.5" y="1.5" width="757" height="937" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+
+    <!-- Title (0,420) 48pt spacing 5 · CloseBtn (300,420) 64×64 -->
+    <text x="380" y="66" text-anchor="middle" font-size="48" font-weight="800" fill="#FFFFFF" letter-spacing="5">SETTINGS</text>
+    <g transform="translate(648,18)">
+      <circle cx="32" cy="32" r="32" fill="#FFFFFF" fill-opacity="0.10"/>
+      <image xlink:href="assets/icons/close.png" href="assets/icons/close.png" x="17" y="17" width="30" height="30"/>
+    </g>
+
+    <!-- CharacterHeader banner (0,345) 620×48 -->
+    <g transform="translate(70,123)">
+      <rect width="620" height="48" rx="24" fill="#2A3050" fill-opacity="0.85"/>
+      <image xlink:href="assets/icons/bow.png" href="assets/icons/bow.png" x="18" y="14" width="20" height="20"/>
+      <text x="50" y="31" font-size="17" font-weight="700" fill="rgba(255,255,255,0.85)" letter-spacing="3">CHARACTER</text>
+    </g>
+
+    <!-- Chips (∓160, 275) 260×64 — SELECTED = gold · UNSELECTED = secondary hollow -->
+    <g transform="translate(90,193)">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="260" height="64" preserveAspectRatio="none"/>
+      <text x="130" y="41" text-anchor="middle" font-size="24" font-weight="800" fill="#141A29" letter-spacing="2" filter="url(#btnLabelShadowLight)">ADVENTURER</text>
+    </g>
+    <g transform="translate(410,193)">
+      <rect width="260" height="64" rx="32" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+      <text x="130" y="41" text-anchor="middle" font-size="24" font-weight="800" fill="#FFFFFF" letter-spacing="2" filter="url(#btnLabelShadow)">SOLDIER</text>
+    </g>
+
+    <!-- AudioHeader (0,200) -->
+    <g transform="translate(70,268)">
+      <rect width="620" height="48" rx="24" fill="#2A3050" fill-opacity="0.85"/>
+      <image xlink:href="assets/icons/sound.png" href="assets/icons/sound.png" x="18" y="14" width="20" height="20"/>
+      <text x="50" y="31" font-size="17" font-weight="700" fill="rgba(255,255,255,0.85)" letter-spacing="3">AUDIO</text>
+    </g>
+
+    <!-- Sound FX row (label -200,140 · value 250,140 · slider 0,90) -->
+    <text x="70" y="392" font-size="26" font-weight="500" fill="#FFFFFF">Sound FX</text>
+    <text x="690" y="392" text-anchor="end" font-size="26" font-weight="700" fill="#FFD933">100%</text>
+    <g transform="translate(70,414)">
+      <rect width="620" height="22" rx="11" fill="#0F1421"/>
+      <rect width="620" height="22" rx="11" fill="url(#gGold)"/>
+      <circle cx="608" cy="11" r="22" fill="#000000" opacity="0.28"/>
+      <circle cx="608" cy="11" r="22" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Music row -->
+    <text x="70" y="502" font-size="26" font-weight="500" fill="#FFFFFF">Music</text>
+    <text x="690" y="502" text-anchor="end" font-size="26" font-weight="700" fill="#FFD933">40%</text>
+    <g transform="translate(70,524)">
+      <rect width="620" height="22" rx="11" fill="#0F1421"/>
+      <rect width="248" height="22" rx="11" fill="url(#gGold)"/>
+      <circle cx="248" cy="11" r="22" fill="#000000" opacity="0.28"/>
+      <circle cx="248" cy="11" r="22" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Vibration (y=-80) · Mute All (y=-145) — toggle 96×44, knob 34 at ±26 -->
+    <text x="70" y="632" font-size="26" font-weight="500" fill="#FFFFFF">Vibration</text>
+    <g transform="translate(594,600)">
+      <rect width="96" height="44" rx="22" fill="#33B859"/>
+      <circle cx="70" cy="22" r="17" fill="#FFFFFF"/>
+    </g>
+    <text x="70" y="697" font-size="26" font-weight="500" fill="#FFFFFF">Mute All</text>
+    <g transform="translate(594,665)">
+      <rect width="96" height="44" rx="22" fill="#3A3F52"/>
+      <circle cx="26" cy="22" r="17" fill="#FFFFFF"/>
+    </g>
+
+    <!-- ControlsHeader (0,-220) -->
+    <g transform="translate(70,738)">
+      <rect width="620" height="48" rx="24" fill="#2A3050" fill-opacity="0.85"/>
+      <image xlink:href="assets/icons/globe.png" href="assets/icons/globe.png" x="18" y="14" width="20" height="20"/>
+      <text x="50" y="31" font-size="17" font-weight="700" fill="rgba(255,255,255,0.85)" letter-spacing="3">CONTROLS</text>
+    </g>
+
+    <!-- Aim Assist (y=-285) -->
+    <text x="70" y="837" font-size="26" font-weight="500" fill="#FFFFFF">Aim Assist</text>
+    <g transform="translate(594,805)">
+      <rect width="96" height="44" rx="22" fill="#33B859"/>
+      <circle cx="70" cy="22" r="17" fill="#FFFFFF"/>
+    </g>
+
+    <!-- ResetBtn (0,-385) 360×70 · vector danger -->
+    <g transform="translate(200,860)">
+      <image xlink:href="assets/chrome/btn_shell_danger.png" href="assets/chrome/btn_shell_danger.png" x="0" y="0" width="360" height="70" preserveAspectRatio="none"/>
+      <text x="180" y="44" text-anchor="middle" font-size="26" font-weight="800" fill="#FFFFFF" letter-spacing="2" filter="url(#btnLabelShadow)">RESET PROGRESS</text>
+    </g>
   </g>
 
-  <!-- Dim overlay -->
-  <rect width="1920" height="1080" fill="rgba(0,0,0,0.65)"/>
-
-  <!-- ==== MODAL ==== -->
-  <g transform="translate(560,280)" filter="url(#shadowDeep)">
-    <rect width="800" height="440" rx="32" fill="url(#gPanel)" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
-    <!-- Header -->
-    <rect width="800" height="100" rx="32" fill="#0F1421"/>
-    <rect y="80" width="800" height="20" fill="#0F1421"/>
-    <text x="40" y="64" font-size="36" font-weight="800" fill="#FFFFFF" letter-spacing="3">SETTINGS</text>
-    <!-- Close icon -->
-    <g transform="translate(744,50)">
-      <circle r="32" fill="rgba(255,255,255,0.08)"/>
-      <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
-    </g>
-    <line x1="0" y1="100" x2="800" y2="100" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-
-    <!-- ==== AUDIO SECTION (icon left edge aligns with slider track at x=60) ==== -->
-    <g transform="translate(60,128)">
-      <rect y="0" width="32" height="32" rx="6" fill="#FFD933" opacity="0.15"/>
-      <g transform="translate(16,16)">
-        <path d="M-8 -6 L-2 -6 L4 -12 L4 12 L-2 6 L-8 6 Z" fill="#FFD933"/>
-        <path d="M6 -4 Q10 0 6 4" fill="none" stroke="#FFD933" stroke-width="2" stroke-linecap="round"/>
-      </g>
-      <text x="44" y="23" font-size="26" font-weight="700" fill="#FFFFFF" letter-spacing="3">AUDIO</text>
-    </g>
-
-    <!-- SFX slider -->
-    <g transform="translate(60,180)">
-      <text y="22" font-size="22" font-weight="500" fill="rgba(255,255,255,0.85)">Sound Effects</text>
-      <text x="660" y="22" text-anchor="end" font-size="22" font-weight="700" fill="#FFD933">80</text>
-      <g transform="translate(0,32)">
-        <rect width="660" height="20" rx="10" fill="#0F1421"/>
-        <rect width="528" height="20" rx="10" fill="url(#gPrimary)"/>
-        <circle cx="528" cy="10" r="20" fill="#FFFFFF" filter="url(#shadowSoft)"/>
-      </g>
-    </g>
-
-    <!-- ==== CONTROLS SECTION (icon aligned with content column at x=60) ==== -->
-    <g transform="translate(60,280)">
-      <rect y="0" width="32" height="32" rx="6" fill="#268CF2" opacity="0.15"/>
-      <g transform="translate(16,16)">
-        <circle r="9" fill="none" stroke="#268CF2" stroke-width="2"/>
-        <ellipse rx="9" ry="4" fill="none" stroke="#268CF2" stroke-width="2"/>
-        <line x1="-9" y1="0" x2="9" y2="0" stroke="#268CF2" stroke-width="2"/>
-      </g>
-      <text x="44" y="23" font-size="26" font-weight="700" fill="#FFFFFF" letter-spacing="3">CONTROLS</text>
-    </g>
-
-    <!-- Vibration toggle (on) -->
-    <g transform="translate(60,332)">
-      <text y="22" font-size="22" font-weight="500" fill="rgba(255,255,255,0.85)">Vibration</text>
-      <text y="46" font-size="16" fill="rgba(255,255,255,0.45)">Haptic feedback on hits and UI taps</text>
-      <g transform="translate(596,12)">
-        <rect width="72" height="36" rx="18" fill="url(#gSuccess)"/>
-        <circle cx="54" cy="18" r="14" fill="#FFFFFF"/>
-      </g>
-    </g>
-  </g>
-
-  <text x="40" y="40" font-size="14" fill="rgba(255,255,255,0.25)">03 — SETTINGS MODAL · over Main Menu · 1920×1080</text>
 </svg>

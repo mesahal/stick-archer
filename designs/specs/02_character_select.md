@@ -16,7 +16,7 @@ Canvas › Safe
 └─ CharacterSelectPanel        (full-rect; starts INACTIVE)   → CharacterSelectUI.characterSelectPanel
    ├─ Dim            Image #000 @ 50% (full-rect)
    ├─ BackBtn        IconBtn (back icon), top-left            → CharacterSelectUI.backButton
-   ├─ ProfileBadge   compact pill (LV, XP, coins, gems)       top-right — see 11_progression_economy.md
+   ├─ ProfileBadge   full main-menu badge (avatar, level, gems, coins)  top-right
    ├─ Title          TMP "CHOOSE YOUR ARCHER"
    ├─ AdventurerCard Button                                    → CharacterSelectUI.adventurerCard
    │  ├─ Border      Image rounded_32 (frame)                  → CharacterSelectUI.adventurerBorder
@@ -37,7 +37,7 @@ Canvas › Safe
 |---|---|---|---|---|
 | Dim | stretch | 0,0 | stretch | Image black @50%, raycast ON (blocks menu behind) |
 | BackBtn | top-left (0,1) | 60,-60 | 80,80 | `IconBtn` + `Icons/back` |
-| **ProfileBadge** | top-right (1,1) | -40,-40 | **480×72** | Star icon + level, coin icon + amount, gem icon + amount — [`02_character_select.svg`](../02_character_select.svg) |
+| **ProfileBadge** | top-right (1,1) | -40,-40 | **414×88** | Same full badge as Main Menu (avatar + level star + gems + coins). **Not** coin-only. |
 | Title | top-center (.5,1) | 0,-70 | 1200,80 | TMP "CHOOSE YOUR ARCHER", **H2 52**, Bold, Center, white |
 | AdventurerCard | center | -410,-20 | 660,700 | Button. Card bg = **Border** child (rounded_32) + inset Content panel (rounded_24, BgPanel). |
 | SoldierCard | center | 410,-20 | 660,700 | mirror |
@@ -55,7 +55,7 @@ Canvas › Safe
 | StatSpeed | 0,-320 | 500,28 | `Bar` recipe + label "SPEED", fill ~Gold |
 | StatPower | 0,-360 | 500,28 | `Bar` recipe + label "POWER", fill ~Success |
 | CheckBadge | top-right (1,1) -40,-40 | 64,64 | `circle_128` Gold + `Icons/check`. **Toggled** by script. |
-| **LockOverlay** | stretch (Soldier only) | 0,0 | 660,700 | When locked: dim + padlock + "REQUIRES LV 5" + "500 COINS" pill. Hidden when owned. |
+| **LockOverlay** | stretch (Soldier only) | 0,0 | 660,700 | When locked: dim + padlock + "REQUIRES LV 5" + "500 COINS" pill. Hidden when owned. Tapping while the unlock can't go through shakes the card (0.3s) and swaps the requirement line to the reason in Danger red for ~1.7s — `REACH LV 5 TO UNLOCK` or `NEED n MORE COINS` — then restores it. |
 
 ### Level / coin gating (Soldier)
 
@@ -75,3 +75,16 @@ Currently `MainMenuController` starts the match directly. To insert character-se
 
 ## Verify
 Open the panel (temporarily call `Show()` or enable it). Click each card → gold frame + check badge swap, other card dims. Confirm (Practice) → loads GameArena. Back → hides.
+
+---
+
+## Board status (2026-08-02)
+
+[`02_character_select.svg`](../02_character_select.svg) is now the **design source of truth**;
+`02_character_select-target.svg` was folded into it.
+
+**Shipped:** two cards, VS divider, Confirm, back button, Soldier locked at LV 5 + 500 coins.
+**Planned:** 6 archers from the roster strip, per-archer upgrade level and Power, and the
+**removal of Soldier's level gate** (tours carry the pacing — see
+[`DECISIONS.md`](../../Documentation/DECISIONS.md)). Status:
+[`PROJECT_DOCUMENTATION.md` §3](../../Documentation/PROJECT_DOCUMENTATION.md#3-implementation-status-matrix).

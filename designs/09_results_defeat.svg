@@ -1,133 +1,241 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    09 — RESULTS / DEFEAT · TARGET 2026-08-05 (duel-card redesign, ahead of the build).
+
+    Mirror of 08 — same duel layout borrowed from the LOBBY (board 04), with the
+    WINNER / DEFEATED states swapped: YOU sits on the left drained, the RIVAL card on
+    the right carries the gold hairline, winner wash and trophy corner badge. Only the
+    state layer differs between 08 and 09 — one DuelCard component, two states.
+    See designs/specs/08_results.md (covers both boards).
+
+    Kept from the reconciled build: bg_defeat plate, no confetti, RewardsStrip 1040x140
+    on the dark plate (contrast fix — a 960x120 slot clipped the sub-labels), opponent
+    score figure tinted #F23F3F, silver title with drop shadow and NO SDF outline
+    (outlines fragment at display sizes).
+  -->
+  <!-- BOARD: 09 — RESULTS / DEFEAT · 1920×1080 · duel cards + score medal · rewards strip on dark plate (contrast fix) -->
   <defs>
     <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4DA3FF"/>
-      <stop offset="100%" stop-color="#1F73D9"/>
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
     </linearGradient>
     <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#5BD980"/>
-      <stop offset="100%" stop-color="#258F44"/>
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
     </linearGradient>
     <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF7070"/>
-      <stop offset="100%" stop-color="#D63232"/>
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
     </linearGradient>
     <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="100%" stop-color="#E6B800"/>
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
     </linearGradient>
     <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFF3A0"/>
-      <stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
       <stop offset="100%" stop-color="#C9990A"/>
     </linearGradient>
     <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#252B45"/>
-      <stop offset="100%" stop-color="#181D30"/>
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <!-- Locked / empty / recessed card plate — the counterpart to gPanel -->
+    <linearGradient id="gPanelDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1F33"/><stop offset="100%" stop-color="#0E1220"/>
+    </linearGradient>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/>
-      <stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
       <stop offset="100%" stop-color="#0A0E1C"/>
     </linearGradient>
+    <linearGradient id="dimSilver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E8ECF5"/><stop offset="100%" stop-color="#8C93A6"/>
+    </linearGradient>
+    <!-- Winner wash behind the avatar — reads as "lit" without a second gold frame -->
+    <radialGradient id="winnerGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFD933" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#FFD933" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#FFD933" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dx="0" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
     <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="4"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/>
-      <feOffset dx="0" dy="8"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <radialGradient id="bgDefeat" cx="50%" cy="40%" r="70%">
-      <stop offset="0%" stop-color="#3A1A28"/>
-      <stop offset="60%" stop-color="#1A0E1C"/>
-      <stop offset="100%" stop-color="#0A060C"/>
-    </radialGradient>
-    <linearGradient id="dimSilver" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#E2E2EA"/>
-      <stop offset="55%" stop-color="#A8A8B5"/>
-      <stop offset="100%" stop-color="#5A5A6A"/>
-    </linearGradient>
-    <linearGradient id="cardLose" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2A1E2E"/><stop offset="100%" stop-color="#16101B"/>
-    </linearGradient>
-    <filter id="titleShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
-      <feOffset dy="10"/>
-      <feComponentTransfer><feFuncA type="linear" slope="0.75"/></feComponentTransfer>
-      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    <!-- Loser art is drained, not just dimmed — dimming alone still read as "also a winner" -->
+    <filter id="loserGrey">
+      <feColorMatrix type="saturate" values="0.12"/>
     </filter>
-    <filter id="desat">
-      <feColorMatrix type="matrix" values="0.5 0.5 0.5 0 0  0.4 0.4 0.4 0 0  0.4 0.4 0.4 0 0  0 0 0 1 0"/>
+    <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
     </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+    <!-- One clip serves both cards: userSpaceOnUse resolves in each card's local space -->
+    <clipPath id="resAvatar"><circle cx="78" cy="78" r="78"/></clipPath>
   </defs>
 
-  <rect width="1920" height="1080" fill="url(#bgDefeat)"/>
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <image xlink:href="assets/bg/bg_defeat.jpg" href="assets/bg/bg_defeat.jpg"
+         x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  <!-- ResultGlow — Center(0,-40) 1800×1000 @25% over the results content -->
+  <rect x="60" y="80" width="1800" height="1000" fill="#14213F" opacity="0.25"/>
 
-  <!-- Subtle "rain" lines -->
-  <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
-    <line x1="200" y1="-20" x2="180" y2="200"/>
-    <line x1="420" y1="-20" x2="400" y2="200"/>
-    <line x1="640" y1="-20" x2="620" y2="200"/>
-    <line x1="860" y1="-20" x2="840" y2="200"/>
-    <line x1="1080" y1="-20" x2="1060" y2="200"/>
-    <line x1="1300" y1="-20" x2="1280" y2="200"/>
-    <line x1="1520" y1="-20" x2="1500" y2="200"/>
-    <line x1="1740" y1="-20" x2="1720" y2="200"/>
+  <!-- Title — Center(0,420) · 124pt Black · spacing 12 · cool silver, no outline -->
+  <g filter="url(#titleShadow)">
+    <text x="960" y="160" text-anchor="middle" font-size="124" font-weight="900"
+          fill="url(#dimSilver)" letter-spacing="12">DEFEAT</text>
   </g>
 
-  <!-- Broken arrow ornament -->
-  <g transform="translate(960,180)" opacity="0.5">
-    <line x1="-110" y1="0" x2="-30" y2="0" stroke="#A8A8B5" stroke-width="6" stroke-linecap="round"/>
-    <line x1="30" y1="0" x2="110" y2="0" stroke="#A8A8B5" stroke-width="6" stroke-linecap="round"/>
-    <polygon points="110,0 96,-8 96,8" fill="#A8A8B5"/>
-    <!-- crack -->
-    <line x1="-30" y1="-10" x2="-20" y2="0" stroke="#A8A8B5" stroke-width="2"/>
-    <line x1="-20" y1="0" x2="-30" y2="10" stroke="#A8A8B5" stroke-width="2"/>
-    <line x1="30" y1="-10" x2="20" y2="0" stroke="#A8A8B5" stroke-width="2"/>
-    <line x1="20" y1="0" x2="30" y2="10" stroke="#A8A8B5" stroke-width="2"/>
-  </g>
+  <!-- ═══ YOU card — DEFEATED state · Center(-450,20) 560×448 ═════════ -->
+  <g transform="translate(230,206)">
+    <rect x="-6" y="12" width="572" height="448" rx="32" fill="#000000" opacity="0.22"/>
+    <rect width="560" height="448" rx="32" fill="url(#gPanel)"/>
+    <rect x="4" y="4" width="552" height="440" rx="30" fill="url(#gPanelDeep)"/>
+    <rect x="1.5" y="1.5" width="557" height="445" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.18)" stroke-width="3"/>
 
-  <!-- ===== DEFEAT TITLE ===== -->
-  <g transform="translate(960,320)" text-anchor="middle" filter="url(#titleShadow)">
-    <text font-size="200" font-weight="900" fill="url(#dimSilver)" stroke="#1A0E1C" stroke-width="6" letter-spacing="14">DEFEAT</text>
-  </g>
-
-  <!-- ===== FINAL SCORE CARD ===== -->
-  <g transform="translate(440,500)" filter="url(#shadowDeep)">
-    <rect width="1040" height="260" rx="32" fill="url(#cardLose)" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
-    <text x="520" y="96" text-anchor="middle" font-size="26" font-weight="700" fill="rgba(255,255,255,0.6)" letter-spacing="10">FINAL SCORE</text>
-    <text x="520" y="206" text-anchor="middle" font-size="110" font-weight="900" fill="rgba(255,255,255,0.7)">2 <tspan fill="rgba(255,255,255,0.3)">—</tspan> <tspan fill="#F23F3F">5</tspan></text>
-  </g>
-
-  <!-- ===== REWARDS STRIP (participation rewards on defeat) ===== -->
-  <g transform="translate(440,790)" filter="url(#shadowDeep)">
-    <rect width="1040" height="88" rx="20" fill="rgba(26,31,51,0.45)" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
-    <circle cx="320" cy="44" r="16" fill="#FFD933" opacity="0.85"/>
-    <text x="350" y="40" font-size="22" font-weight="800" fill="rgba(255,217,51,0.9)">+10</text>
-    <text x="350" y="62" font-size="16" font-weight="700" fill="rgba(255,255,255,0.45)" letter-spacing="3">COINS</text>
-    <g transform="translate(680,44)" stroke="rgba(255,255,255,0.7)" stroke-width="4" fill="none" stroke-linecap="round">
-      <polyline points="-14,-1 0,-15 14,-1"/>
-      <polyline points="-14,15 0,1 14,15"/>
+    <g transform="translate(202,62)" opacity="0.62">
+      <circle cx="78" cy="78" r="78" fill="rgba(255,255,255,0.05)"/>
+      <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png"
+             x="0" y="0" width="156" height="156" clip-path="url(#resAvatar)" filter="url(#loserGrey)"/>
+      <circle cx="78" cy="78" r="76.5" fill="none" stroke="#6B7386" stroke-width="3"/>
     </g>
-    <text x="710" y="40" font-size="22" font-weight="800" fill="rgba(255,255,255,0.75)">+20</text>
-    <text x="710" y="62" font-size="16" font-weight="700" fill="rgba(255,255,255,0.45)" letter-spacing="3">XP</text>
+
+    <text x="280" y="284" text-anchor="middle" font-size="46" font-weight="800" fill="rgba(255,255,255,0.55)" letter-spacing="3">YOU</text>
+    <text x="280" y="318" text-anchor="middle" font-size="18" font-weight="500" fill="rgba(255,255,255,0.35)" letter-spacing="2">ADVENTURER</text>
+    <line x1="60" y1="346" x2="500" y2="346" stroke="rgba(255,255,255,0.10)" stroke-width="2"/>
+
+    <g transform="translate(60,386)">
+      <text font-size="17" fill="rgba(255,255,255,0.35)" letter-spacing="1">SPEED</text>
+      <rect x="86" y="-13" width="250" height="14" rx="7" fill="#0F1421"/>
+      <rect x="86" y="-13" width="175" height="14" rx="7" fill="#4A5168"/>
+      <text x="352" font-size="17" fill="rgba(255,255,255,0.42)">7 / 10</text>
+    </g>
+    <g transform="translate(60,424)">
+      <text font-size="17" fill="rgba(255,255,255,0.35)" letter-spacing="1">POWER</text>
+      <rect x="86" y="-13" width="250" height="14" rx="7" fill="#0F1421"/>
+      <rect x="86" y="-13" width="175" height="14" rx="7" fill="#4A5168"/>
+      <text x="352" font-size="17" fill="rgba(255,255,255,0.42)">7 / 10</text>
+    </g>
+
+    <!-- DEFEATED ribbon — danger outline, never a filled danger plate (that shouts louder
+         than the gold WINNER ribbon it is supposed to lose to) -->
+    <g transform="translate(160,-26)">
+      <rect width="240" height="52" rx="26" fill="#241726"/>
+      <rect x="2" y="2" width="236" height="48" rx="24" fill="none" stroke="#F23F3F" stroke-width="3" opacity="0.75"/>
+      <text x="120" y="35" text-anchor="middle" font-size="24" font-weight="900" fill="#FF8A8A" letter-spacing="4">DEFEATED</text>
+    </g>
   </g>
 
-  <!-- ===== ACTION BUTTONS ===== -->
-  <g transform="translate(440,920)" filter="url(#shadowDeep)">
-    <rect width="500" height="120" rx="60" fill="url(#gPrimary)"/>
-    <text x="250" y="78" text-anchor="middle" font-size="36" font-weight="800" fill="#FFFFFF" letter-spacing="3">REMATCH</text>
+  <!-- ═══ OPPONENT card — WINNER state · Center(450,20) 560×448 ═══════ -->
+  <g transform="translate(1130,206)">
+    <rect x="-6" y="12" width="572" height="448" rx="32" fill="#000000" opacity="0.22"/>
+    <rect width="560" height="448" rx="32" fill="url(#gPanel)"/>
+    <rect width="560" height="448" rx="32" fill="url(#cardSheen)"/>
+    <rect x="2" y="2" width="556" height="444" rx="30" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <ellipse cx="280" cy="150" rx="230" ry="165" fill="url(#winnerGlow)"/>
+
+    <g transform="translate(202,62)">
+      <circle cx="78" cy="78" r="78" fill="rgba(255,217,51,0.10)"/>
+      <image xlink:href="assets/icons/avatar_p2.png" href="assets/icons/avatar_p2.png"
+             x="0" y="0" width="156" height="156" clip-path="url(#resAvatar)"/>
+      <circle cx="78" cy="78" r="76.5" fill="none" stroke="#FFD933" stroke-width="3"/>
+    </g>
+    <!-- Trophy corner badge — 45° off the avatar ring, winner card only -->
+    <g transform="translate(307,57)" filter="url(#shadowSoft)">
+      <circle cx="28" cy="28" r="28" fill="#141A29"/>
+      <circle cx="28" cy="28" r="26" fill="none" stroke="url(#gGold)" stroke-width="3"/>
+      <image xlink:href="assets/icons/trophy.png" href="assets/icons/trophy.png" x="10" y="10" width="36" height="36"/>
+    </g>
+
+    <text x="280" y="284" text-anchor="middle" font-size="46" font-weight="800" fill="#FFFFFF" letter-spacing="3">RIVAL</text>
+    <text x="280" y="318" text-anchor="middle" font-size="18" font-weight="500" fill="rgba(255,255,255,0.6)" letter-spacing="2">SOLDIER</text>
+    <line x1="60" y1="346" x2="500" y2="346" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+
+    <g transform="translate(60,386)">
+      <text font-size="17" fill="rgba(255,255,255,0.5)" letter-spacing="1">SPEED</text>
+      <rect x="86" y="-13" width="250" height="14" rx="7" fill="#0F1421"/>
+      <rect x="86" y="-13" width="150" height="14" rx="7" fill="url(#gGold)"/>
+      <text x="352" font-size="17" fill="rgba(255,255,255,0.7)">6 / 10</text>
+    </g>
+    <g transform="translate(60,424)">
+      <text font-size="17" fill="rgba(255,255,255,0.5)" letter-spacing="1">POWER</text>
+      <rect x="86" y="-13" width="250" height="14" rx="7" fill="#0F1421"/>
+      <rect x="86" y="-13" width="200" height="14" rx="7" fill="url(#gSuccess)"/>
+      <text x="352" font-size="17" fill="rgba(255,255,255,0.7)">8 / 10</text>
+    </g>
+
+    <!-- WINNER ribbon — overhangs the top cap, 240×52 -->
+    <g transform="translate(160,-26)" filter="url(#shadowSoft)">
+      <rect width="240" height="52" rx="26" fill="url(#gGold)"/>
+      <rect x="2" y="2" width="236" height="48" rx="24" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>
+      <text x="120" y="35" text-anchor="middle" font-size="26" font-weight="900" fill="#141A29"
+            letter-spacing="5" filter="url(#btnLabelShadowLight)">WINNER</text>
+    </g>
   </g>
 
-  <g transform="translate(980,920)">
-    <rect width="500" height="120" rx="60" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="3"/>
-    <text x="250" y="78" text-anchor="middle" font-size="32" font-weight="700" fill="rgba(255,255,255,0.7)" letter-spacing="3">MAIN MENU</text>
+  <!-- ScoreCardSlot — Center(0,20) 280×190 medal in the gutter between the cards.
+       Silver hairline, not gold — the gold frame belongs to the winner card here. -->
+  <g transform="translate(820,335)" filter="url(#shadowSoft)">
+    <rect width="280" height="190" rx="24" fill="url(#gPanel)"/>
+    <rect width="280" height="190" rx="24" fill="url(#cardSheen)"/>
+    <rect x="1.5" y="1.5" width="277" height="187" rx="22.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+    <text x="140" y="48" text-anchor="middle" font-size="19" font-weight="800"
+          fill="#FFD933" letter-spacing="3">FINAL SCORE</text>
+    <text x="140" y="132" text-anchor="middle" font-size="70" font-weight="900" fill="#FFFFFF"
+      ><tspan>0</tspan><tspan dx="14" fill="rgba(255,255,255,0.35)">—</tspan><tspan dx="14" fill="#F23F3F">5</tspan></text>
+    <text x="140" y="168" text-anchor="middle" font-size="14" font-weight="700"
+          fill="rgba(255,255,255,0.40)" letter-spacing="3">ROUNDS WON</text>
   </g>
 
-  <text x="40" y="40" font-size="14" fill="rgba(255,255,255,0.45)">09 — RESULTS · DEFEAT · 1920×1080</text>
+  <!-- RewardsSlot — Center(0,-230) 1040×140 (authored strip is 1040×130) -->
+  <g transform="translate(440,700)">
+    <rect width="1040" height="140" rx="24" fill="url(#gPanel)"/>
+    <rect width="1040" height="140" rx="24" fill="url(#cardSheen)"/>
+    <rect x="1.5" y="1.5" width="1037" height="137" rx="22.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+    <!-- Coins half -->
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="120" y="44" width="46" height="46"/>
+    <text x="188" y="74" font-size="40" font-weight="900" fill="#FFD933">+10</text>
+    <text x="188" y="104" font-size="19" font-weight="700" fill="rgba(255,255,255,0.62)" letter-spacing="2">COINS  ·  970 TOTAL</text>
+    <!-- divider -->
+    <line x1="520" y1="38" x2="520" y2="102" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+    <!-- Level half -->
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="566" y="46" width="42" height="42"/>
+    <text x="628" y="74" font-size="34" font-weight="900" fill="#FFFFFF">LEVEL 2</text>
+    <g transform="translate(628,88)">
+      <rect width="280" height="14" rx="7" fill="#0F1421"/>
+      <rect width="75" height="14" rx="7" fill="url(#gGold)"/>
+    </g>
+    <text x="920" y="112" text-anchor="end" font-size="18" font-weight="700" fill="rgba(255,255,255,0.62)">40 / 150 XP</text>
+  </g>
+
+  <!-- RematchButton — bottom-centre (-260, 96) 460×100 · vector success -->
+  <g transform="translate(470,934)">
+    <image xlink:href="assets/chrome/btn_shell_success.png" href="assets/chrome/btn_shell_success.png" x="0" y="0" width="460" height="100" preserveAspectRatio="none"/>
+    <image xlink:href="assets/icons/play.png" href="assets/icons/play.png" x="28" y="32" width="36" height="36"/>
+    <text x="230" y="62" text-anchor="middle" font-size="32" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">REMATCH</text>
+  </g>
+
+  <!-- MenuButton — (260, 96) 460×100 · vector primary -->
+  <g transform="translate(990,934)">
+    <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="460" height="100" preserveAspectRatio="none"/>
+    <image xlink:href="assets/icons/home.png" href="assets/icons/home.png" x="28" y="32" width="36" height="36"/>
+    <text x="230" y="62" text-anchor="middle" font-size="32" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">MAIN MENU</text>
+  </g>
+
 </svg>

@@ -238,8 +238,12 @@ public class Ragdoll2D : MonoBehaviour
 
     static void EnsureSprites()
     {
-        if (_square == null) _square = Resources.Load<Sprite>("_WhiteSquare");
-        if (_circle == null) _circle = MakeCircleSprite();
+        // Prefer design-system circle; no _WhiteSquare (deleted). Square limbs stay
+        // empty until ragdoll part art is provided.
+        if (_circle == null)
+            _circle = Resources.Load<Sprite>("UI/Shapes/circle_128") ?? MakeCircleSprite();
+        if (_square == null)
+            _square = Resources.Load<Sprite>("UI/Shapes/rounded_16");
     }
 
     static Sprite MakeCircleSprite()

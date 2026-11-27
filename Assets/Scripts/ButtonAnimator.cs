@@ -30,6 +30,13 @@ public class ButtonAnimator : MonoBehaviour
     private Color[] originalColors;
     private Vector2[] originalAnchoredPositions;
 
+    // Held so a rapid second tap can cancel the in-flight punch. The old code called
+    // StopCoroutine("AnimatePress") — the *string* overload — while starting the
+    // coroutine by IEnumerator, so it never stopped anything and concurrent punches
+    // fought over localScale. See designs/UI_AUDIT.md G-6.
+    private Coroutine pressRoutine;
+    private int pressIndex = -1;
+
     void Start()
     {
         buttons        = GetComponentsInChildren<Button>(true);
@@ -118,8 +125,17 @@ public class ButtonAnimator : MonoBehaviour
         // screen) in the same frame; starting a coroutine on an inactive object throws.
         if (!isActiveAndEnabled || !gameObject.activeInHierarchy) return;
 
-        StopCoroutine("AnimatePress");
-        StartCoroutine(AnimatePress(index));
+        if (pressRoutine != null)
+        {
+            StopCoroutine(pressRoutine);
+            // Snap the previously-pressed button back to rest so a cancelled punch can
+            // never strand it mid-scale.
+            if (pressIndex >= 0 && pressIndex < buttons.Length && buttons[pressIndex] != null)
+                buttons[pressIndex].transform.localScale = originalScales[pressIndex];
+        }
+
+        pressIndex = index;
+        pressRoutine = StartCoroutine(AnimatePress(index));
     }
     
     IEnumerator AnimatePress(int index)
@@ -167,8 +183,11 @@ public class ButtonAnimator : MonoBehaviour
         
         if (t != null)
             t.localScale = original;
+
+        pressRoutine = null;
+        pressIndex = -1;
     }
-    
+
     /// <summary>
     /// Animate a score pop on a text element.
     /// </summary>

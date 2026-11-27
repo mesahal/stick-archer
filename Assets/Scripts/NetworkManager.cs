@@ -3,6 +3,7 @@ using System.Collections;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine.SceneManagement;
+using StickArcher.Analytics;
 
 public class NetworkManager : MonoBehaviourPunCallbacks
 {
@@ -13,15 +14,21 @@ public class NetworkManager : MonoBehaviourPunCallbacks
     public Transform player2SpawnPoint;
 
     [Header("Bot Fallback")]
-    [Tooltip("If no human opponent joins within this many seconds (or the connection fails), " +
-             "start a match against the AI so Online is always playable, exactly like Computer mode.")]
-    public float botFallbackSeconds = 6f;
-    private bool _matchStarted = false;
-    private Coroutine _botFallbackCo;
+    [Tooltip("If no human opponent joins within this many seconds, start a disguised bot match.")]
+    public float botFallbackSeconds = 10f;
+
+    [Tooltip("Brief pause after settling the matchmaking UI before loading the arena.")]
+    public float matchedPresentationSeconds = 1f;
+
+    bool _matchStarted;
+    bool _searchCancelled;
+    Coroutine _botFallbackCo;
+    Coroutine _startMatchCo;
+    bool _hasSpawnedLocal;
+    bool suppressDisconnectError;
 
     void Awake()
     {
-        // Singleton: destroy duplicate that gets created when GameArena scene loads
         if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
@@ -29,8 +36,6 @@ public class NetworkManager : MonoBehaviourPunCallbacks
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
-
-        // Listen for scene loads so we can find spawn points after GameArena loads
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
@@ -45,42 +50,41 @@ public class NetworkManager : MonoBehaviourPunCallbacks
             RefreshSpawnPoints();
     }
 
-    /// <summary>Find spawn points by name in the current scene.</summary>
     void RefreshSpawnPoints()
     {
         var p1 = GameObject.Find("Player1Spawn");
         var p2 = GameObject.Find("Player2Spawn");
         if (p1 != null) player1SpawnPoint = p1.transform;
         if (p2 != null) player2SpawnPoint = p2.transform;
-        Debug.Log("[NetworkManager] Spawn points refreshed.");
     }
 
     public void ConnectAndPlay()
     {
         _hasSpawnedLocal = false;
         suppressDisconnectError = false;
+        _searchCancelled = false;
         _matchStarted = false;
+        MatchSession.Clear();
 
-        // Start the bot-fallback timer: if no real opponent is found (or we can't connect)
-        // in time, drop into a Computer-mode match so Online is always playable.
         if (_botFallbackCo != null) StopCoroutine(_botFallbackCo);
+        if (_startMatchCo != null) { StopCoroutine(_startMatchCo); _startMatchCo = null; }
         _botFallbackCo = StartCoroutine(BotFallbackTimer());
 
-        // CRITICAL: makes both clients auto-load the GameArena scene when master calls LoadLevel
         PhotonNetwork.AutomaticallySyncScene = true;
-        UIManager.Instance?.ShowLobby("Finding opponent...");
         PhotonNetwork.GameVersion = "1.0";
+        Analytics.Log(GameEvents.MenuPlayOnline);
+        MatchmakingScreen.Begin();
+        MatchmakingScreen.Show("Finding opponent...");
 
         if (PhotonNetwork.InRoom)
         {
             if (PhotonNetwork.CurrentRoom.PlayerCount == 2)
-                StartGame();
+                BeginHumanMatch();
             return;
         }
 
         if (PhotonNetwork.IsConnectedAndReady)
         {
-            UIManager.Instance?.ShowLobby("Finding opponent...");
             PhotonNetwork.JoinRandomRoom();
             return;
         }
@@ -91,73 +95,109 @@ public class NetworkManager : MonoBehaviourPunCallbacks
         PhotonNetwork.ConnectUsingSettings();
     }
 
+    /// <summary>Leave the queue without starting a match. Safe while already on MainMenu.</summary>
+    public void CancelMatchmaking()
+    {
+        if (_matchStarted) return;
+
+        _searchCancelled = true;
+        suppressDisconnectError = true;
+        if (_botFallbackCo != null) { StopCoroutine(_botFallbackCo); _botFallbackCo = null; }
+        if (_startMatchCo != null) { StopCoroutine(_startMatchCo); _startMatchCo = null; }
+
+        MatchSession.Clear();
+        PhotonNetwork.AutomaticallySyncScene = false;
+
+        if (PhotonNetwork.InRoom)
+            PhotonNetwork.LeaveRoom();
+        else if (PhotonNetwork.IsConnected)
+            PhotonNetwork.Disconnect();
+    }
+
     public override void OnConnectedToMaster()
     {
-        UIManager.Instance?.ShowLobby("Finding opponent...");
-        // Join ANY open room — if none exists, OnJoinRandomFailed will create one
+        if (_searchCancelled || _matchStarted) return;
+        MatchmakingScreen.Show("Finding opponent...");
         PhotonNetwork.JoinRandomRoom();
     }
 
     public override void OnJoinRandomFailed(short returnCode, string message)
     {
-        // No open room found — become the host and wait
-        UIManager.Instance?.ShowLobby("Waiting for opponent...");
+        if (_searchCancelled || _matchStarted) return;
+        MatchmakingScreen.Show("Finding opponent...");
         RoomOptions options = new RoomOptions { MaxPlayers = 2, IsOpen = true, IsVisible = true };
-        PhotonNetwork.CreateRoom(null, options); // null = auto-generated name
+        PhotonNetwork.CreateRoom(null, options);
     }
 
     public override void OnJoinedRoom()
     {
-        UIManager.Instance?.ShowLobby("Waiting for opponent...");
+        if (_searchCancelled || _matchStarted) return;
+        MatchmakingScreen.Show("Finding opponent...");
 
         if (PhotonNetwork.CurrentRoom.PlayerCount == 2)
-            StartGame();
+            BeginHumanMatch();
     }
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
+        if (_searchCancelled || _matchStarted) return;
         if (PhotonNetwork.CurrentRoom.PlayerCount == 2)
-            StartGame();
+            BeginHumanMatch();
     }
-
-    // ── Bot fallback: keeps Online always playable (vs AI) when no human shows up ──
 
     IEnumerator BotFallbackTimer()
     {
         yield return new WaitForSecondsRealtime(botFallbackSeconds);
-        if (!_matchStarted)
+        if (!_matchStarted && !_searchCancelled)
             StartBotMatch();
     }
 
-    /// <summary>Tear down networking and start a single-player match vs the AI — identical
-    /// to Computer mode (same arena, mechanics, feel).</summary>
+    /// <summary>Disconnect Photon and start a local AI match presented as a human opponent.</summary>
     public void StartBotMatch()
     {
-        if (_matchStarted) return;
+        if (_matchStarted || _searchCancelled) return;
         _matchStarted = true;
         if (_botFallbackCo != null) { StopCoroutine(_botFallbackCo); _botFallbackCo = null; }
+
+        var bot = BotOpponentRoster.PickRandom();
+        MatchSession.BeginBot(bot);
+        if (_startMatchCo != null) StopCoroutine(_startMatchCo);
+        _startMatchCo = StartCoroutine(StartBotMatchAfterPresentation());
+    }
+
+    IEnumerator StartBotMatchAfterPresentation()
+    {
+        MatchmakingScreen.Settle(MatchSession.OpponentDisplayName, MatchSession.OpponentAvatar);
+        yield return new WaitForSecondsRealtime(matchedPresentationSeconds);
 
         suppressDisconnectError = true;
         PhotonNetwork.AutomaticallySyncScene = false;
         if (PhotonNetwork.IsConnected) PhotonNetwork.Disconnect();
 
-        // Same flow as VS COMPUTER. (The lobby canvas lives in the MainMenu scene and is
-        // destroyed by the scene load below.)
         GameMode.Current = GameMode.Mode.Practice;
-        GameMode.Difficulty = GameMode.AIDifficulty.Normal; // fair bot
+        GameMode.Difficulty = GameMode.AIDifficulty.Normal;
         SceneManager.LoadScene("GameArena");
     }
 
-    void StartGame()
+    void BeginHumanMatch()
     {
+        if (_matchStarted || _searchCancelled) return;
         _matchStarted = true;
         if (_botFallbackCo != null) { StopCoroutine(_botFallbackCo); _botFallbackCo = null; }
 
-        if (!PhotonNetwork.IsMasterClient) return;
+        string opponentName = ResolveHumanOpponentName();
+        MatchSession.BeginHuman(opponentName, UIArtProvider.AvatarP2);
+        if (_startMatchCo != null) StopCoroutine(_startMatchCo);
+        _startMatchCo = StartCoroutine(StartHumanMatchAfterPresentation());
+    }
 
-        // Pick the initial arena layout/seed and stash on the room so the non-master
-        // client builds the same buildings when the scene loads. Subsequent rebuilds
-        // come through GameManager.RPC_RebuildArena.
+    IEnumerator StartHumanMatchAfterPresentation()
+    {
+        MatchmakingScreen.Settle(MatchSession.OpponentDisplayName, MatchSession.OpponentAvatar);
+        yield return new WaitForSecondsRealtime(matchedPresentationSeconds);
+
+        if (!PhotonNetwork.IsMasterClient) yield break;
+
         int type = Random.Range(0, 3);
         int seed = Random.Range(int.MinValue, int.MaxValue);
         var props = new ExitGames.Client.Photon.Hashtable
@@ -166,8 +206,19 @@ public class NetworkManager : MonoBehaviourPunCallbacks
             { "_as", seed }
         };
         PhotonNetwork.CurrentRoom.SetCustomProperties(props);
-
         PhotonNetwork.LoadLevel("GameArena");
+    }
+
+    static string ResolveHumanOpponentName()
+    {
+        if (!PhotonNetwork.InRoom) return "Opponent";
+        foreach (var p in PhotonNetwork.PlayerList)
+        {
+            if (p == null || p.IsLocal) continue;
+            if (!string.IsNullOrWhiteSpace(p.NickName))
+                return p.NickName;
+        }
+        return "Opponent";
     }
 
     public int GetPlayerSlot(int actorNumber)
@@ -196,13 +247,8 @@ public class NetworkManager : MonoBehaviourPunCallbacks
         return actorNumber == secondActor ? 2 : 1;
     }
 
-    private bool _hasSpawnedLocal = false;
-    private bool suppressDisconnectError = false;
-
-    /// <summary>Called by GameArenaBootstrap after the scene loads.</summary>
     public void SpawnLocalPlayer()
     {
-        // Guard against double-spawn (could happen if scene loads twice)
         if (_hasSpawnedLocal) return;
         _hasSpawnedLocal = true;
 
@@ -216,17 +262,14 @@ public class NetworkManager : MonoBehaviourPunCallbacks
             ? (player1SpawnPoint != null ? player1SpawnPoint.position : new Vector3(-3.5f, 1f, 0))
             : (player2SpawnPoint != null ? player2SpawnPoint.position : new Vector3( 3.5f, 1f, 0));
 
-        // Send playerIndex via instantiation data so BOTH clients receive it
         GameObject archerObj = PhotonNetwork.Instantiate("Archer", spawnPos, Quaternion.identity,
             0, new object[] { playerSlot, selectedCharacter });
 
-        // Lift the archer so its feet sit on the spawn point, not floating above it.
         archerObj.transform.position = SpawnAlignment.AlignFeetTo(archerObj, spawnPos);
 
         Archer archer = archerObj.GetComponent<Archer>();
         archer.spawnPosition = spawnPos;
         archer.selectedCharacterIndex = selectedCharacter;
-        // playerIndex is set via OnPhotonInstantiate on all clients
     }
 
     public override void OnLeftRoom()
@@ -247,21 +290,26 @@ public class NetworkManager : MonoBehaviourPunCallbacks
             return;
         }
 
-        // Couldn't connect / lost connection before a match started → fall back to a bot
-        // match instead of an error, so Online is always playable.
+        if (_searchCancelled) return;
+
+        // Connection failed before a match → disguised bot so Play always leads somewhere.
         if (!_matchStarted)
         {
             StartBotMatch();
             return;
         }
 
-        ErrorModalUI.Instance?.ShowConnectionError(cause.ToString());
+        ErrorModalUI.EnsureInstance()?.ShowConnectionError(cause.ToString());
     }
 
     public void ReturnToMenu()
     {
         suppressDisconnectError = true;
         _hasSpawnedLocal = false;
+        _searchCancelled = true;
+        if (_botFallbackCo != null) { StopCoroutine(_botFallbackCo); _botFallbackCo = null; }
+        if (_startMatchCo != null) { StopCoroutine(_startMatchCo); _startMatchCo = null; }
+        MatchSession.Clear();
 
         if (PhotonNetwork.InRoom)
             PhotonNetwork.LeaveRoom();

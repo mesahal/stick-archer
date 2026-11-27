@@ -1,10 +1,10 @@
 using UnityEngine;
 
 /// <summary>
-/// Builds the arena: a flat green ground strip and simple flat-colour wooden
-/// platforms for each archer, matching the design (designs/05_game_hud.svg).
-/// All geometry is drawn from a 1×1 white-square sprite tinted per layer, so it
-/// renders reliably without depending on external tile art.
+/// Builds arena colliders only (spawn platforms, centre pillar, props).
+/// Visual sprites are intentionally omitted until new platform/prop art is provided
+/// under Assets/Art/Platforms/ (and synced to Resources). Old Kenney / white-square
+/// fills were removed in the 2026-07-28 graphics cutover.
 /// </summary>
 public class ArenaGenerator : MonoBehaviour
 {
@@ -15,8 +15,8 @@ public class ArenaGenerator : MonoBehaviour
     [Header("Layout")]
     public float groundY = -4.5f;
 
-    // 1×1-unit white square used as the building block for every solid rect.
-    static Sprite _fallbackSprite;
+    /// <summary>Last-generated centre pillar top Y.</summary>
+    public float LastCenterY { get; private set; }
 
     static int SafeGroundLayer
     {
@@ -25,20 +25,7 @@ public class ArenaGenerator : MonoBehaviour
 
     void Start()
     {
-        LoadSprites();
         if (generateOnStart) GenerateArena(arenaType);
-    }
-
-    static void LoadSprites()
-    {
-        if (_fallbackSprite == null)
-        {
-            var tex = new Texture2D(4, 4);
-            for (int i = 0; i < 16; i++) tex.SetPixel(i % 4, i / 4, Color.white);
-            tex.Apply();
-            _fallbackSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4),
-                new Vector2(0.5f, 0.5f), 4, 0, SpriteMeshType.FullRect);
-        }
     }
 
     public void GenerateArena(int type)
@@ -46,10 +33,9 @@ public class ArenaGenerator : MonoBehaviour
         GenerateArena(type, Random.Range(int.MinValue, int.MaxValue));
     }
 
-    /// <summary>Deterministic generation — both clients seeded the same get identical buildings.</summary>
+    /// <summary>Deterministic generation — both clients seeded the same get identical layouts.</summary>
     public void GenerateArena(int type, int seed)
     {
-        LoadSprites();
         Random.State prev = Random.state;
         Random.InitState(seed);
         try
@@ -63,80 +49,82 @@ public class ArenaGenerator : MonoBehaviour
         }
     }
 
-    // ── Layouts ──────────────────────────────────────────────────
-
-    // Last-generated center-blocker Y, so callers (e.g. props) could align if needed.
-    public float LastCenterY { get; private set; }
-
-    /// <summary>
-    /// Randomized layout (seeded): each round the two spawn platforms and the centre
-    /// blocker get fresh vertical positions, like the reference game. Stays within the
-    /// camera frame and keeps the spawns reachable.
-    /// </summary>
     void BuildRandomized()
     {
         MakeGround();
 
-        // Spawn platforms: independent heights (so layouts can be symmetric or skewed).
-        // Wider vertical range than before so one archer is often clearly higher than the
-        // other — the reference game's per-round elevation changes that make you re-judge
-        // the arc (aim higher/lower) every round.
         float p1Y = Random.Range(-2.8f, 1.4f);
         float p2Y = Random.Range(-2.8f, 1.4f);
-        // Allow a big, readable height gap but not an impossible one.
         if (Mathf.Abs(p1Y - p2Y) > 3.0f)
             p2Y = p1Y + Mathf.Sign(p2Y - p1Y) * 3.0f;
 
         MakePlatform(-5.5f, p1Y, 3.5f, "Player1Spawn");
         MakePlatform( 5.5f, p2Y, 3.5f, "Player2Spawn");
 
-        // Centre blocker: a TALL pillar rising from the ground. Its top usually sits ABOVE
-        // the line between the two archers' bows, so a flat/direct shot is blocked and the
-        // player must arc the projectile over it (reference feel). Occasionally it's low
-        // enough for a rare direct hit. Height varies each round.
-        float bowLine   = Mathf.Max(p1Y, p2Y) + 0.7f;            // ~bow height of the higher archer
-        float pillarTop = bowLine + Random.Range(-0.2f, 1.8f);   // usually above the bow line
-        pillarTop = Mathf.Clamp(pillarTop, groundY + 1.4f, 3.3f);
+        // Pillar top sits around the bow line — often just below it, sometimes just above.
+        // It used to reach up to 1.8 above, which was survivable when the pillar was a thin
+        // pole; now that the blocker is a proper wide tower, that much cover deadlocked
+        // rounds outright (observed: neither archer could land a hit for minutes).
+        float bowLine   = Mathf.Max(p1Y, p2Y) + 0.7f;
+        float pillarTop = bowLine + Random.Range(-0.9f, 0.8f);
+        pillarTop = Mathf.Clamp(pillarTop, groundY + 1.4f, 2.4f);
         float pillarWidth = Random.Range(0.7f, 1.1f);
         MakeCenterPillar(0f, pillarTop, pillarWidth);
     }
 
-    /// <summary>Tall central pillar from the ground up to <paramref name="topY"/>.</summary>
-    void MakeCenterPillar(float centerX, float topY, float width)
+    void MakeGround()
+    {
+        // Collider only — no ground art. arena_bg_* already paints the arena floor, and
+        // ground_strip is a 4.82-aspect band hung from groundY, so CoverWidth left ~100px of
+        // flat brown across the bottom of the screen that belonged to no background.
+        var go = new GameObject("Ground");
+        go.transform.position = new Vector3(0f, groundY - 0.5f, 0f);
+        try { go.tag = "Arena"; } catch { }
+        go.layer = SafeGroundLayer;
+        var col = go.AddComponent<BoxCollider2D>();
+        col.size = new Vector2(40f, 1f);
+    }
+
+    void MakeCenterPillar(float centerX, float topY, float fallbackWidth)
     {
         float bottomY = groundY;
         float height  = Mathf.Max(0.6f, topY - bottomY);
         float centerY = bottomY + height * 0.5f;
         LastCenterY = topY;
 
+        // Derive the blocker's width from the painted column's own proportions rather than
+        // stretching the art onto an arbitrary width. The pillar is a chunky stone tower,
+        // so a taller pillar is correspondingly wider — squashing it to ~1 unit is what made
+        // it read as a black pole.
+        //
+        // Capped, though: at full height the natural width is ~3 units, and a blocker that
+        // wide plus tall makes rounds unwinnable — both archers just plink off it. The cap
+        // costs some horizontal squash on the tallest pillars only.
+        const float MaxPillarWidth = 1.8f;
+        float aspect = SpriteAspect("Platforms/platform_pillar");
+        float width = aspect > 0f
+            ? Mathf.Min(height * aspect, MaxPillarWidth)
+            : fallbackWidth;
+
         var parent = new GameObject("Platform_Center");
         parent.transform.position = new Vector3(centerX, centerY, 0f);
         try { parent.tag = "Arena"; } catch { }
-
-        MakeRect(parent.transform, "PillarBody", Vector3.zero,
-            new Vector2(width, height), 0, WoodBody);
-        MakeRect(parent.transform, "PillarTop", new Vector3(0f, height * 0.5f - 0.09f, 0f),
-            new Vector2(width, 0.18f), 1, WoodTop);
-        MakeRect(parent.transform, "PillarEdge", new Vector3(-width * 0.5f + 0.06f, 0f, 0f),
-            new Vector2(0.12f, height), 1, WoodEdge);
+        parent.layer = SafeGroundLayer;
 
         var col = parent.AddComponent<BoxCollider2D>();
         col.size = new Vector2(width, height);
-        parent.layer = SafeGroundLayer;
+        TryAttachPlatformSprite(parent, "Platforms/platform_pillar", width, height);
     }
 
-    // ── Simple wooden plank platform (flat-colour, matches the design) ──
+    /// <summary>Width / height of a platform sprite, or 0 when the art is missing.</summary>
+    static float SpriteAspect(string resourcePath)
+    {
+        var sprite = LoadPlatformSprite(resourcePath);
+        if (sprite == null) return 0f;
+        Vector2 size = sprite.bounds.size;
+        return size.y > 0.001f ? size.x / size.y : 0f;
+    }
 
-    static readonly Color WoodBody = new Color(0.55f, 0.40f, 0.24f); // plank brown
-    static readonly Color WoodTop  = new Color(0.68f, 0.52f, 0.34f); // lit top edge
-    static readonly Color WoodEdge = new Color(0.38f, 0.26f, 0.15f); // shadowed bottom
-    static readonly Color GrassTop = new Color(0.48f, 0.72f, 0.31f); // #7BA850
-
-    /// <summary>
-    /// Builds a single horizontal wooden platform. <paramref name="topSurfaceY"/> is
-    /// the world Y of the walkable top edge; the plank hangs below it. When
-    /// <paramref name="spawnTag"/> is non-null a spawn point is placed on the surface.
-    /// </summary>
     void MakePlatform(float centerX, float topSurfaceY, float widthUnits, string spawnTag)
     {
         const float thickness = 0.6f;
@@ -144,40 +132,16 @@ public class ArenaGenerator : MonoBehaviour
         var parent = new GameObject(spawnTag != null ? $"Platform_{spawnTag}" : "Platform_Center");
         parent.transform.position = new Vector3(centerX, topSurfaceY, 0);
         try { parent.tag = "Arena"; } catch { }
+        parent.layer = SafeGroundLayer;
 
-        float bodyCenterY = -thickness * 0.5f; // local Y, below the top surface
-
-        // Plank body
-        MakeRect(parent.transform, "PlankBody",
-            new Vector3(0f, bodyCenterY, 0f),
-            new Vector2(widthUnits, thickness), 0, WoodBody);
-
-        // Lit top strip
-        MakeRect(parent.transform, "PlankTop",
-            new Vector3(0f, -0.06f, 0f),
-            new Vector2(widthUnits, 0.12f), 1, WoodTop);
-
-        // Grass cap on top of the plank.
-        MakeRect(parent.transform, "PlankGrass",
-            new Vector3(0f, 0f, 0f),
-            new Vector2(widthUnits, 0.15f), 2, GrassTop);
-
-        // Shadowed bottom strip
-        MakeRect(parent.transform, "PlankEdge",
-            new Vector3(0f, -thickness + 0.05f, 0f),
-            new Vector2(widthUnits, 0.10f), 1, WoodEdge);
-
-        // Solid collider so arrows land and archers stand on the plank.
+        float bodyCenterY = -thickness * 0.5f;
         var col2d = parent.AddComponent<BoxCollider2D>();
         col2d.size   = new Vector2(widthUnits, thickness);
         col2d.offset = new Vector2(0f, bodyCenterY);
-        parent.layer = SafeGroundLayer;
 
-        // Spawn point on the plank's top surface. Archers offset up by their own
-        // collider bottom in Respawn(), so this is the exact standing surface.
-        // Reuse a pre-placed spawn object of the same name if the scene has one
-        // (GameArena ships with Player1Spawn/Player2Spawn) so GameObject.Find()
-        // resolves to this platform, not a stale scene position.
+        TryAttachPlatformSprite(parent, "Platforms/platform_top", widthUnits, thickness,
+            new Vector3(0f, bodyCenterY, 0f));
+
         if (spawnTag != null)
         {
             var existing = GameObject.Find(spawnTag);
@@ -186,22 +150,9 @@ public class ArenaGenerator : MonoBehaviour
         }
     }
 
-    // ── Interactive physics props (crates + a teetering plank) ──────
-    // Loose rigidbodies that arrows thunk into, archers get knocked into, and that
-    // can topple/fall — the emergent "physics" chaos of the reference game.
-
-    static readonly Color CrateBody = new Color(0.62f, 0.45f, 0.26f);
-    static readonly Color CrateEdge = new Color(0.42f, 0.30f, 0.17f);
-
     void SpawnProps()
     {
-        // Central stack tall enough to reach the firing lane (acts as destructible-ish
-        // cover that arrows thunk into and that can topple), plus a couple of loose
-        // crates and a teeter plank for emergent physics chaos.
-        float top = groundY; // ground top surface
-
-        // A couple of loose side crates for physics chaos. The centre is now the tall
-        // pillar, so no central stack/plank (they'd overlap it).
+        float top = groundY;
         MakeCrate(new Vector3(-3.0f, top + 0.3f, 0f), 0.6f, 1f);
         MakeCrate(new Vector3( 3.0f, top + 0.3f, 0f), 0.6f, 1f);
     }
@@ -211,120 +162,76 @@ public class ArenaGenerator : MonoBehaviour
         var go = new GameObject("Crate");
         go.transform.position = pos;
         try { go.tag = "Arena"; } catch { }
-        go.layer = SafeGroundLayer; // solid so arrows thunk in and archers stand/collide
-
-        var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = _fallbackSprite;
-        sr.color = CrateBody;
-        sr.sortingOrder = 3;
-        go.transform.localScale = new Vector3(size, size, 1f);
-
-        // Darker border via a slightly smaller inner highlight.
-        var inner = new GameObject("CrateInner");
-        inner.transform.SetParent(go.transform, false);
-        inner.transform.localScale = new Vector3(0.82f, 0.82f, 1f);
-        var isr = inner.AddComponent<SpriteRenderer>();
-        isr.sprite = _fallbackSprite; isr.color = CrateEdge; isr.sortingOrder = 4;
-
-        var col = go.AddComponent<BoxCollider2D>();
-        // Collider is in local space; scale already applied via transform, so size 1.
-        col.size = Vector2.one;
-
-        var rb = go.AddComponent<Rigidbody2D>();
-        rb.mass = mass;
-        rb.gravityScale = 1f;
-        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
-        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
-    }
-
-    void MakePlank(Vector3 pos, Vector2 size, float mass)
-    {
-        var go = new GameObject("PropPlank");
-        go.transform.position = pos;
-        try { go.tag = "Arena"; } catch { }
         go.layer = SafeGroundLayer;
-
-        var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = _fallbackSprite;
-        sr.color = WoodTop;
-        sr.sortingOrder = 5;
-        go.transform.localScale = new Vector3(size.x, size.y, 1f);
+        // Keep root at unit scale so the visual sprite fits the collider exactly.
+        go.transform.localScale = Vector3.one;
 
         var col = go.AddComponent<BoxCollider2D>();
-        col.size = Vector2.one;
+        col.size = new Vector2(size, size);
 
         var rb = go.AddComponent<Rigidbody2D>();
         rb.mass = mass;
         rb.gravityScale = 1f;
         rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
         rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+        TryAttachPlatformSprite(go, "Platforms/crate", size, size);
     }
 
-    /// <summary>Solid-colour rectangle built from the 1×1 white-square sprite.</summary>
-    void MakeRect(Transform parent, string name, Vector3 localPos, Vector2 size, int sortOrder, Color color)
+    static Sprite LoadPlatformSprite(string resourcePath)
     {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = localPos;
-
-        var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite       = _fallbackSprite; // bounds are exactly 1×1 unit
-        sr.color        = color;
-        sr.sortingOrder = sortOrder;
-
-        go.transform.localScale = new Vector3(size.x, size.y, 1f);
+        var sprite = Resources.Load<Sprite>(resourcePath);
+        if (sprite != null) return sprite;
+        var all = Resources.LoadAll<Sprite>(resourcePath);
+        return all != null && all.Length > 0 ? all[0] : null;
     }
 
-    // ── Ground: flat green strip across the bottom (matches the design) ──
-
-    static readonly Color GroundGrass = new Color(0.42f, 0.62f, 0.30f); // lit grass top
-    static readonly Color GroundBody  = new Color(0.34f, 0.52f, 0.24f); // green body
-
-    void MakeGround()
+    /// <summary>How a platform sprite is fitted to its collider box.</summary>
+    enum SpriteFit
     {
-        const float width = 34f;   // wider than the camera view
-        const float depth = 6f;    // extends below the screen
-
-        var parent = new GameObject("Ground");
-        parent.transform.position = new Vector3(0, groundY, 0);
-        try { parent.tag = "Arena"; } catch { }
-
-        // Green body
-        MakeRect(parent.transform, "GroundBody",
-            new Vector3(0f, -depth * 0.5f, 0f),
-            new Vector2(width, depth), -1, GroundBody);
-
-        // Lit grass top strip
-        MakeRect(parent.transform, "GroundGrass",
-            new Vector3(0f, -0.15f, 0f),
-            new Vector2(width, 0.3f), 0, GroundGrass);
-
-        // Collider (top aligned with groundY)
-        var col2d = parent.AddComponent<BoxCollider2D>();
-        col2d.size   = new Vector2(width, depth);
-        col2d.offset = new Vector2(0f, -depth * 0.5f);
-        parent.layer = SafeGroundLayer;
+        /// <summary>Fill the box exactly. Only correct when the art is authored at the box aspect.</summary>
+        Stretch,
+        /// <summary>Uniform scale to the box width, hung from the box's top edge. Extra height
+        /// falls away below the surface — used for the ground, whose collider is a thin
+        /// 40×1 strip but whose art is a chunky ledge.</summary>
+        CoverWidth,
     }
 
-}
-
-/// <summary>Simple moving platform (kept for compatibility).</summary>
-public class MovingPlatform : MonoBehaviour
-{
-    private Vector2 direction;
-    private float distance, speed;
-    private Vector2 startPos;
-    private float timer;
-
-    public void SetMovement(Vector2 dir, float dist, float spd)
+    /// <summary>
+    /// Optional visual on a child so collider/localScale on the root stay correct.
+    /// Missing art = empty (collider-only).
+    /// </summary>
+    static void TryAttachPlatformSprite(GameObject go, string resourcePath, float worldW, float worldH,
+        Vector3 localPos = default, SpriteFit fit = SpriteFit.Stretch)
     {
-        direction = dir.normalized; distance = dist; speed = spd;
-        startPos = transform.position;
-    }
+        var sprite = LoadPlatformSprite(resourcePath);
+        if (sprite == null) return;
 
-    void Update()
-    {
-        timer += Time.deltaTime * speed;
-        transform.position = startPos + direction * (Mathf.Sin(timer) * distance);
+        float sw = sprite.bounds.size.x;
+        float sh = sprite.bounds.size.y;
+        if (sw <= 0.001f || sh <= 0.001f) return;
+
+        var visual = new GameObject("Visual");
+        visual.transform.SetParent(go.transform, false);
+        var sr = visual.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        sr.color = Color.white;
+        sr.sortingOrder = 3;
+
+        Vector3 pos = localPos;
+        if (fit == SpriteFit.CoverWidth)
+        {
+            float s = worldW / sw;
+            visual.transform.localScale = new Vector3(s, s, 1f);
+            // Align the art's top edge with the top of the collider box so the painted
+            // surface is exactly the surface players stand on.
+            pos.y = localPos.y + worldH * 0.5f - sh * s * 0.5f;
+        }
+        else
+        {
+            visual.transform.localScale = new Vector3(worldW / sw, worldH / sh, 1f);
+        }
+
+        visual.transform.localPosition = pos;
     }
 }

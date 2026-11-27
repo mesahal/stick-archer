@@ -23,6 +23,12 @@ public class GameManager : MonoBehaviourPunCallbacks
         scoreToWin = RemoteConfig.GetInt("score_to_win", scoreToWin);
     }
 
+    void Start()
+    {
+        // Seed the HUD so the score and ROUND badges are correct before the first kill.
+        UIManager.Instance?.UpdateScore(player1Score, player2Score);
+    }
+
     /// <summary>Master client awards a kill point.</summary>
     public void RecordKill(int shooterActorNumber)
     {
@@ -115,12 +121,18 @@ public class GameManager : MonoBehaviourPunCallbacks
             yield break;
         }
 
-        string[] arenaNames = { "Ground", "Platform_Player1Spawn", "Platform_Player2Spawn", "Platform_Center", "ArenaGenerator", "Player1Spawn", "Player2Spawn" };
-        foreach (string n in arenaNames)
-        {
-            var go = GameObject.Find(n);
-            if (go != null) Destroy(go);
-        }
+        // Tear down by tag, matching PracticeGameManager.RebuildArena. The old name list
+        // missed "Crate" (props piled up every round) and GameObject.Find only returns the
+        // first match, so duplicates survived. Spawn-point markers are untagged on purpose —
+        // they persist and get repositioned by the new platforms.
+        GameObject[] pieces;
+        try { pieces = GameObject.FindGameObjectsWithTag("Arena"); }
+        catch { pieces = new GameObject[0]; }
+        foreach (var g in pieces)
+            if (g != null) Destroy(g);
+
+        var oldGen = GameObject.Find("ArenaGenerator");
+        if (oldGen != null) Destroy(oldGen);
 
         yield return null;
         yield return null;

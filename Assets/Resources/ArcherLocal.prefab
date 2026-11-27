@@ -415,7 +415,8 @@ MonoBehaviour:
   p2Ragdoll: {fileID: 0}
   fireFlashDuration: 0.18
   spriteSortingOrder: 6
-  targetWorldHeight: 1.5
+  targetWorldHeight: 2.1
+  feetOffsetFraction: -0.42
   p1Tint: {r: 1, g: 1, b: 1, a: 1}
   p2Tint: {r: 1, g: 1, b: 1, a: 1}
   breathAmplitude: 0.012

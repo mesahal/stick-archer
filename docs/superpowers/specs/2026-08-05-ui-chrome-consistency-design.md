@@ -27,7 +27,7 @@ SVG/HTML are the source of truth for Unity. Leaving them inconsistent means ever
 ## 2. Goals
 
 1. One vector recipe for every raised card and every modal on every board.
-2. One vector recipe for every pressable CTA (no painted `btn_shell_*.png` on boards).
+2. CTAs use painted `btn_shell_*.png` assets (owner amendment 2026-08-05); cards/modals stay vector.
 3. One ProfileBadge geometry (full or documented coin-only variant).
 4. One dim opacity: `#000000` @ `0.65`.
 5. `00_design_system.svg` and `DESIGN_CONSISTENCY.md` describe what the boards actually show.
@@ -76,24 +76,21 @@ Card recipe plus:
 - Outer group uses `filter="url(#shadowDeep)"`
 - Typical shell sizes stay as today (e.g. Settings / Error ~800×600-class; Pause 680×720) — no re-layout
 
-### 3.4 Buttons (vector only)
+### 3.4 Buttons (painted shells — amended)
 
-Remove all `assets/chrome/btn_shell_*.png` references from screen boards. Draw:
+Boards use the existing enamel assets under `designs/assets/chrome/`:
 
-1. Fill rect: `url(#gPrimary|gSuccess|gDanger|gGold)` or Neutral `#737380` for disabled  
-2. Top highlight strip: white @ **40%**, height ≈ `0.33 × H`, same `rx` as the plate (clipped or inset)  
-3. Border: white @ 30–35%, 2px (gold plates may rely on the gold fill; dark ink uses `btnLabelShadowLight`)  
-4. Optional icon on the left rail: `x = clamp(round(0.06×W), 16, 36)`, vertically centred  
-5. Label: `x = W/2`, `text-anchor="middle"`, `y = H/2 + 0.36×font-size`, ink shadow filter per plate
+| Variant | Asset | Label |
+|---------|--------|--------|
+| Primary | `btn_shell_primary.png` | white + `btnLabelShadow` |
+| Success | `btn_shell_success.png` | white + `btnLabelShadow` |
+| Danger | `btn_shell_danger.png` | white + `btnLabelShadow` |
+| Gold | `btn_shell_gold.png` | `#141A29` + `btnLabelShadowLight` |
+| Warning | `btn_shell_warning.png` | as needed |
+| Secondary | hollow, white stroke 3px | white + `btnLabelShadow` |
+| Disabled | same shell, group `opacity="0.4"` | white + `btnLabelShadow` |
 
-| Variant | Fill | Label |
-|---------|------|--------|
-| Primary | `gPrimary` | white + `btnLabelShadow` |
-| Success | `gSuccess` | white + `btnLabelShadow` |
-| Danger | `gDanger` | white + `btnLabelShadow` |
-| Gold | `gGold` | `#141A29` + `btnLabelShadowLight` |
-| Secondary | hollow, white stroke 3px, no fill gradient | white + `btnLabelShadow` |
-| Disabled | Neutral `#737380` @ opacity 0.4 on the group | white + `btnLabelShadow` |
+Draw with `preserveAspectRatio="none"` at the button W×H. Keep §2.1 label/icon placement.
 
 **Documented exceptions (unchanged):**
 
@@ -179,7 +176,8 @@ Manual: open `designs/index.html`, spot-check P0 boards (design system, chests, 
 
 - [ ] Reference sheet shows current recipes  
 - [ ] All boards + icons pass `xmllint`  
-- [ ] No painted plate/button shells on boards  
+- [ ] No painted `panel_shell_*` on boards; CTAs use `btn_shell_*` assets  
+
 - [ ] ProfileBadge / dim / ghost CTA patterns match the guide  
 - [ ] Audit matrix in `DESIGN_CONSISTENCY.md` reflects reality  
 - [ ] Prototype shell still navigates; P0 boards look consistent  

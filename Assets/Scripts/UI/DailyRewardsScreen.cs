@@ -1,186 +1,242 @@
 using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using StickArcher.Progression;
 
 /// <summary>
-/// Runtime daily-rewards screen (design 12): an HOURLY card (coins) and a 12-HOUR card
-/// (coins + gems), each with a CLAIM button that becomes a live countdown while on
-/// cooldown. Shown from the main menu on launch when a reward is claimable.
+/// Thin presenter for the prefab-built login rewards screen.
 /// </summary>
 public class DailyRewardsScreen : MonoBehaviour
 {
     static bool _shownThisSession;
 
     GameObject _root;
-    Button _hourlyBtn, _twelveBtn;
-    TextMeshProUGUI _hourlyBtnLbl, _twelveBtnLbl;
+    GameObject _screen;
+    Button _hourlyBtn;
+    Button _twelveBtn;
+    TextMeshProUGUI _hourlyBtnLbl;
+    TextMeshProUGUI _twelveBtnLbl;
+    TextMeshProUGUI _hourlyCoinText;
+    TextMeshProUGUI _twelveCoinText;
+    TextMeshProUGUI _twelveGemText;
+    TextMeshProUGUI _hourlyTimerText;
+    TextMeshProUGUI _twelveTimerText;
+    float _refreshTimer;
 
     /// <summary>Show once per app session if any timed reward is currently claimable.</summary>
     public static void ShowOnLaunchIfAvailable()
     {
         if (_shownThisSession) return;
+
         var pm = ProfileManager.Instance;
         if (pm == null || !pm.HasClaimableReward()) return;
+
         _shownThisSession = true;
         Show();
     }
 
     public static void Show()
     {
-        var go = new GameObject("DailyRewardsCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-        var canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 450;
-        var scaler = go.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
-        scaler.matchWidthOrHeight = 0.5f;
+        // MainMenu ships without an EventSystem; without one, Claim/Close never fire.
+        UIEventSystem.Ensure();
+
+        var go = UIOverlay.CreateCanvas("DailyRewardsCanvas", UIOverlay.Layer.DailyRewards).gameObject;
 
         var ctrl = go.AddComponent<DailyRewardsScreen>();
         ctrl._root = go;
         ctrl.Build(go.transform);
     }
 
-    void Build(Transform canvas)
+    void Build(Transform parent)
     {
-        // Dim
-        var dim = Img(canvas, "Dim", Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.65f), true);
-        var drt = dim.rectTransform; drt.anchorMin = Vector2.zero; drt.anchorMax = Vector2.one; drt.offsetMin = drt.offsetMax = Vector2.zero;
-
-        // Panel
-        var panel = Img(canvas, "Panel", Vector2.zero, new Vector2(800, 600), UIDesignSystem.HexColor("#202540", 0.99f), true);
-        UIArtProvider.ApplySliced(panel, UIArtProvider.Rounded32);
-        var accent = Img(panel.transform, "Accent", Vector2.zero, Vector2.zero, UIDesignSystem.Gold, false);
-        var art = accent.rectTransform; art.anchorMin = new Vector2(0, 1); art.anchorMax = new Vector2(1, 1); art.pivot = new Vector2(0.5f, 1);
-        art.sizeDelta = new Vector2(-12, 8); art.anchoredPosition = new Vector2(0, -4);
-
-        Txt(panel.transform, "Title", new Vector2(0, 250), new Vector2(720, 70), "DAILY REWARDS", 48f,
-            UIFontProvider.Black, Color.white, TextAlignmentOptions.Center).characterSpacing = 4f;
-        Txt(panel.transform, "Sub", new Vector2(0, 200), new Vector2(720, 36), "Claim free coins and gems", 22f,
-            UIFontProvider.Medium, new Color(1, 1, 1, 0.55f), TextAlignmentOptions.Center);
-
-        // Close X
-        var close = Img(panel.transform, "Close", new Vector2(350, 250), new Vector2(56, 56), UIDesignSystem.HexColor("#2A3050"), true);
-        UIArtProvider.ApplySliced(close, UIArtProvider.Circle128);
-        var cb = close.gameObject.AddComponent<Button>(); cb.targetGraphic = close;
-        cb.onClick.AddListener(() => Destroy(_root));
-        if (UIArtProvider.IconClose != null)
+        var catalog = UIPrefabCatalog.Get();
+        if (catalog == null || catalog.screenLoginRewards == null)
         {
-            var x = Img(close.transform, "X", Vector2.zero, new Vector2(26, 26), Color.white, false);
-            x.sprite = UIArtProvider.IconClose; x.type = Image.Type.Simple;
+            Debug.LogWarning("[DailyRewardsScreen] UI prefab catalog is missing. Run Stick Archer/UI/Build Cricket League Style Prefab Kit.");
+            Destroy(_root);
+            return;
         }
-        else Txt(close.transform, "X", Vector2.zero, new Vector2(56, 56), "X", 28f, UIFontProvider.Bold, Color.white, TextAlignmentOptions.Center);
 
-        BuildCard(panel.transform, true, new Vector2(-170, -30));
-        BuildCard(panel.transform, false, new Vector2(170, -30));
+        _screen = catalog.Instantiate(catalog.screenLoginRewards, parent);
+        if (_screen == null)
+        {
+            Destroy(_root);
+            return;
+        }
 
+        CLChromePolish.Apply(_screen.transform);
+
+        WireClose("Dim");
+        WireClose("CloseButton");
+
+        Transform hourly = FindDeep(_screen.transform, "HourlyCard");
+        Transform twelve = FindDeep(_screen.transform, "TwelveHourCard");
+
+        BindRewardCard(hourly, true);
+        BindRewardCard(twelve, false);
         Refresh();
     }
 
-    void BuildCard(Transform parent, bool hourly, Vector2 pos)
+    void BindRewardCard(Transform card, bool hourly)
     {
-        Color accent = hourly ? UIDesignSystem.Gold : UIDesignSystem.HexColor("#6B8CFF");
+        if (card == null) return;
 
-        var card = Img(parent, hourly ? "HourlyCard" : "TwelveCard", pos, new Vector2(300, 340),
-            UIDesignSystem.HexColor("#171C30"), true);
-        UIArtProvider.ApplySliced(card, UIArtProvider.Rounded24);
+        var button = FindDeep(card, "ClaimButton")?.GetComponent<Button>();
+        var label = FindDeep(card, "Label")?.GetComponent<TextMeshProUGUI>();
+        var coin = FindDeep(card, "CoinText")?.GetComponent<TextMeshProUGUI>();
+        var gem = FindDeep(card, "GemText")?.GetComponent<TextMeshProUGUI>();
+        var timer = FindDeep(card, "TimerText")?.GetComponent<TextMeshProUGUI>();
 
-        Txt(card.transform, "Hdr", new Vector2(0, 130), new Vector2(280, 36), hourly ? "HOURLY" : "12 HOUR", 22f,
-            UIFontProvider.ExtraBold, accent, TextAlignmentOptions.Center).characterSpacing = 3f;
-
-        // Chest (stylized rounded box)
-        var chest = Img(card.transform, "Chest", new Vector2(0, 40), new Vector2(150, 96), accent, false);
-        UIArtProvider.ApplySliced(chest, UIArtProvider.Rounded16);
-        var lid = Img(chest.transform, "Lid", new Vector2(0, 36), new Vector2(150, 34),
-            hourly ? UIDesignSystem.GoldLight : UIDesignSystem.HexColor("#8BA8FF"), false);
-        UIArtProvider.ApplySliced(lid, UIArtProvider.Rounded16);
-        var latch = Img(chest.transform, "Latch", new Vector2(0, 6), new Vector2(26, 26),
-            hourly ? UIDesignSystem.GoldStroke : UIDesignSystem.HexColor("#4A6BE6"), false);
-
-        // Reward line(s)
-        string coinTxt = hourly ? $"+{ProfileManager.HourlyRewardCoins}" : $"+{ProfileManager.TwelveHourRewardCoins}";
-        var coinIcon = Img(card.transform, "CoinIcon", new Vector2(hourly ? -50 : -78, -55), new Vector2(28, 28), UIDesignSystem.Gold, false);
-        if (UIArtProvider.IconCoin != null) coinIcon.sprite = UIArtProvider.IconCoin;
-        Txt(card.transform, "CoinTxt", new Vector2(hourly ? 10 : -18, -55), new Vector2(120, 36), coinTxt, 24f,
-            UIFontProvider.ExtraBold, UIDesignSystem.Gold, TextAlignmentOptions.Left);
-        if (!hourly)
+        if (hourly)
         {
-            var gemIcon = Img(card.transform, "GemIcon", new Vector2(58, -55), new Vector2(26, 26), UIDesignSystem.HexColor("#6B8CFF"), false);
-            UIArtProvider.ApplySliced(gemIcon, UIArtProvider.Rounded16);
-            Txt(card.transform, "GemTxt", new Vector2(98, -55), new Vector2(80, 36), $"+{ProfileManager.TwelveHourRewardGems}", 24f,
-                UIFontProvider.ExtraBold, UIDesignSystem.HexColor("#8BA8FF"), TextAlignmentOptions.Left);
+            _hourlyBtn = button;
+            _hourlyBtnLbl = label;
+            _hourlyCoinText = coin;
+            _hourlyTimerText = timer;
+            if (_hourlyBtn != null)
+            {
+                _hourlyBtn.onClick.RemoveAllListeners();
+                _hourlyBtn.onClick.AddListener(OnClaimHourly);
+            }
         }
-
-        // Claim button
-        var btnImg = Img(card.transform, "ClaimBtn", new Vector2(0, -120), new Vector2(220, 56), UIDesignSystem.Success, true);
-        UIArtProvider.ApplySliced(btnImg, UIArtProvider.Pill128);
-        var btn = btnImg.gameObject.AddComponent<Button>(); btn.targetGraphic = btnImg;
-        var lbl = Txt(btnImg.transform, "Lbl", Vector2.zero, new Vector2(220, 56), "CLAIM", 22f,
-            UIFontProvider.Bold, Color.white, TextAlignmentOptions.Center);
-
-        if (hourly) { _hourlyBtn = btn; _hourlyBtnLbl = lbl; btn.onClick.AddListener(OnClaimHourly); }
-        else        { _twelveBtn = btn; _twelveBtnLbl = lbl; btn.onClick.AddListener(OnClaim12h); }
+        else
+        {
+            _twelveBtn = button;
+            _twelveBtnLbl = label;
+            _twelveCoinText = coin;
+            _twelveGemText = gem;
+            _twelveTimerText = timer;
+            if (_twelveBtn != null)
+            {
+                _twelveBtn.onClick.RemoveAllListeners();
+                _twelveBtn.onClick.AddListener(OnClaim12h);
+            }
+        }
     }
 
-    void OnClaimHourly() { if (ProfileManager.Instance != null && ProfileManager.Instance.ClaimHourly()) Refresh(); }
-    void OnClaim12h()    { if (ProfileManager.Instance != null && ProfileManager.Instance.Claim12h()) Refresh(); }
+    void WireClose(string objectName)
+    {
+        var target = FindDeep(_screen.transform, objectName);
+        if (target == null) return;
 
-    void Update() => Refresh();
+        var button = target.GetComponent<Button>();
+        if (button == null)
+            button = target.gameObject.AddComponent<Button>();
+
+        button.transition = Selectable.Transition.None;
+        if (button.targetGraphic == null)
+            button.targetGraphic = target.GetComponent<Graphic>();
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(Close);
+    }
+
+    void OnClaimHourly()
+    {
+        if (ProfileManager.Instance != null && ProfileManager.Instance.ClaimHourly())
+            Refresh();
+    }
+
+    void OnClaim12h()
+    {
+        if (ProfileManager.Instance != null && ProfileManager.Instance.Claim12h())
+            Refresh();
+    }
+
+    void Update()
+    {
+        // Countdown text only needs ~1 Hz; avoiding per-frame CanvasGroup writes
+        // that fight ButtonAnimator / press feedback.
+        _refreshTimer -= Time.unscaledDeltaTime;
+        if (_refreshTimer > 0f) return;
+        _refreshTimer = 0.25f;
+        Refresh();
+    }
 
     void Refresh()
     {
         var pm = ProfileManager.Instance;
         if (pm == null) return;
-        SetClaimState(_hourlyBtn, _hourlyBtnLbl, pm.CanClaimHourly(), pm.HourlyRemaining());
-        SetClaimState(_twelveBtn, _twelveBtnLbl, pm.CanClaim12h(), pm.TwelveHourRemaining());
+
+        if (_hourlyCoinText != null)
+            _hourlyCoinText.text = $"+{ProfileManager.HourlyRewardCoins}";
+        if (_twelveCoinText != null)
+            _twelveCoinText.text = $"+{ProfileManager.TwelveHourRewardCoins}";
+        if (_twelveGemText != null)
+            _twelveGemText.text = $"+{ProfileManager.TwelveHourRewardGems}";
+
+        SetClaimState(_hourlyBtn, _hourlyBtnLbl, _hourlyTimerText, pm.CanClaimHourly(), pm.HourlyRemaining());
+        SetClaimState(_twelveBtn, _twelveBtnLbl, _twelveTimerText, pm.CanClaim12h(), pm.TwelveHourRemaining());
     }
 
-    void SetClaimState(Button btn, TextMeshProUGUI lbl, bool canClaim, TimeSpan remaining)
+    void SetClaimState(Button button, TextMeshProUGUI label, TextMeshProUGUI timer,
+        bool canClaim, TimeSpan remaining)
     {
-        if (btn == null || lbl == null) return;
-        btn.interactable = canClaim;
-        var img = btn.targetGraphic as Image;
+        if (button == null || label == null) return;
+
+        button.interactable = canClaim;
+
+        string countdown = remaining.Hours > 0
+            ? $"{remaining.Hours}h {remaining.Minutes}m"
+            : $"{remaining.Minutes}m {remaining.Seconds}s";
+
+        var image = button.targetGraphic as Image;
+        // A painted btn_shell_ plate carries its own colour — tinting it would mud
+        // the artwork, so dim the whole button (plate + label) with a CanvasGroup.
+        bool painted = image != null && image.sprite != null
+            && image.sprite.name.StartsWith("btn_shell_");
+        if (painted)
+        {
+            // Use Unity's overloaded == for destroyed/"fake null" components.
+            // The C# `??` operator does NOT treat them as null, which throws
+            // MissingComponentException on ClaimButton when a prior CanvasGroup was destroyed.
+            var group = button.GetComponent<CanvasGroup>();
+            if (group == null)
+                group = button.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = canClaim ? 1f : UIDesignSystem.DisabledAlpha;
+            group.interactable = canClaim;
+            group.blocksRaycasts = true;
+            image.color = Color.white;
+        }
+
         if (canClaim)
         {
-            if (img != null) img.color = UIDesignSystem.Success;
-            lbl.text = "CLAIM";
+            if (image != null && !painted) image.color = UIDesignSystem.Success;
+            label.text = "CLAIM";
+            if (timer != null) timer.text = "";
         }
         else
         {
-            if (img != null) img.color = new Color(1, 1, 1, 0.12f);
-            lbl.text = remaining.Hours > 0
-                ? $"{remaining.Hours}h {remaining.Minutes}m"
-                : $"{remaining.Minutes}m {remaining.Seconds}s";
+            if (image != null && !painted) image.color = new Color(1f, 1f, 1f, 0.12f);
+            // Dedicated timer line (spec 12); fall back to the button label on
+            // older prefab builds that have no TimerText.
+            if (timer != null)
+            {
+                label.text = "CLAIM";
+                timer.text = $"Available in {countdown}";
+            }
+            else
+            {
+                label.text = countdown;
+            }
         }
     }
 
-    // ── builders ──
-    Image Img(Transform parent, string name, Vector2 pos, Vector2 size, Color color, bool raycast)
+    void Close()
     {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = size; rt.anchoredPosition = pos;
-        var img = go.AddComponent<Image>();
-        img.color = color; img.raycastTarget = raycast;
-        return img;
+        if (_root != null)
+            Destroy(_root);
     }
 
-    TextMeshProUGUI Txt(Transform parent, string name, Vector2 pos, Vector2 size, string text,
-        float fontSize, TMP_FontAsset font, Color color, TextAlignmentOptions align)
+    static Transform FindDeep(Transform root, string objectName)
     {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = size; rt.anchoredPosition = pos;
-        var tmp = go.AddComponent<TextMeshProUGUI>();
-        tmp.text = text; tmp.fontSize = fontSize; tmp.color = color;
-        tmp.alignment = align; tmp.raycastTarget = false; tmp.enableWordWrapping = false;
-        UIFontProvider.Apply(tmp, font);
-        return tmp;
+        if (root == null) return null;
+        if (root.name == objectName) return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), objectName);
+            if (found != null) return found;
+        }
+        return null;
     }
 }

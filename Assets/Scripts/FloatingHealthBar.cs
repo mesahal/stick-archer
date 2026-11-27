@@ -8,6 +8,12 @@ using UnityEngine;
 /// </summary>
 public class FloatingHealthBar : MonoBehaviour
 {
+    /// <summary>
+    /// When false (default), world-space bars stay hidden — the GameArena HUD
+    /// already shows health. Set true only for debugging / alternate modes.
+    /// </summary>
+    public static bool Enabled = false;
+
     [Header("Layout")]
     public float width       = 0.95f;
     public float height      = 0.13f;
@@ -28,13 +34,14 @@ public class FloatingHealthBar : MonoBehaviour
         _target = target;
         BuildIfNeeded();
         SetRatio(1f);
-        Show(true);
+        Show(Enabled);
     }
 
     void BuildIfNeeded()
     {
         if (_bar != null) return;
-        if (_sq == null) _sq = Resources.Load<Sprite>("_WhiteSquare");
+        if (_sq == null) _sq = Resources.Load<Sprite>("UI/Shapes/rounded_16");
+        if (_sq == null) return; // empty until shape art exists — bar stays hidden
 
         var root = new GameObject("FloatingHealthBar");
         _bar = root.transform;
@@ -74,8 +81,8 @@ public class FloatingHealthBar : MonoBehaviour
 
     public void Show(bool on)
     {
-        _visible = on;
-        if (_bar != null) _bar.gameObject.SetActive(on);
+        _visible = on && Enabled;
+        if (_bar != null) _bar.gameObject.SetActive(_visible);
     }
 
     static Color HpColor(float r)

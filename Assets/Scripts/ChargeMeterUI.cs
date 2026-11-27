@@ -9,9 +9,15 @@ public class ChargeMeterUI : MonoBehaviour
     public Image fillImage;
     public TextMeshProUGUI releaseToFireLabel;
     public TextMeshProUGUI maxChargeLabel;
+    public RectTransform tipMarker;
 
     // Color transitions: green → yellow → red as charge increases
     public Gradient chargeGradient;
+
+    // Well geometry used to park the tip marker (set by GameUISetup polish, or defaults).
+    public float wellWidth = 528f;
+    public float wellY = -6f;
+    public float wellHeight = 28f;
 
     void Awake()
     {
@@ -29,9 +35,9 @@ public class ChargeMeterUI : MonoBehaviour
             chargeGradient = new Gradient();
             chargeGradient.SetKeys(
                 new GradientColorKey[] {
-                    new GradientColorKey(new Color(0.20f, 0.72f, 0.35f), 0.00f), // #33B859
-                    new GradientColorKey(new Color(1.00f, 0.85f, 0.20f), 0.50f), // #FFD933
-                    new GradientColorKey(new Color(0.95f, 0.25f, 0.25f), 1.00f), // #F23F3F
+                    new GradientColorKey(UIDesignSystem.Success, 0.00f),
+                    new GradientColorKey(UIDesignSystem.Gold,    0.50f),
+                    new GradientColorKey(UIDesignSystem.Danger,  1.00f),
                 },
                 new GradientAlphaKey[] {
                     new GradientAlphaKey(1f, 0f),
@@ -59,8 +65,26 @@ public class ChargeMeterUI : MonoBehaviour
             if (isMax)
             {
                 float pulse = 0.65f + Mathf.PingPong(Time.unscaledTime * 3f, 0.35f);
-                maxChargeLabel.color = new Color(0.95f, 0.25f, 0.25f, pulse);
+                Color max = UIDesignSystem.Danger;
+                maxChargeLabel.color = new Color(max.r, max.g, max.b, pulse);
             }
         }
+
+        UpdateTipMarker(ratio);
+    }
+
+    void UpdateTipMarker(float ratio)
+    {
+        if (tipMarker == null) return;
+
+        bool show = ratio > 0.02f;
+        if (tipMarker.gameObject.activeSelf != show)
+            tipMarker.gameObject.SetActive(show);
+
+        if (!show) return;
+
+        float x = -wellWidth * 0.5f + wellWidth * ratio;
+        float y = wellY + wellHeight * 0.5f + 2f;
+        tipMarker.anchoredPosition = new Vector2(x, y);
     }
 }

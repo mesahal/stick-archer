@@ -1,0 +1,214 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    14 — ARCHER DETAIL / UPGRADE · NEW 2026-08-02 · UPDATED for Cricket League card parity
+    Spec: Documentation/FEATURES_COINS_GEMS_LEVEL.md §3.3
+      Upgrading costs CARDS **and** COINS:
+        coinCost(rarity, L) = base(rarity) × L   ·   base: Common 100 · Rare 250 · Epic 500
+        cardCost per step   = Common 2/4/8/15/30/60/120/250/500 (steps 1→2 … 9→10)
+      Each level = +2% to the stat block; level 10 = +18% over level 1.
+      Power = archerBaseStats(rarity) × (1 + 0.02 × (upgradeLevel − 1))
+    Shown: Adventurer (Common) level 4 → step 4→5 costs 15 cards + 400 coins.
+    Deliberately shown SHORT (12 / 15 cards) — the "collect more" state is the new mechanic.
+  -->
+  <!-- BOARD: 14 — ARCHER DETAIL / UPGRADE · 1920×1080 · cards + coins · FEATURES §3.3 -->
+  <defs>
+    <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
+    </linearGradient>
+    <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
+    </linearGradient>
+    <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="100%" stop-color="#C9990A"/>
+    </linearGradient>
+    <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="100%" stop-color="#0A0E1C"/>
+    </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dx="0" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <!-- Card token — no PNG asset exists yet; drawn inline. See ART_ASSET_PROMPTS row C1. -->
+    <symbol id="iconCard" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rRare)" stroke="#CFE6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.55"/>
+      <path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.55"/>
+    </symbol>
+    <symbol id="iconCardGrey" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="#39405C" stroke="#6B7490" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.5"/>
+      <path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.5"/>
+    </symbol>
+    <clipPath id="heroArt"><circle cx="190" cy="190" r="190"/></clipPath>
+      <clipPath id="avaClip"><circle cx="44" cy="44" r="44"/></clipPath>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg" x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1920" height="1080" fill="#0A0E1C" opacity="0.55"/>
+
+  <g transform="translate(62,42)">
+    <circle cx="48" cy="52" r="48" fill="#000000" opacity="0.3"/>
+    <circle cx="48" cy="48" r="48" fill="#1F2438" fill-opacity="0.85"/>
+    <image xlink:href="assets/icons/back.png" href="assets/icons/back.png" x="22" y="22" width="52" height="52"/>
+  </g>
+
+  <g transform="translate(1466,40)">
+    <rect x="34" y="0" width="380" height="88" rx="26" ry="26" fill="url(#gPanel)"/>
+    <rect x="37" y="3" width="374" height="82" rx="23" ry="23" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <circle cx="44" cy="44" r="44" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="88" height="88" clip-path="url(#avaClip)"/>
+    <circle cx="44" cy="44" r="42" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="116" y="28" width="32" height="32"/>
+    <text x="158" y="54" font-size="26" font-weight="800" fill="#FFFFFF">65</text>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="250" y="28" width="32" height="32"/>
+    <text x="292" y="54" font-size="26" font-weight="800" fill="#FFFFFF">8,420</text>
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="52" y="52" width="48" height="48"/>
+    <text x="76" y="85" text-anchor="middle" font-size="20" font-weight="900" fill="#141A29">12</text>
+  </g>
+
+  <!-- Hero portrait panel -->
+  <g transform="translate(140,200)">
+    <rect width="620" height="700" rx="32" fill="url(#gPanel)"/>
+    <rect width="620" height="700" rx="32" fill="url(#cardSheen)"/>
+    <rect width="620" height="700" rx="32" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <g transform="translate(120,60)">
+      <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="380" height="380" clip-path="url(#heroArt)"/>
+    </g>
+    <text x="310" y="520" text-anchor="middle" font-size="52" font-weight="800" fill="#FFD933" letter-spacing="3">ADVENTURER</text>
+    <g transform="translate(258,545)">
+      <rect width="104" height="28" rx="14" fill="rgba(154,154,168,0.18)" stroke="#9A9AA8" stroke-width="1.5"/>
+      <text x="52" y="20" text-anchor="middle" font-size="15" font-weight="700" fill="#C8C8D4" letter-spacing="2">COMMON</text>
+    </g>
+    <text x="310" y="626" text-anchor="middle" font-size="20" font-weight="500" fill="rgba(255,255,255,0.6)" letter-spacing="2">QUICK · NIMBLE · LIGHT</text>
+    <g transform="translate(180,650)">
+      <rect width="260" height="34" rx="17" fill="#FFD933" fill-opacity="0.14"/>
+      <text x="130" y="24" text-anchor="middle" font-size="18" font-weight="800" fill="#FFD933" letter-spacing="2">EQUIPPED</text>
+    </g>
+  </g>
+
+  <!-- Stats + upgrade panel -->
+  <g transform="translate(820,200)">
+    <rect width="960" height="700" rx="32" fill="url(#gPanel)"/>
+    <rect width="960" height="700" rx="32" fill="url(#cardSheen)"/>
+    <rect x="1.5" y="1.5" width="957" height="697" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+
+    <text x="60" y="88" font-size="34" font-weight="800" fill="#FFFFFF" letter-spacing="3">LEVEL 4 / 10</text>
+    <text x="900" y="88" text-anchor="end" font-size="20" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">POWER 1,240</text>
+    <!-- 10 level pips -->
+    <g transform="translate(60,110)">
+      <rect x="0"   width="76" height="14" rx="7" fill="url(#gGold)"/>
+      <rect x="86"  width="76" height="14" rx="7" fill="url(#gGold)"/>
+      <rect x="172" width="76" height="14" rx="7" fill="url(#gGold)"/>
+      <rect x="258" width="76" height="14" rx="7" fill="url(#gGold)"/>
+      <rect x="344" width="76" height="14" rx="7" fill="#0F1421"/>
+      <rect x="430" width="76" height="14" rx="7" fill="#0F1421"/>
+      <rect x="516" width="76" height="14" rx="7" fill="#0F1421"/>
+      <rect x="602" width="76" height="14" rx="7" fill="#0F1421"/>
+      <rect x="688" width="76" height="14" rx="7" fill="#0F1421"/>
+      <rect x="774" width="76" height="14" rx="7" fill="#0F1421"/>
+    </g>
+
+    <!-- Stat rows: current -> next -->
+    <g transform="translate(60,200)">
+      <text font-size="20" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">SPEED</text>
+      <rect x="180" y="-18" width="480" height="22" rx="11" fill="#0F1421"/>
+      <rect x="180" y="-18" width="432" height="22" rx="11" fill="url(#gGold)"/>
+      <rect x="612" y="-18" width="18" height="22" rx="9" fill="#5BD980"/>
+      <text x="690" font-size="22" font-weight="800" fill="#FFFFFF">9.0</text>
+      <text x="760" font-size="20" font-weight="800" fill="#5BD980">+0.2</text>
+    </g>
+    <g transform="translate(60,266)">
+      <text font-size="20" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">POWER</text>
+      <rect x="180" y="-18" width="480" height="22" rx="11" fill="#0F1421"/>
+      <rect x="180" y="-18" width="288" height="22" rx="11" fill="url(#gSuccess)"/>
+      <rect x="468" y="-18" width="14" height="22" rx="7" fill="#5BD980"/>
+      <text x="690" font-size="22" font-weight="800" fill="#FFFFFF">6.0</text>
+      <text x="760" font-size="20" font-weight="800" fill="#5BD980">+0.1</text>
+    </g>
+    <g transform="translate(60,332)">
+      <text font-size="20" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">HEALTH</text>
+      <rect x="180" y="-18" width="480" height="22" rx="11" fill="#0F1421"/>
+      <rect x="180" y="-18" width="336" height="22" rx="11" fill="url(#gPrimary)"/>
+      <rect x="516" y="-18" width="16" height="22" rx="8" fill="#5BD980"/>
+      <text x="690" font-size="22" font-weight="800" fill="#FFFFFF">7.0</text>
+      <text x="760" font-size="20" font-weight="800" fill="#5BD980">+0.1</text>
+    </g>
+
+    <line x1="60" y1="382" x2="900" y2="382" stroke="rgba(255,255,255,0.10)" stroke-width="2"/>
+
+    <!-- ── CARD COLLECTION (new — the CL parity mechanic) ───────── -->
+    <g transform="translate(60,424)">
+      <use xlink:href="#iconCard" href="#iconCard" x="0" y="-26" width="34" height="34"/>
+      <text x="48" font-size="20" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">ADVENTURER CARDS</text>
+      <text x="840" text-anchor="end" font-size="22" font-weight="900" fill="#FFD933">12 / 15</text>
+      <!-- progress track -->
+      <rect x="0" y="18" width="840" height="20" rx="10" fill="#0F1421"/>
+      <rect x="0" y="18" width="672" height="20" rx="10" fill="url(#rRare)"/>
+      <text y="72" font-size="17" font-weight="500" fill="rgba(255,255,255,0.42)">Cards drop from reward chests · 3 more needed for level 5</text>
+    </g>
+
+    <!-- Upgrade CTA — DISABLED: cards short (40% per UIDesignSystem.DisabledAlpha) -->
+    <g transform="translate(60,522)" opacity="0.4">
+      <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="500" height="100" preserveAspectRatio="none"/>
+      <!-- cost cluster tightened onto the left rail so UPGRADE can sit on the plate's true centre -->
+      <use xlink:href="#iconCard" href="#iconCard" x="30" y="36" width="28" height="28"/>
+      <text x="64" y="56" font-size="18" font-weight="800" fill="#FFFFFF">15</text>
+      <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="94" y="36" width="28" height="28"/>
+      <text x="130" y="56" font-size="18" font-weight="800" fill="#FFFFFF">400</text>
+      <text x="250" y="59" text-anchor="middle" font-size="26" font-weight="800" fill="#FFFFFF" letter-spacing="2" filter="url(#btnLabelShadow)">UPGRADE</text>
+    </g>
+    <text x="310" y="655" text-anchor="middle" font-size="19" font-weight="800" fill="#FF9A9A" letter-spacing="2">NEED 3 MORE CARDS</text>
+
+    <g transform="translate(600,522)">
+      <rect width="300" height="100" rx="50" fill="#FFFFFF" fill-opacity="0.10" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+      <text x="150" y="60" text-anchor="middle" font-size="28" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">EQUIPPED</text>
+    </g>
+  </g>
+
+</svg>

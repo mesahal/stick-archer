@@ -474,8 +474,7 @@ public class ArcherLocal : MonoBehaviour
             rb.rotation        = 0f;
             rb.WakeUp();
         }
-        spriteController?.SetRagdollMode(false);
-        // Show the single sprite again (the death hid it for the articulated ragdoll).
+        spriteController?.SetRagdollMode(false);   // foot shadow back
         spriteController?.SetBodyVisible(true);
 
         chargeTimer        = 0f;
@@ -500,32 +499,33 @@ public class ArcherLocal : MonoBehaviour
     {
         if (animator != null) animator.SetTrigger("Ragdoll");
 
-        // Articulated ragdoll death: hide the live single sprite, park the archer body
-        // so it doesn't interfere, and spawn a jointed multi-part skeleton that launches,
-        // flails on its joints and tumbles off the platforms — the reference game's
-        // signature floppy death.
+        // Death shows the PAINTED death pose (archer_ragdoll) tumbling on the body
+        // rigidbody. The old articulated Ragdoll2D skeleton was built from flat coloured
+        // boxes and circles — pre-cutover placeholder art — so every kill briefly replaced
+        // the painted archer with primitive blobs. ArcherSpriteController already swaps to
+        // the ragdoll sprite when isDead flips, so the body must stay VISIBLE.
         if (spriteController == null) spriteController = GetComponent<ArcherSpriteController>();
-        spriteController?.SetBodyVisible(false);
+        spriteController?.SetBodyVisible(true);
+        spriteController?.SetRagdollMode(true);   // drops the foot shadow while airborne
 
-        var bodyCol = GetComponent<Collider2D>();
-        if (bodyCol != null) bodyCol.enabled = false;
-        if (rb != null)
-        {
-            rb.velocity        = Vector2.zero;
-            rb.angularVelocity = 0f;
-            rb.simulated       = false; // freeze the (now hidden) archer body
-        }
+        LaunchDeathTumble();
+    }
 
-        // Launch impulse derived from the killing blow.
+    /// <summary>Pop-and-tumble impulse on the body rigidbody, derived from the killing blow.</summary>
+    void LaunchDeathTumble()
+    {
         Vector3 force = lastHitForce * 2.2f;
         if (force.sqrMagnitude < 9f)
             force = new Vector3(playerIndex == 1 ? 5f : -5f, 4f, 0f);
         force.y += 5f; // upward pop so the body launches into a heavy arc
 
-        var ragdoll = GetComponent<Ragdoll2D>();
-        if (ragdoll == null) ragdoll = gameObject.AddComponent<Ragdoll2D>();
-        Vector3 hitPt = lastHitPoint != Vector3.zero ? lastHitPoint : transform.position + Vector3.up * 0.8f;
-        ragdoll.Activate(force, hitPt);
+        if (rb == null) return;
+        rb.simulated       = true;
+        rb.velocity        = Vector2.zero;
+        rb.angularVelocity = 0f;
+        rb.constraints     = RigidbodyConstraints2D.None;   // let the body spin as it flies
+        rb.AddForce(force, ForceMode2D.Impulse);
+        rb.AddTorque(playerIndex == 1 ? -6f : 6f, ForceMode2D.Impulse);
     }
 
     /// <summary>Character art index (0 = Adventurer, 1 = Soldier) — used by Ragdoll2D for tint.</summary>

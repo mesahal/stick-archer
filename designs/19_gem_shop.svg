@@ -1,0 +1,286 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    19 — GEM SHOP / IAP · NEW 2026-08-02
+    Spec: Documentation/FEATURES_COINS_GEMS_LEVEL.md §8.2
+      Money buys GEMS and nothing else (DECISIONS.md — "Real money buys gems and nothing else").
+      Ladder: 80/$0.99 · 250/$2.99 · 500/$4.99 · 1200/$9.99 · 2500/$19.99 · 6500/$49.99
+      Bonus % is measured against the $0.99 entry rate (81 gems per dollar).
+      Non-gem SKU: Starter Bundle $2.99 (once per account).
+    NO "Remove Ads" SKU — Cricket League does not sell one. Ads are either rewarded
+    (opt-in, the player WANTS them) or lightly-fenced interstitials, so there is nothing
+    worth paying to remove. Selling it would also cannibalise interstitial revenue from
+    exactly the players most likely to buy gems.
+    Instead the second row carries CL's rotating LIMITED OFFERS — timed value bundles.
+    PROPOSAL — prices are not approved. See FEATURES §13 decisions 1 and 2.
+  -->
+  <!-- BOARD: 19 — GEM SHOP / IAP · 1920×1080 · CL model: gems + rotating offer, no remove-ads · PROPOSAL · FEATURES §8.2 -->
+  <defs>
+    <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
+    </linearGradient>
+    <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="100%" stop-color="#C9990A"/>
+    </linearGradient>
+    <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="gPanelDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1F33"/><stop offset="100%" stop-color="#0E1220"/>
+    </linearGradient>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="100%" stop-color="#0A0E1C"/>
+    </linearGradient>
+    <linearGradient id="gGem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8BA8FF"/><stop offset="100%" stop-color="#4A63C8"/>
+    </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <clipPath id="avaClip"><circle cx="44" cy="44" r="44"/></clipPath>
+    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <symbol id="cardRare" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rRare)" stroke="#CFE6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.55"/><path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.55"/>
+    </symbol>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg" x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1920" height="1080" fill="#000000" opacity="0.65"/>
+
+  <!-- Back -->
+  <g transform="translate(62,42)">
+    <circle cx="48" cy="52" r="48" fill="#000000" opacity="0.3"/>
+    <circle cx="48" cy="48" r="48" fill="#1F2438" fill-opacity="0.85"/>
+    <image xlink:href="assets/icons/back.png" href="assets/icons/back.png" x="22" y="22" width="52" height="52"/>
+  </g>
+
+  <text x="960" y="86" text-anchor="middle" font-size="52" font-weight="800" fill="#FFFFFF" letter-spacing="6">GET GEMS</text>
+  <text x="960" y="126" text-anchor="middle" font-size="21" font-weight="400" fill="rgba(255,255,255,0.55)" letter-spacing="2">Gems buy cards, coins, chest skips and daily deals</text>
+
+  <!-- ProfileBadge 414×88 — right edge ~1880 -->
+  <g transform="translate(1466,40)" filter="url(#shadowSoft)">
+    <rect x="34" y="0" width="380" height="88" rx="26" ry="26" fill="url(#gPanel)"/>
+    <rect x="37" y="3" width="374" height="82" rx="23" ry="23" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <circle cx="44" cy="44" r="44" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="88" height="88" clip-path="url(#avaClip)"/>
+    <circle cx="44" cy="44" r="42" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="116" y="28" width="32" height="32"/>
+    <text x="158" y="54" font-size="26" font-weight="800" fill="#FFFFFF">65</text>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="250" y="28" width="32" height="32"/>
+    <text x="292" y="54" font-size="26" font-weight="800" fill="#FFFFFF">8,420</text>
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="52" y="52" width="48" height="48"/>
+    <text x="76" y="85" text-anchor="middle" font-size="20" font-weight="900" fill="#141A29">12</text>
+  </g>
+
+  <!-- ═══════════ FEATURED: STARTER BUNDLE ═══════════ -->
+  <text x="120" y="196" font-size="20" font-weight="800" fill="#FFD933" letter-spacing="4">LIMITED — ONCE PER ACCOUNT</text>
+  <g transform="translate(120,214)" filter="url(#shadowDeep)">
+    <rect width="800" height="230" rx="24" fill="url(#gPanel)" stroke="url(#gGold)" stroke-width="4"/>
+    <g transform="translate(600,-2)">
+      <rect x="-84" y="-14" width="168" height="34" rx="17" fill="url(#gGold)"/>
+      <text y="10" text-anchor="middle" font-size="16" font-weight="800" fill="#141A29" letter-spacing="3">BEST VALUE</text>
+    </g>
+    <text x="44" y="70" font-size="38" font-weight="900" fill="#FFD933" letter-spacing="2">STARTER BUNDLE</text>
+    <!-- contents row -->
+    <g transform="translate(46,104)">
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="0" y="0" width="44" height="44"/>
+      <text x="56" y="33" font-size="30" font-weight="900" fill="#8BA8FF">300</text>
+      <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="150" y="0" width="44" height="44"/>
+      <text x="206" y="33" font-size="30" font-weight="900" fill="#FFD933">2,000</text>
+      <use xlink:href="#cardRare" href="#cardRare" x="360" y="0" width="44" height="44"/>
+      <text x="416" y="33" font-size="26" font-weight="900" fill="#8FC4FF">RARE ARCHER</text>
+    </g>
+    <text x="46" y="192" font-size="17" font-weight="500" fill="rgba(255,255,255,0.42)">Offered after the first 3 matches · never repeats</text>
+    <g transform="translate(520,150)">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="240" height="66" preserveAspectRatio="none"/>
+      <text x="120" y="43" text-anchor="middle" font-size="28" font-weight="900" fill="#141A29" letter-spacing="1" filter="url(#btnLabelShadowLight)">$2.99</text>
+    </g>
+  </g>
+
+  <!-- ═══════════ ROTATING LIMITED OFFER (CL pattern) ═══════════
+       CL's shop always carries a timed bundle above the plain gem ladder.
+       It converts far better than the ladder alone because it is framed as
+       a discount against a struck-through "value", and it expires. -->
+  <g transform="translate(960,214)" filter="url(#shadowDeep)">
+    <rect width="840" height="230" rx="24" fill="url(#gPanel)" stroke="url(#rEpic)" stroke-width="3"/>
+    <g transform="translate(660,-2)">
+      <rect x="-96" y="-14" width="192" height="34" rx="17" fill="url(#rEpic)"/>
+      <text y="10" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="2">ENDS IN 18h 42m</text>
+    </g>
+    <text x="44" y="66" font-size="20" font-weight="800" fill="#E2B6FF" letter-spacing="4">LIMITED OFFER</text>
+    <text x="44" y="108" font-size="34" font-weight="900" fill="#FFFFFF" letter-spacing="1">ARCHER&#8217;S CACHE</text>
+    <g transform="translate(46,136)">
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="0" y="0" width="40" height="40"/>
+      <text x="50" y="30" font-size="27" font-weight="900" fill="#8BA8FF">500</text>
+      <use xlink:href="#cardRare" href="#cardRare" x="140" y="0" width="40" height="40"/>
+      <text x="190" y="30" font-size="27" font-weight="900" fill="#8FC4FF">40</text>
+      <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="290" y="0" width="40" height="40"/>
+      <text x="340" y="30" font-size="27" font-weight="900" fill="#FFD933">5,000</text>
+    </g>
+    <text x="46" y="212" font-size="16" font-weight="500" fill="rgba(255,255,255,0.38)">Rotates daily · one purchase per rotation</text>
+    <g transform="translate(560,146)">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="240" height="66" preserveAspectRatio="none"/>
+      <text x="120" y="43" text-anchor="middle" font-size="27" font-weight="900" fill="#141A29" letter-spacing="1" filter="url(#btnLabelShadowLight)">$7.99</text>
+    </g>
+    <text x="680" y="134" text-anchor="middle" font-size="17" font-weight="800" fill="#5BD980" letter-spacing="1">SAVE 45%</text>
+  </g>
+
+  <!-- ═══════════ GEM LADDER ═══════════ -->
+  <text x="120" y="510" font-size="20" font-weight="800" fill="#FFD933" letter-spacing="4">GEM PACKS</text>
+
+  <!--
+    6 packs across: card 268 wide, gap 26, margin 120  →  6*268 + 5*26 = 1738
+  -->
+  <g transform="translate(120,540)">
+
+    <!-- 1 · Handful -->
+    <g transform="translate(0,0)" filter="url(#shadowSoft)">
+      <rect width="268" height="400" rx="24" fill="url(#gPanel)"/>
+      <rect width="268" height="400" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="265" height="397" rx="22.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <text x="134" y="52" text-anchor="middle" font-size="19" font-weight="800" fill="rgba(255,255,255,0.55)" letter-spacing="3">HANDFUL</text>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="99" y="86" width="70" height="70" preserveAspectRatio="xMidYMid meet"/>
+      <text x="134" y="222" text-anchor="middle" font-size="46" font-weight="900" fill="#8BA8FF">80</text>
+      <text x="134" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="2">GEMS</text>
+      <g transform="translate(34,300)">
+        <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="200" height="64" preserveAspectRatio="none"/>
+        <text x="100" y="41" text-anchor="middle" font-size="25" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">$0.99</text>
+      </g>
+    </g>
+
+    <!-- 2 · Pouch -->
+    <g transform="translate(294,0)" filter="url(#shadowSoft)">
+      <rect width="268" height="400" rx="24" fill="url(#gPanel)"/>
+      <rect width="268" height="400" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="265" height="397" rx="22.5" fill="none" stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <text x="134" y="52" text-anchor="middle" font-size="19" font-weight="800" fill="rgba(255,255,255,0.55)" letter-spacing="3">POUCH</text>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="94" y="82" width="80" height="80" preserveAspectRatio="xMidYMid meet"/>
+      <text x="134" y="222" text-anchor="middle" font-size="46" font-weight="900" fill="#8BA8FF">250</text>
+      <text x="134" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="2">GEMS</text>
+      <g transform="translate(84,266)">
+        <rect width="100" height="26" rx="13" fill="rgba(91,217,128,0.16)" stroke="#5BD980" stroke-width="1.5"/>
+        <text x="50" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="#5BD980" letter-spacing="1">+3% MORE</text>
+      </g>
+      <g transform="translate(34,308)">
+        <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="200" height="64" preserveAspectRatio="none"/>
+        <text x="100" y="41" text-anchor="middle" font-size="25" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">$2.99</text>
+      </g>
+    </g>
+
+    <!-- 3 · Bag -->
+    <g transform="translate(588,0)" filter="url(#shadowSoft)">
+      <rect width="268" height="400" rx="24" fill="url(#gPanel)"/>
+      <rect width="268" height="400" rx="24" fill="url(#cardSheen)"/>
+      <rect width="268" height="400" rx="24" fill="none" stroke="url(#rRare)" stroke-width="3"/>
+      <text x="134" y="52" text-anchor="middle" font-size="19" font-weight="800" fill="rgba(255,255,255,0.6)" letter-spacing="3">BAG</text>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="89" y="78" width="90" height="90" preserveAspectRatio="xMidYMid meet"/>
+      <text x="134" y="222" text-anchor="middle" font-size="46" font-weight="900" fill="#8BA8FF">500</text>
+      <text x="134" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="2">GEMS</text>
+      <g transform="translate(80,266)">
+        <rect width="108" height="26" rx="13" fill="rgba(91,217,128,0.16)" stroke="#5BD980" stroke-width="1.5"/>
+        <text x="54" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="#5BD980" letter-spacing="1">+24% MORE</text>
+      </g>
+      <g transform="translate(34,308)">
+        <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="200" height="64" preserveAspectRatio="none"/>
+        <text x="100" y="41" text-anchor="middle" font-size="25" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">$4.99</text>
+      </g>
+    </g>
+
+    <!-- 4 · Chest — MOST POPULAR -->
+    <g transform="translate(882,-14)" filter="url(#shadowDeep)">
+      <rect width="268" height="428" rx="24" fill="url(#gPanel)"/>
+      <rect width="268" height="428" rx="24" fill="url(#cardSheen)"/>
+      <rect width="268" height="428" rx="24" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+      <g transform="translate(134,0)">
+        <rect x="-88" y="-15" width="176" height="32" rx="16" fill="url(#gGold)"/>
+        <text y="8" text-anchor="middle" font-size="15" font-weight="800" fill="#141A29" letter-spacing="2">MOST POPULAR</text>
+      </g>
+      <text x="134" y="70" text-anchor="middle" font-size="19" font-weight="800" fill="#FFD933" letter-spacing="3">CHEST</text>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="84" y="96" width="100" height="100" preserveAspectRatio="xMidYMid meet"/>
+      <text x="134" y="248" text-anchor="middle" font-size="48" font-weight="900" fill="#8BA8FF">1,200</text>
+      <text x="134" y="278" text-anchor="middle" font-size="16" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="2">GEMS</text>
+      <g transform="translate(80,292)">
+        <rect width="108" height="26" rx="13" fill="rgba(91,217,128,0.2)" stroke="#5BD980" stroke-width="1.5"/>
+        <text x="54" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="#5BD980" letter-spacing="1">+49% MORE</text>
+      </g>
+      <g transform="translate(34,334)">
+        <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="200" height="64" preserveAspectRatio="none"/>
+        <text x="100" y="41" text-anchor="middle" font-size="25" font-weight="900" fill="#141A29" filter="url(#btnLabelShadowLight)">$9.99</text>
+      </g>
+    </g>
+
+    <!-- 5 · Crate -->
+    <g transform="translate(1176,0)" filter="url(#shadowSoft)">
+      <rect width="268" height="400" rx="24" fill="url(#gPanel)"/>
+      <rect width="268" height="400" rx="24" fill="url(#cardSheen)"/>
+      <rect width="268" height="400" rx="24" fill="none" stroke="rgba(139,168,255,0.32)" stroke-width="3"/>
+      <text x="134" y="52" text-anchor="middle" font-size="19" font-weight="800" fill="rgba(255,255,255,0.6)" letter-spacing="3">CRATE</text>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="84" y="74" width="100" height="100" preserveAspectRatio="xMidYMid meet"/>
+      <text x="134" y="222" text-anchor="middle" font-size="46" font-weight="900" fill="#8BA8FF">2,500</text>
+      <text x="134" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="2">GEMS</text>
+      <g transform="translate(80,266)">
+        <rect width="108" height="26" rx="13" fill="rgba(91,217,128,0.16)" stroke="#5BD980" stroke-width="1.5"/>
+        <text x="54" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="#5BD980" letter-spacing="1">+55% MORE</text>
+      </g>
+      <g transform="translate(34,308)">
+        <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="200" height="64" preserveAspectRatio="none"/>
+        <text x="100" y="41" text-anchor="middle" font-size="25" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">$19.99</text>
+      </g>
+    </g>
+
+    <!-- 6 · Vault -->
+    <g transform="translate(1470,0)" filter="url(#shadowSoft)">
+      <rect width="268" height="400" rx="24" fill="url(#gPanel)"/>
+      <rect width="268" height="400" rx="24" fill="url(#cardSheen)"/>
+      <rect width="268" height="400" rx="24" fill="none" stroke="url(#rEpic)" stroke-width="3"/>
+      <text x="134" y="52" text-anchor="middle" font-size="19" font-weight="800" fill="#E2B6FF" letter-spacing="3">VAULT</text>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="79" y="70" width="110" height="110" preserveAspectRatio="xMidYMid meet"/>
+      <text x="134" y="222" text-anchor="middle" font-size="46" font-weight="900" fill="#8BA8FF">6,500</text>
+      <text x="134" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="2">GEMS</text>
+      <g transform="translate(80,266)">
+        <rect width="108" height="26" rx="13" fill="rgba(91,217,128,0.16)" stroke="#5BD980" stroke-width="1.5"/>
+        <text x="54" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="#5BD980" letter-spacing="1">+61% MORE</text>
+      </g>
+      <g transform="translate(34,308)">
+        <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="200" height="64" preserveAspectRatio="none"/>
+        <text x="100" y="41" text-anchor="middle" font-size="25" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">$49.99</text>
+      </g>
+    </g>
+  </g>
+
+
+</svg>

@@ -34,14 +34,18 @@ public static class UIFontProvider
     /// <summary>Soft drop shadow for large display titles (matches designs titleShadow filter).</summary>
     public static void ApplyTitleDropShadow(TextMeshProUGUI tmp)
     {
-        if (tmp == null) return;
-        Material mat = Object.Instantiate(tmp.fontSharedMaterial);
-        mat.EnableKeyword("UNDERLAY_ON");
-        mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.55f));
-        mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0f);
-        mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.7f);
-        mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0f);
-        mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.85f);
-        tmp.fontMaterial = mat;
+        // Deferred when the label is still inside a hidden overlay — instancing a material
+        // before TMP's Awake has assigned one throws. See TMPSafe.
+        TMPSafe.WhenReady(tmp, t =>
+        {
+            Material mat = Object.Instantiate(t.fontSharedMaterial);
+            mat.EnableKeyword("UNDERLAY_ON");
+            mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.55f));
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0f);
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.7f);
+            mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0f);
+            mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.85f);
+            t.fontMaterial = mat;
+        });
     }
 }

@@ -142,10 +142,12 @@ public class BirdController : MonoBehaviour
             // Single sprite bird — Kenney parrot, show natural colors
             var sr = gameObject.AddComponent<SpriteRenderer>();
             sr.sprite = birdSprite;
-            sr.color = Color.white; // No tint — use Kenney's original colors
+            sr.color = Color.white; // Full-color Pack C bird — never tint
             sr.sortingOrder = 15;
-            // Kenney parrot: 137px at 128 PPU = ~1.07 units. Scale to 0.85 for a visible bird on 16:9.
-            transform.localScale = new Vector3(0.85f, 0.85f, 1f);
+            // Normalize to ~1.0 world unit tall regardless of source pixel size / PPU.
+            float nativeH = Mathf.Max(0.01f, birdSprite.bounds.size.y);
+            float s = 1.0f / nativeH;
+            transform.localScale = new Vector3(s, s, 1f);
 
             // Use the root transform for flap animation (scale the whole bird gently)
             wingTransform = transform;

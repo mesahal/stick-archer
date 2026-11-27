@@ -1,0 +1,34 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+
+# Naming conventions from docs/CONTRIBUTING.md — enforce, don't just document.
+dotnet_naming_rule.classes_pascal_case.severity = suggestion
+dotnet_naming_rule.classes_pascal_case.symbols = classes
+dotnet_naming_rule.classes_pascal_case.style = pascal_case
+dotnet_naming_symbols.classes.applicable_kinds = class
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+dotnet_naming_rule.public_members_pascal_case.severity = suggestion
+dotnet_naming_rule.public_members_pascal_case.symbols = public_members
+dotnet_naming_rule.public_members_pascal_case.style = pascal_case
+dotnet_naming_symbols.public_members.applicable_kinds = method,property
+dotnet_naming_symbols.public_members.applicable_accessibilities = public
+
+dotnet_naming_rule.private_fields_camel_case.severity = suggestion
+dotnet_naming_rule.private_fields_camel_case.symbols = private_fields
+dotnet_naming_rule.private_fields_camel_case.style = camel_case
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.camel_case.capitalization = camel_case
+
+[*.{yml,yaml,json}]
+indent_size = 2

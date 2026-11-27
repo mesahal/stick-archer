@@ -9,8 +9,8 @@
 - **Engine:** Unity 2022.3.55f1 LTS · Universal Render Pipeline 14 · new Input System
 - **Target:** Android (landscape), min SDK 24, currently target SDK 33
 - **Genre:** 1v1 turn-light physics archery duel — clone of *Stick Archers Battle*
-- **Networking:** Photon PUN2 (online PvP) + fully local Practice (vs AI)
-- **Last updated:** 2026-06-14 (presentation polish: hit flinch, fire recoil, app icon/logo + package id)
+- **Networking:** Photon PUN2 (online PvP) + local bot fallback (Practice AI under the hood)
+- **Last updated:** 2026-08-02 (economy status corrected against shipped code; then a full Cricket League parity pass — archer cards adopted, monetization ladder specced)
 
 ---
 
@@ -21,9 +21,9 @@ a shot while the bow **sways automatically** up and down; **releasing fires** an
 the current sway angle and charge power. Arrows are affected by **wind and gravity** that
 randomize every round. First to **5 kills** wins. A physics **ragdoll** plays on death.
 
-Two modes share one gameplay core:
-- **Online** — Photon matchmaking, master-authoritative scoring, deterministic arena sync.
-- **Practice** — local, vs an AI that solves real projectile math, 3 difficulties.
+Two modes share one gameplay core; the Main Menu has a **single Play** entry:
+- **Online** — Photon matchmaking; if a human joins within 10s, master-authoritative PvP.
+- **Bot fallback** — if no human is found (or Photon fails before a match), local Practice AI at Normal difficulty, presented as a fake human opponent (`MatchSession` + `BotOpponentRoster`).
 
 ---
 
@@ -38,9 +38,9 @@ phased so each stage is independently shippable.
 | **Core gameplay** | archery, ragdoll, AI, online PvP, UI, audio | ✅ **Done** (pre-existing) |
 | **P0 — Store-ready build** | icons, signing, package id, SDK 34+, perf hot-paths, net resilience | ⬜ Not started |
 | **P1 — Live-ops infra** | analytics + crash + remote config, funnel events | ✅ **Done** (this effort) |
-| **P2 — Onboarding + progression** | currency/XP/levels, persistence, profile UI, FTUE, cloud save | 🟡 **Partial** — backend + UI done; FTUE + cloud save pending |
-| **P3 — Monetization** | ad mediation (rewarded/interstitial), IAP | ⬜ Not started |
-| **P4 — Meta & retention** | shop, daily rewards, quests, battle pass, leaderboards/ranked | ⬜ Not started — *see [CRICKET_LEAGUE_REFERENCE.md](CRICKET_LEAGUE_REFERENCE.md)* |
+| **P2 — Onboarding + progression** | currency/XP/levels, persistence, profile UI, FTUE, cloud save | 🟡 **Partial** — coins, gems, XP/levels, persistence, profile UI and login chests done; **spend side, FTUE and cloud save pending** |
+| **P3 — Monetization** | ad mediation (rewarded/interstitial), IAP | ⬜ Not started — *and undecided; see [FEATURES_COINS_GEMS_LEVEL.md §8](FEATURES_COINS_GEMS_LEVEL.md)* |
+| **P4 — Meta & retention** | shop, quests, battle pass, leaderboards/ranked, roster, tours, chests | 🟡 **Partial** — hourly/12h chests ship; roster/tours/reward-chests/shop are approved designs awaiting build — *see [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md)* |
 | **P5 — Hardening** | anti-cheat, atlasing/profiling, unit tests, CI, audio pass | ⬜ Not started |
 | **Track V — Visual quality & art** | post-processing, sprite UI kit, VFX, character/env art | ⬜ Not started — *see [§12](#12-visual-quality--art-direction-plan)* |
 
@@ -68,13 +68,15 @@ phased so each stage is independently shippable.
 | AI opponent (real ballistic solver, 3 difficulties) | ✅ | `AIController.cs` |
 | Round/score/win flow + respawn | ✅ | `GameManager.cs`, `PracticeGameManager.cs` |
 | Arena generation (deterministic online) | ✅ | `ArenaGenerator.cs`, `GameArenaBootstrap.cs` |
-| Character select (2 characters) | ✅ | `UI/CharacterSelectUI.cs` |
+| Character select (2 characters, Settings) | ✅ | `SettingsPanel` + `CharacterSelectUI.SelectedCharacter` |
+| Unified Play + 10s bot fallback | ✅ | `NetworkManager`, `MatchSession`, `BotOpponentRoster` |
+| Matchmaking searching UI (avatar shuffle) | ✅ | `UIManager` lobby + `MatchmakingAvatarShuffle` |
 | Touch input | ✅ | `TouchControls.cs` |
 
 ### Online / Networking
 | Feature | Status | Where |
 |---|---|---|
-| Photon matchmaking (random join/create) | ✅ | `NetworkManager.cs` |
+| Photon matchmaking (random join/create) + 10s bot fallback | ✅ | `NetworkManager.cs` |
 | RPC score/arena/hit sync | ✅ | `GameManager.cs`, `Arrow.cs` |
 | Reconnection / lobby timeout | ⬜ | — (P0) |
 | Server-authoritative anti-cheat | ⬜ | — (P5) |
@@ -82,7 +84,7 @@ phased so each stage is independently shippable.
 ### UI / Audio
 | Feature | Status | Where |
 |---|---|---|
-| HUD (score, health, charge, wind, pause) | ✅ | `UIManager.cs` |
+| HUD (score, health, round, charge, pause, fire button) | ✅ | `UIManager.cs` — no wind readout since 2026-08-05; charge meter bottom-right + bottom-left `FireBtn` since 2026-08-05 |
 | Pause menu, settings (audio sliders/mute) | ✅ | `UI/PauseMenuUI.cs`, `SettingsPanel.cs` |
 | Result screen (victory/defeat) | ✅ | `UIManager.BuildRuntimeResultPanel` |
 | Procedural SFX + music + persistence | ✅ | `AudioManager.cs` |
@@ -98,27 +100,53 @@ phased so each stage is independently shippable.
 | Firebase backend adapter | 🟡 | `FirebaseAnalyticsBackend.cs` (behind `FIREBASE_ENABLED`, needs account) |
 
 ### Progression / Economy (P2)
+
+> Design rules and the full Cricket League–structured plan:
+> [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md). This table is authoritative
+> for *status*; that doc is authoritative for *rules*.
+
 | Feature | Status | Where |
 |---|---|---|
-| Player profile (coins/XP/level/stats) | ✅ | `Progression/PlayerProfile.cs` |
+| Player profile (coins/gems/XP/level/stats) | ✅ | `Progression/PlayerProfile.cs` |
 | Match-end rewards (coins + XP) | ✅ | `ProfileManager.GrantMatchRewards` |
 | Leveling curve + level-up events | ✅ | `ProfileManager.AddXp` |
-| Local persistence (atomic JSON) | ✅ | `Progression/LocalProfileStore.cs` |
-| Result-screen rewards card | 🟡 | Built (`BuildRewardsCard`) but **not shown on victory** (Fix 03); defeat may use later |
-| Persistent profile badge (menu) | ✅ | `UI/ProfileBadge.cs` |
-| Shop API (`TrySpendCoins`/`UnlockCharacter`) | ✅ (API only) | `ProfileManager.cs` |
-| Gems currency + spend API | ⬜ | Spec: [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md) |
-| Hourly / daily login rewards | ⬜ | Spec: [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md) |
-| Level unlock table (arena/feature gates) | ⬜ | Spec: [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md) |
+| Level-up coin bonus (50 × level) | ✅ | `ProfileManager.LevelUpCoins` — hard-coded (not in RemoteConfig). Routed through `AddCoins` since 2026-11-14, so `currency_earned` fires correctly (was previously bypassing it — see [DECISIONS.md](DECISIONS.md)) |
+| Level-up modal | ✅ | `UI/LevelUpModal.cs` (self-bootstrapping) |
+| Local persistence (atomic JSON) | ✅ | `Progression/LocalProfileStore.cs` — plaintext, client-trusted (see [DECISIONS.md](DECISIONS.md)) |
+| Result-screen rewards card | ✅ | Prefab `RewardsStrip` (with xp icon) shown on **victory and defeat** (defeat muted at 0.7 alpha, spec 08) — `UIManager.BuildPrefabResultPanel` (2026-07-25) |
+| Persistent profile badge (menu) | ✅ | `UI/ProfileBadge.cs` — ★ level · gems · coins. **XP track is hidden at runtime** (read as a stray dash; spec 11 also specifies no XP bar) |
+| Gems wallet + earn/spend API | ✅ | `PlayerProfile.gems`, `ProfileManager.AddGems`/`TrySpendGems`, badge display |
+| Gem **sinks** | ⬜ | None exist — gems are currently a dead balance. Approved sinks: FEATURES §2.2 |
+| Hourly / 12h login rewards | ✅ | `ProfileManager.ClaimHourly`/`Claim12h` (100 coins · 600 coins + 5 gems) + `UI/DailyRewardsScreen.cs` + `Screen_LoginRewards` prefab, Main-Menu "FREE COINS" chip entry. WATCH AD double-reward deferred until ads (P3) |
+| Coin sinks | 🟡 | **One** — Soldier unlock, 500 coins @ LV5 (`UI/RuntimeCharacterSelect.cs`). Economy has no other spend path |
+| Economy values in RemoteConfig | 🟡 | Match coins/XP only. Chest, level-up and unlock values are C# `const` — **not tunable** (FEATURES §10.1) |
+| `currency_type` param on economy events | ⬜ | Coin and gem flows are indistinguishable in analytics (FEATURES §11) |
+| Roster (6 archers + upgrades) | ⬜ | Approved, not built — FEATURES §3 |
+| **Archer cards** (collect to unlock + upgrade, CL parity) | ⬜ | Approved, not built — FEATURES §3.2–3.4. Third economy resource; per-archer counts, sized for the whole catalogue |
+| Tours (8, level-gated, coin multipliers) | ⬜ | Approved design, not built — FEATURES §4 |
+| Reward chests (4 slots, timers, gem skip, **card drops**) | ⬜ | Approved, not built — FEATURES §6.2 |
+| Shop / daily deals | ⬜ | Approved design, not built — FEATURES §7 |
+| Level cap + XP overflow → coins | ⬜ | Approved (cap 50), not built. Code is **uncapped** today |
+| Save schema v2 migration | ⬜ | `schemaVersion` still reads `1` though gems + claim timestamps shipped (FEATURES §14.2) |
 | FTUE / tutorial | ⬜ | — (P2 remaining) |
 | Cloud save backend | 🟡 | `CloudProfileStore.cs` (seam, behind `CLOUD_SAVE_ENABLED`) |
 
 ### Monetization / Meta / Store (P3–P5)
+
+> **Nothing here is built.** As of 2026-08-02 the IAP ladder, rewarded-ad placements/caps,
+> interstitial policy and challenge rewards are **specced as a proposal awaiting sign-off**
+> ([FEATURES_COINS_GEMS_LEVEL.md §8](FEATURES_COINS_GEMS_LEVEL.md)). Still genuinely undecided:
+> mediation partner, revenue targets, receipt validation, age rating. **Server-authoritative
+> balances must land before any of it ships** — see [DECISIONS.md](DECISIONS.md).
+
 | Feature | Status |
 |---|---|
-| Ads (rewarded/interstitial/banner) | ⬜ |
-| IAP (remove-ads, currency packs) | ⬜ |
-| Shop UI, daily rewards, quests, battle pass | ⬜ |
+| Ads (rewarded/interstitial) | ⬜ — **placements, caps and interstitial policy now specced** (FEATURES §8.3–8.4) awaiting sign-off. `interstitial_frequency` / `rewarded_coins` are pre-seeded defaults read by **no code** |
+| IAP (gem ladder, starter bundle, rotating offers) | ⬜ — **6-tier gem ladder + starter bundle + daily rotating offer specced** (FEATURES §8.2) awaiting sign-off. Money buys gems only; **no remove-ads SKU**, matching CL (see DECISIONS.md) |
+| Server-authoritative balances (required before IAP) | ⬜ |
+| Chest odds disclosure decision | ⬜ — chests use published % odds; compliance call unresolved |
+| Challenges + achievements (currency faucets) | ⬜ — specced, FEATURES §8.4 |
+| Shop UI, battle pass | ⬜ |
 | Leaderboards / ranked ELO / friends | ⬜ |
 | App icons, signing, target SDK 34+ | ⬜ |
 | Object pooling, sprite atlasing | ⬜ |
@@ -129,27 +157,31 @@ phased so each stage is independently shippable.
 |---|---|---|
 | URP post-processing (bloom/vignette/grade) | ⬜ | code-side, quick win |
 | Sprite-based UI kit (9-slice, icons, fonts) | 🟡 | shapes/gradients/icons in Resources/UI/; UIArtProvider wired; procedural screens use them |
+| Wave A–E asset placement across all screens | ✅ | 2026-07-25 pass: star/spinner/sound/globe/play/home/xp/retry/back/wind_arrow all wired; see `ART_ASSET_PROMPTS.md` "Placement pass" |
+| HUD player portraits (AvatarSlot art) | ⬜ | only remaining art asset — `ART_ASSET_PROMPTS.md` row F1 |
 | VFX systems (trails, impacts, charge glow) | 🟡 | partial: shake, confetti, PostFXTriggers; + procedural fire recoil & get-hit flinch (`ArcherSpriteController` impulse system) |
 | Screen/UI juice (eased transitions, count-ups) | 🟡 | partial: UITween, ButtonAnimator |
 | Professional character art/animation | ⬜ | needs artist / asset pack |
 | Environment & background art | 🟡 | sky gradient done; mountain layers exist but unwired in Main Menu |
-| Per-scene design spec alignment | 🟡 | Main Menu, Defeat, Victory ~98%; HUD/lobby/etc. in §13 |
+| Per-scene design spec alignment | 🟡 | Main Menu ~98%; **Victory/Defeat duel-card rebuild (two `DuelCard`s + 280×190 score medal, `designs/specs/08_results.md`)** — `UIPrefabKitBuilder.BuildDuelCard()` + `UIManager.BindDuelCard()`. Prefab kit rebuilt and **Defeat screen verified in Play mode 2026-11-27** (two completed Practice matches, both lost 0–5; cards, medal, rewards strip and buttons render; a stray dark band from `ResultCard/Shadow` was found and fixed). **Victory screen still not seen** (no win achieved) — same prefab builder, so likely fine, but unverified; HUD/lobby/etc. in §13 |
 
 ---
 
 ## 4. Game Rules
 
 ### Match flow
-1. From the **Main Menu**: pick **Play Online** or **Practice** (+ difficulty); optional
-   character select; then the **GameArena** scene loads.
-2. `GameArenaBootstrap` builds the background, arena platforms, spawn points, then spawns
+1. From the **Main Menu**: tap **PLAY** (character comes from Settings). Matchmaking
+   searches for a human for up to **10 seconds**.
+2. Human found → brief “Matched!” → `GameArena` (Online). No human / connect fail →
+   settle on a bot roster identity → `GameArena` as Practice + Normal AI (disguised).
+3. `GameArenaBootstrap` builds the background, arena platforms, spawn points, then spawns
    the two archers and shows the HUD.
-3. Players duel. Each kill scores a point for the shooter.
-4. After each kill (not match-ending): **2-second** delay, then respawn. **Online** also
+4. Players duel. Each kill scores a point for the shooter.
+5. After each kill (not match-ending): **2-second** delay, then respawn. **Online** also
    rebuilds the arena from a master-broadcast seed so both clients match.
-5. **Win condition:** first to **`score_to_win` (default 5)** kills. Result screen shows,
+6. **Win condition:** first to **`score_to_win` (default 5)** kills. Result screen shows,
    touch input disabled, room closed (online).
-6. Online **time-up** path: higher score wins, equal = draw.
+7. Online **time-up** path: higher score wins, equal = draw.
 
 ### Combat rules
 - **Health:** 100 per archer.
@@ -162,6 +194,7 @@ phased so each stage is independently shippable.
 
 ### Controls
 - **Tap & hold** anywhere (except top ~12% HUD strip) to charge; **release** to fire.
+- Or hold the bottom-left round **FireBtn** — the same gesture with a visible thumb target.
 - Aim is **not** dragged — the bow **sways automatically**; timing the release is the skill.
 - Editor-only keyboard fallback: hold **Space** to charge, arrow keys nudge angle.
 
@@ -208,24 +241,28 @@ wind on arrow     = AddForce(right · windForce · fixedDeltaTime, Force)  // ev
 ```
 
 ### AI ballistic solver (`AIController`)
-Solves the launch angle θ to hit (dx, dy) at speed v under gravity g:
+Brute-force search — for each candidate launch angle θ in the bow's **[5°, 80°]** range (step
+Easy 2° / Normal 1° / Hard 0.5°) it simulates the arrow (200 steps of 0.02 s) under gravity and
+wind and scores the closest approach to the target's sprite centre:
 ```
-disc      = v⁴ − g·(g·dx² + 2·dy·v²)          // no solution if disc < 0
-lowAngle  = atan2(v² − √disc, g·dx)           // flatter shot (preferred)
-highAngle = atan2(v² + √disc, g·dx)           // lob
-// pick the first of {low, high} within the bow's [5°, 85°] range
-AI gravity = 9.81 · 1.2 ;  speed = force / 0.5
+AI gravity  = |Physics2D.gravity.y| · 1.2          // WindSystem rolls 0.5–1.5× per round
+speed(r)    = Lerp(minLaunchForce, maxLaunchForce, r) / arrowMass     // 6 … 18 m/s
+cover check = arc that hits a Ground-layer collider before closest approach → error + 100
 ```
-- Search: ramps charge ratio **0.45 → 1.0** in 0.05 steps, takes first feasible shot.
-- Target directly behind (dx ≤ 0.05) → fixed **80° lob**.
-- Hold time = `chosenRatio · maxChargeTime + 0.05 s`. Aims at target torso (+0.4 y).
-
-**Difficulty modifiers** (accuracy/reaction, *not* damage):
-| Difficulty | Reaction (s) | Aim noise | Charge noise |
+- **Pass 1 — full power** (r = 1). If the best error is ≤ **0.6** the shot is taken at full power.
+- **Pass 2 — weaker charge.** Otherwise it also scans r = 0.9 → 0.1 (step 0.1) and keeps the
+  **lowest-error** (power, angle) overall. Needed because at full power some rounds have no
+  solution (low gravity + target below the muzzle + centre pillar → every clearing arc overshoots);
+  see [DECISIONS.md](DECISIONS.md) "AI falls back to weaker charges".
+- Shot accepted if best error ≤ **1.6**; else analytical range-equation fallback (full power),
+  else aim straight at the target.
+- Hold time = `r · maxChargeTime` (full power holds `maxChargeTime + 0.1 s`). Hard has a 15 %
+  chance of a quick follow-up arrow.**Difficulty modifiers** (accuracy/reaction, *not* damage):
+| Difficulty | Reaction (s) | Aim noise | Charge noise (weak shots only) |
 |---|---|---|---|
-| Easy | 1.6 – 3.0 | ±12° | −0.20 … +0.10 |
-| Normal | 1.0 – 2.2 | ±5° | −0.08 … +0.05 |
-| Hard | 0.6 – 1.4 | ±1.5° | −0.03 … +0.02 |
+| Easy | 1.9 – 3.2 | ±17° | −0.15 … +0.08 |
+| Normal | 1.1 – 2.0 | ±7° | −0.05 … +0.03 |
+| Hard | 0.7 – 1.3 | ±2.5° | −0.01 … +0.01 |
 
 ### Ragdoll (`Ragdoll2D`)
 ```
@@ -236,15 +273,31 @@ impact:   force applied to the limb nearest the hit point
 ```
 
 ### Progression & economy
+
+Design rules: [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md). Shipped formulas:
+
 ```
 match reward coins = coins_per_match (10) + (won ? coins_per_win (25) : 0)
 match reward xp    = xp_per_match  (20) + (won ? xp_per_win  (50) : 0)
 XpToAdvance(level) = 100 + (level − 1) · 50      // 100,150,200,…  (starts at level 1)
 AddXp rolls over multiple levels in one grant.
+level-up coin bonus = 50 · newLevel                 // hard-coded, granted inside AddXp
+hourly chest        = 100 coins,  60 min cooldown   // hard-coded const
+12-hour chest       = 600 coins + 5 gems, 12 h cooldown  // hard-coded const
+Soldier unlock      = 500 coins, requires level 5   // hard-coded const
 Lifetime stats count the LOCAL player's kills only.
 minimum account level = 1
 maximum account level = uncapped in current code; no "MAX" UI until max_account_level is approved/implemented
 ```
+
+Cooldowns are **wall-clock from the last claim**, stored as UTC ticks — not calendar-day
+based, so there is no midnight reset and no login streak. A never-claimed reward
+(`lastClaimTicks == 0`) is available immediately.
+
+All currency changes must route through `ProfileManager.AddCoins` / `TrySpendCoins` /
+`AddGems` / `TrySpendGems` with a `reason` string. `TrySpend*` returns `false` and changes
+nothing when unaffordable. **Known violation:** the level-up bonus writes `Profile.coins`
+directly, so it emits no `currency_earned` event.
 
 ---
 
@@ -290,8 +343,23 @@ in `Analytics/RemoteConfig.cs`.
 | `coins_per_win` | 25 | match reward |
 | `xp_per_match` | 20 | match reward |
 | `xp_per_win` | 50 | match reward |
-| `interstitial_frequency` | 2 | reserved (P3) |
-| `rewarded_coins` | 50 | reserved (P3) |
+| `interstitial_frequency` | 2 | **read by nothing** — pre-seeded for P3; unit/placement undefined |
+| `rewarded_coins` | 50 | **read by nothing** — pre-seeded for P3 |
+
+### Shipped economy values that are NOT tunable
+
+These are C# `const` and need a rebuild to change — notable because chests are the game's
+**largest coin faucet** (~1,200/day vs ~650 from matches at 20 matches/day):
+
+| Value | Amount | Where |
+|---|---|---|
+| Hourly chest coins | 100 | `ProfileManager.HourlyRewardCoins` |
+| 12h chest coins | 600 | `ProfileManager.TwelveHourRewardCoins` |
+| 12h chest gems | 5 | `ProfileManager.TwelveHourRewardGems` |
+| Level-up coin bonus | 50 × level | `ProfileManager.LevelUpCoins` |
+| Soldier unlock cost / level | 500 / LV5 | `RuntimeCharacterSelect.SoldierUnlockCost`, `.SoldierUnlockLevel` |
+
+Keys planned to replace them: [FEATURES_COINS_GEMS_LEVEL.md §10.2](FEATURES_COINS_GEMS_LEVEL.md).
 
 ---
 
@@ -309,17 +377,46 @@ Names in `Analytics/GameEvents.cs`. Every event also carries user properties
 | `kill` | each scored kill | `shooter_slot`, `victim_slot`, `p1_score`, `p2_score` |
 | `match_end` | match decided / time-up | `winner_slot`, `local_won`, `kills`, `duration_sec` |
 | `currency_earned` / `currency_spent` | economy change | `amount`, `balance`, `reason` |
+| `match_end_reward` | after `GrantMatchRewards` | `mode`, `local_won`, `coins`, `xp` |
 | `level_up` | level advance | `level` |
 | `app_error` | logged error/exception | `error_type`, `message` |
+
+**Known economy-reporting gaps** (detail in [FEATURES_COINS_GEMS_LEVEL.md §11](FEATURES_COINS_GEMS_LEVEL.md)):
+
+- `currency_earned`/`currency_spent` carry no `currency_type`, so **coin and gem flows are
+  indistinguishable** in reporting.
+- No `gems` user property — gem balance cannot be used for segmentation.
+- Level-up coins emit **no earn event at all** (they bypass `AddCoins`).
 
 ---
 
 ## 9. What's NOT Implemented (gaps)
 
 - **Onboarding/FTUE** — no first-time tutorial (P2 remaining; highest D1-retention item).
-- **Cloud save / accounts** — local only; `CloudProfileStore` is a documented seam.
-- **Monetization** — no ads, no IAP (P3).
-- **Meta/retention** — no shop UI, daily rewards, quests, battle pass, leaderboards (P4).
+- **Cloud save / accounts** — local only; `CloudProfileStore` is a documented seam. Balances
+  are plaintext JSON on the device and trivially editable — accepted for now, but this must
+  close before IAP ships (see [DECISIONS.md](DECISIONS.md)).
+- **Economy spend side** — the earn half is built, the spend half is not. Exactly **one** coin
+  sink exists (Soldier, 500) and **zero** gem sinks, against ~2,250 coins/day of income. The
+  approved fix (roster, tours, chests, shop) is in [FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md).
+- **Monetization** — no ads, no IAP, and **no decisions**: no SKUs, price points, ad
+  placements, mediation partner or revenue targets (P3).
+- **Meta/retention** — hourly/12h chests ship; no shop UI, quests, battle pass or
+  leaderboards (P4).
+- **Match stall — root cause found and fixed 2026-11-27.** Not a hang: the AI kept firing (every ~3 s,
+  `timeScale` 1) but its solver could not produce a shot that lands. Two modes, both worst in
+  low-gravity rounds: (1) at full power *no* arc clears the centre pillar and still reaches a
+  target below the muzzle (best error ~3.1 at the 5° floor, AI fired the same flat shot into the
+  pillar forever); (2) the solver accepted a full-power arc with error 0.8–1.1 (threshold was 1.6,
+  but the target capsule is ~0.4×1.5) and repeated that miss 25+ times. Fix: when the best
+  full-power error is > 0.6, also search weaker charges and keep the lowest error (see §5). With
+  gravity forced to its minimum, matches finished 0–5 in 45–150 s with 1–4 shots per kill; ~5
+  normal-gravity matches also completed. A human who shoots back could always win these rounds —
+  the stall only showed up when the player stood idle. Earlier reports (`designs/UI_AUDIT.md` §1.5)
+  of a frozen match are consistent with this, but were not instrumented.
+- **REMATCH does not rematch** — `UIManager.OnRematchPressed` calls `ReturnToMenu()`, identical to
+  MAIN MENU. Seen 2026-11-27; not fixed (needs a product call on whether Rematch should
+  restart the arena or re-queue).
 - **Store readiness** — app launcher icon + adaptive icon now generated and assigned, and
   package id set to `com.stickarcher.battle` (`Tools ▸ Branding ▸ Generate Icon + Logo`,
   `Assets/Editor/BrandingSetup.cs`). Still missing: signing keystore, target SDK 34+ (P0).
@@ -341,8 +438,9 @@ Names in `Analytics/GameEvents.cs`. Every event also carries user properties
 2. **Funnel** — press Play, watch the Console:
    `session_start` → `match_start { mode=practice … }` → `kill { … }` per score →
    `match_end { … duration_sec=N }` → `currency_earned { amount=… }`.
-3. **Progression** — finish a Practice match: the **result screen rewards card** shows
-   `+N coins`, level, and the XP bar; the **main-menu badge** reflects the new total.
+3. **Progression** — finish a Practice match: the **RewardsStrip** on the result screen shows
+   `+N coins` and `+N XP` (on victory *and* defeat); the **main-menu badge** reflects the new
+   coin and gem totals. On a level-up, `LevelUpModal` appears with the `50 × level` bonus.
 4. **Persistence** — relaunch the app: coins/level persist (`profile.json` in
    `Application.persistentDataPath`).
 5. **Remote config** — temporarily edit `score_to_win` default in `RemoteConfig.cs` and
@@ -374,11 +472,15 @@ Names in `Analytics/GameEvents.cs`. Every event also carries user properties
 > quality a first-class workstream. **Status: documented, not started.**
 
 ### Current visual state (honest baseline — updated 2026-06-08)
-- **UI:** Main Menu, Victory, and Defeat screens ~98% aligned to SVG specs (Fix 01–03).
+- **UI:** Main Menu ~98% aligned to its SVG spec (Fix 01–03). Victory/Defeat were ~98% until
+  boards 08/09 were redesigned on 2026-08-05 (duel cards); the build now trails them — see §3.
   Runtime HUD still uses procedural rects; sprite kit partially wired via `UIArtProvider`.
 - **Characters:** 4 sprites each (idle/charge/fire/ragdoll) + procedural breathing/lean; no
   skeletal animation. (`ArcherSpriteController`)
-- **Environment:** layered parallax backgrounds + Kenney platform tiles. (`ArenaBackground`, `ArenaGenerator`)
+- **Environment:** one painted plate, `UI/Backgrounds/menu_bg`, shared with the main menu (fixed,
+  not random — see `DECISIONS.md`);
+  platforms/pillar/crates use painted `Platforms/*` art, the ground collider is deliberately
+  unpainted. (`ArenaBackground`, `ArenaGenerator` — Kenney tiles deleted 2026-07-28)
 - **Juice/VFX present but partial:** camera shake, confetti, PostFXTriggers, UITween — inconsistent on HUD/lobby screens.
 
 ### Target ("production-grade") definition
@@ -454,7 +556,8 @@ transitions; and professionally drawn/animated characters and backgrounds.
 
 ### 01 · Main Menu (`designs/01_main_menu.svg`)
 
-**How built:** `VisualOverhaul_v12.cs` + runtime `MainMenuController.cs` (button wiring, ProfileBadge mount).
+**How built:** `VisualOverhaul_v12.cs` + runtime `MainMenuController.cs` (button wiring, ProfileBadge mount, `CLChromePolish`).  
+**Chrome note:** CTA plates come from `Art/UI/Chrome/btn_shell_*` (4:1). Rebuilding the prefab kit does **not** update this scene — re-run **Design Sync / 4**.
 
 | Element | Design | Current | Status |
 |---|---|---|---|
@@ -462,8 +565,8 @@ transitions; and professionally drawn/animated characters and backgrounds.
 | "STICK ARCHER" title | Gold vertex gradient (#FFF3A0→#E6B800), outline #3A2200, bob animation | ✅ Implemented | ✅ |
 | "BATTLE OF THE BOWS" subtitle | 28px, letter-spacing 12, mid-white | ✅ Implemented | ✅ |
 | Decorative ornament `> • <` | Gold, below subtitle | ✅ Implemented | ✅ |
-| PLAY ONLINE button | pill_128 shape, `btn_primary` gradient, globe icon 56×56 | ✅ Implemented | ✅ |
-| VS COMPUTER button | pill_128 shape, `btn_success` gradient, robot icon 56×56 | ✅ Implemented | ✅ |
+| PLAY ONLINE button | Wave E `btn_shell_primary` Simple on `Btn` at **640×160** (4:1) | ✅ v12 + Simple fix (2026-07-25) | ✅ |
+| VS COMPUTER button | Wave E `btn_shell_success` Simple on `Btn` at **640×160** | ✅ | ✅ |
 | Gear button (top-right) | circle_128 bg, gear icon | ✅ Implemented | ✅ |
 | Footer text (version / copyright) | Both sides, dim white | ✅ Implemented | ✅ |
 | **Far mountain silhouette** | `bg_mountains_far.png`, bottom-anchored, #1A2440 @ 85% alpha | Asset exists, never added to Canvas | ❌ |
@@ -544,8 +647,9 @@ transitions; and professionally drawn/animated characters and backgrounds.
 |---|---|---|---|
 | P1/P2 score badge (gold circle) | circle_128, gold, score text inside | ✅ `circle_128` sprite applied | ✅ |
 | Health bars | pill_bar shape, gradient fill | Shape applied; gradient fill = computed color | 🟡 |
-| Charge meter | pill_bar container, green→red gradient fill | pill_bar shape applied; fill = ChargeMeterUI gradient | ✅ |
-| Wind badge | pill_128 shape, WIND label + arrow + value | ✅ pill_128 applied | ✅ |
+| Charge meter | painted `hud_shell_charge`, green→red fill | 520×140 in the **bottom-right** corner since 2026-08-05; fill = ChargeMeterUI gradient on `pill_bar` | ✅ |
+| Fire button | Round gold-ring button, bottom-left, hold to draw | ✅ `FireBtn` → `HudFireButton` → `TouchControls.SetHoldFromButton`; built at runtime by `GameUISetup.EnsureFireButton` | ✅ |
+| Wind badge | ~~pill_128 shape, WIND label + arrow + value~~ | **Removed from the HUD 2026-08-05** — `HUD_WindBadge.prefab` still exists but is not placed; wind still affects arrows with no readout | n/a |
 | Pause button | Circle top-center | ✅ 96×96, positioned | ✅ |
 | "RELEASE TO FIRE" label | Appears at charge ≥ 50% | ✅ Implemented | ✅ |
 | "MAX!" label | Appears at 100% charge, red pulse | ✅ Implemented | ✅ |
@@ -600,6 +704,8 @@ transitions; and professionally drawn/animated characters and backgrounds.
 
 **How built:** Fully runtime — `UIManager.BuildRuntimeResultPanel()` + `StyleResultButton()`.
 
+> ⚠️ **The two tables below are a stale element-by-element audit.** They predate both the prefab-kit rebuild (`BuildPrefabResultPanel`) and the **2026-08-05 duel-card redesign** of boards 08/09 — the "Design" column describes a version of the boards that no longer exists (single-column, 960×240 score strip, 200pt title). The current target is two `DuelCard`s facing each other with a 280×190 score medal between them; read [`designs/specs/08_results.md`](../designs/specs/08_results.md) instead. Headline gap is in §3 and the Gap Summary below.
+
 #### Victory
 | Element | Design | Current | Status |
 |---|---|---|---|
@@ -646,8 +752,8 @@ transitions; and professionally drawn/animated characters and backgrounds.
 | Screen | Design match % | Biggest remaining gap | Effort |
 |---|---|---|---|
 | Main Menu | ~98% | Minor spacing/QA | S |
-| Defeat screen | ~98% | Minor spacing/QA | S |
-| Victory screen | ~98% | Minor spacing/QA | S |
+| Defeat screen | ~40% | Duel-card redesign 2026-08-05: two `DuelCard`s + 280×190 score medal, 120pt title | M |
+| Victory screen | ~40% | Same redesign, plus the rewarded-ad row is still a proposal | M |
 | Game HUD | ~85% | Health bar gradient fill (Fix 04) | S |
 | Round transition | ~40% | Wipe color, number styling | M |
 | Pause menu | ~65% | Icons, gold accent bar | M |

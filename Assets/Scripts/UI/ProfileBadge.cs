@@ -6,40 +6,151 @@ using StickArcher.Progression;
 namespace StickArcher.UI
 {
     /// <summary>
-    /// Top-left profile header: level + XP bar + coins.
-    /// Baked into MainMenu by VisualOverhaul_v12; falls back to self-build if missing.
-    /// Layout matches designs/01_main_menu.svg (440×104 pill at 40,40).
+    /// Top-corner profile header: level + gems + coins.
+    /// Main menu parks this top-right (with FREE COINS under it); other meta screens may
+    /// keep a top-left or top-right slot via ProfileBadgeSlot anchors.
     /// </summary>
     public class ProfileBadge : MonoBehaviour
     {
         TextMeshProUGUI _levelText;
         TextMeshProUGUI _coinsText;
+        TextMeshProUGUI _gemsText;
         RectTransform _xpFill;
-        const float BadgeWidth = 440f;
-        const float BadgeHeight = 104f;
-        const float LevelX = 28f;
-        const float LevelY = 8f;
-        const float BarX = 28f;
-        const float BarY = 62f;
-        const float XpBarWidth = 205f;
-        const float CoinRightPad = 24f;
+        // Wide enough for LV + gems + coins inside the capsule. The pad must clear the
+        // rounded cap, which the shell draws at half the pill height (44px at 88 tall).
+        const float BadgeWidth = 600f;
+        const float BadgeHeight = 88f;
+        const float ContentPadX = 56f;
+        const float MedallionSize = 32f;
+        const float LevelGap = 14f;
+        // Value column sized for ~4 digits at 26pt; anything wider just leaves the numbers
+        // stranded from the pill's right edge.
+        const float CurrencyColumnWidth = 64f;
+        const float CurrencyIconGap = 10f;
+        const float CurrencyBlockWidth = MedallionSize + CurrencyIconGap + CurrencyColumnWidth;
+        const float CurrencyGap = 26f;
+        const float CornerInset = 40f;
 
-        float _xpBarWidth = XpBarWidth;
+        float _xpBarWidth = 140f;
+        bool _forceTopRight;
 
-        static readonly Color PillBg = new Color(0.102f, 0.122f, 0.200f, 0.34f);
+        static readonly Color PillBg = new Color(0.08f, 0.10f, 0.18f, 0.96f);
+
+        /// <summary>Anchor the badge pill to the top-right (main menu). Safe to call after Start.</summary>
+        public void PlaceTopRight()
+        {
+            _forceTopRight = true;
+            var rootRT = transform as RectTransform;
+            if (rootRT != null)
+            {
+                rootRT.anchorMin = rootRT.anchorMax = new Vector2(1f, 1f);
+                rootRT.pivot = new Vector2(1f, 1f);
+                rootRT.anchoredPosition = Vector2.zero;
+                rootRT.sizeDelta = Vector2.zero;
+            }
+
+            var pill = transform.Find("ProfilePill");
+            if (pill != null)
+                ApplyCornerToPill(pill.GetComponent<RectTransform>(), topRight: true);
+        }
+
+        bool PreferTopRight()
+        {
+            if (_forceTopRight) return true;
+            var self = transform as RectTransform;
+            if (self != null && self.anchorMin.x >= 0.99f && self.anchorMax.x >= 0.99f)
+                return true;
+            var parent = transform.parent as RectTransform;
+            return parent != null && parent.anchorMin.x >= 0.99f && parent.anchorMax.x >= 0.99f;
+        }
+
+        static void ApplyCornerToPill(RectTransform pillRT, bool topRight)
+        {
+            if (pillRT == null) return;
+            if (topRight)
+            {
+                pillRT.anchorMin = pillRT.anchorMax = new Vector2(1f, 1f);
+                pillRT.pivot = new Vector2(1f, 1f);
+                pillRT.anchoredPosition = new Vector2(-CornerInset, -CornerInset);
+            }
+            else
+            {
+                pillRT.anchorMin = pillRT.anchorMax = new Vector2(0f, 1f);
+                pillRT.pivot = new Vector2(0f, 1f);
+                pillRT.anchoredPosition = new Vector2(CornerInset, -CornerInset);
+            }
+            pillRT.sizeDelta = new Vector2(BadgeWidth, BadgeHeight);
+        }
 
         void Start()
         {
             if (!TryWireExisting())
                 Build();
+            else
+                EnsureGemsBlockIfMissing();
+
+            EnsureLevelIconIfMissing();
 
             var pill = transform.Find("ProfilePill");
             if (pill != null)
+            {
+                // Size first: the capsule shell's slice borders are derived from the pill's
+                // final height, so the rect has to be settled before the chrome goes on.
                 NormalizeLayout(pill);
+                ApplyProfilePillChrome(pill);
+            }
 
             Refresh(ProfileManager.Instance?.Profile);
             if (ProfileManager.Instance != null)
                 ProfileManager.Instance.OnProfileChanged += Refresh;
+            else
+                StartCoroutine(RefreshWhenReady());
+        }
+
+        System.Collections.IEnumerator RefreshWhenReady()
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                yield return null;
+                if (ProfileManager.Instance == null) continue;
+                ProfileManager.Instance.OnProfileChanged -= Refresh;
+                ProfileManager.Instance.OnProfileChanged += Refresh;
+                Refresh(ProfileManager.Instance.Profile);
+                yield break;
+            }
+        }
+
+        static void ApplyProfilePillChrome(Transform pill)
+        {
+            if (pill == null) return;
+            var img = pill.GetComponent<Image>();
+            if (img == null) return;
+
+            // NEVER use hud_shell_profile here — it's a 1920×1080 plate with a near-square
+            // capsule. Sliced/Simple both leave LV/coins floating outside the visible navy.
+            // hud_shell_pill is a real wide capsule with 9-slice borders.
+            Sprite shell = UIArtProvider.HudPillShell;
+            if (shell != null)
+            {
+                UIArtProvider.ApplyCapsuleShell(img, shell, BadgeHeight);
+            }
+            else
+            {
+                UIArtProvider.ApplySliced(img, UIArtProvider.Rounded32);
+                img.color = PillBg;
+                img.preserveAspect = false;
+            }
+
+            string[] hide = { "Border", "Highlight", "GoldRim", "AmbientShadow", "Shadow" };
+            for (int i = 0; i < pill.childCount; i++)
+            {
+                var c = pill.GetChild(i);
+                for (int k = 0; k < hide.Length; k++)
+                {
+                    if (c.name == hide[k])
+                        c.gameObject.SetActive(false);
+                }
+            }
         }
 
         void OnDestroy()
@@ -52,7 +163,8 @@ namespace StickArcher.UI
         {
             if (p == null) return;
             if (_levelText != null) _levelText.text = $"LV {p.level}";
-            if (_coinsText != null) _coinsText.text = $"{p.coins:N0}";
+            if (_coinsText != null) _coinsText.text = FormatCurrency(p.coins);
+            if (_gemsText != null) _gemsText.text = FormatCurrency(p.gems);
             if (_xpFill != null)
             {
                 int needed = ProfileManager.Instance != null ? ProfileManager.Instance.XpForNextLevel() : 1;
@@ -60,6 +172,31 @@ namespace StickArcher.UI
                 float w = _xpBarWidth * frac;
                 _xpFill.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(w, 0f));
             }
+        }
+
+        /// <summary>
+        /// Keeps balances inside the fixed-width currency column (sized for ~4 digits):
+        /// exact below 10,000, then abbreviated ("12.3K", "1.2M"). Truncates rather than
+        /// rounds so the badge never shows more than the player actually has.
+        /// </summary>
+        static string FormatCurrency(long value)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (value < 10000) return value.ToString("N0", inv);
+            if (value < 1000000) return Abbreviate(value, 1000, "K", inv);
+            if (value < 1000000000) return Abbreviate(value, 1000000, "M", inv);
+            return Abbreviate(value, 1000000000, "B", inv);
+        }
+
+        static string Abbreviate(long value, long unit, string suffix, System.IFormatProvider inv)
+        {
+            long whole = value / unit;
+            // One decimal only while it fits ("12.3K"); "123K" and up drop it.
+            if (whole >= 100) return whole.ToString(inv) + suffix;
+            long tenth = value % unit * 10 / unit;
+            return tenth == 0
+                ? whole.ToString(inv) + suffix
+                : whole.ToString(inv) + "." + tenth.ToString(inv) + suffix;
         }
 
         bool TryWireExisting()
@@ -71,233 +208,281 @@ namespace StickArcher.UI
             _coinsText = pill.Find("CoinsBlock/CoinsColumn/Coins")?.GetComponent<TextMeshProUGUI>();
             if (_coinsText == null)
                 _coinsText = pill.Find("Coins")?.GetComponent<TextMeshProUGUI>();
+            WireGemsText(pill);
             _xpFill = pill.Find("XpBarBG/XpFill")?.GetComponent<RectTransform>();
             var barRT = pill.Find("XpBarBG")?.GetComponent<RectTransform>();
             if (barRT != null) _xpBarWidth = barRT.sizeDelta.x;
-            return _levelText != null && _coinsText != null && _xpFill != null;
+            return _levelText != null && _coinsText != null;
+        }
+
+        void WireGemsText(Transform pill)
+        {
+            _gemsText = pill.Find("GemsBlock/GemsColumn/Gems")?.GetComponent<TextMeshProUGUI>();
+            if (_gemsText == null)
+                _gemsText = pill.Find("Gems")?.GetComponent<TextMeshProUGUI>();
+        }
+
+        void EnsureGemsBlockIfMissing()
+        {
+            var pill = transform.Find("ProfilePill");
+            if (pill == null || pill.Find("GemsBlock") != null) return;
+
+            BuildRuntimeCurrencyBlock(pill, "GemsBlock",
+                -(ContentPadX + CurrencyBlockWidth + CurrencyGap),
+                "Gems", "GEMS", UIArtProvider.IconGem, Color.white, UIDesignSystem.GemLight,
+                out _gemsText);
+            WireGemsText(pill);
+        }
+
+        void EnsureLevelIconIfMissing()
+        {
+            var pill = transform.Find("ProfilePill");
+            if (pill == null || pill.Find("LevelIcon") != null) return;
+
+            Sprite star = UIArtProvider.IconStar;
+            if (star == null) return;
+
+            var icon = AddImage(pill, "LevelIcon", Color.white);
+            icon.sprite = star;
+            icon.preserveAspect = true;
         }
 
         void NormalizeLayout(Transform pill)
         {
             RectTransform pillRT = pill.GetComponent<RectTransform>();
             if (pillRT != null)
+                ApplyCornerToPill(pillRT, PreferTopRight());
+
+            // Hide XP track — it was reading as a stray yellow dash under LV and fought the shell.
+            var xp = pill.Find("XpBarBG");
+            if (xp != null) xp.gameObject.SetActive(false);
+
+            // Single centered row: [★] [LV] …… [gem 0] [coin 0] — clear gaps, all inside pad.
+            var levelIcon = pill.Find("LevelIcon");
+            if (levelIcon != null)
             {
-                pillRT.sizeDelta = new Vector2(BadgeWidth, BadgeHeight);
+                var irt = levelIcon.GetComponent<RectTransform>();
+                irt.anchorMin = irt.anchorMax = new Vector2(0f, 0.5f);
+                irt.pivot = new Vector2(0f, 0.5f);
+                irt.anchoredPosition = new Vector2(ContentPadX, 0f);
+                irt.sizeDelta = new Vector2(MedallionSize, MedallionSize);
+                levelIcon.SetAsFirstSibling();
             }
 
             if (_levelText != null)
             {
                 RectTransform levelRT = _levelText.rectTransform;
-                levelRT.anchorMin = levelRT.anchorMax = new Vector2(0f, 1f);
-                levelRT.pivot = new Vector2(0f, 1f);
-                levelRT.anchoredPosition = new Vector2(LevelX, -LevelY);
-                levelRT.sizeDelta = new Vector2(170f, 44f);
-                _levelText.alignment = TextAlignmentOptions.Left;
-                _levelText.fontSize = 36f;
-                _levelText.characterSpacing = 2f;
+                levelRT.anchorMin = levelRT.anchorMax = new Vector2(0f, 0.5f);
+                levelRT.pivot = new Vector2(0f, 0.5f);
+                float lx = ContentPadX + (levelIcon != null ? MedallionSize + LevelGap : 0f);
+                levelRT.anchoredPosition = new Vector2(lx, 0f);
+                levelRT.sizeDelta = new Vector2(110f, 40f);
+                _levelText.alignment = TextAlignmentOptions.MidlineLeft;
+                _levelText.fontSize = 28f;
+                _levelText.characterSpacing = 1f;
                 _levelText.color = UIDesignSystem.Gold;
+                _levelText.enableWordWrapping = false;
+                _levelText.overflowMode = TextOverflowModes.Overflow;
+                _levelText.margin = Vector4.zero;
             }
 
-            Transform bar = pill.Find("XpBarBG");
-            RectTransform barRT = bar != null ? bar.GetComponent<RectTransform>() : null;
-            if (barRT != null)
-            {
-                _xpBarWidth = XpBarWidth;
-                barRT.anchorMin = barRT.anchorMax = new Vector2(0f, 1f);
-                barRT.pivot = new Vector2(0f, 0.5f);
-                barRT.anchoredPosition = new Vector2(BarX, -BarY);
-                barRT.sizeDelta = new Vector2(_xpBarWidth, 12f);
-            }
+            LayoutCurrencyBlock(pill.Find("CoinsBlock"), -ContentPadX);
+            LayoutCurrencyBlock(pill.Find("GemsBlock"),
+                -(ContentPadX + CurrencyBlockWidth + CurrencyGap));
 
-            if (_xpFill != null)
-            {
-                _xpFill.anchorMin = new Vector2(0f, 0f);
-                _xpFill.anchorMax = new Vector2(0f, 1f);
-                _xpFill.pivot = new Vector2(0f, 0.5f);
-                _xpFill.anchoredPosition = Vector2.zero;
-                _xpFill.sizeDelta = new Vector2(_xpFill.sizeDelta.x, 0f);
-            }
+            ApplyHeroIcon(pill.Find("CoinsBlock/CoinIcon") ?? pill.Find("CoinIcon"),
+                UIArtProvider.IconCoin);
+            ApplyHeroIcon(pill.Find("GemsBlock/GemIcon") ?? pill.Find("GemIcon"),
+                UIArtProvider.IconGem);
 
-            Transform coinBlock = pill.Find("CoinsBlock");
-            RectTransform blockRT = coinBlock != null ? coinBlock.GetComponent<RectTransform>() : null;
+            NormalizeCurrencyColumn(pill.Find("CoinsBlock/CoinsColumn"), _coinsText, "CoinsLabel");
+            NormalizeCurrencyColumn(pill.Find("GemsBlock/GemsColumn"), _gemsText, "GemsLabel");
+        }
+
+        void LayoutCurrencyBlock(Transform block, float anchoredX)
+        {
+            if (block == null) return;
+            RectTransform blockRT = block.GetComponent<RectTransform>();
             if (blockRT != null)
             {
                 blockRT.anchorMin = blockRT.anchorMax = new Vector2(1f, 0.5f);
                 blockRT.pivot = new Vector2(1f, 0.5f);
-                blockRT.anchoredPosition = new Vector2(-CoinRightPad, -1f);
-                blockRT.sizeDelta = new Vector2(150f, 54f);
+                blockRT.anchoredPosition = new Vector2(anchoredX, 0f);
+                blockRT.sizeDelta = new Vector2(CurrencyBlockWidth, 48f);
             }
 
-            var row = coinBlock != null ? coinBlock.GetComponent<HorizontalLayoutGroup>() : null;
+            var row = block.GetComponent<HorizontalLayoutGroup>();
             if (row != null)
             {
-                row.childAlignment = TextAnchor.MiddleRight;
-                row.spacing = 12f;
+                row.childAlignment = TextAnchor.MiddleLeft;
+                row.spacing = CurrencyIconGap;
+                row.padding = new RectOffset(0, 0, 0, 0);
                 row.childControlWidth = false;
                 row.childControlHeight = false;
                 row.childForceExpandWidth = false;
                 row.childForceExpandHeight = false;
+                row.reverseArrangement = false;
             }
 
-            Transform coinIcon = coinBlock != null ? coinBlock.Find("CoinIcon") : pill.Find("CoinIcon");
-            RectTransform coinRT = coinIcon != null ? coinIcon.GetComponent<RectTransform>() : null;
-            if (coinRT != null)
-            {
-                coinRT.sizeDelta = new Vector2(22f, 22f);
-                var coinLE = coinIcon.GetComponent<LayoutElement>() ?? coinIcon.gameObject.AddComponent<LayoutElement>();
-                coinLE.preferredWidth = 22f;
-                coinLE.preferredHeight = 22f;
-            }
+            var icon = block.Find("CoinIcon") ?? block.Find("GemIcon");
+            var col = block.Find("CoinsColumn") ?? block.Find("GemsColumn");
+            if (icon != null) icon.SetSiblingIndex(0);
+            if (col != null) col.SetSiblingIndex(1);
+        }
 
-            Transform col = pill.Find("CoinsBlock/CoinsColumn");
+        void NormalizeCurrencyColumn(Transform col, TextMeshProUGUI valueText, string labelChild)
+        {
+            const float colW = CurrencyColumnWidth;
             RectTransform colRT = col != null ? col.GetComponent<RectTransform>() : null;
             if (colRT != null)
             {
-                colRT.sizeDelta = new Vector2(110f, 54f);
+                colRT.sizeDelta = new Vector2(colW, 48f);
                 var colLE = col.GetComponent<LayoutElement>() ?? col.gameObject.AddComponent<LayoutElement>();
-                colLE.preferredWidth = 110f;
-                colLE.preferredHeight = 54f;
+                colLE.preferredWidth = colW;
+                colLE.preferredHeight = 48f;
             }
 
             var vcol = col != null ? col.GetComponent<VerticalLayoutGroup>() : null;
             if (vcol != null)
             {
-                vcol.childAlignment = TextAnchor.UpperRight;
-                vcol.spacing = -2f;
+                vcol.childAlignment = TextAnchor.MiddleLeft;
+                vcol.spacing = 0f;
                 vcol.childControlWidth = false;
                 vcol.childControlHeight = false;
                 vcol.childForceExpandWidth = false;
                 vcol.childForceExpandHeight = false;
             }
 
-            if (_coinsText != null)
+            if (valueText != null)
             {
-                RectTransform coinsRT = _coinsText.rectTransform;
-                coinsRT.sizeDelta = new Vector2(110f, 32f);
-                _coinsText.alignment = TextAlignmentOptions.Right;
-                _coinsText.fontSize = 30f;
-                _coinsText.color = Color.white;
-                // Keep large coin counts (e.g. "12,500") on a single line.
-                _coinsText.enableWordWrapping = false;
-                _coinsText.overflowMode = TextOverflowModes.Overflow;
+                RectTransform coinsRT = valueText.rectTransform;
+                coinsRT.sizeDelta = new Vector2(colW, 36f);
+                valueText.alignment = TextAlignmentOptions.MidlineLeft;
+                valueText.fontSize = 26f;
+                valueText.color = Color.white;
+                valueText.enableWordWrapping = false;
+                valueText.overflowMode = TextOverflowModes.Overflow;
+                valueText.margin = Vector4.zero;
             }
 
-            Transform coinsLabelTransform = col != null ? col.Find("CoinsLabel") : pill.Find("CoinsLabel");
-            TextMeshProUGUI coinsLabel = coinsLabelTransform != null
-                ? coinsLabelTransform.GetComponent<TextMeshProUGUI>()
-                : null;
-            if (coinsLabel != null)
-            {
-                RectTransform labelRT = coinsLabel.rectTransform;
-                labelRT.sizeDelta = new Vector2(110f, 22f);
-                coinsLabel.enableWordWrapping = false;
-                coinsLabel.overflowMode = TextOverflowModes.Overflow;
-                coinsLabel.alignment = TextAlignmentOptions.Right;
-                coinsLabel.fontSize = 15f;
-                coinsLabel.characterSpacing = 4f;
-                coinsLabel.color = new Color(1f, 1f, 1f, 0.55f);
-            }
+            Transform labelTransform = col != null ? col.Find(labelChild) : null;
+            if (labelTransform != null)
+                labelTransform.gameObject.SetActive(false);
+        }
+
+        static void ApplyHeroIcon(Transform icon, Sprite sprite)
+        {
+            if (icon == null) return;
+            RectTransform rt = icon.GetComponent<RectTransform>();
+            if (rt != null)
+                rt.sizeDelta = new Vector2(MedallionSize, MedallionSize);
+
+            var le = icon.GetComponent<LayoutElement>() ?? icon.gameObject.AddComponent<LayoutElement>();
+            le.preferredWidth = MedallionSize;
+            le.preferredHeight = MedallionSize;
+
+            var img = icon.GetComponent<Image>();
+            if (img == null) return;
+            img.color = Color.white;
+            img.preserveAspect = true;
+            img.type = Image.Type.Simple;
+            if (sprite != null)
+                img.sprite = sprite;
         }
 
         void Build()
         {
+            bool topRight = PreferTopRight();
             var rootRT = transform as RectTransform;
             if (rootRT != null)
             {
-                rootRT.anchorMin = rootRT.anchorMax = new Vector2(0f, 1f);
-                rootRT.pivot = new Vector2(0f, 1f);
+                float ax = topRight ? 1f : 0f;
+                rootRT.anchorMin = rootRT.anchorMax = new Vector2(ax, 1f);
+                rootRT.pivot = new Vector2(ax, 1f);
                 rootRT.anchoredPosition = Vector2.zero;
                 rootRT.sizeDelta = Vector2.zero;
             }
 
             var pill = AddImage(transform, "ProfilePill", PillBg);
-            ApplySprite(pill, UIArtProvider.Rounded32, Image.Type.Sliced);
-            SetFromTopLeft(pill.rectTransform, 40f, 40f, new Vector2(BadgeWidth, BadgeHeight));
+            ApplySprite(pill, UIArtProvider.HudPillShell ?? UIArtProvider.Rounded32, Image.Type.Sliced);
+            pill.preserveAspect = false;
+            ApplyCornerToPill(pill.rectTransform, topRight);
 
-            var border = AddImage(pill.transform, "Border", new Color(1f, 1f, 1f, 0.08f));
-            Stretch(border.rectTransform);
-
-            const float barWidth = XpBarWidth;
-            _xpBarWidth = barWidth;
-
-            _levelText = AddTextFromTopLeft(pill.transform, "Level", LevelX, LevelY, new Vector2(170f, 44f), new Vector2(0f, 1f));
+            _levelText = AddTextFromTopLeft(pill.transform, "Level", ContentPadX, 22f, new Vector2(120f, 44f), new Vector2(0f, 0.5f));
             _levelText.alignment = TextAlignmentOptions.Left;
-            _levelText.fontSize = 36f;
+            _levelText.fontSize = 28f; // same as the wire-existing path (UI_AUDIT PB-2)
             UIFontProvider.Apply(_levelText, UIFontProvider.ExtraBold);
-            _levelText.characterSpacing = 2f;
+            _levelText.characterSpacing = 1f;
             _levelText.color = UIDesignSystem.Gold;
 
-            var barBg = AddImage(pill.transform, "XpBarBG", new Color(1f, 1f, 1f, 0.14f));
-            ApplySprite(barBg, UIArtProvider.PillBar, Image.Type.Sliced);
-            barBg.pixelsPerUnitMultiplier = 1f;
-            var barRT = barBg.rectTransform;
-            barRT.anchorMin = barRT.anchorMax = new Vector2(0f, 1f);
-            barRT.pivot = new Vector2(0f, 0.5f);
-            barRT.anchoredPosition = new Vector2(BarX, -BarY);
-            barRT.sizeDelta = new Vector2(barWidth, 12f);
+            BuildRuntimeCurrencyBlock(pill.transform, "GemsBlock",
+                -(ContentPadX + CurrencyBlockWidth + CurrencyGap),
+                "Gems", "GEMS", UIArtProvider.IconGem, Color.white, UIDesignSystem.GemLight,
+                out _gemsText);
 
-            var fill = AddImage(barBg.transform, "XpFill", UIDesignSystem.Gold);
-            ApplySprite(fill, UIArtProvider.PillBar, Image.Type.Sliced);
-            fill.pixelsPerUnitMultiplier = 1f;
-            _xpFill = fill.rectTransform;
-            _xpFill.anchorMin = Vector2.zero;
-            _xpFill.anchorMax = new Vector2(0f, 1f);
-            _xpFill.pivot = new Vector2(0f, 0.5f);
-            _xpFill.anchoredPosition = Vector2.zero;
-            _xpFill.sizeDelta = new Vector2(0f, 0f);
+            BuildRuntimeCurrencyBlock(pill.transform, "CoinsBlock",
+                -ContentPadX,
+                "Coins", "COINS", UIArtProvider.IconCoin, Color.white, Color.white,
+                out _coinsText);
+        }
 
-            var coinBlock = new GameObject("CoinsBlock");
-            coinBlock.transform.SetParent(pill.transform, false);
-            var blockRT = coinBlock.AddComponent<RectTransform>();
+        void BuildRuntimeCurrencyBlock(Transform pill, string blockName, float anchoredX,
+            string valueName, string label, Sprite iconSprite, Color iconColor, Color valueColor,
+            out TextMeshProUGUI valueText)
+        {
+            const float colW = CurrencyColumnWidth;
+            var block = new GameObject(blockName);
+            block.transform.SetParent(pill, false);
+            var blockRT = block.AddComponent<RectTransform>();
             blockRT.anchorMin = blockRT.anchorMax = new Vector2(1f, 0.5f);
             blockRT.pivot = new Vector2(1f, 0.5f);
-            blockRT.anchoredPosition = new Vector2(-CoinRightPad, -1f);
-            blockRT.sizeDelta = new Vector2(150f, 54f);
+            blockRT.anchoredPosition = new Vector2(anchoredX, 0f);
+            blockRT.sizeDelta = new Vector2(CurrencyBlockWidth, 48f);
 
-            var row = coinBlock.AddComponent<HorizontalLayoutGroup>();
-            row.childAlignment = TextAnchor.MiddleRight;
-            row.spacing = 12f;
+            var row = block.AddComponent<HorizontalLayoutGroup>();
+            row.childAlignment = TextAnchor.MiddleLeft;
+            row.spacing = CurrencyIconGap;
             row.childControlWidth = false;
             row.childControlHeight = false;
             row.childForceExpandWidth = false;
             row.childForceExpandHeight = false;
 
-            var coinIcon = AddImage(coinBlock.transform, "CoinIcon", UIDesignSystem.Gold);
-            ApplySprite(coinIcon, UIArtProvider.Circle128, Image.Type.Simple);
-            var coinRT = coinIcon.rectTransform;
-            coinRT.sizeDelta = new Vector2(22f, 22f);
-            var coinLE = coinIcon.gameObject.AddComponent<LayoutElement>();
-            coinLE.preferredWidth = 22f;
-            coinLE.preferredHeight = 22f;
+            string iconName = valueName == "Coins" ? "CoinIcon" : valueName == "Gems" ? "GemIcon" : valueName + "Icon";
+            var icon = AddImage(block.transform, iconName, iconColor);
+            ApplySprite(icon, iconSprite != null ? iconSprite : UIArtProvider.Circle128, Image.Type.Simple);
+            icon.preserveAspect = true;
+            var iconRT = icon.rectTransform;
+            iconRT.sizeDelta = new Vector2(MedallionSize, MedallionSize);
+            var iconLE = icon.gameObject.AddComponent<LayoutElement>();
+            iconLE.preferredWidth = MedallionSize;
+            iconLE.preferredHeight = MedallionSize;
 
-            var colGo = new GameObject("CoinsColumn");
-            colGo.transform.SetParent(coinBlock.transform, false);
+            var colGo = new GameObject(valueName + "Column");
+            colGo.transform.SetParent(block.transform, false);
             var colRT = colGo.AddComponent<RectTransform>();
-            colRT.sizeDelta = new Vector2(78f, 54f);
+            colRT.sizeDelta = new Vector2(colW, 48f);
             var colLE = colGo.AddComponent<LayoutElement>();
-            colLE.preferredWidth = 78f;
-            colLE.preferredHeight = 54f;
+            colLE.preferredWidth = colW;
+            colLE.preferredHeight = 48f;
             var vcol = colGo.AddComponent<VerticalLayoutGroup>();
-            vcol.childAlignment = TextAnchor.UpperRight;
-            vcol.spacing = -2f;
+            vcol.childAlignment = TextAnchor.MiddleLeft;
+            vcol.spacing = 0f;
             vcol.childControlWidth = false;
             vcol.childControlHeight = false;
             vcol.childForceExpandWidth = false;
             vcol.childForceExpandHeight = false;
 
-            _coinsText = AddLayoutText(colGo.transform, "Coins", 78f, 32f);
-            _coinsText.alignment = TextAlignmentOptions.Right;
-            _coinsText.fontSize = 30f;
-            UIFontProvider.Apply(_coinsText, UIFontProvider.ExtraBold);
-            _coinsText.color = Color.white;
+            valueText = AddLayoutText(colGo.transform, valueName, colW, 36f);
+            valueText.alignment = TextAlignmentOptions.Left;
+            valueText.fontSize = 26f;
+            UIFontProvider.Apply(valueText, UIFontProvider.ExtraBold);
+            valueText.color = valueColor;
+            valueText.enableWordWrapping = false;
+            valueText.overflowMode = TextOverflowModes.Overflow;
 
-            var coinsLabel = AddLayoutText(colGo.transform, "CoinsLabel", 78f, 22f);
-            coinsLabel.alignment = TextAlignmentOptions.Right;
-            coinsLabel.text = "COINS";
-            coinsLabel.fontSize = 15f;
-            UIFontProvider.Apply(coinsLabel, UIFontProvider.Bold);
-            coinsLabel.characterSpacing = 4f;
-            coinsLabel.color = new Color(1f, 1f, 1f, 0.55f);
+            var labelTmp = AddLayoutText(colGo.transform, valueName + "Label", colW, 18f);
+            labelTmp.text = label;
+            labelTmp.gameObject.SetActive(false);
         }
 
         static void ApplySprite(Image img, Sprite sprite, Image.Type type)

@@ -45,9 +45,11 @@
 - Register both prefabs in `Resources/` folder (Photon requires this for network instantiation)
 
 ### Touch Controls (GameArena Canvas)
-- Left half: Virtual Joystick background image → attach `TouchControls.cs` (isFireButton = false)
-  - Child image = joystick handle → assign to `joystickHandle`
-- Right half: Fire button image → attach `TouchControls.cs` (isFireButton = true)
+- One `TouchControls.cs` on the Canvas — nothing to assign. `GameArenaBootstrap` creates it if
+  missing. Holding anywhere below the top 12% draws the bow; releasing fires. There is no joystick
+  and no drag-to-aim: `BowSwayController` sweeps the aim automatically.
+- The bottom-left round `FireBtn` is built at runtime by `GameUISetup.EnsureFireButton()` and hands
+  its press to `TouchControls.SetHoldFromButton` — you do not place it by hand.
 
 ## Step 6: Build for Android
 
@@ -67,5 +69,5 @@
 | `Arrow.cs` | Physics launch, rotation, hit detection, network sync |
 | `NetworkManager.cs` | Photon connection, matchmaking, player spawn |
 | `UIManager.cs` | All screen transitions and HUD updates |
-| `TouchControls.cs` | Virtual joystick + fire button for Android |
+| `TouchControls.cs` | Hold-to-charge touch input (screen hold + HUD fire button) |
 | `ArenaManager.cs` | Random arena selection synced across network |

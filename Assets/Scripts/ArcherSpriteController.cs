@@ -29,10 +29,27 @@ public class ArcherSpriteController : MonoBehaviour
     public float fireFlashDuration = 0.18f;
     [Tooltip("Sorting order for the main archer sprite.")]
     public int spriteSortingOrder = 6;
-    [Tooltip("Desired world-space height for the archer sprite, in Unity units.\n" +
+    [Tooltip("Desired world-space height for the archer sprite FRAME, in Unity units.\n" +
              "All sprites are auto-scaled at runtime to match this height,\n" +
-             "regardless of their source pixel dimensions or PPU.")]
-    public float targetWorldHeight = 1.5f;
+             "regardless of their source pixel dimensions or PPU.\n" +
+             "Note this is the whole 1080x1440 frame — the painted character fills\n" +
+             "roughly 86% of it, so the visible archer is ~0.86x this value.")]
+    public float targetWorldHeight = 2.1f;
+
+    [Tooltip("Shifts the sprite child so the painted FEET sit on the platform surface, as a\n" +
+             "fraction of targetWorldHeight (negative = down). Without it the archer hovers,\n" +
+             "because the frame carries empty space below the boots and the sprite child's\n" +
+             "origin does not coincide with the collider's base. Measured in Play mode —\n" +
+             "re-measure if the character art's framing changes.")]
+    public float feetOffsetFraction = -0.42f;
+
+    // Native (unscaled) height of the sprite currently applied. The root carries the
+    // uniform scale, so the sprite child's localPosition is in native sprite units —
+    // the feet lift has to be expressed there, not in world units.
+    float _spriteNativeHeight = 1f;
+
+    /// <summary>Feet lift for the sprite child, in the root's (scaled) local units.</summary>
+    float FeetOffset => _spriteNativeHeight * feetOffsetFraction;
 
     [Header("Team Tint (subtle)")]
     public Color p1Tint = Color.white;
@@ -150,7 +167,16 @@ public class ArcherSpriteController : MonoBehaviour
         var shadow = t.GetComponent<SpriteRenderer>();
         if (shadow == null) shadow = t.gameObject.AddComponent<SpriteRenderer>();
         if (shadow.sprite == null)
-            shadow.sprite = Resources.Load<Sprite>("_WhiteSquare");
+        {
+            // Prefer a generated shadow sprite when present; otherwise leave empty
+            // (no _WhiteSquare — removed in the old-graphics cutover).
+            shadow.sprite = Resources.Load<Sprite>("UI/Shapes/circle_128");
+            if (shadow.sprite == null)
+            {
+                shadow.enabled = false;
+                return;
+            }
+        }
         shadow.color          = new Color(0f, 0f, 0f, 0.35f);
         shadow.sortingLayerID = 0;
         shadow.sortingOrder   = spriteSortingOrder - 2;
@@ -261,7 +287,7 @@ public class ArcherSpriteController : MonoBehaviour
             float y = isIdle
                 ? Mathf.Sin(Time.time * breathFrequency * Mathf.PI * 2f) * breathAmplitude
                 : 0f;
-            _spriteChild.localPosition = new Vector3(0f, y, 0f) + _flinchOffset;
+            _spriteChild.localPosition = new Vector3(0f, FeetOffset + y, 0f) + _flinchOffset;
             // Squash/stretch on the sprite child (not the root) so the team mirror
             // on transform.localScale.x is preserved.
             _spriteChild.localScale = new Vector3(1f + _flinchSquash, 1f - _flinchSquash, 1f);
@@ -412,12 +438,18 @@ public class ArcherSpriteController : MonoBehaviour
             return;
 
         _sr.sprite = sprite;
+        _spriteNativeHeight = sprite.bounds.size.y;
         float scale = ComputeUniformScale(sprite);
         transform.localScale = new Vector3(
             _playerIndex == 1 ? -scale : scale,
             scale,
             1f
         );
+
+        // Seed the lift here too: Update()'s layout block is skipped while dead, so the
+        // death pose would otherwise keep whatever offset the last living frame left.
+        if (_spriteChild != null)
+            _spriteChild.localPosition = new Vector3(0f, FeetOffset, 0f);
     }
 
     Sprite CurrentRagdollSprite()

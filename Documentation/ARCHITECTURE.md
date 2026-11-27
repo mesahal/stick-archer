@@ -1,33 +1,33 @@
 # Stick Archer — Architecture
 
 > Code structure, design patterns, and extension points for future features.
-> Last updated: 2026-06-08.
+> Last updated: 2026-07-19 (added RPC surface table and testing strategy).
 
 ---
 
 ## 1. High-level overview
 
-Stick Archer is a **1v1 physics archery duel** with two parallel execution paths:
+Stick Archer is a **1v1 physics archery duel** with two parallel execution paths behind a
+**single Play** CTA (see `Documentation/DECISIONS.md` — Unified Play):
 
 | Path | When | Character | Arrow | Scoring |
 |------|------|-----------|-------|---------|
-| **Online** | Main Menu → Play Online | `Archer` + `PhotonView` | `Arrow` (RPC sync) | `GameManager` |
-| **Practice** | Main Menu → VS Computer | `ArcherLocal` | `ArrowLocal` | `PracticeGameManager` |
+| **Online** | Play → human within 10s | `Archer` + `PhotonView` | `Arrow` (RPC sync) | `GameManager` |
+| **Bot fallback / Practice** | Play → timeout or Photon fail (or editor direct) | `ArcherLocal` | `ArrowLocal` | `PracticeGameManager` |
 
-Both paths share the same **gameplay rules**, **UI**, **VFX**, **wind/gravity**, and **arena generation**. The split exists because Photon networking adds RPC/ownership constraints that would complicate a single class.
+Both paths share the same **gameplay rules**, **UI**, **VFX**, **wind/gravity**, and **arena generation**. Bot-fallback matches set `MatchSession` so HUD labels show a fake human name. The split exists because Photon networking adds RPC/ownership constraints that would complicate a single class.
 
 ```
 MainMenu.unity
     │
-    ├─ Practice ──► GameArena.unity ──► GameArenaBootstrap
-    │                                      ├─ ArenaGenerator (platforms)
-    │                                      ├─ ArenaBackground (parallax)
-    │                                      ├─ Spawn ArcherLocal × 2
-    │                                      └─ PracticeGameManager
-    │
-    └─ Online ───► Photon room ──► GameArena.unity
-                                       ├─ NetworkManager.SpawnLocalPlayer()
-                                       └─ GameManager (master-authoritative)
+    └─ PLAY ──► Matchmaking lobby (avatar shuffle)
+                  ├─ human ≤ 10s ──► Photon room ──► GameArena.unity
+                  │                                     ├─ NetworkManager.SpawnLocalPlayer()
+                  │                                     └─ GameManager (master-authoritative)
+                  └─ timeout / fail ──► GameArena.unity (Practice + Normal AI, disguised)
+                                           ├─ ArenaGenerator / ArenaBackground
+                                           ├─ Spawn ArcherLocal × 2
+                                           └─ PracticeGameManager
 ```
 
 ---
@@ -36,10 +36,10 @@ MainMenu.unity
 
 | Scene | Build index | Entry | Key objects |
 |-------|-------------|-------|-------------|
-| `MainMenu` | 0 | App launch | `MainMenuController`, baked UI (VisualOverhaul_v12), `ProfileBadge` |
+| `MainMenu` | 0 | App launch | `MainMenuController` (prefab presenter), `Screen_MainMenu` prefab, `ProfileBadge` |
 | `GameArena` | 1 | Match start | `GameArenaBootstrap`, optional legacy `ArenaManager` (no-op) |
 
-**Important:** Most gameplay UI and arena geometry are **built at runtime**, not hand-placed in the scene. Main Menu UI is **editor-baked** via `VisualOverhaul_v12.cs`.
+**Important:** Most gameplay UI and arena geometry are **built at runtime**, not hand-placed in the scene. Main Menu UI is now **prefab-driven**: `MainMenuController` binds the menu by node name and self-instantiates the `Screen_MainMenu` prefab (from `UIPrefabCatalog`) when the scene has no baked UI. The controller is pipeline-agnostic, so it still works against a legacy editor-baked scene until `Tools/Design Sync/5 – Migrate MainMenu to Prefab` is run to reduce the scene to a bootstrap. `VisualOverhaul_v12.cs` is deprecated for MainMenu — kept only for reference (see `Documentation/DECISIONS.md`).
 
 ---
 
@@ -126,8 +126,9 @@ Two build strategies coexist:
 
 | Strategy | Screens | Builder |
 |----------|---------|---------|
-| **Editor-baked** | Main Menu, Character Select (partial) | `VisualOverhaul_v12.cs` |
-| **Runtime-built** | Game HUD, Pause, Settings, Result panels | `UIManager.cs`, `GameUISetup.cs` |
+| **Prefab kit** | Main Menu, Character Select, Lobby, Settings, Login Rewards, Level Up, Result, Error modal | `UIPrefabKitBuilder.cs` → `UIPrefabCatalog`, instantiated by thin presenters (`MainMenuController`, `RuntimeCharacterSelect`, `DailyRewardsScreen`, …) |
+| **Runtime-built** | Game HUD, Pause, some Result panels | `UIManager.cs`, `GameUISetup.cs` |
+| **Editor-baked (deprecated)** | Legacy Main Menu | `VisualOverhaul_v12.cs` — superseded by the prefab kit |
 
 ### Design system (`Assets/Scripts/UI/`)
 
@@ -140,21 +141,45 @@ Two build strategies coexist:
 
 **Rule for new screens:** Add SVG to `designs/`, spec to `designs/specs/`, implement via runtime builder or editor tool following [SCREEN_FIX_GUIDE.md](SCREEN_FIX_GUIDE.md).
 
+### HUD elements that feed gameplay input
+
+`HudFireButton` (bottom-left `FireBtn`) is the only HUD widget that drives the archer. It does not
+call `Archer`/`ArcherLocal` — it calls `TouchControls.SetHoldFromButton`, which owns hold state and
+resolves the local archer for online vs practice. Keep that direction: `TouchControls.HandleTouches`
+deliberately ignores touches that begin on a UI graphic, so any future on-screen control has to hand
+its press to `TouchControls` rather than reach past it.
+
 ---
 
 ## 7. Networking (Photon PUN2)
 
 ```
 NetworkManager.ConnectAndPlay()
+  → ShowLobby (avatar shuffle) + 10s bot-fallback timer
   → ConnectUsingSettings
   → JoinRandomRoom (or CreateRoom)
-  → PhotonNetwork.LoadLevel("GameArena")
-  → SpawnLocalPlayer() → PhotonNetwork.Instantiate("Archer", ...)
+  → human in room: SettleMatchmaking → LoadLevel("GameArena") → SpawnLocalPlayer
+  → timeout / disconnect before match: MatchSession.BeginBot → Practice GameArena
 ```
 
+- **Cancel** calls `CancelMatchmaking()` (leave queue without arena / without bot start).
 - **Master client** owns arena seed broadcast and score RPCs.
-- `MatchmakingTimer` syncs via `IPunObservable`.
+- `MatchmakingTimer` syncs via `IPunObservable` (in-match clock — not the search timer).
 - Prefabs **must** live under `Resources/` for `PhotonNetwork.Instantiate`.
+
+### RPC surface
+
+Every `[PunRPC]` method in the project — the full networked external surface:
+
+| RPC | Defining class | Caller | Fires when |
+|-----|-----------------|--------|-------------|
+| `RPC_LoadArena(int index)` | `ArenaManager.cs` (legacy no-op stub, see §10) | — | Not called in current flow |
+| `RPC_AddScore(int shooterActorNumber)` | `GameManager.cs` | Master client, on confirmed hit | A kill is registered; updates score for all clients |
+| `RPC_RebuildArena(int type, int seed)` | `GameManager.cs` | Master client, on round end | New round starts; syncs deterministic arena layout to all clients |
+| `RPC_SyncLaunch(Vector2 force, int shooterActorNumber)` | `Arrow.cs` | Arrow owner, on fire | Broadcasts launch force so all clients simulate the same trajectory |
+| `RPC_OnHit(int archerViewID, int shooterActorNumber, Vector3 impactForce, Vector3 hitPoint, float damage)` | `Arrow.cs` | Arrow owner, on collision | Applies damage/ragdoll force to the hit archer on all clients |
+
+Adding a new networked action = add a row here (see docs-update contract in `AGENTS.md` §3).
 
 ---
 
@@ -191,13 +216,14 @@ Access via **Tools → Design Sync** or **Tools →**:
 
 | Tool | Script | Use |
 |------|--------|-----|
-| Polish MainMenu (v12) | `VisualOverhaul_v12.cs` | Rebuild main menu from design |
+| Migrate MainMenu to Prefab | `MainMenuPrefabMigrator.cs` | One-time: reduce MainMenu.unity to a prefab-driven bootstrap scene |
+| Polish MainMenu (v12) *(deprecated)* | `VisualOverhaul_v12.cs` | Legacy baked main-menu rebuild — superseded by the prefab kit |
 | Setup Stick Archers Tags | `AutoTagSetup.cs` | Tags/layers (one-time) |
 | Validate Prefabs | `PrefabValidator.cs` | Create/assign Resources prefabs |
 | Setup URP / Performance | `SetupURP.cs`, `PerformanceSetup.cs` | Render pipeline |
 | Inter Font Setup | `InterFontSetup.cs` | TMP font assets |
 
-**Deprecated / legacy:** `ArenaManager` in GameArena scene is a no-op stub (spawn moved to bootstrap). Old setup helpers (`SceneSetupHelper`, `MainMenuSetupHelper`) remain for greenfield scaffolding only.
+**Deprecated / legacy:** `ArenaManager` in GameArena scene is a no-op stub (spawn moved to bootstrap). Old setup helpers (`SceneSetupHelper`, `MainMenuSetupHelper`) remain for greenfield scaffolding only. `VisualOverhaul_v12.cs` (baked MainMenu) is superseded by the `Screen_MainMenu` prefab + `MainMenuController` presenter.
 
 ---
 
@@ -222,5 +248,22 @@ The following were removed as unused (superseded by other systems):
 2. **Online + local** — if it affects gameplay, plan both paths upfront.
 3. **No SafeAreaFitter in editor scripts** — runtime only (see SCREEN_FIX_GUIDE lesson 1).
 4. **No TMP for Unicode ornaments** — use `Image` shapes (lesson 2).
+
+---
+
+## 13. Testing strategy
+
+No automated test suite exists yet — tracked as roadmap Phase P5 (`Documentation/PROJECT_DOCUMENTATION.md` §2)
+under "unit tests". This section documents the *intended* layers so future work has a target instead of
+starting from nothing:
+
+| Layer | Tool | Scope |
+|-------|------|-------|
+| Unit (EditMode) | Unity Test Framework (`com.unity.test-framework`, add to `Packages/manifest.json`) | Pure logic: AI ballistic solver, damage/hit-zone math, wind/gravity randomization |
+| Integration (PlayMode) | Unity Test Framework PlayMode tests | Archer↔Arrow interactions, round/score flow in `PracticeGameManager` (local path is easier to test than the Photon-networked path) |
+| E2E / manual | Play mode in Editor or on-device (Android) | Full match flow, both Practice and Online, per `docs/CONTRIBUTING.md` "Running Locally" / "Testing Online Mode" |
+
+Until this lands, manual Play-mode verification (per `AGENTS.md` §2 Definition of done) is the only correctness
+signal — don't claim test coverage that doesn't exist.
 5. **Resources paths** — lowercase, no spaces; test on device build.
 6. **Analytics** — fire events through `Analytics.*`, not directly to backends.

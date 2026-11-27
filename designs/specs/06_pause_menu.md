@@ -4,6 +4,15 @@ Blueprint: [`designs/06_pause_menu.svg`](../06_pause_menu.svg). Script: [`PauseM
 
 `PauseMenuUI` sets `Time.timeScale = 0` on open and animates the modal with **unscaled** time. The HUD pause button (`UIManager.pauseButton`, spec 05) is auto-wired to `TogglePause()`.
 
+> **Quit-only menu (2026-07-31).** The arena pause card shows **QUIT TO MENU only** — RESUME and
+> SETTINGS are hidden at runtime by `PauseMenuUI.ApplyQuitOnlyLayout()` and QUIT moves into the
+> middle slot. The rows below are kept for the prefab build; the buttons are still built, just
+> deactivated on open.
+>
+> Because the full-screen Dim eats raycasts, the HUD pause button underneath **cannot** be tapped
+> to toggle back out — so **tapping the Dim resumes**. Do not remove that, or quit becomes the only
+> way out of a pause. ESC / Android back still resume.
+
 ---
 
 > **Design consistency:** [`../DESIGN_CONSISTENCY.md`](../DESIGN_CONSISTENCY.md) — standard defs (`gPrimary`, `gSuccess`, `gPanel`, `shadowSoft`, `goldTitle`), shared components in [`00_foundations.md`](00_foundations.md) §7.
@@ -42,9 +51,10 @@ Canvas (GameArena) › (NOT under Safe — full-screen dim covers everything)
 | StatusText | center | 0,-330 | 600,30 | TMP, Caption, TextDim, Center |
 
 ## Wiring — `PauseMenuUI` (add to PauseOverlay or the HUD object)
-Assign `pauseOverlay`, `dimBackground`, `modalCanvasGroup` (the Modal's CanvasGroup), `resumeButton`, `settingsButton`, `quitButton`, `statusText`. Leave `animateOpen` on.
-- **Resume** → unpause. **Settings** → opens `SettingsPanel` (spec 03) via `FindObjectOfType<SettingsPanel>().Toggle(true)`. **Quit** → returns to MainMenu (Practice or Online handled by the script).
-- ESC / Android back also resumes.
+Assign `pauseOverlay`, `dimBackground`, `modalCanvasGroup` (the Modal's CanvasGroup), `resumeButton`, `settingsButton`, `quitButton`, `statusText`. Leave `animateOpen` on. `dimBackground` matters more than it looks — it carries the resume tap.
+- **Tap the Dim** → unpause. **Quit** → returns to MainMenu (Practice or Online handled by the script).
+- ESC / Android back also resume.
+- `resumeButton` / `settingsButton` are still assigned but hidden on open — see the note at the top.
 
 ## Verify
-In a match, tap the HUD pause icon → game freezes (`Time.timeScale = 0`), modal scales in. Resume → unfreeze. Settings → settings modal over the pause. Quit → MainMenu.
+In a match, tap the HUD pause icon → game freezes (`Time.timeScale = 0`), modal scales in showing **only** QUIT TO MENU. Tap outside the card → unfreeze. Quit → MainMenu.

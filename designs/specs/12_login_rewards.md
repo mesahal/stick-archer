@@ -51,6 +51,23 @@ Canvas › Safe (Main Menu)
 
 On claim: animate coin/gem fly to ProfileBadge; `ProfileManager.AddCoins` / `AddGems`; save timestamps.
 
+**Card frame (2026-07-25):** reward cards use their own proportional gold/accent frame with an
+accent **header ribbon** (dark text on gold/blue pill) — they are explicitly excluded from the tall
+character-card shell in `CLChromePolish`, whose nameplate was clipping the `HOURLY` / `12 HOUR` labels.
+
+**Layout pass (2026-07-25b):** the modal is `720×580` (was `800×600`, which pinned the title against
+the frame and left a dead band under the cards) with cards at `300×380`. Reward amounts live in a
+`RewardRow` `HorizontalLayoutGroup` so each value is sized to its own text — the previous fixed-x
+labels overlapped their icons and swallowed the `+` of `+100`. CLAIM uses the painted
+`btn_shell_success` plate; `SetClaimState` dims it via `CanvasGroup` instead of tinting, because
+recolouring a painted shell muds the artwork.
+
+**Implementation notes (2026-07-25):** locked chests now show a dedicated `TimerText`
+("Available in 4h 12m") under the CLAIM button (`DailyRewardsScreen.SetClaimState`); the Main Menu
+carries a "FREE COINS" chip (`MainMenuController.EnsureFreeCoinsChip`) as the always-available entry
+point. WATCH AD double-reward and the coin fly-to-badge animation are deferred until ads/juice work
+(roadmap P3 — see `Documentation/PROJECT_DOCUMENTATION.md` §3).
+
 ---
 
 ## Verify

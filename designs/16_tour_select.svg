@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    16 — TOUR SELECT · NEW 2026-08-02
+    Spec: economy design §5. Tour = matchmaking bracket + reward multiplier + theme,
+    gated by account level (the Cricket League city model).
+      1 Forest L1 x1.00 · 2 Canyon L3 x1.20 · 3 Fortress L6 x1.45 · 4 Duel L10 x1.75
+      5-8 at L15/22/32/45 with x2.10/2.50/3.00/3.60 — ART NOT YET SUPPLIED.
+    Player is level 12, so tours 1-4 are unlocked and tour 5 is the next gate.
+  -->
+  <!-- BOARD: 16 — TOUR SELECT · 1920×1080 · NEW · tours 5-8 await background art -->
+  <defs>
+    <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
+    </linearGradient>
+    <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
+    </linearGradient>
+    <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="100%" stop-color="#C9990A"/>
+    </linearGradient>
+    <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="100%" stop-color="#0A0E1C"/>
+    </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dx="0" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+      <clipPath id="avaClip"><circle cx="44" cy="44" r="44"/></clipPath>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+      <!-- Locked / empty / recessed card plate — the counterpart to gPanel -->
+    <linearGradient id="gPanelDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1F33"/><stop offset="100%" stop-color="#0E1220"/>
+    </linearGradient>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <g transform="translate(62,42)">
+    <circle cx="48" cy="52" r="48" fill="#000000" opacity="0.3"/>
+    <circle cx="48" cy="48" r="48" fill="#1F2438" fill-opacity="0.85"/>
+    <image xlink:href="assets/icons/back.png" href="assets/icons/back.png" x="22" y="22" width="52" height="52"/>
+  </g>
+  <text x="960" y="86" text-anchor="middle" font-size="52" font-weight="800" fill="#FFFFFF" letter-spacing="6">TOURS</text>
+  <text x="960" y="126" text-anchor="middle" font-size="22" font-weight="400" fill="rgba(255,255,255,0.55)" letter-spacing="3">Higher tours pay more — unlocked by account level</text>
+
+  <g transform="translate(1540,40)">
+    <rect x="34" y="0" width="306" height="88" rx="26" ry="26" fill="url(#gPanel)"/>
+    <rect x="37" y="3" width="300" height="82" rx="23" ry="23" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <circle cx="44" cy="44" r="44" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="88" height="88" clip-path="url(#avaClip)"/>
+    <circle cx="44" cy="44" r="42" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="116" y="28" width="32" height="32"/>
+    <text x="158" y="54" font-size="26" font-weight="800" fill="#FFFFFF">8,420</text>
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="52" y="52" width="48" height="48"/>
+    <text x="76" y="85" text-anchor="middle" font-size="20" font-weight="900" fill="#141A29">12</text>
+  </g>
+
+  <!-- Row 1 — unlocked tours (real art) -->
+  <g transform="translate(80,190)">
+    <!-- Tour 1 -->
+    <g>
+      <rect width="420" height="300" rx="24" fill="#0F1421"/>
+      <image xlink:href="assets/bg/arena_bg_forest.jpg" href="assets/bg/arena_bg_forest.jpg" x="6" y="6" width="408" height="200" preserveAspectRatio="xMidYMid slice"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="417" height="297" rx="22.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <text x="24" y="248" font-size="30" font-weight="800" fill="#FFFFFF" letter-spacing="2">FOREST</text>
+      <text x="24" y="278" font-size="17" font-weight="600" fill="rgba(255,255,255,0.5)" letter-spacing="1">TOUR 1 · LEVEL 1</text>
+      <g transform="translate(300,228)">
+        <rect width="96" height="40" rx="20" fill="#FFD933" fill-opacity="0.16"/>
+        <text x="48" y="27" text-anchor="middle" font-size="19" font-weight="900" fill="#FFD933">×1.00</text>
+      </g>
+    </g>
+    <!-- Tour 2 -->
+    <g transform="translate(450,0)">
+      <rect width="420" height="300" rx="24" fill="#0F1421"/>
+      <image xlink:href="assets/bg/arena_bg_canyon.jpg" href="assets/bg/arena_bg_canyon.jpg" x="6" y="6" width="408" height="200" preserveAspectRatio="xMidYMid slice"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="417" height="297" rx="22.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <text x="24" y="248" font-size="30" font-weight="800" fill="#FFFFFF" letter-spacing="2">CANYON</text>
+      <text x="24" y="278" font-size="17" font-weight="600" fill="rgba(255,255,255,0.5)" letter-spacing="1">TOUR 2 · LEVEL 3</text>
+      <g transform="translate(300,228)">
+        <rect width="96" height="40" rx="20" fill="#FFD933" fill-opacity="0.16"/>
+        <text x="48" y="27" text-anchor="middle" font-size="19" font-weight="900" fill="#FFD933">×1.20</text>
+      </g>
+    </g>
+    <!-- Tour 3 -->
+    <g transform="translate(900,0)">
+      <rect width="420" height="300" rx="24" fill="#0F1421"/>
+      <image xlink:href="assets/bg/arena_bg_fortress.jpg" href="assets/bg/arena_bg_fortress.jpg" x="6" y="6" width="408" height="200" preserveAspectRatio="xMidYMid slice"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="417" height="297" rx="22.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <text x="24" y="248" font-size="30" font-weight="800" fill="#FFFFFF" letter-spacing="2">FORTRESS</text>
+      <text x="24" y="278" font-size="17" font-weight="600" fill="rgba(255,255,255,0.5)" letter-spacing="1">TOUR 3 · LEVEL 6</text>
+      <g transform="translate(300,228)">
+        <rect width="96" height="40" rx="20" fill="#FFD933" fill-opacity="0.16"/>
+        <text x="48" y="27" text-anchor="middle" font-size="19" font-weight="900" fill="#FFD933">×1.45</text>
+      </g>
+    </g>
+    <!-- Tour 4 — SELECTED -->
+    <g transform="translate(1350,0)">
+      <rect width="420" height="300" rx="24" fill="#0F1421"/>
+      <image xlink:href="assets/bg/arena_bg_duel.jpg" href="assets/bg/arena_bg_duel.jpg" x="6" y="6" width="408" height="200" preserveAspectRatio="xMidYMid slice"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)"/>
+      <rect width="420" height="300" rx="24" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+      <g transform="translate(140,-16)">
+        <rect width="140" height="32" rx="16" fill="url(#gGold)"/>
+        <text x="70" y="22" text-anchor="middle" font-size="16" font-weight="800" fill="#141A29" letter-spacing="2">SELECTED</text>
+      </g>
+      <text x="24" y="248" font-size="30" font-weight="800" fill="#FFD933" letter-spacing="2">DUEL GROUNDS</text>
+      <text x="24" y="278" font-size="17" font-weight="600" fill="rgba(255,255,255,0.5)" letter-spacing="1">TOUR 4 · LEVEL 10</text>
+      <g transform="translate(300,228)">
+        <rect width="96" height="40" rx="20" fill="#FFD933"/>
+        <text x="48" y="27" text-anchor="middle" font-size="19" font-weight="900" fill="#141A29">×1.75</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Row 2 — locked tours, art pending -->
+  <g transform="translate(80,530)">
+    <g>
+      <rect width="420" height="300" rx="24" fill="url(#gPanelDeep)"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)" opacity="0.5"/>
+      <rect width="420" height="300" rx="24" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-dasharray="12 8"/>
+      <g transform="translate(210,96)">
+        <circle r="42" fill="rgba(31,36,56,0.9)" stroke="rgba(255,255,255,0.2)" stroke-width="3"/>
+        <image xlink:href="assets/icons/lock.png" href="assets/icons/lock.png" x="-22" y="-22" width="44" height="44"/>
+      </g>
+      <text x="210" y="216" text-anchor="middle" font-size="26" font-weight="800" fill="rgba(255,255,255,0.6)" letter-spacing="2">TOUR 5</text>
+      <text x="210" y="248" text-anchor="middle" font-size="18" font-weight="700" fill="#FFD933">REACH LEVEL 15</text>
+      <text x="210" y="276" text-anchor="middle" font-size="15" font-weight="500" fill="rgba(255,255,255,0.35)">×2.10</text>
+    </g>
+    <g transform="translate(450,0)" opacity="0.75">
+      <rect width="420" height="300" rx="24" fill="url(#gPanelDeep)"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)" opacity="0.5"/>
+      <rect width="420" height="300" rx="24" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-dasharray="12 8"/>
+      <g transform="translate(210,96)">
+        <circle r="42" fill="rgba(31,36,56,0.9)" stroke="rgba(255,255,255,0.2)" stroke-width="3"/>
+        <image xlink:href="assets/icons/lock.png" href="assets/icons/lock.png" x="-22" y="-22" width="44" height="44"/>
+      </g>
+      <text x="210" y="216" text-anchor="middle" font-size="26" font-weight="800" fill="rgba(255,255,255,0.6)" letter-spacing="2">TOUR 6</text>
+      <text x="210" y="248" text-anchor="middle" font-size="18" font-weight="700" fill="rgba(255,217,51,0.75)">REACH LEVEL 22</text>
+      <text x="210" y="276" text-anchor="middle" font-size="15" font-weight="500" fill="rgba(255,255,255,0.35)">×2.50</text>
+    </g>
+    <g transform="translate(900,0)" opacity="0.6">
+      <rect width="420" height="300" rx="24" fill="url(#gPanelDeep)"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)" opacity="0.5"/>
+      <rect width="420" height="300" rx="24" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-dasharray="12 8"/>
+      <g transform="translate(210,96)">
+        <circle r="42" fill="rgba(31,36,56,0.9)" stroke="rgba(255,255,255,0.2)" stroke-width="3"/>
+        <image xlink:href="assets/icons/lock.png" href="assets/icons/lock.png" x="-22" y="-22" width="44" height="44"/>
+      </g>
+      <text x="210" y="216" text-anchor="middle" font-size="26" font-weight="800" fill="rgba(255,255,255,0.6)" letter-spacing="2">TOUR 7</text>
+      <text x="210" y="248" text-anchor="middle" font-size="18" font-weight="700" fill="rgba(255,217,51,0.7)">REACH LEVEL 32</text>
+      <text x="210" y="276" text-anchor="middle" font-size="15" font-weight="500" fill="rgba(255,255,255,0.35)">×3.00</text>
+    </g>
+    <g transform="translate(1350,0)" opacity="0.5">
+      <rect width="420" height="300" rx="24" fill="url(#gPanelDeep)"/>
+      <rect width="420" height="300" rx="24" fill="url(#cardSheen)" opacity="0.5"/>
+      <rect width="420" height="300" rx="24" fill="none" stroke="url(#rEpic)" stroke-width="2" stroke-dasharray="12 8"/>
+      <g transform="translate(210,96)">
+        <circle r="42" fill="rgba(31,36,56,0.9)" stroke="rgba(180,91,255,0.5)" stroke-width="3"/>
+        <image xlink:href="assets/icons/lock.png" href="assets/icons/lock.png" x="-22" y="-22" width="44" height="44"/>
+      </g>
+      <text x="210" y="216" text-anchor="middle" font-size="26" font-weight="800" fill="rgba(255,255,255,0.6)" letter-spacing="2">TOUR 8 · FINAL</text>
+      <text x="210" y="248" text-anchor="middle" font-size="18" font-weight="700" fill="#E2B6FF">REACH LEVEL 45</text>
+      <text x="210" y="276" text-anchor="middle" font-size="15" font-weight="500" fill="rgba(255,255,255,0.35)">×3.60</text>
+    </g>
+  </g>
+
+  <g transform="translate(660,900)">
+    <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="600" height="120" preserveAspectRatio="none"/>
+    <text x="300" y="74" text-anchor="middle" font-size="38" font-weight="800" fill="#FFFFFF" letter-spacing="4" filter="url(#btnLabelShadow)">PLAY DUEL GROUNDS</text>
+  </g>
+
+</svg>

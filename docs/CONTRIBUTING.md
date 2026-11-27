@@ -101,6 +101,13 @@ Assets/Scenes/       → Unity scenes (MainMenu, GameArena)
 | **Forgetting `GetComponentInParent` in hit detection** | HitZone colliders are on child objects — `GetComponent` on the collider's GameObject won't find the parent archer |
 | **Not guarding with `photonView.IsMine`** | All Photon callbacks must check ownership to avoid double-processing |
 | **Forgetting to update `GameMode.IsPractice` checks** | New features must handle both practice and online code paths |
+| **Assigning `TMP_Text.outlineWidth` / reading `.fontMaterial` directly** | Both allocate a per-object material and throw on a label whose GameObject has never been active — which the polish passes hit constantly, since they walk inactive trees. Use `TMPSafe.SetOutline` / `TMPSafe.WhenReady`, and read `fontSharedMaterial` when you only need to inspect. See `Documentation/DECISIONS.md`. |
+| **Hardcoding `pixelsPerUnitMultiplier` for a capsule shell** | The 9-slice caps are drawn at source pixel scale, so a fixed multiplier collapses the pill into a spear at small sizes. Use `UIArtProvider.ApplyCapsuleShell`, which derives the multiplier from the target height. |
+| **Stretching platform art onto its collider** | `ArenaGenerator` fits sprites by aspect; art must be cropped to its opaque content and authored at the collider's aspect, or the padding shows up as offset/streaked geometry. |
+| **Changing a tuning default in C# and expecting the game to change** | Public fields already serialized on a prefab (e.g. `ArcherSpriteController.targetWorldHeight` on `Resources/ArcherLocal.prefab`) keep their stored value. Edit the prefab too. |
+| **Editing an asset and not seeing it in Play mode** | Auto Refresh is off in this project — asset and `.meta` edits need Unity focused, out of Play mode, then Assets ▸ Refresh (Cmd+R). Script changes recompile on play-stop; assets do not. |
+| **Fixed-size children inside a prefab that is resized at runtime** | `UIManager` shrinks `ResultCard` (960×240) to the 280×190 results medal via `sizeDelta`; any child built with `Center(...)` keeps its authored size. `ResultCard/Shadow` did exactly that and bled a 960×240 dark band across both duel cards. Build children of a resizable prefab with `Stretch`/`StretchWithPadding`. |
+| **Tearing down the arena by GameObject name** | Both game managers destroy arena pieces by the `Arena` **tag**. A name list silently misses newer pieces (crates leaked every round online this way), and `GameObject.Find` only returns the first match. |
 
 ---
 
@@ -115,7 +122,8 @@ Canvas
   │   ├── Scoreboard (P1Block, P1Score, VS, P2Score, P2Block)
   │   ├── P1HealthBG → P1HealthFill, P1Label
   │   ├── P2HealthBG → P2HealthFill, P2Label
-  │   └── WindIndicator → WindText
+  │   ├── ChargeMeter (bottom-right; WindBadge exists but is deactivated — removed 2026-08-05)
+  │   └── FireBtn (bottom-left, built by GameUISetup.EnsureFireButton — not in the baked scene)
   ├── RoundTransition → RoundText, ArenaName
   ├── HeadshotFeedback
   ├── KillFeed

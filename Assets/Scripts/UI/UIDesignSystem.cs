@@ -46,6 +46,10 @@ public static class UIDesignSystem
     public static readonly Color GoldTitle  = HexColor("#FFF3A0");
     public static readonly Color GoldStroke = HexColor("#C9990A");
 
+    // Gem (premium currency)
+    public static readonly Color Gem        = HexColor("#6B8CFF");
+    public static readonly Color GemLight   = HexColor("#8BA8FF");
+
     // Panel gradients (top → bottom)
     public static readonly Color PanelTop   = HexColor("#252B45");
     public static readonly Color PanelBot   = HexColor("#181D30");
@@ -100,8 +104,14 @@ public static class UIDesignSystem
     public static readonly Vector2 PlayerHudSize    = new Vector2(540, 120);
     public static readonly Vector2 RoundBadgeSize   = new Vector2(200, 64);
     public static readonly Vector2 WindBadgeSize    = new Vector2(180, 44);
-    public static readonly Vector2 ChargeMeterSize  = new Vector2(800, 80);
+    // Native hud_shell_charge is 512×138 (aspect ≈ 3.71). Keep that ratio so 9-slice
+    // does not crush the gold rim / recessed well / tick marks into a flat pill.
+    // Bottom-right corner since 2026-08-05; the trough / label geometry inside the meter is
+    // authored against 720×194 and scaled from this, so changing it stays proportional.
+    public static readonly Vector2 ChargeMeterSize  = new Vector2(520, 140);
     public static readonly Vector2 PauseBtnSize     = new Vector2(96, 96);
+    // Bottom-left thumb action: hold to draw, release to fire.
+    public static readonly Vector2 FireBtnSize      = new Vector2(184, 184);
 
     // ── ANIMATION DURATIONS ────────────────────────────
     public const float FadeInDuration   = 0.3f;

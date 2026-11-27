@@ -82,7 +82,8 @@ public class GameArenaBootstrap : MonoBehaviourPunCallbacks
         Analytics.MatchStarted(
             GameMode.Current.ToString().ToLower(),
             GameMode.Difficulty.ToString().ToLower(),
-            CharacterSelectUI.SelectedCharacter);
+            CharacterSelectUI.SelectedCharacter,
+            MatchSession.OpponentTypeLabel);
 
         if (GameMode.IsPractice)
         {
@@ -237,7 +238,9 @@ public class GameArenaBootstrap : MonoBehaviourPunCallbacks
 
         Debug.Log($"[Bootstrap] Spawning P1 at {p1Pos}, P2 at {p2Pos}");
         int selectedCharacter = CharacterSelectUI.SelectedCharacter;
-        int opponentCharacter = selectedCharacter == 0 ? 1 : 0;
+        int opponentCharacter = MatchSession.HasOpponent && MatchSession.OpponentCharacterIndex >= 0
+            ? MatchSession.OpponentCharacterIndex
+            : (selectedCharacter == 0 ? 1 : 0);
 
         // --- Player 1 (human) ---
         var p1Obj = Instantiate(archerLocalPrefab, p1Pos, Quaternion.identity);

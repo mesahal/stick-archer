@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    18 — CHEST OPEN / REWARD REVEAL · NEW 2026-08-02
+    Spec: economy design §8. Reward reveal after OPEN. Gold tier shown:
+    700 coins (x tour multiplier) + 3 gems. Reuses ConfettiBurst from the victory screen
+    so the celebration language is shared, not reinvented.
+  -->
+  <!-- BOARD: 18 — CHEST OPEN / REWARD REVEAL · 1920×1080 · Gold tier: 700 coins × tour · 3 gems · 45 cards (70/25/5 split) · FEATURES §6.2 -->
+  <defs>
+    <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
+    </linearGradient>
+    <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
+    </linearGradient>
+    <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="100%" stop-color="#C9990A"/>
+    </linearGradient>
+    <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="100%" stop-color="#0A0E1C"/>
+    </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="rCommon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C8C8D4"/><stop offset="100%" stop-color="#7A7A8C"/>
+    </linearGradient>
+    <!-- Card token — no PNG asset yet; drawn inline. ART_ASSET_PROMPTS row C1. -->
+    <symbol id="cardCommon" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rCommon)" stroke="#E8E8F0" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#14182A" opacity="0.5"/><path d="M8 27 q8 -9 16 0 z" fill="#14182A" opacity="0.5"/>
+    </symbol>
+    <symbol id="cardRare" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rRare)" stroke="#CFE6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.55"/><path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.55"/>
+    </symbol>
+    <symbol id="cardEpic" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rEpic)" stroke="#EED6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#1A0B2E" opacity="0.55"/><path d="M8 27 q8 -9 16 0 z" fill="#1A0B2E" opacity="0.55"/>
+    </symbol>
+    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dx="0" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <radialGradient id="burst" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFD933" stop-opacity="0.55"/>
+      <stop offset="60%" stop-color="#FFD933" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFD933" stop-opacity="0"/>
+    </radialGradient>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg" x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1920" height="1080" fill="#000000" opacity="0.65"/>
+
+  <!-- Radial burst behind the chest -->
+  <circle cx="960" cy="420" r="440" fill="url(#burst)"/>
+  <!-- Light rays -->
+  <g opacity="0.20" fill="#FFD933">
+    <polygon points="960,420 930,-60 990,-60"/>
+    <polygon points="960,420 1400,120 1430,175"/>
+    <polygon points="960,420 520,120 490,175"/>
+    <polygon points="960,420 1440,700 1420,760"/>
+    <polygon points="960,420 480,700 500,760"/>
+  </g>
+
+  <!-- Confetti (shared ConfettiBurst language) -->
+  <g opacity="0.9">
+    <rect x="420"  y="180" width="12" height="26" rx="3" fill="#FFD933" transform="rotate(24 426 193)"/>
+    <rect x="640"  y="120" width="11" height="24" rx="3" fill="#33B859" transform="rotate(-38 645 132)"/>
+    <rect x="1280" y="150" width="12" height="26" rx="3" fill="#4DA3FF" transform="rotate(58 1286 163)"/>
+    <rect x="1500" y="230" width="11" height="24" rx="3" fill="#8BA8FF" transform="rotate(-16 1505 242)"/>
+    <rect x="300"  y="330" width="10" height="22" rx="3" fill="#5BD980" transform="rotate(18 305 341)"/>
+    <rect x="1620" y="380" width="10" height="22" rx="3" fill="#FFE066" transform="rotate(-28 1625 391)"/>
+  </g>
+
+  <g transform="translate(240,66)">
+    <rect width="240" height="46" rx="23" fill="#FFD933"/>
+    <text x="120" y="31" text-anchor="middle" font-size="19" font-weight="800" fill="#141A29" letter-spacing="3">GOLD CHEST</text>
+  </g>
+
+  <image xlink:href="assets/icons/chest_mega.png" href="assets/icons/chest_mega.png"
+         x="760" y="220" width="400" height="400" preserveAspectRatio="xMidYMid meet"/>
+
+  <g filter="url(#titleShadow)">
+    <text x="960" y="690" text-anchor="middle" font-size="66" font-weight="900"
+          fill="url(#goldTitle)" letter-spacing="8">REWARDS</text>
+  </g>
+
+  <!-- Reward pills — coins · gems · CARDS (cards are new, FEATURES §6.2) -->
+  <g transform="translate(410,726)">
+    <g>
+      <rect width="340" height="120" rx="24" fill="url(#gPanel)"/>
+      <rect width="340" height="120" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="337" height="117" rx="22.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="40" y="34" width="52" height="52"/>
+      <text x="220" y="78" text-anchor="middle" font-size="44" font-weight="900" fill="#FFD933">+700</text>
+    </g>
+    <g transform="translate(380,0)">
+      <rect width="340" height="120" rx="24" fill="url(#gPanel)"/>
+      <rect width="340" height="120" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="337" height="117" rx="22.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="40" y="34" width="52" height="52"/>
+      <text x="220" y="78" text-anchor="middle" font-size="44" font-weight="900" fill="#8BA8FF">+3</text>
+    </g>
+    <g transform="translate(760,0)">
+      <rect width="340" height="120" rx="24" fill="url(#gPanel)"/>
+      <rect width="340" height="120" rx="24" fill="url(#cardSheen)"/>
+      <rect x="1.5" y="1.5" width="337" height="117" rx="22.5" fill="none"
+            stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+      <use xlink:href="#cardRare" href="#cardRare" x="42" y="30" width="60" height="60"/>
+      <text x="222" y="78" text-anchor="middle" font-size="44" font-weight="900" fill="#8FC4FF">+45</text>
+    </g>
+  </g>
+
+  <!-- Card rarity split — Gold tier rolls 70 / 25 / 5 (FEATURES §6.2) -->
+  <g transform="translate(960,890)">
+    <text y="-6" text-anchor="middle" font-size="17" font-weight="700" fill="rgba(255,255,255,0.45)" letter-spacing="3">ARCHER CARDS</text>
+    <g transform="translate(-330,14)">
+      <use xlink:href="#cardCommon" href="#cardCommon" x="0" y="0" width="34" height="34"/>
+      <text x="44" y="25" font-size="24" font-weight="900" fill="#C8C8D4">32</text>
+      <text x="82" y="25" font-size="17" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="1">COMMON</text>
+    </g>
+    <g transform="translate(-70,14)">
+      <use xlink:href="#cardRare" href="#cardRare" x="0" y="0" width="34" height="34"/>
+      <text x="44" y="25" font-size="24" font-weight="900" fill="#8FC4FF">11</text>
+      <text x="78" y="25" font-size="17" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="1">RARE</text>
+    </g>
+    <g transform="translate(150,14)">
+      <use xlink:href="#cardEpic" href="#cardEpic" x="0" y="0" width="34" height="34"/>
+      <text x="44" y="25" font-size="24" font-weight="900" fill="#E2B6FF">2</text>
+      <text x="70" y="25" font-size="17" font-weight="700" fill="rgba(255,255,255,0.4)" letter-spacing="1">EPIC</text>
+    </g>
+    <text x="0" y="82" text-anchor="middle" font-size="16" font-weight="500" fill="rgba(255,255,255,0.35)">Cards for locked archers count toward unlocking them</text>
+  </g>
+
+  <g transform="translate(660,982)">
+    <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="600" height="100" preserveAspectRatio="none"/>
+    <text x="300" y="62" text-anchor="middle" font-size="34" font-weight="800" fill="#FFFFFF" letter-spacing="4" filter="url(#btnLabelShadow)">COLLECT</text>
+  </g>
+
+</svg>

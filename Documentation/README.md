@@ -4,9 +4,10 @@
 
 | Document | Purpose | Audience |
 |----------|---------|----------|
-| [**FEATURES_COINS_GEMS_LEVEL.md**](FEATURES_COINS_GEMS_LEVEL.md) | Coins, gems & level feature spec (Cricket League–inspired) | Product / design |
+| [**FEATURES_COINS_GEMS_LEVEL.md**](FEATURES_COINS_GEMS_LEVEL.md) | **Economy source of truth** — currencies, roster, tours, chests, level, monetization gaps. Structured to mirror Cricket League | Product / design |
 | [**CRICKET_LEAGUE_REFERENCE.md**](CRICKET_LEAGUE_REFERENCE.md) | Miniclip Cricket League feature study + adoption checklist | Product / design |
 | [**PROJECT_DOCUMENTATION.md**](PROJECT_DOCUMENTATION.md) | Single source of truth: roadmap, status matrix, rules, formulas, scene gaps | Everyone |
+| [**DECISIONS.md**](DECISIONS.md) | Why non-obvious things are the way they are (reverts, deliberate defaults) | Everyone |
 | [**ARCHITECTURE.md**](ARCHITECTURE.md) | Code structure, patterns, extension points for new features | Engineers |
 | [**GAMEPLAY_SYSTEMS.md**](GAMEPLAY_SYSTEMS.md) | How the game actually works: movement, arrows, health, rounds, AI | Engineers + designers |
 | [**SCREEN_FIX_GUIDE.md**](SCREEN_FIX_GUIDE.md) | Screen-by-screen visual fix briefs (Fix 01–10) | UI implementers |
@@ -35,18 +36,18 @@
 
 ---
 
-## Current visual polish status (2026-06-08)
+## Current visual polish status
 
-| Fix | Screen | Status |
-|-----|--------|--------|
-| 01 | Main Menu | ✅ ~98% |
-| 02 | Defeat | ✅ ~98% |
-| 03 | Victory | ✅ ~98% |
-| 04–10 | HUD, pause, lobby, etc. | ⬜ Pending |
-
-Next planned work: implement progression UI from designs (badge → results strip → level-up → login rewards).
+Tracked in one place — [`PROJECT_DOCUMENTATION.md` §13 (per-screen fix status)](PROJECT_DOCUMENTATION.md) — not
+duplicated here. A prior version of this section kept its own copy of this table and it went stale relative to
+the code (see [`DECISIONS.md`](DECISIONS.md) for the full story); don't reintroduce a second copy.
 
 ### Progression economy designs
+
+> Economy **status** lives only in [`PROJECT_DOCUMENTATION.md` §3](PROJECT_DOCUMENTATION.md#3-implementation-status-matrix);
+> economy **rules** live only in [`FEATURES_COINS_GEMS_LEVEL.md`](FEATURES_COINS_GEMS_LEVEL.md).
+> Don't restate either here — that split is what let the docs claim gems were unbuilt for
+> weeks after they shipped.
 
 | Screen | SVG |
 |--------|-----|

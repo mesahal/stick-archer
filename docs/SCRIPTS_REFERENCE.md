@@ -213,19 +213,23 @@ public static class GameMode
 
 ### `ArenaGenerator.cs`
 
-**Purpose:** Procedural arena generation.
+**Purpose:** Procedural arena generation. `GenerateArena(type, seed)` seeds Unity's RNG and
+runs a single randomized layout — the `type` index is accepted for call-site compatibility
+but no longer selects a variant. Layout details (ground, spawn platforms, centre pillar,
+crates) are documented in `Documentation/GAMEPLAY_SYSTEMS.md` §9.
 
-**6 Arena Types:**
-| Index | Name | Description |
-|-------|------|-------------|
-| 0 | Basic | Two equal-height buildings, gap=10 |
-| 1 | Tall | Taller buildings, wider spacing |
-| 2 | Asymmetric | Left=short, Right=tall |
-| 3 | Stepped | Two-tier layered buildings |
-| 4 | LowWall | Equal buildings + center barrier |
-| 5 | Wide | Equal buildings, wider platforms |
+**Sprite fitting:** `TryAttachPlatformSprite` puts the visual on a child so the root's
+collider/scale stay correct, and fits by aspect:
+- `SpriteFit.Stretch` (default) — art authored at the collider's aspect (`platform_top`, `crate`).
+- `SpriteFit.CoverWidth` — uniform scale to width, hung from the box's top edge. Currently used
+  by nothing: the ground is deliberately collider-only (see `Documentation/DECISIONS.md`).
 
-**Block Rendering:** Uses Kenney pixel platformer tiles. Walls use `building_wall` or `building_wall_alt`, ground uses `grass_top` and `dirt_fill`. Fallbacks to procedural white blocks if sprites are missing.
+The centre pillar's **collider width is derived from the sprite aspect** rather than randomized,
+so the painted column is never squashed. Art lives in
+`Resources/Platforms/{platform_top,platform_pillar,crate}`, cropped to opaque content; missing
+art degrades to collider-only.
+
+Everything generated is tagged `Arena` — that tag is how both game managers tear the arena down.
 
 **Spawn Point Positioning:** `capTopSurface + 0.70f` (accounts for character leg offset).
 
@@ -233,7 +237,9 @@ public static class GameMode
 
 ### `ArenaBackground.cs`
 
-**Purpose:** Generates mountain silhouette layers behind the arena. Uses Kenney background elements (hills, mountains, clouds, castles) mapped to multiple parallax depth layers with runtime color tinting.
+**Purpose:** Places one painted full-bleed arena plate behind the arena at sorting order −100, and sets the camera to a solid clear colour behind it. The Kenney parallax silhouette layers this used to build were removed in the 2026-07-28 cutover.
+
+**Which plate:** `plate` is a full `Resources` path, default `UI/Backgrounds/menu_bg` — the arena reuses the main menu's backdrop. It is a fixed choice, not a random roll — see `Documentation/DECISIONS.md`. `FallbackPlates` (the four `Backgrounds/arena_bg_*` plates) is consulted only if that resource fails to load; if none load, the camera clear colour shows alone.
 
 ---
 
@@ -305,17 +311,30 @@ ConnectAndPlay() → OnConnectedToMaster() → JoinRandomRoom()
 
 ### `TouchControls.cs`
 
-**Purpose:** Drag-to-aim touch input (Angry Birds style).
+**Purpose:** Tap-and-hold touch input. Aim is driven by `BowSwayController`'s sine sweep, not by drag direction.
 
-**Mechanic:** Drag start → hold → drag delta determines aim direction and charge ratio → release fires.
+**Mechanic:** Press and hold anywhere below the HUD strip → bow draws → release fires.
 
 **Constants:**
-- `DragFullChargeFraction = 0.35f` — Drag 35% of screen height for full charge
 - `HUD_TOP_FRACTION = 0.12f` — Top 12% of screen ignores touches (HUD area)
 
 **Editor:** Mouse click/drag fallback via `#if UNITY_EDITOR`.
 
 **Archer Detection:** Finds player-controlled `ArcherLocal` (practice) or `photonView.IsMine` `Archer` (online).
+
+**`SetHoldFromButton(bool)`** — hold input coming from the HUD fire button. Refuses a *press* when
+the component is disabled (both game managers switch it off at match end) but always honours a
+*release*, so a draw can never stick.
+
+### `HudFireButton.cs`
+
+**Purpose:** Bottom-left round HUD button — press and hold to draw, release to fire.
+
+Forwards `IPointerDown`/`IPointerUp` to `TouchControls.SetHoldFromButton` instead of touching the
+archer directly, so hold state keeps one owner and the online/practice archer lookup stays in one
+place. Releases the draw in `OnDisable` if the button is hidden mid-hold. Built by
+`GameUISetup.EnsureFireButton()` at runtime and by `UIPrefabKitBuilder.BuildHUDFireButton()` in the
+kit — the runtime path exists because baked `GameArena.unity` has no such node.
 
 ---
 
@@ -400,6 +419,20 @@ ConnectAndPlay() → OnConnectedToMaster() → JoinRandomRoom()
 
 ---
 
+### `UI/TMPSafe.cs` + `UI/TMPDeferredApply.cs`
+
+**Purpose:** Safe wrappers for the TMP properties that allocate a per-object material
+(`outlineWidth`, `fontMaterial`). Assigning them on a label whose GameObject has never been
+active throws, because TMP only wires its shared material / canvas renderer in `Awake` — and
+the polish passes deliberately walk inactive trees.
+
+`TMPSafe.SetOutline` / `SetOutlineAtLeast` / `WhenReady` apply immediately when the label is
+live, otherwise `TMPDeferredApply` (added to the label, self-destructs) replays the work on its
+first `OnEnable`. **Always** use these instead of direct assignment — see the pitfalls table in
+`docs/CONTRIBUTING.md`.
+
+---
+
 ## 9. Visual Effects
 
 ### `CameraShaker.cs`
@@ -476,6 +509,11 @@ ConnectAndPlay() → OnConnectedToMaster() → JoinRandomRoom()
 
 **Auto-destruct:** Fades out after 3s, destroys after 4s.
 
+> ⚠️ **No longer used (2026-07-31).** Its limbs are flat coloured primitives, so every death
+> replaced the painted archer with blobs. `Archer`/`ArcherLocal` now tumble the body rigidbody
+> under the painted `archer_ragdoll` pose instead. Kept for reference only — do not re-enable
+> without painted limb art. See `Documentation/DECISIONS.md`.
+
 ---
 
 ### `VisualEffectsManager.cs`
@@ -486,7 +524,16 @@ ConnectAndPlay() → OnConnectedToMaster() → JoinRandomRoom()
 
 ### `ArcherSpriteController.cs`
 
-**Purpose:** Drives the archer's visual sprite based on game state (idle, charge, fire, ragdoll) without using procedural primitives. Auto-loads Kenney character sprites and applies team tint.
+**Purpose:** Drives the archer's visual sprite based on game state (idle, charge, fire, ragdoll)
+without using procedural primitives. Auto-loads the painted character sprites from
+`Resources/Characters/Player{1,2}` and applies team tint.
+
+**Sizing:** every pose shares one 1080×1440 frame, so scaling by the frame height keeps the four
+poses consistently sized — do **not** crop the frames to content. `targetWorldHeight` sizes the
+frame (the painted character fills ~86% of it) and `feetOffsetFraction` shifts the sprite child so
+the boots land on the surface `SpawnAlignment` aligned the collider to. Both are **serialized on
+`Resources/ArcherLocal.prefab`** — changing the C# defaults alone will not affect the game. See
+`Documentation/DECISIONS.md`.
 
 ---
 
@@ -563,7 +610,8 @@ ConnectAndPlay() → OnConnectedToMaster() → JoinRandomRoom()
 
 ### `WhiteSquareSpriteCache` (in Archer.cs)
 
-**Purpose:** Static sprite cache. Loads `Resources/_WhiteSquare` or creates a 2×2 white texture at runtime. Used throughout for placeholder visuals.
+**Purpose:** Runtime 2×2 white sprite for aim lines / trails / debug quads. Built in memory —
+the old `Resources/_WhiteSquare` asset was deleted in the 2026-07-28 graphics cutover.
 
 ### `CameraController.cs`
 

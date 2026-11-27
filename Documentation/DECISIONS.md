@@ -1,0 +1,926 @@
+# Stick Archer — Decision Records
+
+> Non-obvious architectural decisions, reverts, and deliberate trade-offs, so nobody
+> (human or agent) re-litigates them from scratch. Add an entry whenever you deliberately
+> reverse a prior approach or pick a non-default setting that isn't self-explanatory
+> from the code around it. Newest first.
+
+**Last updated:** 2026-11-27.
+
+---
+
+## AI falls back to weaker charges when full power can't land the shot
+
+**Date:** 2026-11-27. Fixes the "match stall" (`designs/UI_AUDIT.md` §1.5).
+
+`AIController` had been simplified to **fixed full power** (only the angle was searched). That left
+some rounds with no solution: `WindSystem` rolls gravity 0.5–1.5× per round, and in a low-gravity
+round with the target below the muzzle and the centre pillar blocking flat shots, every arc that
+clears cover overshoots at 18 m/s. The AI then fired the same flat shot into the pillar every ~3 s
+for as long as the player stood still, so rounds — and with them every economy reward — never
+ended. A second mode accepted a full-power arc with error ~1 (threshold 1.6) that never actually hit.
+
+**Decision:** keep full power as the default (it is what the difficulty tuning was done at), but if
+the best full-power error is above 0.6, also search charges 0.9 → 0.1 and take the lowest-error shot.
+Weak shots get the difficulty's charge noise; full-power shots still have none.
+
+**Why not just lower the acceptance threshold or widen the angle range?** The 5° floor matches the
+bow's real range, and a tighter threshold alone only relabels failures — in the unsolvable geometry
+there is *no* full-power arc to choose. Power is the missing degree of freedom (the same one the human
+has), and the pre-simplification solver used it.
+
+**How to apply:** don't reinstate "AI always full power". If AI accuracy feels off, tune
+`GoodError` / `AcceptError` in `AIController`, not the power range. Verified with gravity forced to
+its minimum; if `WindSystem` gravity limits change, re-check low-gravity rounds.
+
+---
+
+## HUD thumb layout: charge meter bottom-right, fire button bottom-left
+
+**Date:** 2026-08-05. Owner direction ("place the charge meter on bottom right and also add a round
+button on bottom left"). Board: [`designs/05_game_hud.svg`](../designs/05_game_hud.svg),
+spec [`designs/specs/05_game_hud.md`](../designs/specs/05_game_hud.md).
+
+**The button routes through `TouchControls`, not the archer.** `HudFireButton` calls
+`TouchControls.SetHoldFromButton`, which is a real dependency and not indirection for its own sake:
+
+- `TouchControls.HandleTouches` drops any touch whose `Began` phase is over a UI graphic
+  (`IsPointerOverUI`). A button that spoke to `Archer`/`ArcherLocal` directly would work, but the
+  same press would also be invisible to the component that owns `isHolding`, so the two paths could
+  disagree about whether the bow is drawn.
+- `GameManager` and `PracticeGameManager` both do `touch.enabled = false` at match end. Routing
+  through `TouchControls` means that one switch silences the button too. A *release* is still
+  honoured while disabled, otherwise disabling mid-hold would leave the bow permanently drawn.
+
+The button is a second entry point to the existing gesture, not a new input scheme — holding
+anywhere on the arena still fires, and the AI path is untouched.
+
+**Built at runtime, not only in the kit.** `GameUISetup.EnsureFireButton()` creates `FireBtn` on
+`Start`, mirroring `UIPrefabKitBuilder.BuildHUDFireButton()`. Baked `GameArena.unity` has no such
+node, and the HUD there is a scene hierarchy, so a kit-only button would simply not exist in the
+shipped scene until someone re-ran the builder.
+
+**Meter geometry is scaled, not re-hardcoded.** The meter shrank 720×194 → 520×140 to leave the
+corner room. `hud_shell_charge` is painted with its trough at 528×28, so every inner number is now
+derived as `native × (width / 720)` in both `GameUISetup` and the kit builder; hardcoding a second
+set of numbers is how the fill drifts off the painted trough. Point sizes are the exception — they
+are floored at 13, because a straight 0.72× put `MAX!` and `RELEASE TO FIRE` at 10pt.
+
+**Placement moved to the outer slot.** `EnsureChargeMeter` nests the kit meter inside the scene's
+`ChargeMeter` slot, and that slot was an 800×80 bottom-centre rect left over from the pre-kit HUD.
+Corner-anchoring only the nested meter put it in *that slot's* bottom-right — still centre screen.
+`PolishChargeMeter` now moves the slot and stretches the meter to fill it.
+
+---
+
+## Design boards: vector plates, painted button shells
+
+**Date:** 2026-08-05 (amended same day). Spec:
+[`docs/superpowers/specs/2026-08-05-ui-chrome-consistency-design.md`](../docs/superpowers/specs/2026-08-05-ui-chrome-consistency-design.md).
+
+**Reverses** the 2026-08-03 exception that left `17_chests.svg` on painted
+`panel_shell_modal.png`. All screen boards use the vector plate recipe from
+[`designs/DESIGN_CONSISTENCY.md` §2.0](../designs/DESIGN_CONSISTENCY.md) for cards and modals.
+
+**Buttons:** boards use the existing enamel assets
+`assets/chrome/btn_shell_{primary,success,danger,gold,warning}.png` with
+`preserveAspectRatio="none"` — those pills are authored to stretch. An earlier draft of
+this pass drew CTAs as pure vector gradients; the owner asked to keep the painted button
+assets as the board source of truth (they already match Unity). Secondary/ghost stays a
+hollow white stroke; disabled = shell at group opacity 0.4.
+
+Dim overlays on boards are locked to `#000000` @ `0.65`.
+
+---
+
+## One plate recipe for every modal and every card
+
+**Date:** 2026-08-03. Requested by the project owner ("all the modals should be consistent, all
+the cards should be consistent"). Recipe + tokens:
+[`designs/DESIGN_CONSISTENCY.md` §2.0](../designs/DESIGN_CONSISTENCY.md).
+**Superseded in part on 2026-08-05** — see "Design boards: vector chrome only" above
+(the `17_chests` painted-shell exception is gone).
+
+An audit across the 19 screen boards found the same component drawn a different way almost
+every time:
+
+- **Painted shells stretched to whatever the slot was.** `panel_shell_card.png` and
+  `panel_shell_modal.png` are both 360x512 (aspect 0.70). They were drawn at 0.81, 0.89, 0.94,
+  1.11, 1.18, 1.25, 1.37, 1.40, 2.83, 4.00 and **7.43** — the results score strip was a 10.6x
+  warp. Only `17_chests.svg` (400x560 = 0.71) was near native.
+- **Seven corner radii** for one component class: rx 22, 24, 26, 28, 30, 32, 34.
+- **Three dim opacities** on modals: 0.65, 0.70, 0.72 — while §4 of the guide says 65%.
+- **Orphan plate fills** `#1B2038`, `#12172A`, `#161B30`, `#171C30` plus a private
+  `cardBg` gradient in `13_roster.svg` that was a near-duplicate of `gPanel` — all against
+  rule 1, palette lock.
+
+**Decision:** one vector recipe for both — `gPanel` fill + `cardSheen` + a 3px white @ 30%
+hairline. A modal is that plus a 65% dim, a 6px gold top accent and `shadowDeep`. No painted
+shell on a plate whose aspect is not the art's own.
+
+**Radius keys off the SHORT side** (<= 320 -> `rx 24`, above -> `rx 32`), not the long side or
+the area. A long-side rule splits cards that sit in a row: the 268x400 gem pack and the 268x428
+"most popular" next to it would have taken different radii and stopped reading as a set.
+Stadium shapes are explicitly exempt — the HUD player capsule (540x120 `rx 60`) and ghost pill
+buttons are `rx = height/2` by design.
+
+**`gPanelDeep` is new** (`#1A1F33 -> #0E1220`) as the locked / empty / recessed counterpart to
+`gPanel`, so "this card is not yours yet" is one token instead of four hand-picked hexes. It is
+now in the standard defs block.
+
+**Historical note:** this entry originally left `17_chests.svg` on painted
+`panel_shell_modal` because 400×560 was near-native. That exception was removed on
+2026-08-05 — every board uses the vector plate recipe.
+
+---
+
+## 05_game_hud.svg was rebuilt from the builder — and moves the pause button off P2's medal
+
+**Date:** 2026-08-03. Spec: [`designs/specs/05_game_hud.md`](../designs/specs/05_game_hud.md).
+
+The previous `05_game_hud.svg` was **lost** — destroyed by a `git checkout` of unstaged work
+during the button-label pass earlier the same day. It is not recoverable: nothing in the object
+DB, no stash, no snapshots. The current file is a **reconstruction**, not the original art.
+
+What makes the reconstruction trustworthy is that every HUD position was re-derived from
+`UIPrefabKitBuilder.BuildScreenGameHUD()` / `BuildHUDPlayerPanel()` / `BuildHUDChargeMeter()`
+rather than eyeballed, and two independent records agreed with it: the surviving hotspot
+coordinates in `designs/index.html` (`RoundBadge` 168x52 at 876,16 and pause 88x88 at x 1812)
+match the builder exactly.
+
+**The one deliberate divergence — the pause button.** The builder anchors `P2Hud` (540x120) and
+`PauseBtn` (88x88) to the *same* top-right corner at `(-20,-20)`. P2's mirrored score medal
+lands at x 1796-1884 and the button at x 1812-1900, so the button covers the opponent's score
+for the whole match. `specs/05_game_hud.md` repeated the same anchor for both and hid it. The
+board now draws pause at `(1812,152)`, below the panel; the spec and the prototype hotspot were
+moved to match, and the builder change is tracked separately. Board and build disagree here on
+purpose until that lands.
+
+**Why most wide HUD plates are vector — but charge uses the painted shell.**
+`hud_shell_player/_round/_wind` are 512x288 (1.78). SVG has no 9-slice, so stretching those
+to HUD sizes warps them — they stay vector on the board. `hud_shell_charge` is 512x138
+(aspect 3.71); drawing it at **720×194** (never 720×72) keeps that ratio, so the painted
+shell is used in Unity and on the board. At 720×72 the gold rim, recessed well and tick
+marks crushed into a flat grey pill (Play-mode bug, 2026-08-05). Fill uses white
+`pill_bar` tinted green→gold→red — never `hp_full` (sprite×tint turned max charge olive).
+`hud_shell_score.png` is also painted: 512x512 on an 88x88 medal is an exact match.
+
+**The gameplay layer is the real arena, not a mock** (second pass, same day, at the owner's
+request). It draws `ArenaGenerator.BuildRandomized()` + `SpawnProps()` through the actual game
+camera — `GameArenaBootstrap` sets `orthographicSize` 5.5 at the origin, giving 11 world units
+of height and `1080 / 11 = 98.18` px per unit:
+
+    screenX = 960 + worldX * 98.18        screenY = 540 - worldY * 98.18
+
+So the board carries the ground strip hung from `groundY = -4.5`, both `platform_top` spawn
+platforms at world -/+5.5 (3.5 x 0.6 units, heights rolled per round from -2.8..1.4), the
+`platform_pillar` blocker capped at 1.8 wide, and the two 0.6 crates at -/+3.0 — all from
+`Assets/Art/Platforms/`, mirrored into `designs/assets/platforms/`. The archers are the real
+sheet sprites (`designs/assets/sprites/`, 1080x1440 @ 512 PPU = 2.11 x 2.81 units), feet planted
+on their platform surfaces. The first pass had stood two copies of the *menu* `hero_cutout.png`
+on a painted ring with no platforms, no pillar and no props; using the real sprites also fixed
+P2's arena figure disagreeing with the Soldier avatar in its own HUD panel.
+
+**One randomised element is frozen for the board:** platform heights differ every match, so the
+board draws one representative roll (p1Y -1.2, p2Y +0.4) and says so in the file.
+
+---
+
+## Screen boards render only player-facing text — annotation lives in XML comments
+
+**Date:** 2026-08-03. Requested by the project owner. Inventory of what came off:
+[`designs/DESIGN_CONSISTENCY.md` §2.2](../designs/DESIGN_CONSISTENCY.md).
+
+Every board carried a caption strip (`01 — MAIN MENU · 1920x1080 · design source of truth ...`),
+and several also carried spec notes drawn as UI: dashed "hidden at runtime" ghost slots, a
+round-colour swatch legend, an audit exhibit comparing two disabled-button treatments, raw
+formulas (`ceil(64 min / 10) = 7 gems`), and designer rationale set as body copy.
+
+**Why that was wrong:** a board's job is to be a picture of the game. Text a player will never
+see makes the board unusable as a visual reference, hides real layout problems behind
+decoration, and risks a note being built as if it were copy. The information itself is worth
+keeping — it just doesn't belong on the canvas.
+
+**Decision:** rendered `<text>` on a screen board is text a player sees. Everything else moves
+into XML comments, which document the same fact and never render. The caption survives as
+`<!-- BOARD: ... -->` at the top of each file; the prototype shell already prints each board's
+title and status in its own header, so nothing is lost in navigation.
+
+**The line, since it is a judgement call:** onboarding and status copy a real game would print
+stays ("Win a match to earn a chest", "Cards drop from reward chests", "Daily deals refresh in
+6h 12m"). Anything addressed to the team rather than the player goes.
+
+**`00_design_system.svg` is exempt** — it is a reference sheet, not a screen. Its labels *are*
+its content; stripping them would empty the file.
+
+**What this exposed, and why the hole was left alone:** with the dashed RESUME / SETTINGS
+ghosts gone, the pause card has a visibly empty band under QUIT TO MENU. That is accurate —
+`PauseMenuUI.ApplyQuitOnlyLayout()` hides both buttons and moves quit into the middle slot but
+never resizes the card, so the shipped card really is that tall for one button. The board was
+left honest rather than tightened; fixing it is a code change, not a board change.
+
+---
+
+## Never stretch a painted shell with `preserveAspectRatio="none"` — draw the plate in vector
+
+**Date:** 2026-08-02. Requested by the project owner ("the rail cards don't look good").
+Recipe: [`designs/DESIGN_CONSISTENCY.md` §3 "Entry card"](../designs/DESIGN_CONSISTENCY.md).
+
+The four main-menu rail tiles painted their plate with `panel_shell_card.png` at
+`320x164, preserveAspectRatio="none"`. That PNG is close to square, so the non-uniform scale
+fattened its painted gold top band and squashed the corner arcs — the tiles read as warped,
+and no amount of adjusting the contents fixed it, because the frame itself was the problem.
+
+**Decision:** a painted shell may only be drawn at (or near) its native aspect. Anything that
+has to flex to an arbitrary box gets built from vector primitives instead — here the card
+recipe already in this guide: `gPanel` fill + sheen + hairline stroke + a clipped accent bar.
+
+**Update 2026-08-05:** boards keep `btn_shell_*.png` for CTAs (owner direction); only card
+/ modal plates stay vector.
+
+**Update 2026-08-05 (results):** Victory/Defeat score + rewards cards must use the same vector
+plate recipe at runtime. `UIManager.PolishResultChrome` previously 9-sliced `panel_shell_modal`
+onto 960×240 / 1040×140 slots — that warped the painted frame and read unprofessional next to
+enamel CTAs. Runtime now applies `Rounded32` + `BgPanel` + white@30% hairline (see
+`docs/superpowers/specs/2026-08-05-results-chrome-parity-design.md`).
+
+**Two other things the same pass fixed, worth not undoing:**
+
+- **Painted art in every medallion.** `bow.png` and `globe.png` are 1.7k and 4.4k flat white
+  glyphs; they sat beside the painted `chest_mega.png` and `gem.png` and made the left rail
+  read cheaper than the right. ARCHERS now wears `avatar_p1.png` — the player's own archer,
+  which is also better information — and TOURS wears `trophy.png`. When a tile needs an icon,
+  reach for painted art that already exists before adding a line glyph.
+- **The accent colour rides the top bar, medallion ring and meter, never the frame.** The old
+  tiles were all gold-framed and competed with the 104pt gold title directly above them.
+
+**Footprint is deliberately unchanged** (320x164 at x=40/1560, y=300/496) so the prototype
+hotspots in `designs/index.html` keep lining up. Keep it that way, or update `FLOW` there too.
+
+---
+
+## Button labels centre on the whole plate, even when an icon sits on the left rail
+
+**Date:** 2026-08-02. Requested by the project owner. Rule + exceptions:
+[`designs/DESIGN_CONSISTENCY.md` §2.1](../designs/DESIGN_CONSISTENCY.md).
+
+The boards used to nudge a button's label right whenever the button carried an icon — REMATCH
+sat at x=248 on a 460-wide plate, MAIN MENU at 252, RETRY at 164 on a 280-wide plate. The
+intent was to optically centre the label within the space *left over* beside the icon.
+
+**Why that was wrong:** it makes every button's label land somewhere slightly different, so a
+row of buttons has no shared centreline — and the offset has to be re-derived by hand from the
+icon's width every time a label or an icon changes. The reference the owner supplied (a casual
+mobile CTA) centres the label on the plate and lets the icon float on the left rail.
+
+**Decision:** label `x = W/2`, `text-anchor="middle"`, always. Baseline is
+`H/2 + 0.36 × font-size` (optical centre for all-caps Inter, not the box centre). Icon goes on
+the left rail at `round(0.06 × W)`. Labels wear a `btnLabelShadow` drop shadow — the light
+variant (`btnLabelShadowLight`, white) on gold plates, because a black shadow on gold reads as
+dirt rather than depth.
+
+**Two exceptions, and only two**, both where centring would collide with the icon: currency
+medallion pills ≤120 wide (`13_roster.svg` dual-price), and the compound rewarded-ad offer
+strips on `08`/`09`/`12`, which are banners with a divider and their own value chip rather than
+single icon+label buttons.
+
+**How to apply:** when a plate needs both a cost cluster and a verb, compress the cost onto the
+left rail rather than sliding the verb off centre — that is what `14_archer_detail.svg`'s
+UPGRADE does. The Unity recipe mirrors this: the label stretches to the full button rect with
+Center alignment, and is never laid out after the icon in a HorizontalLayoutGroup
+([`specs/00_foundations.md` §4A](../designs/specs/00_foundations.md)).
+
+---
+
+## Design boards are the plan, not a snapshot — no parallel "target" variants
+
+**Date:** 2026-08-02. Requested by the project owner. **Reverses the split introduced earlier the same day.**
+
+`designs/` briefly carried two boards for two screens: `01_main_menu.svg` /
+`01_main_menu-target.svg`, and the same pair for character select. One documented what ships,
+the other what we intend to build.
+
+**Why that was wrong:** it is the same failure mode as duplicated status tables. Two artefacts
+describing one screen means every future change has to be made twice, and the moment one is
+updated alone they disagree — with no way to tell which is current. It also asks the reader to
+know which file to trust before they can read either.
+
+**Decision:** one board per screen. Every SVG in `designs/` is the **design we are building**.
+What is actually implemented lives in `PROJECT_DOCUMENTATION.md` §3 and nowhere else — which
+is already the repo's rule for status. Each merged board's header comment separates
+**SHIPPED TODAY** from **PLANNED** so the reconciliation detail isn't lost.
+
+**How to apply:** don't create a `*-target.svg`, `*-v2.svg` or `*-new.svg` alongside an existing
+board — edit the board. If you need the old look for comparison, that is what git history is
+for. The prototype gallery marks partly-built screens in purple; the dot is a reading aid, not
+a status source.
+
+---
+
+## Archer cards drive upgrades — full Cricket League parity, reversing the coins-only decision
+
+**Date:** 2026-08-02. **Approved design, not yet implemented.** Requested by the project owner.
+**Reverses an earlier decision recorded the same day.** Design: [`FEATURES_COINS_GEMS_LEVEL.md` §3](FEATURES_COINS_GEMS_LEVEL.md).
+
+An earlier entry (now replaced by this one) chose **coins-only** upgrades and explicitly
+rejected Cricket League's duplicate-card system on build-cost grounds. The project owner's call
+is to match Cricket League on the economy, so cards are in.
+
+**What changed:** upgrading an archer now costs **cards + coins**, and cards **also unlock**
+archers — collect `unlockCards(rarity)` of an archer and it opens without paying coins. Cards
+accumulate for archers you don't own yet; that is the point.
+
+**The cost this re-accepts, stated plainly** — these were the reasons to say no, and they are
+now scope:
+- Chests must roll a specific archer per card, not just a count (§6.2 rarity splits).
+- `PlayerProfile` needs a per-archer card array **sized for the whole catalogue**, not the
+  owned list — locked archers need somewhere to hold progress.
+- Every roster card grows a second progress bar (`17 / 50`).
+- Upgrades become partly luck-gated. Mitigated by the shallow +2% stat step (§3.5) and the
+  targeted card bundles in the daily deal, so a player can always aim at a specific archer.
+
+**Two rules that keep it fair:** surplus cards on a maxed archer auto-convert to coins, so no
+drop is dead; and **money never buys cards directly** — IAP sells gems, gems buy card bundles.
+
+**How to apply:** don't reintroduce a single pooled "shards" balance — cards are per-archer or
+the unlock route doesn't work. If someone proposes selling cards for cash to simplify the shop,
+that breaks the §8.1 indirection deliberately.
+
+---
+
+## Real money buys gems and nothing else
+
+**Date:** 2026-08-02. **Approved design, not yet implemented.** Spec: [`FEATURES_COINS_GEMS_LEVEL.md` §8.1](FEATURES_COINS_GEMS_LEVEL.md).
+
+The IAP catalogue sells **gems only**, plus a one-time starter bundle and a daily rotating
+offer. It never sells coins, archer cards, or archers directly. Gems then buy card bundles, coin
+bundles, chest skips and daily deals.
+
+**Why the indirection is worth keeping:** it is Cricket League's structure, and it does real
+work. It keeps one currency between the wallet and the roster, so every paid shortcut has a
+free equivalent priced in the same gems a player earns from chests and challenges. It also
+keeps the store simple — one ladder to price and localise instead of a matrix of item SKUs.
+
+**How to apply:** "just sell the Epic archer for $4.99" is the obvious shortcut and it collapses
+this. If a direct-purchase offer is ever wanted, price it in gems and sell the gems.
+
+---
+
+## No "remove ads" SKU — ads are either wanted or fenced
+
+**Date:** 2026-08-02. **Approved design, not yet implemented.** Spec: [`FEATURES_COINS_GEMS_LEVEL.md` §8.2](FEATURES_COINS_GEMS_LEVEL.md).
+
+A $4.99 remove-ads purchase is the reflex SKU for a game with ads. Cricket League doesn't sell
+one, and neither do we.
+
+**The reasoning:** our two ad types are built so that neither is worth paying to escape.
+Rewarded ads are **opt-in rewards** — the player taps them because they want the coins, so
+removing them would be removing a feature. Interstitials are fenced to every 3rd match, never
+after an early-session defeat, never in FTUE or the first 24 h (§8.4) — deliberately mild
+enough that the annoyance never reaches $4.99 of value.
+
+**The commercial argument, which is the stronger one:** the players most likely to buy
+remove-ads are the same players most likely to buy gems. Selling it converts a recurring
+interstitial stream *and* a probable gem customer into a single $4.99 transaction, and then
+permanently reduces that player's ad revenue to zero.
+
+**How to apply:** if interstitials ever get frequent enough that players ask for a way out,
+the fix is fewer interstitials — not an escape hatch sold for cash. Revisit only with real
+retention data showing the fences are too loose.
+
+---
+
+## Tours gate content by level; coins gate archers. The Soldier level gate goes away
+
+**Date:** 2026-08-02. **Approved design, not yet implemented.** Reverses the current shipped behaviour.
+
+`RuntimeCharacterSelect` currently requires **both** `level >= 5` **and** 500 coins to unlock
+the Soldier. That is double-gating a single unlock: a level-5 player who has saved 500 coins
+was blocked, and a coin-rich player was blocked too.
+
+**Decision:** one gate per axis. **Account level** gates tours (the bracket, multiplier and
+theme); **coins** gate archers. When the roster lands, `SoldierUnlockLevel` is deleted and the
+Soldier costs 500 coins at any level.
+
+**How to apply:** the constant is `RuntimeCharacterSelect.SoldierUnlockLevel = 5` — remove it
+rather than setting it to 1, so the pattern isn't copied onto archers 2–5. The unlock-cost
+constant stays (moving to RemoteConfig).
+
+---
+
+## Tour entry fees are specified but ship disabled
+
+**Date:** 2026-08-02. **Approved design, not yet implemented.**
+
+Cricket League charges a coin entry fee in some modes. It is the strongest coin sink available
+and it is genuinely tempting given the economy runs a ~4:1 surplus.
+
+**Decision:** build it, ship it **off** (`tour_entry_fee_enabled = false`). An entry fee
+punishes losing streaks hardest — exactly the players most likely to churn — and we have no
+retention data yet to say whether the sink is worth that. It is a RemoteConfig flip once real
+DAU exists.
+
+**How to apply:** don't quietly enable it to "fix" coin inflation. Fix inflation with sinks
+players choose to spend into (roster, deals) before ones they're charged.
+
+---
+
+## Economy balances are client-trusted plaintext JSON — accepted, but only until IAP
+
+**Date:** 2026-08-02. Documents a shipped state that was never written down.
+
+`LocalProfileStore` writes `profile.json` to `Application.persistentDataPath` as plain
+`JsonUtility` output. Coins, gems and level are trivially editable on a rooted device or via a
+file manager, and nothing validates them. `ProfileManager`'s header comment anticipates
+"later server validation"; none exists.
+
+**Decision:** accept it for now. The economy currently buys one cosmetic character, there is no
+revenue to protect, and the competitive layer is bot-heavy — a cheater mostly cheats themselves.
+Adding obfuscation now would be security theatre.
+
+**The line that must not be crossed:** this stops being acceptable the moment **real money** or
+**competitive ranking** touches the balance. `CloudProfileStore` (behind `CLOUD_SAVE_ENABLED`)
+is the seam where server authority lands, and it must land **before** IAP ships, not alongside it.
+
+**How to apply:** if you're implementing IAP or ranked leagues and this record still reads
+"accepted", that's the signal to stop and close it first.
+
+---
+
+## Login chests use wall-clock cooldowns, not calendar-day resets
+
+**Date:** 2026-08-02. Documents shipped behaviour that reads as a bug if you assume otherwise.
+
+`ClaimHourly` / `Claim12h` store `DateTime.UtcNow.Ticks` at claim time and compare elapsed time
+against a fixed `TimeSpan`. A never-claimed reward (`lastClaimTicks == 0`) is available
+immediately.
+
+**The consequence people trip on:** there is **no midnight reset and no login streak**. A player
+who claims at 23:55 waits until 00:55, not until the new day. The doc set calls these "daily"
+rewards in places, which invites the wrong mental model — they are *timed* rewards, matching
+Cricket League's hourly/12-hour chests rather than a daily-login calendar.
+
+**How to apply:** a streak feature needs a *different* field (a UTC day number plus a counter),
+not a reinterpretation of these timestamps. Don't change the tick comparison to a date
+comparison — that would silently grant an extra claim to every player mid-cooldown.
+
+---
+
+## ProfileBadge hides its XP track at runtime
+
+**Date:** 2026-08-02. Documents a deliberate runtime override of a prefab.
+
+The badge prefab still contains `XpBarBG` / `XpFill`, and `ProfileBadge` still computes the
+fill width — but `ApplyLayout` calls `SetActive(false)` on the track. Against the painted
+capsule shell the thin bar read as a stray yellow dash under the level number rather than as
+progress, and `designs/specs/11_progression_economy.md` independently specifies **no XP bar** on
+the badge.
+
+**Decision:** keep the wiring, hide the visual. The single row is `[★ LV] … [gems] [coins]`.
+
+**How to apply:** don't "fix" the missing XP bar by deleting the hide call — if XP progress is
+wanted on the menu, design it (a ring around the level medallion, say) rather than re-enabling a
+bar the design already rejected. Several older docs described the badge as showing an XP bar;
+they have been corrected.
+
+---
+
+## Arena pause menu is quit-only; the dim carries the resume tap
+
+**Date:** 2026-07-31. Requested by the project owner. Spec: `designs/specs/06_pause_menu.md`.
+
+The pause card shows **QUIT TO MENU** only — RESUME and SETTINGS are hidden at runtime by
+`PauseMenuUI.ApplyQuitOnlyLayout()` (the prefab still builds them) and QUIT takes the middle slot.
+
+**The non-obvious part:** removing RESUME does not leave the HUD pause button as a fallback. The
+overlay's full-screen `Dim` is a raycast target sitting above the HUD, so the pause button
+underneath can no longer be tapped to toggle back out — verified in Play mode, the player was
+stuck with quit as the only exit. `WireDimToResume()` therefore adds a `Button` to the dim that
+calls `OnResume`, i.e. **tap anywhere outside the card to resume**, the usual mobile modal gesture.
+ESC / Android back still resume.
+
+**How to apply:** if you re-enable RESUME, keep the dim tap anyway (it's standard). If you touch
+the overlay's raycast setup, re-test that pause is escapable *without* quitting.
+
+---
+
+## Death shows the painted ragdoll pose, not the articulated `Ragdoll2D` skeleton
+
+**Date:** 2026-07-31. **Reversal of a prior approach.**
+
+`TriggerRagdoll` used to hide the painted archer (`SetBodyVisible(false)`) and spawn a
+`Ragdoll2D` skeleton — a jointed rig of flat coloured `BoxCollider2D`/`CircleCollider2D`
+primitives — for a "signature floppy death". Those primitives are pre-cutover placeholder
+graphics (see *Old graphics cutover* below), so every kill visibly swapped the painted
+character for coloured blobs. `archer_ragdoll.png` exists for both characters and
+`ArcherSpriteController` already swaps to it when `isDead` flips; it was simply never seen.
+
+**Decision:** keep the body visible on death and tumble the **root rigidbody** instead —
+unfreeze rotation, apply the killing blow's impulse plus a torque. `SetRagdollMode(true)`
+drops the foot shadow while airborne. `Respawn` restores `FreezeRotation`, zeroes the
+rotation and re-enables the collider (both `Archer` and `ArcherLocal`).
+
+**Trade-off:** the death is a rigid tumbling sprite rather than a flailing jointed body. That
+is the cost of matching the painted art style; re-introducing articulation needs painted limb
+pieces, not primitives. `Ragdoll2D` is left in the repo but is no longer called by either archer.
+
+---
+
+## Archer sprites are sized and footed by explicit tuning, not by frame bounds
+
+**Date:** 2026-07-31.
+
+`ArcherSpriteController.ComputeUniformScale` scales each sprite so the **whole 1080×1440 frame**
+equals `targetWorldHeight`. The painted character only fills ~86% of that frame (and the frames
+carry ~6% empty space below the boots), so the archer rendered smaller than the number suggests
+and hovered above the platform surface that `SpawnAlignment` had aligned the collider to.
+
+Cropping the frames — the fix used for the platform art — is **wrong here**: the four poses
+(idle / charge / fire / ragdoll) have different content bounds, so per-sprite cropping would
+make the character grow and shrink as it animated. The uniform frame is what keeps the poses
+consistently scaled, and it must stay.
+
+**Decision:** keep the uncropped frames, and expose two tuned values on `ArcherSpriteController`:
+`targetWorldHeight` (2.1) and `feetOffsetFraction` (−0.42, a fraction of `targetWorldHeight`
+applied to the sprite child so the painted boots meet the root origin). Both were measured in
+Play mode against a known platform surface.
+
+**How to apply:** these are **serialized on `Assets/Resources/ArcherLocal.prefab`** — changing the
+C# defaults alone does nothing to the shipped prefab. Update both. If the character art's framing
+changes, re-measure `feetOffsetFraction` in Play mode rather than deriving it from the PNG.
+
+---
+
+## TMP material properties are set through `TMPSafe`, never assigned directly
+
+**Date:** 2026-07-31.
+
+`outlineWidth`, `outlineColor` and the `fontMaterial` **getter** all allocate a per-object
+material on access. TMP only assigns `m_sharedMaterial` / `m_canvasRenderer` in `Awake`, so
+on a label whose GameObject has never been active the assignment throws — `ArgumentNullException`
+("Parameter name: source") out of `CreateMaterialInstance` when the shared material is null,
+or `NullReferenceException` at `TMPro_UGUI_Private.cs:907` when it isn't.
+
+This is easy to hit because the polish passes walk **inactive** trees on purpose
+(`GetComponentsInChildren<T>(true)`), and presenters instantiate their overlay prefabs hidden.
+It produced three separate runtime exceptions: `ErrorModalUI` bootstrap (fired on every launch),
+`CLChromePolish.EnsureReadableButtonLabel`, and `PauseMenuUI.FixOnePauseBtn`.
+
+**Decision:** route every outline / font-material write through `Assets/Scripts/UI/TMPSafe.cs`.
+It applies immediately when the label is live and otherwise defers the work to the label's first
+`OnEnable` (+1 frame) via `TMPDeferredApply`. Also read `fontSharedMaterial`, **never**
+`fontMaterial`, when you only want to inspect the material.
+
+**How to apply:** `TMPSafe.SetOutline(label, w, c)` / `SetOutlineAtLeast` / `WhenReady(label, t => …)`.
+Where activation order is under your control, activate first and polish second — `PauseMenuUI.Show`
+now does `SetActive(true)` before `FixPauseButtonContrast`. `TMPSafe` is the safety net, not a
+licence to polish hidden trees.
+
+---
+
+## Arena art is fitted to its colliders by aspect, and the centre pillar sizes itself from the art
+
+**Date:** 2026-07-31.
+
+`ArenaGenerator.TryAttachPlatformSprite` scaled each sprite's **full texture bounds** onto the
+collider box on both axes. Two things went wrong:
+
+- Every platform PNG shipped with large transparent padding (`ground_strip` content was only
+  38–75% of its height), so the visible art was inset and offset from the collider.
+- The ground collider is a 40×1 strip but the art is a chunky ledge — an ~8× vertical squash that
+  smeared the ledge into the full-width "yellow streaks" across the arena. The centre pillar was
+  squashed ~3× horizontally, which is why it read as a black pole.
+
+**Decision:**
+1. The four `Assets/Art/Platforms/*.png` were **cropped to their opaque content** (mirrored to
+   `Assets/Resources/Platforms/`). `platform_top` and `crate` now match their collider aspect to
+   within 2%, so the default `SpriteFit.Stretch` is effectively undistorted.
+2. The ground uses `SpriteFit.CoverWidth` — uniform scale to the 40-unit width, hung from the
+   collider's top edge so the painted surface *is* the surface players stand on; the surplus
+   height falls off-camera. **Superseded 2026-08-05** — the ground now has no art at all; see
+   the next entry.
+3. The centre pillar derives its **collider width from the art's own aspect**
+   (`width = height * spriteAspect`), instead of stretching a squat painted column onto an
+   arbitrary 0.7–1.1 width. This is a deliberate **gameplay** change: a tall pillar is now a
+   correspondingly wide centre tower (~2.9 units at max height) rather than a thin pole.
+
+**How to apply:** when adding platform art, author it cropped to content at the collider's aspect
+and it needs no special handling. Reach for `SpriteFit.CoverWidth` only when a thin collider is
+deliberately backed by a much chunkier painting.
+
+---
+
+## The ground is collider-only, and the HUD has no wind badge
+
+**Date:** 2026-08-05. Owner direction, from a screenshot of the shipped HUD.
+
+Two things were cut, both because they fought the painted arena rather than because they were
+technically broken:
+
+- **Ground art.** `ground_strip` is a 4.82-aspect ledge hung from `groundY` by
+  `SpriteFit.CoverWidth`, so it painted a flat brown band across the bottom ~100px of a 1080p
+  screen. `arena_bg_fortress/duel/forest/canyon` each already paint their own floor — a lake, a
+  canyon rim — and the generic brown ledge matched none of them, so it read as a foreign strip
+  laid over the background. `ArenaGenerator.MakeGround()` now creates the 40×1 collider and
+  attaches no sprite. Gameplay is unchanged: arrows and crates still rest on the collider.
+- **Wind badge.** Removed from the HUD, leaving the round badge alone top-center.
+  `UIPrefabKitBuilder.BuildScreenGameHUD()` no longer places it, and the baked
+  `GameArena.unity` / `Screen_GameHUD.prefab` nodes are deactivated.
+  `GameUISetup.NormalizeHudChrome()` also force-hides any `WindBadge` it finds, so a stale
+  scene or un-rebuilt prefab can't bring it back.
+
+**Consequence to be aware of:** `WindSystem` still randomizes wind each round and still applies
+it to arrows, so wind remains a live gameplay variable with **no on-screen indicator**. The
+plumbing is intact — `UIManager.windText` and `UpdateWind()` stay, and `HUD_WindBadge.prefab`
+stays in the kit — so re-adding a readout is a placement change, not a rewrite.
+
+---
+
+## The arena background is one fixed plate — the main menu's — not a random roll
+
+**Date:** 2026-08-05.
+
+`ArenaBackground.TryBuildPaintedPlate()` used to `Random.Range` across all four
+`arena_bg_fortress/duel/forest/canyon` plates on `Start()`. Two problems:
+
+- **It rolled per client.** Nothing synced the choice — not the master client, not the arena seed
+  (which only covers `ArenaGenerator` layout). In an online match the two players could sit in
+  visibly different arenas for the same round. This was never a gameplay bug, which is why it
+  survived, but it is wrong.
+- **`arena_bg_duel` fought the foreground.** Its painted floor is a lake ringed by a bright gold
+  ellipse, and that ellipse lands exactly where the spawn platforms, the archers and the centre
+  pillar are. It reads as a stray ring floating behind the action instead of as ground.
+
+**Decision:** `ArenaBackground.plate` is a serialized **full Resources path**, fixed to
+`UI/Backgrounds/menu_bg` — the same plate the main menu sits on, so the menu and the arena share
+one backdrop instead of the game cutting to an unrelated scene on match start. It suits the job:
+1920x1080, same import settings as the arena plates (`textureType: 8`, `spritePixelsToUnits: 100`),
+and its quiet cracked-stone floor and low centre contrast leave the platforms, archers and HUD
+readable. `arena_bg_forest` was pinned briefly before this and is now first in the fallback list.
+
+The four `arena_bg_*` plates stay in `Resources/Backgrounds/` because they are the Tour 1–4 arenas
+in `FEATURES_COINS_GEMS_LEVEL.md`; `FallbackPlates` is consulted only when the named plate fails
+to load.
+
+**How to apply:** `plate` takes a path relative to a `Resources` root, so any plate anywhere under
+`Resources/` works — don't assume a `Backgrounds/` prefix. When tour selection is built, have it
+set `plate` (and sync it through the master client for online matches) rather than restoring a
+local random roll.
+
+---
+
+## Capsule shells are applied via `UIArtProvider.ApplyCapsuleShell`, not a hardcoded multiplier
+
+**Date:** 2026-07-31. Supersedes the `hud_shell_pill` note in *Multi-screen UI polish* below.
+
+`hud_shell_pill` is a stadium capsule whose rounded caps are half its source height. 9-slicing it
+with a fixed `pixelsPerUnitMultiplier` cannot work: the borders are drawn at source pixel scale, so
+on a pill much shorter than the source the caps dominate and the middle collapses. With the old
+border `{100, 40, 100, 40}` the slice also cut *through* the cap curve, and the profile badge
+rendered as a gold spear with tapering tips instead of a capsule.
+
+**Decision:** the sprite border is the true cap radius (`{246, 0, 246, 0}` — no vertical slicing,
+the caps take the full height), and the multiplier is computed per use as
+`sprite.rect.height / targetHeight`. That keeps the caps exactly circular at any pill size and is
+resolution-independent — it self-corrects for the importer's 1024 max texture size.
+
+**How to apply:** `UIArtProvider.ApplyCapsuleShell(img, shell[, height])`. Pass the height
+explicitly when the rect hasn't been sized yet; otherwise size the RectTransform *before* applying
+the chrome (see `ProfileBadge.Start`). Note that editing only a `.meta` may not trigger a reimport —
+re-save the PNG or run Assets ▸ Refresh.
+
+---
+
+## Unified Play — single CTA + disguised bot fallback
+
+**Date:** 2026-07-30. Spec: `docs/superpowers/specs/2026-07-30-unified-play-matchmaking-design.md`.
+
+- Main Menu exposes one **PLAY** button (VS Computer / difficulty removed from the funnel).
+- Play opens word-guess-style matchmaking; if no human joins within **10s**, fall back to local Practice AI at **Normal**, presented as a roster bot (name + avatar) via `MatchSession`.
+- Under the hood bot matches still use `GameMode.Practice` / `ArcherLocal` — do not invent a fake Photon peer.
+- Character pick lives in **Settings** (`CharacterSelectUI.SelectedCharacter` PlayerPrefs); Play no longer opens character select.
+- Analytics `opponent_type` is `human` | `bot_fallback` | `practice` — UI must not say Practice/Computer/AI for bot-fallback matches.
+
+---
+
+## Multi-screen UI polish — mirrored P2 HUD, scaled painted props
+
+**Date:** 2026-07-30.
+
+Screenshot audit fixes across Main Menu → Daily Rewards → Settings → Difficulty → Character Select → Arena:
+
+- **ProfileBadge** uses `hud_shell_pill` (never the 1920 `hud_shell_profile` plate — that left LV/coins outside the visible navy). XP track hidden; LV clears the star; gem/coin blocks use fixed gaps. *Superseded 2026-07-31:* the pill is now 600×88 and the shell goes on via `UIArtProvider.ApplyCapsuleShell` — see the capsule-shell entry above; the old hardcoded 660×88 + `pixelsPerUnitMultiplier = 1.15f` rendered as a spear.
+- **Main Menu PLAY** is text-only (no break-the-frame play glyph). FREE COINS keeps chest + label inside the chip.
+- **Pause CTAs** force primary/gold/danger shells + readable ink.
+- **Pause → Settings** opens `RuntimeSettings` (kit).
+- **P2 HUD** mirrored; health bar scale-flipped so fill depletes toward the outer medal.
+- Prefab kit auto-rebuild key: `AutoRebuildUIKit_MainMenuTextLayout_20260730e`.
+
+**How to apply:** After kit layout changes, bump `AutoRebuildUIPrefabKit.DoneKey` or run **Stick Archer → UI → Build Cricket League Style Prefab Kit**. Do not reintroduce left-aligned difficulty labels or unscaled painted props.
+
+---
+
+## Old graphics cutover — new assets only; missing slots stay empty
+
+**Date:** 2026-07-28. Spec: `docs/superpowers/specs/2026-07-28-old-graphics-cutover-design.md`.
+
+Only Pack C / Wave generated art is loaded at runtime and in UI builders. Missing slots stay empty (`null` sprite / no art `SpriteRenderer`). Deleted: Kenney platform tiles, Kenney layered BGs (`bg_hills`, mountains, sky, castle, clouds, trees), `_WhiteSquare` assets, and superseded UI Gradients (`btn_*`, `charge_meter`, `panel_*`, `bg_sky_menu`, `title_gold`). Kept: `arena_bg_*`, Chrome shells, shapes/icons/menu BGs, `hp_full` / `hp_low`.
+
+**Arena:** `ArenaBackground` uses painted `arena_bg_*` plates only. `ArenaGenerator` builds platforms/pillars/crates as colliders; optional sprites only if `Resources/Platforms/{platform_top,platform_pillar,crate}` appear later.
+
+**UI:** `UIArtProvider` / prefab kit / VisualOverhaul use Chrome shells only — no `Gradients/btn_*` fallbacks.
+
+**Why:** Dual pipelines (Kenney + Wave chrome) made the game look half-migrated and caused endless “fixed but still looks wrong” thrash. Empty slots are preferable to shipping superseded art; new platform/UI pieces can be dropped in gradually.
+
+**How to apply:** Do not re-add Kenney tiles or gradient button strips as fallbacks. Aim-line / trail helpers use a runtime-built white pixel (`WhiteSquareSpriteCache`), not an art asset. Rebuild the prefab kit after Chrome changes.
+
+---
+
+## World-space health bars are disabled by default
+
+`FloatingHealthBar.Enabled` (`Assets/Scripts/FloatingHealthBar.cs:15`) is `public static bool Enabled = false`.
+The component still exists, is still attached to both `Archer` and `ArcherLocal` (`Assets/Scripts/Archer.cs:100`,
+`Assets/Scripts/ArcherLocal.cs:113`), and still tracks head position every `LateUpdate` — it's just hidden.
+
+**Why:** the GameArena HUD (`HUD_PlayerPanel`, see `Documentation/ARCHITECTURE.md`) already shows both players'
+health. Floating world-space bars above each archer's head duplicated that information and cluttered the arena.
+Rather than rip the component out, it was kept and switched off — flip `Enabled = true` for debugging or if a
+future mode wants both (e.g. a spectator/replay view where the HUD isn't visible).
+
+**How to apply:** don't re-enable this to "fix" a missing health indicator — check the HUD first. Don't delete
+`FloatingHealthBar` as dead code — it's intentionally dormant, not abandoned.
+
+---
+
+## Editor tooling is versioned as new files (`VisualOverhaul_v12`, etc.), not iterated in place
+
+`Assets/Editor/VisualOverhaul_v12.cs` is the 12th pass at the Main Menu visual polish tool. Earlier versions
+(`v1`–`v11`) are not in the working tree — see `git log` for the commit history if you need the diffs.
+
+**Why:** these are one-shot Editor menu commands that bake a specific visual design into the scene
+(`Tools/Design Sync/4 – Polish MainMenu (v12)`). Each pass corresponded to a design iteration; keeping the old
+version around momentarily during a rework made it easy to A/B the old vs. new bake without losing either, then
+delete the old one once the new one was confirmed correct.
+
+**How to apply:** if you're doing another visual pass on a screen already covered by a `VisualOverhaul_vN` tool,
+either bump to `vN+1` (new file) if the change is a distinct design iteration worth being able to re-run
+independently, or edit the existing `vN` file in place if it's a small fix to the same pass. Don't assume `v12`
+is the only historical polish tool — check `docs/SCRIPTS_REFERENCE.md` §11 (Editor Tools) and `git log --oneline
+-- Assets/Editor` before assuming a fresh rewrite is needed.
+
+---
+
+## Dual online/local class pairs instead of one networked-or-not class
+
+`Archer`/`ArcherLocal`, `Arrow`/`ArrowLocal`, `GameManager`/`PracticeGameManager` are separate classes rather than
+one class with an `if (isOnline)` branch.
+
+**Why:** already documented in `Documentation/ARCHITECTURE.md` §1 — "Photon networking adds RPC/ownership
+constraints that would complicate a single class." Recorded here too since it's the single most common source of
+half-finished changes (see `docs/CONTRIBUTING.md` "Common Pitfalls" — modifying only one side of a pair).
+
+**How to apply:** any gameplay change to one member of a pair must be evaluated for the other. This is now also a
+checklist item in `AGENTS.md` §2 (Definition of done).
+
+---
+
+## `Documentation/README.md`'s dated status snapshot went stale — status now lives only in `PROJECT_DOCUMENTATION.md`
+
+`Documentation/README.md` used to carry its own "Current visual polish status (2026-06-08)" table (Fixes 01–10)
+alongside `PROJECT_DOCUMENTATION.md` §3. By 2026-07-19 the two had diverged: README.md still showed HUD/pause/
+lobby as "⬜ Pending" while the actual code (see `designs/CLAUDE_HANDOFF_2026-07-19.md`) had them mostly done and
+in Play-mode QA.
+
+**Why kept as a record:** this is the concrete example of the failure mode the docs-update contract in `AGENTS.md`
+§3 exists to prevent — two docs claiming to track the same status will drift. `PROJECT_DOCUMENTATION.md` is now
+the sole status source of truth; other docs link to it instead of keeping their own copy.
+
+**How to apply:** if you're tempted to add a status table anywhere other than `PROJECT_DOCUMENTATION.md` §3,
+don't — link to that section instead.
+
+---
+
+## Settings modal keeps Music / Mute All / Aim Assist / Reset rows despite spec 03's "omit"
+
+`designs/specs/03_settings_modal.md` says the comp shows only SFX + Vibration and to omit the rest. The shipped
+`Screen_Settings` prefab (and `RuntimeSettings`) deliberately keeps Music, Mute All, Aim Assist, and Reset
+Progress: they were already built, wired, and persist real user preferences — removing working controls to match
+a comp would be a functional regression. The 2026-07-25 placement pass *added* the spec's missing Vibration row
+(`GameSettings.Vibration` + `Vibrate()` haptics hook) and the sound/globe section glyphs instead.
+
+**How to apply:** if a later design pass wants the minimal comp, hide rows — don't delete the bindings.
+
+---
+
+## ErrorModalUI self-bootstraps (like LevelUpModal) so connection errors surface outside GameArena
+
+`ErrorModalUI` only existed as a scene object in `GameArena.unity`, but `NetworkManager.OnDisconnected` mostly
+fires in MainMenu/lobby where `Instance` was null — the modal could never appear exactly where it was needed.
+Now `[RuntimeInitializeOnLoadMethod]` creates a persistent fallback instance (`EnsureInstance()`), and a
+scene-authored modal still takes precedence while its scene is loaded (2026-07-25).
+
+---
+
+## Disabled painted-shell buttons dim via CanvasGroup instead of colour tinting
+
+`DailyRewardsScreen.SetClaimState` used to express the locked state by setting the CLAIM button's
+`Image.color` (green when claimable, near-transparent white when not). That works for a flat pill,
+but once CLAIM moved onto the painted `btn_shell_success` plate the tint multiplied against the
+artwork — a green shell tinted green went muddy, and the label (a sibling, not a child) stayed at
+full opacity so the button never read as disabled. Painted shells now keep `Color.white` and the
+whole button root is dimmed with a `CanvasGroup` (2026-07-25). The flat-pill tint path is still
+there for prefab builds that predate the shell swap.
+
+**How to apply:** any time a `btn_shell_*` plate needs a disabled/ghost state, dim the root, don't
+tint the image.
+
+---
+
+## Runtime EventSystem bootstrap — MainMenu ships without one
+
+`MainMenu.unity` has no `EventSystem` / `StandaloneInputModule` (the v12 bake's
+`EnsureEventSystem` either never stuck in the saved scene, or was lost in a later
+edit). Overlay canvases like Daily Rewards still appear via
+`ShowOnLaunchIfAvailable`, but pointer clicks never reach any `Button` — Claim,
+Close, and the main-menu CTAs all look live and do nothing.
+
+`UIEventSystem.Ensure()` (Also `[RuntimeInitializeOnLoadMethod]`) creates a single
+EventSystem if the scene has none. Call sites that spawn their own canvas
+(`DailyRewardsScreen.Show`, `MainMenuController.Start`) also call it defensively.
+
+**How to apply:** never assume a scene has an EventSystem; call `UIEventSystem.Ensure()`
+before relying on UI clicks. Prefer baking one into MainMenu when next rebaking v12.
+
+---
+
+## MainMenu moved from editor-baked (v12) to prefab-driven (single UI source of truth)
+
+**Reversal of a prior approach.** MainMenu was historically built by
+`VisualOverhaul_v12.cs`, an editor tool that bakes the whole menu hierarchy into
+`MainMenu.unity`. Every other screen, meanwhile, is built by `UIPrefabKitBuilder`
+into `Screen_*` prefabs and instantiated by thin presenters. Maintaining both meant
+each visual change to the menu had to be made twice (prefab builder *and* v12), and a
+large share of the UI back-and-forth came from fixes landing in the wrong pipeline —
+plus runtime `CLChromePolish` special-casing to reconcile the two shapes.
+
+**Decision:** the prefab kit is the single source of truth for MainMenu.
+`MainMenuController` is now a pipeline-agnostic presenter — it binds the menu by node
+name (`PlayOnlineButton`, `VsComputerButton`, `GearButton`, `LogoEmblem`,
+`ProfileBadgeSlot`, `StatusText`) and, when the scene has no baked UI, self-instantiates
+`Screen_MainMenu` from `UIPrefabCatalog` under its own canvas (same pattern as
+`LevelUpModal` / `DailyRewardsScreen`). Because names match between the baked scene and
+the prefab, the controller works in **both** states, so nothing breaks before the scene
+is converted.
+
+`Tools/Design Sync/5 – Migrate MainMenu to Prefab` (`MainMenuPrefabMigrator.cs`) is the
+deliberate, one-time switch: it strips the baked canvas and leaves a bootstrap scene
+(camera, light, NetworkManager, AudioManager, EventSystem, `MainMenuBootstrap` →
+`MainMenuController`). It is **not** auto-run — it rewrites the scene, so the developer
+triggers it when ready.
+
+**Why not delete `VisualOverhaul_v12` outright:** kept for git/reference history and
+because it still documents the intended baked layout; it is deprecated for MainMenu and
+should not be re-run once the scene is migrated.
+
+**How to apply:** edit menu visuals only in `UIPrefabKitBuilder.BuildScreenMainMenu`.
+Keep the node names above stable — the presenter binds by name. Never assume MainMenu
+has an EventSystem; `UIEventSystem.Ensure()` covers legacy scenes.
+
+---
+
+## Canvas scaler matches **height**, not a 0.5 width/height blend
+
+**Reversal of a prior approach.** `designs/specs/00_foundations.md` §2 specified
+Canvas Scaler **Match = 0.5**, and most canvases followed it. But three did not:
+`RuntimeSettings`, `RuntimeCharacterSelect` and `DifficultySelect` shipped with
+**1.0**. The result was a visible re-scale of the entire UI when opening Settings
+from the Main Menu — nine canvases at one value, three at another.
+
+**Decision:** every canvas uses **Match = 1.0 (height)**, applied from one place:
+`UIOverlay.CreateCanvas` / `UIOverlay.Configure`
+(`Assets/Scripts/UI/UIOverlay.cs`).
+
+**Why height and not the 0.5 the spec asked for.** The game is landscape-locked
+(`ProjectSettings.asset` → `defaultScreenOrientation: 3`, portrait autorotate off) and
+every screen is authored 1080 tall. Target phones are *wider* than 16:9 — 18:9 through
+21:9. With Match = 0.5 on a 2400×1080 device the scale factor is
+`(2400/1920)^0.5 × (1080/1080)^0.5 = 1.118`, so the canvas is only **966
+reference-pixels tall**: the top and bottom 57px of every layout fall off screen, and
+centre-anchored content beyond ±483 is clipped. Matching height keeps the full 1080
+design visible on any phone and spends the surplus device width as side margin.
+
+The trade-off is narrower-than-16:9 landscape (4:3 tablets), where a 1920-wide layout
+is cropped horizontally instead. That is the correct trade for a phone-first title, but
+it means **screen content should stay within a ~1440-wide safe band** — don't anchor
+anything essential past ±720 from centre.
+
+**Why runtime normalisation.** `MainMenu.unity` and `GameArena.unity` still carry
+`m_MatchWidthOrHeight: 0.5` in their YAML. `UIOverlay.NormalizeSceneCanvases()` is
+called from `MainMenuController.Awake` and `GameUISetup.Start` so there is exactly one
+*effective* value regardless of what the scene assets say. Re-baking the scenes would
+also work; normalising costs one pass and survives a scene being re-authored.
+
+**How to apply:** never build a `Canvas`/`CanvasScaler` inline. Call
+`UIOverlay.CreateCanvas(name, UIOverlay.Layer.X)` and add a named constant to
+`UIOverlay.Layer` rather than passing a raw sorting order — the ad-hoc numbers had
+already collided (Lobby and PauseMenu were both 500).

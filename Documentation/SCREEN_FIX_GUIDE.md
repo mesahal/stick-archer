@@ -104,7 +104,7 @@ The composite `Assets/Art/UI/Backgrounds/menu_bg.png` (1920×1080, from `menu_bg
 | Element | Implementation |
 |---|---|
 | **BG** | Single `menu_bg.png` (1920×1080 composite from `menu_bg.svg`) — full-screen stretch |
-| **ProfileBadge** | Baked under `Safe`: level, XP bar (`pill_bar`), coins + `coin` icon |
+| **ProfileBadge** | Baked under `Safe`: `★ level · gems · coins` single row. The `XpBarBG` track is still in the prefab but **hidden at runtime** by `ProfileBadge` — see `Documentation/DECISIONS.md` |
 | **Title / Subtitle / Ornament / Buttons / Gear / Footers** | Per `01_main_menu.svg` under `Safe` |
 | **Safe** | Stretch-to-fill; **no SafeAreaFitter** in editor tool (see Lesson 1) |
 

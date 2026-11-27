@@ -8,7 +8,7 @@
 > GamingOnPhone guides (2024–2025). Features evolve with seasons; verify in-game before
 > copying exact numbers.
 >
-> **Last updated:** 2026-06-08
+> **Last updated:** 2026-08-02 (Stick Archer status columns corrected against shipped code)
 
 **Related:** [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [Documentation index](README.md)
 
@@ -93,17 +93,22 @@ Bottom tab bar — five primary destinations:
 | **Coins** | Match wins, hourly login, ads, packs | Player upgrades, match entry fee (some modes), shop |
 | **Gems** | Achievements, IAP, friends link, packs | Daily deals, premium packs, speed-ups |
 
-**Stick Archer today:** Coins + XP + player level only (`PlayerProfile`, `ProfileManager`). **No gems**, no match entry fee.
+*(All four gem faucets are now matched in our design — see FEATURES §2.2.)*
+
+**Stick Archer today:** coins, gems, XP and account level all exist (`PlayerProfile`,
+`ProfileManager`), earned from matches, level-ups and the hourly/12h chests. The **spend**
+side is the gap — one coin sink (Soldier, 500) and **zero gem sinks**. No match entry fee.
+Full breakdown: [FEATURES_COINS_GEMS_LEVEL.md §2](FEATURES_COINS_GEMS_LEVEL.md).
 
 ### 4.2 Player / character progression
 
 | Feature | Cricket League | Stick Archer |
 |---------|----------------|--------------|
-| Collectible roster | 25+ characters (Common/Rare/Epic) | 2 characters |
-| Card upgrades | Spend coins to level cards → better stats | Level exists globally, not per-character |
+| Collectible roster | 25+ characters (Common/Rare/Epic) | 2 shipped; **6 (Common/Rare/Epic) approved**, collected via cards |
+| Card upgrades | Spend coins to level cards → better stats | **Approved:** 10 levels/archer, +2% stats each, **cards + coins (CL parity)** |
 | Mastery (2025) | Per-player challenge tracks → coins, gems, gear | — |
 | Team building | Pick squad for matches | Pre-match character select ✅ |
-| Unlock gating | Tours locked by **account level** | Character unlock API exists, no shop UI |
+| Unlock gating | Tours locked by **account level** | Unlock API + one gated character ship; tour table approved, no shop UI |
 
 ### 4.3 Tours / locations (content gating)
 
@@ -113,7 +118,7 @@ Eight iconic cities: Mumbai (free start), Karachi, Adelaide, Dubai, Johannesburg
 - Higher tours = **more coin rewards**
 - Visual stadium change per tour
 
-**Stick Archer parallel:** Unlock **arena themes** or **background sets** by level — same retention hook, fits `ArenaGenerator` + `ArenaBackground`.
+**Stick Archer parallel — approved:** 8 tours gated by account level (1/3/6/10/15/22/32/45), each a matchmaking bracket, a coin multiplier (1.00→3.60) and a theme. Four arena backgrounds exist; tours 5–8 ship when their art lands. Detail: [FEATURES_COINS_GEMS_LEVEL.md §4](FEATURES_COINS_GEMS_LEVEL.md).
 
 ### 4.4 Post-match rewards
 
@@ -121,7 +126,7 @@ Eight iconic cities: Mumbai (free start), Karachi, Adelaide, Dubai, Johannesburg
 |-------------|----------------|--------------|
 | Base coins for playing | ✅ | ✅ `GrantMatchRewards` |
 | Win bonus | ✅ | ✅ |
-| Performance packs | Basic / Deluxe / Elite player packs (timed unlock) | — |
+| Performance packs | Basic / Deluxe / Elite player packs (timed unlock) | **Approved:** 4 timed chest tiers, 4 slots, gem skip |
 | XP / level | ✅ | ✅ |
 
 **Adoption priority:** **Timed loot packs** after good performances — strong retention, medium build effort (P4).
@@ -132,15 +137,15 @@ Eight iconic cities: Mumbai (free start), Karachi, Adelaide, Dubai, Johannesburg
 
 | System | How it works | Stick Archer status |
 |--------|--------------|---------------------|
-| **Hourly free coins** | Login every hour → 100 coins | ⬜ |
-| **12-hour mega reward** | 600 coins + 5 gems + Basic Pack (often ad-gated) | ⬜ |
-| **Daily Deals** | Rotating gem-priced offers in shop | ⬜ |
+| **Hourly free coins** | Login every hour → 100 coins | ✅ 100 coins, 60 min |
+| **12-hour mega reward** | 600 coins + 5 gems + Basic Pack (often ad-gated) | ✅ 600 coins + 5 gems (no pack, no ad gate yet) |
+| **Daily Deals** | Rotating gem-priced offers in shop | ⬜ approved (3 slots, UTC-midnight rotation) |
 | **Daily login streak** | Escalating rewards | ⬜ |
 | **Challenges / quests** | Complete tasks for currency | ⬜ |
 | **Spin & Win** | Wheel mini-game (IAP spins too) | ⬜ |
 | **Score Smash** | Limited-time score event mode | ⬜ |
 
-These are the **highest ROI retention** features Cricket League uses — Stick Archer has analytics to measure them once built (P1 ✅).
+These are the **highest ROI retention** features Cricket League uses — Stick Archer has analytics to measure them once built (P1 ✅). The two login chests now ship; note they are **wall-clock cooldowns, not calendar-day resets**, so there is no streak mechanic.
 
 ---
 
@@ -242,31 +247,31 @@ See **[FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md)** for the ful
 | 5 | First-time tutorial | ✅ | ⬜ | P2 | **High** |
 | 6 | Account level + XP | ✅ | ✅ | — | — |
 | 7 | Coins from matches | ✅ | ✅ | — | — |
-| 8 | Premium currency (gems) | ✅ | ⬜ | P3 | Med |
-| 9 | Post-match reward UI | ✅ | 🟡 | P2 | **High** |
-| 10 | Character collection (25+) | ✅ | 🟡 (2) | P4 | Med |
-| 11 | Per-character upgrades | ✅ | ⬜ | P4 | Med |
-| 12 | Equipment meta (balls/bats) | ✅ | ⬜ | P4 | Med |
-| 13 | Themed locations / tours | ✅ | 🟡 (arenas) | P4 | Med |
-| 14 | Loot packs (timed) | ✅ | ⬜ | P4 | Med |
-| 15 | Hourly / 12h login rewards | ✅ | ⬜ | P4 | **High** |
-| 16 | Daily deals shop | ✅ | ⬜ | P4 | Med |
-| 17 | Daily quests / challenges | ✅ | ⬜ | P4 | **High** |
+| 8 | Premium currency (gems) | ✅ | 🟡 wallet, no sinks | P4 | **High** |
+| 9 | Post-match reward UI | ✅ | ✅ | — | — |
+| 10 | Character collection (25+) | ✅ | 🟡 (2 of 6 designed) | P4 | **High** |
+| 11 | Per-character upgrades | ✅ | ⬜ approved — **cards + coins, CL parity** | P4 | **High** |
+| 12 | Equipment meta (balls/bats) | ✅ | ⬜ **not adopted** | — | — |
+| 13 | Themed locations / tours | ✅ | 🟡 4 arena bgs exist; 8-tour table approved | P4 | **High** |
+| 14 | Loot packs (timed) | ✅ | ⬜ approved — 4 slots, drops coins/gems/**cards** | P4 | **High** |
+| 15 | Hourly / 12h login rewards | ✅ | ✅ | — | — |
+| 16 | Daily deals shop | ✅ | ⬜ approved design (3 slots) | P4 | Med |
+| 17 | Daily quests / challenges | ✅ | ⬜ daily ×3 + weekly specced (FEATURES §8.4) | P4 | **High** |
 | 18 | Shop UI | ✅ | ⬜ | P3/P4 | **High** |
-| 19 | Rewarded ads | ✅ | ⬜ | P3 | **High** |
-| 20 | Interstitial ads | ✅ | ⬜ | P3 | Med |
-| 21 | IAP currency packs | ✅ | ⬜ | P3 | Med |
+| 19 | Rewarded ads | ✅ | ⬜ placements + caps specced (FEATURES §8.3) | P3 | **High** |
+| 20 | Interstitial ads | ✅ | ⬜ policy specced (FEATURES §8.4) | P3 | Med |
+| 21 | IAP currency packs | ✅ | ⬜ 6-tier gem ladder specced (FEATURES §8.2) | P3 | **High** |
 | 22 | Season / Elite Pass | ✅ | ⬜ | P4 | Med |
 | 23 | Limited-time events | ✅ | ⬜ | P4 | Med |
 | 24 | Friends + gifts | ✅ | ⬜ | P4 | Low–Med |
 | 25 | Ranked leagues (local/global) | ✅ | ⬜ | P4 | **High** |
 | 26 | Play with friends | ✅ | ⬜ | P4 | Med |
-| 27 | Cloud save + link bonus | ✅ | 🟡 | P2 | Med |
+| 27 | Cloud save + link bonus | ✅ | 🟡 seam only — **blocks the 100-gem link bonus** | P2 | **High** |
 | 28 | Mastery / per-char challenges | ✅ | ⬜ | P5+ | Low |
 | 29 | Spin & Win / mini-games | ✅ | ⬜ | P5+ | Low |
 | 30 | Match entry fee (coins) | ✅ | ⬜ | Optional | Low |
 | 31 | Reconnect / resilient net | ✅ | ⬜ | P0 | **High** |
-| 32 | Gacha random packs | ✅ | ⬜ | Optional | Controversial |
+| 32 | Gacha random packs | ✅ | ⬜ chest odds approved; **disclosure undecided** | P4 | Controversial |
 
 **Legend:** ✅ = shipped · 🟡 = partial · ⬜ = not built
 
@@ -285,15 +290,18 @@ Ordered by **retention impact ÷ build cost**, aligned with existing roadmap pha
 ### Phase B — First retention loop (copy Cricket League's first week)
 
 4. **FTUE tutorial** — 30s aim + fire + one practice kill (Cricket League's 3-ball tutorial)
-5. **Post-match rewards card** — show coins/XP on result (code exists; re-enable on defeat or separate screen)
-6. **Daily login** — hourly coin drip + 12h chest (rewarded ad optional)
+5. ~~**Post-match rewards card**~~ — ✅ done, `RewardsStrip` on victory and defeat
+6. ~~**Daily login**~~ — ✅ done, hourly coin drip + 12h chest (rewarded-ad variant still pending)
+6b. **Give coins somewhere to go** — the roster is now the critical path; the earn loop
+    outpaces the single 500-coin sink by roughly 4:1 per day.
 
 ### Phase C — Monetization (when DAU justifies it)
 
 7. **Rewarded ads** — double coins on victory
 8. **Interstitials** — every N matches (`RemoteConfig.interstitial_frequency`)
-9. **Shop UI** — coin/gem packs + remove-ads IAP
-10. **Second premium currency (gems)** — only if shop has enough sinks
+9. **Shop UI** — gem packs + a daily rotating offer. **No remove-ads SKU** — CL doesn't sell one; see `DECISIONS.md`
+10. ~~**Second premium currency (gems)**~~ — ✅ wallet shipped ahead of its sinks. Treat the
+    shop as the thing that makes gems mean something, not the other way round.
 
 ### Phase D — Long-term meta (Cricket League's "Team" + "Leagues" tabs)
 

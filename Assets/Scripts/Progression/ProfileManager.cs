@@ -210,11 +210,10 @@ namespace StickArcher.Progression
                 Profile.level++;
                 // Level-up coin reward (scales with level).
                 int reward = LevelUpCoins(Profile.level);
-                Profile.coins += reward;
+                AddCoins(reward, "level_up");
                 LastLevelUpCoins = reward;
                 AnalyticsFacade.Log(GameEvents.LevelUp, EventParams.Level, Profile.level);
                 AnalyticsFacade.SetUserProperty("level", Profile.level.ToString());
-                AnalyticsFacade.SetUserProperty("coins", Profile.coins.ToString());
                 OnLevelUp?.Invoke(Profile.level);
             }
             OnProfileChanged?.Invoke(Profile);

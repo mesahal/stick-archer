@@ -1,22 +1,42 @@
-using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
+using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
-/// Reusable error/warning modal dialog.
-/// Can be used in any scene for connection errors, disconnects, etc.
-///
-/// SETUP: Build the error modal in the Unity Editor:
-///   1. Create a full-screen dim overlay (black, alpha 0.7)
-///   2. Add a center modal panel (600×400, rx=36)
-///   3. Add warning icon, title text, body text, and an OK button
-///   4. Drag-assign the references below
-///   5. Call ErrorModalUI.Instance.Show("Title", "Message") from any script
+/// Reusable error/warning modal dialog. Uses assigned scene references when present,
+/// otherwise instantiates Screen_ErrorModal from UIPrefabCatalog.
 /// </summary>
 public class ErrorModalUI : MonoBehaviour
 {
     public static ErrorModalUI Instance;
+    static ErrorModalUI _persistent;
+
+    // Connection failures mostly happen in MainMenu/lobby, where no scene-authored
+    // ErrorModalUI exists (only GameArena has one) — self-bootstrap a persistent
+    // fallback so ShowConnectionError always has a modal to appear in.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Bootstrap()
+    {
+        EnsureInstance();
+    }
+
+    /// <summary>Returns a usable modal instance, creating the persistent fallback if
+    /// no scene-authored one is alive.</summary>
+    public static ErrorModalUI EnsureInstance()
+    {
+        if (Instance != null) return Instance;
+
+        if (_persistent == null)
+        {
+            var go = new GameObject("ErrorModalUI");
+            DontDestroyOnLoad(go);
+            _persistent = go.AddComponent<ErrorModalUI>(); // Awake assigns Instance
+        }
+
+        Instance = _persistent;
+        return Instance;
+    }
 
     [Header("Root")]
     [Tooltip("Full-screen overlay (dim + modal)")]
@@ -35,13 +55,16 @@ public class ErrorModalUI : MonoBehaviour
     public CanvasGroup modalCanvasGroup;
     public float openDuration = 0.2f;
 
-    // ── Callbacks ──────────────────────────────────────
-    private System.Action onOkCallback;
-    private System.Action onRetryCallback;
+    System.Action onOkCallback;
+    System.Action onRetryCallback;
+    bool buttonsWired;
 
     void Awake()
     {
         Instance = this;
+        EnsureOverlayFromCatalog();
+        ResolveReferences();
+        WireButtons();
 
         if (errorOverlay != null)
             errorOverlay.SetActive(false);
@@ -49,28 +72,42 @@ public class ErrorModalUI : MonoBehaviour
 
     void Start()
     {
-        if (okButton != null)
-            okButton.onClick.AddListener(OnOk);
-        if (retryButton != null)
-            retryButton.onClick.AddListener(OnRetry);
+        EnsureOverlayFromCatalog();
+        ResolveReferences();
+        WireButtons();
     }
 
-    // ── Public API ─────────────────────────────────────
+    void OnDestroy()
+    {
+        UnwireButtons();
+        // Fall back to the persistent instance when a scene-authored modal unloads.
+        if (Instance == this)
+            Instance = _persistent != null && _persistent != this ? _persistent : null;
+        if (_persistent == this)
+            _persistent = null;
+    }
 
     /// <summary>Show error modal with title and message.</summary>
     public void Show(string title, string body, System.Action onOk = null)
     {
+        EnsureOverlayFromCatalog();
+        ResolveReferences();
+        WireButtons();
+
         if (titleText != null) titleText.text = title;
         if (bodyText != null) bodyText.text = body;
 
         onOkCallback = onOk;
+        onRetryCallback = null;
 
-        // Hide retry button for simple error messages
         if (retryButton != null)
             retryButton.gameObject.SetActive(false);
 
         if (errorOverlay != null)
+        {
+            errorOverlay.transform.SetAsLastSibling();
             errorOverlay.SetActive(true);
+        }
 
         if (modalCanvasGroup != null)
             StartCoroutine(AnimateOpen());
@@ -78,8 +115,8 @@ public class ErrorModalUI : MonoBehaviour
 
     /// <summary>Show error modal with retry option.</summary>
     public void ShowWithRetry(string title, string body,
-                               System.Action onOk = null,
-                               System.Action onRetry = null)
+        System.Action onOk = null,
+        System.Action onRetry = null)
     {
         Show(title, body, onOk);
         onRetryCallback = onRetry;
@@ -104,11 +141,8 @@ public class ErrorModalUI : MonoBehaviour
                 else
                     SceneManager.LoadScene("MainMenu");
             },
-            onRetry: () => NetworkManager.Instance?.ConnectAndPlay()
-        );
+            onRetry: () => NetworkManager.Instance?.ConnectAndPlay());
     }
-
-    // ── Button Callbacks ───────────────────────────────
 
     void OnOk()
     {
@@ -128,7 +162,83 @@ public class ErrorModalUI : MonoBehaviour
             errorOverlay.SetActive(false);
     }
 
-    // ── Animation ──────────────────────────────────────
+    void EnsureOverlayFromCatalog()
+    {
+        if (errorOverlay != null) return;
+
+        var catalog = UIPrefabCatalog.Get();
+        if (catalog == null || catalog.screenErrorModal == null)
+            return;
+
+        var parent = GetOverlayParent();
+        errorOverlay = catalog.Instantiate(catalog.screenErrorModal, parent);
+        if (errorOverlay != null)
+        {
+            CLChromePolish.Apply(errorOverlay.transform);
+            errorOverlay.SetActive(false);
+        }
+    }
+
+    Transform GetOverlayParent()
+    {
+        Canvas canvas = GetComponent<Canvas>() ?? GetComponentInParent<Canvas>(true);
+        if (canvas != null)
+            return canvas.transform;
+
+        canvas = UIOverlay.CreateCanvas("RuntimeErrorModalCanvas", UIOverlay.Layer.Error);
+        canvas.transform.SetParent(transform, false);
+        return canvas.transform;
+    }
+
+    void ResolveReferences()
+    {
+        if (errorOverlay == null)
+        {
+            Transform found = FindDeep(transform, "Screen_ErrorModal")
+                ?? FindDeep(transform, "ErrorOverlay");
+            if (found != null)
+                errorOverlay = found.gameObject;
+        }
+
+        if (errorOverlay == null) return;
+
+        if (titleText == null)
+            titleText = FindDeep(errorOverlay.transform, "TitleText")?.GetComponent<TextMeshProUGUI>();
+        if (bodyText == null)
+            bodyText = FindDeep(errorOverlay.transform, "BodyText")?.GetComponent<TextMeshProUGUI>();
+        if (warningIcon == null)
+            warningIcon = FindDeep(errorOverlay.transform, "WarningIcon")?.GetComponent<Image>();
+        if (okButton == null)
+            okButton = FindDeep(errorOverlay.transform, "OkButton")?.GetComponent<Button>();
+        if (retryButton == null)
+            retryButton = FindDeep(errorOverlay.transform, "RetryButton")?.GetComponent<Button>();
+        if (modalCanvasGroup == null)
+            modalCanvasGroup = FindDeep(errorOverlay.transform, "Card")?.GetComponent<CanvasGroup>();
+    }
+
+    void WireButtons()
+    {
+        UnwireButtons();
+
+        if (okButton != null)
+            okButton.onClick.AddListener(OnOk);
+        if (retryButton != null)
+            retryButton.onClick.AddListener(OnRetry);
+
+        buttonsWired = true;
+    }
+
+    void UnwireButtons()
+    {
+        if (!buttonsWired) return;
+
+        if (okButton != null)
+            okButton.onClick.RemoveListener(OnOk);
+        if (retryButton != null)
+            retryButton.onClick.RemoveListener(OnRetry);
+
+        buttonsWired = false;
+    }
 
     System.Collections.IEnumerator AnimateOpen()
     {
@@ -153,5 +263,17 @@ public class ErrorModalUI : MonoBehaviour
 
         modalCanvasGroup.alpha = 1f;
         if (rect != null) rect.localScale = Vector3.one;
+    }
+
+    static Transform FindDeep(Transform root, string objectName)
+    {
+        if (root == null) return null;
+        if (root.name == objectName) return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindDeep(root.GetChild(i), objectName);
+            if (found != null) return found;
+        }
+        return null;
     }
 }

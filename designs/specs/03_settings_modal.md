@@ -60,9 +60,15 @@ Each section header is a **32px-tall row** at **`x=60`** — same left edge as t
 | `sfxValueText` | SFX value TMP |
 | `muteToggle` / `musicSlider` / `musicValueText` | *(leave unassigned — not in design)* |
 
-Vibration toggle: wire when haptics API exists; hide row until implemented.
+Vibration toggle: ✅ implemented 2026-07-25 — `GameSettings.Vibration` (PlayerPrefs, on by default) +
+`GameSettings.Vibrate()` haptics hook; row built in `UIPrefabKitBuilder.BuildScreenSettings` (`VibrationToggle`)
+and bound by `RuntimeSettings`. Section banners now carry the `sound` (AUDIO) and `globe` (CONTROLS) glyphs.
 
 It reads/writes `AudioManager` (SFX volume + mute) on change; values persist via PlayerPrefs. Pause menu's Settings button already calls `FindObjectOfType<SettingsPanel>().Toggle(true)`.
 
+**Implementation note (2026-07-25):** the shipped modal deliberately keeps Music, Mute All, Aim Assist,
+and Reset Progress rows despite the "omit" note above — see `Documentation/DECISIONS.md`
+("Settings modal keeps extra rows"). Card is 760×800 to fit the Vibration row.
+
 ## Verify
-From Main Menu, tap gear → modal opens; drag SFX → label updates and audio changes; Close → hides. Re-open → values persisted. No Music, Mute, or Aim Assist rows visible.
+From Main Menu, tap gear → modal opens; drag SFX → label updates and audio changes; toggle Vibration → persists across reopen; Close → hides. Re-open → values persisted.

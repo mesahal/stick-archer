@@ -17,13 +17,13 @@ public static class UIBuilderHelpers
     public const string PillPath           = "Assets/Art/UI/Shapes/pill_128.png";
     public const string PillBarPath        = "Assets/Art/UI/Shapes/pill_bar.png";
     public const string Circle128Path      = "Assets/Art/UI/Shapes/circle_128.png";
-    public const string GradPrimaryPath    = "Assets/Art/UI/Gradients/btn_primary.png";
-    public const string GradSuccessPath    = "Assets/Art/UI/Gradients/btn_success.png";
-    public const string GradDangerPath     = "Assets/Art/UI/Gradients/btn_danger.png";
-    public const string GradGoldPath       = "Assets/Art/UI/Gradients/btn_gold.png";
-    public const string GradWarningPath    = "Assets/Art/UI/Gradients/btn_warning.png";
-    public const string GradPanelBgPath    = "Assets/Art/UI/Gradients/panel_bg.png";
-    public const string GradPanelDarkPath  = "Assets/Art/UI/Gradients/panel_dark.png";
+    public const string GradPrimaryPath    = "Assets/Art/UI/Chrome/btn_shell_primary.png";
+    public const string GradSuccessPath    = "Assets/Art/UI/Chrome/btn_shell_success.png";
+    public const string GradDangerPath     = "Assets/Art/UI/Chrome/btn_shell_danger.png";
+    public const string GradGoldPath       = "Assets/Art/UI/Chrome/btn_shell_gold.png";
+    public const string GradWarningPath    = "Assets/Art/UI/Chrome/btn_shell_warning.png";
+    public const string GradPanelBgPath    = "Assets/Art/UI/Chrome/panel_shell_modal.png";
+    public const string GradPanelDarkPath  = "Assets/Art/UI/Chrome/panel_shell_modal.png";
 
     // ── Design tokens ────────────────────────────────────────────────────────
     public static readonly Color BgDark       = Hex("#141A29");

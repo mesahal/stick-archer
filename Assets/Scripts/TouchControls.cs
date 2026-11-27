@@ -45,6 +45,22 @@ public class TouchControls : MonoBehaviour
         if (onlineArcher != null) onlineArcher.SetHoldInput(hold);
     }
 
+    /// <summary>
+    /// Hold input from the HUD fire button (<see cref="HudFireButton"/>). Routed here rather
+    /// than straight to the archer for two reasons: HandleTouches() deliberately drops any touch
+    /// that starts on a UI graphic, so a button press would otherwise never reach the bow at all;
+    /// and both game managers switch this component off at match end, which has to silence the
+    /// button too. A release is always honoured, even when disabled, so the draw can never stick.
+    /// </summary>
+    public void SetHoldFromButton(bool hold)
+    {
+        if (hold && !isActiveAndEnabled) return;
+
+        FindArcher();
+        isHolding = hold;
+        SetHold(hold);
+    }
+
     void HandleTouches()
     {
         float hudBottom = Screen.height * (1f - HUD_TOP_FRACTION);

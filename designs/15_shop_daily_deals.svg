@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    15 — SHOP / DAILY DEALS · NEW 2026-08-02
+    Spec: economy design §9. Three slots rotating every 24h at UTC midnight, seeded by
+    day number so all clients agree without a server. Purchased slots stay visibly
+    sold-out until the next rotation.
+      Slot 1 coin bundle (gem-priced) · Slot 2 upgrade/cosmetic (coin-priced)
+      Slot 3 premium (gem-priced) — Epic archer at 450 gems per §4.1
+  -->
+  <!-- BOARD: 15 — SHOP / DAILY DEALS · 1920×1080 · 3 slots, 24h rotation · slot 2 = targeted card bundle (FEATURES §7) -->
+  <defs>
+    <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
+    </linearGradient>
+    <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
+    </linearGradient>
+    <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="100%" stop-color="#C9990A"/>
+    </linearGradient>
+    <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="100%" stop-color="#0A0E1C"/>
+    </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
+    <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dx="0" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="rCommon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C8C8D4"/><stop offset="100%" stop-color="#7A7A8C"/>
+    </linearGradient>
+    <symbol id="cardRare" viewBox="0 0 32 32">
+      <rect x="5" y="2" width="22" height="28" rx="5" fill="url(#rRare)" stroke="#CFE6FF" stroke-width="2"/>
+      <circle cx="16" cy="12" r="5" fill="#0B1226" opacity="0.55"/><path d="M8 27 q8 -9 16 0 z" fill="#0B1226" opacity="0.55"/>
+    </symbol>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="avaClip"><circle cx="44" cy="44" r="44"/></clipPath>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg" x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1920" height="1080" fill="#000000" opacity="0.65"/>
+
+  <g transform="translate(62,42)">
+    <circle cx="48" cy="52" r="48" fill="#000000" opacity="0.3"/>
+    <circle cx="48" cy="48" r="48" fill="#1F2438" fill-opacity="0.85"/>
+    <image xlink:href="assets/icons/back.png" href="assets/icons/back.png" x="22" y="22" width="52" height="52"/>
+  </g>
+  <text x="960" y="86" text-anchor="middle" font-size="52" font-weight="800" fill="#FFFFFF" letter-spacing="6">SHOP</text>
+  <text x="960" y="126" text-anchor="middle" font-size="22" font-weight="400" fill="rgba(255,255,255,0.55)" letter-spacing="3">Daily deals refresh in 6h 12m</text>
+
+  <g transform="translate(1466,40)" filter="url(#shadowSoft)">
+    <rect x="34" y="0" width="380" height="88" rx="26" ry="26" fill="url(#gPanel)"/>
+    <rect x="37" y="3" width="374" height="82" rx="23" ry="23" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <circle cx="44" cy="44" r="44" fill="#0F1730"/>
+    <image xlink:href="assets/icons/avatar_p1.png" href="assets/icons/avatar_p1.png" x="0" y="0" width="88" height="88" clip-path="url(#avaClip)"/>
+    <circle cx="44" cy="44" r="42" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+    <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="116" y="28" width="32" height="32"/>
+    <text x="158" y="54" font-size="26" font-weight="800" fill="#FFFFFF">65</text>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="250" y="28" width="32" height="32"/>
+    <text x="292" y="54" font-size="26" font-weight="800" fill="#FFFFFF">8,420</text>
+    <image xlink:href="assets/icons/star.png" href="assets/icons/star.png" x="52" y="52" width="48" height="48"/>
+    <text x="76" y="85" text-anchor="middle" font-size="20" font-weight="900" fill="#141A29">12</text>
+  </g>
+
+  <text x="160" y="212" font-size="22" font-weight="800" fill="#FFD933" letter-spacing="4">DAILY DEALS</text>
+
+  <!-- Slot 1 — coin bundle, gem-priced -->
+  <g transform="translate(160,240)">
+    <rect width="500" height="560" rx="32" fill="url(#gPanel)"/>
+    <rect width="500" height="560" rx="32" fill="url(#cardSheen)"/>
+    <rect x="1.5" y="1.5" width="497" height="557" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+    <g transform="translate(130,26)">
+      <rect width="240" height="40" rx="20" fill="#6B8CFF"/>
+      <text x="120" y="27" text-anchor="middle" font-size="17" font-weight="800" fill="#FFFFFF" letter-spacing="3">COIN BUNDLE</text>
+    </g>
+    <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="170" y="110" width="160" height="160" preserveAspectRatio="xMidYMid meet"/>
+    <text x="250" y="330" text-anchor="middle" font-size="46" font-weight="900" fill="#FFD933">10,000</text>
+    <text x="250" y="366" text-anchor="middle" font-size="19" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">COINS</text>
+    <g transform="translate(90,420)">
+      <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="320" height="86" preserveAspectRatio="none"/>
+      <image xlink:href="assets/icons/gem.png" href="assets/icons/gem.png" x="19" y="26" width="34" height="34"/>
+      <text x="160" y="54" text-anchor="middle" font-size="30" font-weight="900" fill="#FFFFFF" filter="url(#btnLabelShadow)">100</text>
+    </g>
+  </g>
+
+  <!-- Slot 2 — TARGETED archer card bundle, coin-priced (the shop's coin sink) -->
+  <g transform="translate(710,240)">
+    <rect width="500" height="560" rx="32" fill="url(#gPanel)"/>
+    <rect width="500" height="560" rx="32" fill="url(#cardSheen)"/>
+    <rect x="1.5" y="1.5" width="497" height="557" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
+    <g transform="translate(130,26)">
+      <rect width="240" height="40" rx="20" fill="#FFD933"/>
+      <text x="120" y="27" text-anchor="middle" font-size="17" font-weight="800" fill="#141A29" letter-spacing="3">CARD BUNDLE</text>
+    </g>
+    <!-- fanned card stack -->
+    <g transform="translate(250,190)">
+      <g transform="rotate(-16) translate(-96,-70)"><use xlink:href="#cardRare" href="#cardRare" width="120" height="120" opacity="0.55"/></g>
+      <g transform="rotate(16) translate(-24,-70)"><use xlink:href="#cardRare" href="#cardRare" width="120" height="120" opacity="0.55"/></g>
+      <g transform="translate(-60,-76)"><use xlink:href="#cardRare" href="#cardRare" width="120" height="120"/></g>
+    </g>
+    <text x="250" y="330" text-anchor="middle" font-size="40" font-weight="900" fill="#8FC4FF">20 CARDS</text>
+    <text x="250" y="366" text-anchor="middle" font-size="19" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">RANGER · YOU PICK</text>
+    <g transform="translate(90,420)">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="320" height="86" preserveAspectRatio="none"/>
+      <image xlink:href="assets/icons/coin.png" href="assets/icons/coin.png" x="19" y="26" width="34" height="34"/>
+      <text x="160" y="54" text-anchor="middle" font-size="28" font-weight="900" fill="#141A29" filter="url(#btnLabelShadowLight)">1,800</text>
+    </g>
+  </g>
+
+  <!-- Slot 3 — premium, SOLD OUT -->
+  <g transform="translate(1260,240)">
+    <rect width="500" height="560" rx="32" fill="url(#gPanel)"/>
+    <rect width="500" height="560" rx="32" fill="url(#cardSheen)"/>
+    <rect x="0" y="0" width="500" height="560" rx="32" fill="none" stroke="url(#rEpic)" stroke-width="3"/>
+    <g transform="translate(130,26)">
+      <rect width="240" height="40" rx="20" fill="#C77DFF"/>
+      <text x="120" y="27" text-anchor="middle" font-size="17" font-weight="800" fill="#FFFFFF" letter-spacing="3">EPIC ARCHER</text>
+    </g>
+    <g opacity="0.45">
+      <circle cx="250" cy="190" r="80" fill="rgba(180,91,255,0.16)" stroke="#C77DFF" stroke-width="3"/>
+      <circle cx="250" cy="176" r="34" fill="#2E2450"/>
+      <path d="M221 240 Q250 208 279 240 L279 254 L221 254 Z" fill="#2E2450"/>
+    </g>
+    <text x="250" y="330" text-anchor="middle" font-size="40" font-weight="900" fill="#E2B6FF">WARDEN</text>
+    <text x="250" y="366" text-anchor="middle" font-size="19" font-weight="700" fill="rgba(255,255,255,0.55)" letter-spacing="2">EXPLOSIVE ARROWS</text>
+    <g transform="translate(90,420)" opacity="0.4">
+      <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="320" height="86" preserveAspectRatio="none"/>
+      <text x="160" y="52" text-anchor="middle" font-size="26" font-weight="900" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">SOLD OUT</text>
+    </g>
+    <g transform="translate(150,196)" opacity="0.95">
+      <rect width="200" height="46" rx="23" fill="#141A29" fill-opacity="0.85" stroke="#C77DFF" stroke-width="2"/>
+      <text x="100" y="31" text-anchor="middle" font-size="19" font-weight="800" fill="#E2B6FF" letter-spacing="2">OWNED</text>
+    </g>
+  </g>
+
+</svg>

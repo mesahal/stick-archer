@@ -126,7 +126,7 @@ namespace StickArcher.Analytics
 
         // ── Semantic helpers (keep call sites tidy) ──────────────────
 
-        public void MatchStarted(string mode, string difficulty, int character)
+        public void MatchStarted(string mode, string difficulty, int character, string opponentType = "human")
         {
             _matchActive = true;
             _matchStartTime = Time.realtimeSinceStartup;
@@ -134,7 +134,8 @@ namespace StickArcher.Analytics
             LogEvent(GameEvents.MatchStart,
                 EventParams.Mode, mode,
                 EventParams.Difficulty, difficulty,
-                EventParams.Character, character);
+                EventParams.Character, character,
+                EventParams.OpponentType, opponentType);
         }
 
         public void KillRecorded(int shooterSlot, int victimSlot, int p1Score, int p2Score)

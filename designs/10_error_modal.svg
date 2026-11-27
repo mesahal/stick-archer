@@ -1,127 +1,118 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 1080" font-family="'Inter','Helvetica Neue',Arial,sans-serif">
+  <!--
+    10 — ERROR MODAL · RECONCILED 2026-08-02.
+    Geometry: UIPrefabKitBuilder.BuildScreenErrorModal() · presenter ErrorModalUI.cs
+      card 700x500 · WarningGlow+Icon (0,180) · Title (0,110) 42pt · Body (0,10) 24pt
+      OkButton (-150,-180) 280x80 btn_primary · RetryButton (150,-180) 280x80 btn_gold
+    RetryButton is INACTIVE by default; ShowWithRetry() enables it. Connection-error
+    state shown (both buttons visible) since that is the common real case.
+
+    Corrected from the stale version:
+      · Modal uses vector plate recipe (gPanel + cardSheen + gold accent + hairline)
+      · RETRY uses vector gold pill with dark ink (#141A29 + btnLabelShadowLight)
+      · Body copy is the real ShowConnectionError() string, which builds three paragraphs
+        with \n\n and has no length guard — UI_AUDIT E-2.
+  -->
+  <!-- BOARD: 10 — ERROR MODAL · 1920×1080 · reconciled · connection-error state (RETRY enabled) -->
   <defs>
     <linearGradient id="gPrimary" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4DA3FF"/>
-      <stop offset="100%" stop-color="#1F73D9"/>
+      <stop offset="0%" stop-color="#4DA3FF"/><stop offset="100%" stop-color="#1F73D9"/>
     </linearGradient>
     <linearGradient id="gSuccess" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#5BD980"/>
-      <stop offset="100%" stop-color="#258F44"/>
+      <stop offset="0%" stop-color="#5BD980"/><stop offset="100%" stop-color="#258F44"/>
     </linearGradient>
     <linearGradient id="gDanger" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF7070"/>
-      <stop offset="100%" stop-color="#D63232"/>
+      <stop offset="0%" stop-color="#FF7070"/><stop offset="100%" stop-color="#D63232"/>
     </linearGradient>
     <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="100%" stop-color="#E6B800"/>
+      <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#E6B800"/>
     </linearGradient>
     <linearGradient id="goldTitle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFF3A0"/>
-      <stop offset="55%" stop-color="#FFD933"/>
+      <stop offset="0%" stop-color="#FFF3A0"/><stop offset="55%" stop-color="#FFD933"/>
       <stop offset="100%" stop-color="#C9990A"/>
     </linearGradient>
     <linearGradient id="gPanel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#252B45"/>
-      <stop offset="100%" stop-color="#181D30"/>
+      <stop offset="0%" stop-color="#252B45"/><stop offset="100%" stop-color="#181D30"/>
+    </linearGradient>
+    <linearGradient id="cardSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="gBgVert" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/>
-      <stop offset="55%" stop-color="#0F1A38"/>
+      <stop offset="0%" stop-color="#1A2552"/><stop offset="55%" stop-color="#0F1A38"/>
       <stop offset="100%" stop-color="#0A0E1C"/>
     </linearGradient>
+    <linearGradient id="rEpic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2B6FF"/><stop offset="100%" stop-color="#9B4DE0"/>
+    </linearGradient>
+    <linearGradient id="rRare" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8FC4FF"/><stop offset="100%" stop-color="#1F73D9"/>
+    </linearGradient>
     <filter id="shadowSoft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="4"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dx="0" dy="4"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <filter id="shadowDeep" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/>
-      <feOffset dx="0" dy="8"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="8"/>
       <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1A2552"/><stop offset="100%" stop-color="#0A0E1C"/>
-    </linearGradient>
-    <linearGradient id="warnRing" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF8C8C"/><stop offset="100%" stop-color="#D63232"/>
-    </linearGradient>
-    <radialGradient id="warnGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#F23F3F" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#F23F3F" stop-opacity="0"/>
-    </radialGradient>
+    <filter id="titleShadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dx="0" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="blurBg" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+      <!-- Button label ink shadow — light label on a dark/saturated plate -->
+    <filter id="btnLabelShadow" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#0A0E1C" flood-opacity="0.55"/>
+    </filter>
+    <!-- Button label ink shadow — dark label on a gold/light plate -->
+    <filter id="btnLabelShadowLight" x="-25%" y="-50%" width="150%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+      <clipPath id="modalClip"><rect width="700" height="500" rx="32"/></clipPath>
   </defs>
 
-  <!-- Dimmed menu underneath -->
-  <rect width="1920" height="1080" fill="url(#bgSky)"/>
-  <g opacity="0.2">
-    <text x="960" y="320" text-anchor="middle" font-size="160" font-weight="900" fill="#FFD933" letter-spacing="8">STICK ARCHER</text>
-    <rect x="440" y="500" width="640" height="140" rx="70" fill="#268CF2"/>
+  <rect width="1920" height="1080" fill="url(#gBgVert)"/>
+  <g filter="url(#blurBg)">
+    <image xlink:href="assets/bg/menu_bg.jpg" href="assets/bg/menu_bg.jpg"
+           x="0" y="0" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>
   </g>
-  <rect width="1920" height="1080" fill="rgba(0,0,0,0.7)"/>
+  <rect width="1920" height="1080" fill="#000000" opacity="0.65"/>
 
-  <!-- ==== ERROR MODAL ==== -->
-  <g transform="translate(560,220)" filter="url(#shadowDeep)">
-    <rect width="800" height="660" rx="36" fill="url(#gPanel)" stroke="rgba(242,63,63,0.3)" stroke-width="2"/>
-
-    <!-- Top warning band -->
-    <rect width="800" height="6" rx="3" fill="url(#warnRing)"/>
-
-    <!-- Warning glow + triangle icon -->
-    <g transform="translate(400,180)">
-      <circle r="160" fill="url(#warnGlow)"/>
-      <g>
-        <polygon points="0,-90 100,80 -100,80" fill="url(#warnRing)" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
-        <rect x="-8" y="-40" width="16" height="60" rx="3" fill="#FFFFFF"/>
-        <rect x="-8" y="36" width="16" height="16" rx="3" fill="#FFFFFF"/>
-      </g>
+  <g transform="translate(610,290)" filter="url(#shadowDeep)">
+    <rect width="700" height="500" rx="32" fill="url(#gPanel)"/>
+    <g clip-path="url(#modalClip)">
+      <rect width="700" height="500" fill="url(#cardSheen)"/>
+      <rect width="700" height="6" fill="url(#gGold)"/>
     </g>
+    <rect x="1.5" y="1.5" width="697" height="497" rx="30.5" fill="none"
+          stroke="rgba(255,255,255,0.30)" stroke-width="3"/>
 
-    <!-- Title -->
-    <text x="400" y="340" text-anchor="middle" font-size="52" font-weight="900" fill="#FFFFFF" letter-spacing="6">CONNECTION LOST</text>
+    <circle cx="350" cy="70" r="52" fill="#F23F3F" opacity="0.22"/>
+    <image xlink:href="assets/icons/warning.png" href="assets/icons/warning.png" x="318" y="38" width="64" height="64"/>
 
-    <!-- Description -->
-    <text x="400" y="396" text-anchor="middle" font-size="22" font-weight="500" fill="rgba(255,255,255,0.7)">
-      <tspan>The connection to the server was interrupted.</tspan>
-    </text>
-    <text x="400" y="426" text-anchor="middle" font-size="22" font-weight="500" fill="rgba(255,255,255,0.7)">
-      <tspan>Your match could not be completed.</tspan>
-    </text>
+    <text x="350" y="152" text-anchor="middle" font-size="42" font-weight="800" fill="#FFFFFF" letter-spacing="2">CONNECTION LOST</text>
 
-    <!-- Error code -->
-    <g transform="translate(280,460)">
-      <rect width="240" height="40" rx="20" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.1)"/>
-      <text x="120" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="rgba(255,255,255,0.55)" letter-spacing="3">ERROR · DISCONNECT_BY_PEER</text>
+    <text x="350" y="212" text-anchor="middle" font-size="24" font-weight="500" fill="rgba(255,255,255,0.75)">Unable to connect to the server.</text>
+    <text x="350" y="252" text-anchor="middle" font-size="24" font-weight="500" fill="rgba(255,255,255,0.75)">Please check your internet connection</text>
+    <text x="350" y="284" text-anchor="middle" font-size="24" font-weight="500" fill="rgba(255,255,255,0.75)">and try again.</text>
+
+    <g transform="translate(60,340)">
+      <image xlink:href="assets/chrome/btn_shell_primary.png" href="assets/chrome/btn_shell_primary.png" x="0" y="0" width="280" height="80" preserveAspectRatio="none"/>
+      <image xlink:href="assets/icons/back.png" href="assets/icons/back.png" x="17" y="26" width="28" height="28"/>
+      <text x="140" y="51" text-anchor="middle" font-size="30" font-weight="800" fill="#FFFFFF" letter-spacing="3" filter="url(#btnLabelShadow)">OK</text>
     </g>
-
-    <!-- Buttons -->
-    <g transform="translate(60,540)" filter="url(#shadowDeep)">
-      <rect width="320" height="80" rx="40" fill="url(#gPrimary)"/>
-      <!-- retry icon -->
-      <g transform="translate(58,40)" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M-11 -9 A14 14 0 1 1 -13 9"/>
-        <path d="M-11 -16 L-11 -6 L-1 -6"/>
-      </g>
-      <text x="200" y="52" text-anchor="middle" font-size="28" font-weight="800" fill="#FFFFFF" letter-spacing="3">RETRY</text>
-    </g>
-
-    <g transform="translate(420,540)">
-      <rect width="320" height="80" rx="40" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="3"/>
-      <!-- back chevron -->
-      <g transform="translate(58,40)" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M2 -13 L-11 0 L2 13"/>
-        <line x1="-11" y1="0" x2="15" y2="0"/>
-      </g>
-      <text x="200" y="52" text-anchor="middle" font-size="26" font-weight="700" fill="rgba(255,255,255,0.85)" letter-spacing="3">MAIN MENU</text>
+    <g transform="translate(360,340)">
+      <image xlink:href="assets/chrome/btn_shell_gold.png" href="assets/chrome/btn_shell_gold.png" x="0" y="0" width="280" height="80" preserveAspectRatio="none"/>
+      <image xlink:href="assets/icons/retry.png" href="assets/icons/retry.png" x="17" y="26" width="28" height="28"/>
+      <text x="140" y="51" text-anchor="middle" font-size="30" font-weight="800" fill="#141A29" letter-spacing="3" filter="url(#btnLabelShadowLight)">RETRY</text>
     </g>
   </g>
 
-  <!-- Auto-retry status -->
-  <g transform="translate(960,910)" text-anchor="middle">
-    <text font-size="18" font-weight="500" fill="rgba(255,255,255,0.45)" letter-spacing="3">Auto-retry in 5s · Tap RETRY to reconnect now</text>
-  </g>
-
-  <text x="40" y="40" font-size="14" fill="rgba(255,255,255,0.45)">10 — ERROR / CONNECTION LOST · 1920×1080</text>
 </svg>

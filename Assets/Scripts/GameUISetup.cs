@@ -1,14 +1,13 @@
-using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
-using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
-/// Creates overlay UI effects at runtime (round transitions, headshot feedback).
-/// These are temporary full-screen overlays that make sense to create from code
-/// since they don't need manual layout tuning.
-///
-/// Health bars, scoreboard, wind indicator — all built in the Editor now.
+/// Binds the prefab-built gameplay HUD to UIManager and creates transient overlay
+/// effects that do not need authored layout: round transitions and headshot feedback.
+/// Also repairs legacy GameArena HUD layouts that predate the Cricket League kit
+/// (nested panels, ghost boxes, misplaced pause).
 /// </summary>
 public class GameUISetup : MonoBehaviour
 {
@@ -16,7 +15,7 @@ public class GameUISetup : MonoBehaviour
     public bool createRoundDisplay = true;
     public bool createHeadshotFeedback = true;
 
-    private Canvas canvas;
+    Canvas canvas;
 
     void Awake()
     {
@@ -28,100 +27,589 @@ public class GameUISetup : MonoBehaviour
     void Start()
     {
         if (canvas == null) return;
-        ApplyHudDesignUpdates();
-        StartCoroutine(ReapplyHudDesignAfterButtonAnimations());
-        BuildChargeBarLabels();
+
+        // GameArena.unity still carries match = 0.5 in its YAML; pull every scene canvas
+        // onto the shared standard so the HUD scales like the menus and overlays.
+        UIOverlay.NormalizeSceneCanvases();
+
+        EnsurePrefabHud();
+        NormalizeHudChrome();
+        BindPrefabHudReferences();
+        BuildChargeMeterBinding();
+        EnsureFireButton();
+
+        Transform hudRoot = FindHudRoot();
+        if (hudRoot != null)
+            CLChromePolish.Apply(hudRoot);
+
         if (createRoundDisplay) SetupRoundDisplay();
         if (createHeadshotFeedback) SetupHeadshotFeedback();
+
 #if UNITY_EDITOR
-        if (GetComponent<DebugUIHarness>() == null) gameObject.AddComponent<DebugUIHarness>();
+        if (GetComponent<DebugUIHarness>() == null)
+            gameObject.AddComponent<DebugUIHarness>();
 #endif
     }
 
-    IEnumerator ReapplyHudDesignAfterButtonAnimations()
+    void EnsurePrefabHud()
     {
-        yield return null;
-        ApplyHudDesignUpdates();
-        yield return new WaitForSecondsRealtime(1.5f);
-        ApplyHudDesignUpdates();
+        var catalog = UIPrefabCatalog.Get();
+        Transform hudRoot = FindHudRoot();
+
+        if (hudRoot == null && catalog != null && catalog.screenGameHUD != null)
+        {
+            var screen = catalog.Instantiate(catalog.screenGameHUD, canvas.transform);
+            hudRoot = screen != null ? screen.transform : null;
+        }
+
+        if (hudRoot == null || catalog == null) return;
+
+        EnsurePlayerPanel(hudRoot, "P1Hud", "YOU", catalog);
+        EnsurePlayerPanel(hudRoot, "P2Hud", "RIVAL", catalog);
+        EnsureChargeMeter(hudRoot, catalog);
     }
 
-    void ApplyHudDesignUpdates()
+    void EnsurePlayerPanel(Transform hudRoot, string slotName, string label, UIPrefabCatalog catalog)
     {
-        Transform hudPanel = FindDeep(canvas.transform, "GameHUDPanel");
-        if (hudPanel == null) return;
+        var slot = FindDeep(hudRoot, slotName);
+        if (slot == null || catalog.hudPlayerPanel == null) return;
 
-        DestroyIfFound(hudPanel, "RoundBadge");
-        DestroyIfFound(hudPanel, "RoundIndicator");
+        // Kit layout uses ScoreCircle + HealthBar. Legacy GameArena uses Name + HealthTrack
+        // + ScoreBadge — without replacement, Ensure used to nest a second panel and create
+        // ghost translucent boxes plus overlapping "Player 1" / "YOU" labels.
+        bool kitLayout = FindDeep(slot, "ScoreCircle") != null && FindDeep(slot, "HealthBar") != null;
+        if (!kitLayout)
+        {
+            ClearChildren(slot);
+            var slotImg = slot.GetComponent<Image>();
+            if (slotImg != null)
+                slotImg.enabled = false;
 
-        Button pause = MovePauseButton(hudPanel);
-        TextMeshProUGUI windText = NormalizeWindIndicator(hudPanel);
-        TextMeshProUGUI p1Score = NormalizePlayerHud(hudPanel, true);
-        TextMeshProUGUI p2Score = NormalizePlayerHud(hudPanel, false);
-        NormalizeHealthBars(hudPanel);
+            var panel = catalog.Instantiate(catalog.hudPlayerPanel, slot);
+            if (panel != null)
+                CenterInParent(panel.GetComponent<RectTransform>());
+        }
 
-        UIManager ui = canvas.GetComponent<UIManager>() ?? FindObjectOfType<UIManager>(true);
+        PolishPlayerPanelChrome(slot, slotName == "P2Hud");
+
+        // Assign Wave F HUD portraits when present; hide empty translucent slots.
+        var avatar = FindDeep(slot, "AvatarSlot");
+        if (avatar != null)
+        {
+            var avImg = avatar.GetComponent<Image>();
+            if (avImg == null) avImg = avatar.gameObject.AddComponent<Image>();
+            Sprite portrait = slotName == "P1Hud" ? UIArtProvider.AvatarP1 : UIArtProvider.AvatarP2;
+            if (portrait != null)
+            {
+                avImg.sprite = portrait;
+                avImg.color = Color.white;
+                avImg.preserveAspect = true;
+                avatar.gameObject.SetActive(true);
+            }
+            else if (avImg.sprite == null || avImg.color.a < 0.5f)
+            {
+                avatar.gameObject.SetActive(false);
+            }
+        }
+
+        var nameText = FindDeep(slot, "PlayerName")?.GetComponent<TextMeshProUGUI>()
+            ?? FindDeep(slot, "Name")?.GetComponent<TextMeshProUGUI>();
+        if (nameText != null)
+        {
+            nameText.text = label;
+            nameText.enableWordWrapping = false;
+            nameText.overflowMode = TextOverflowModes.Overflow;
+        }
+    }
+
+    static void PolishPlayerPanelChrome(Transform slot, bool mirrorForP2 = false)
+    {
+        // Panel root may be the kit instance under the slot.
+        var panel = FindDeep(slot, "HUD_PlayerPanel") ?? slot;
+        var panelImg = panel.GetComponent<Image>();
+        if (panelImg != null && UIArtProvider.HudPlayerShell != null)
+        {
+            panelImg.sprite = UIArtProvider.HudPlayerShell;
+            panelImg.type = Image.Type.Sliced;
+            panelImg.color = Color.white;
+            panelImg.raycastTarget = false;
+        }
+
+        var scoreCircle = FindDeep(slot, "ScoreCircle");
+        if (scoreCircle != null)
+        {
+            var scRt = scoreCircle.GetComponent<RectTransform>();
+            if (scRt != null)
+            {
+                // P1: score on outer-left; P2: score on outer-right.
+                float x = mirrorForP2 ? 210f : -210f;
+                scRt.anchoredPosition = new Vector2(x, 0f);
+            }
+            if (UIArtProvider.HudScoreShell != null)
+            {
+                var scImg = scoreCircle.GetComponent<Image>();
+                if (scImg != null)
+                {
+                    scImg.sprite = UIArtProvider.HudScoreShell;
+                    scImg.type = Image.Type.Simple;
+                    scImg.color = Color.white;
+                    scImg.raycastTarget = false;
+                }
+            }
+        }
+
+        var avatar = FindDeep(slot, "AvatarSlot");
+        if (avatar != null)
+        {
+            var avRt = avatar.GetComponent<RectTransform>();
+            if (avRt != null)
+            {
+                // Inside the shell — not hanging off the gold rim.
+                float x = mirrorForP2 ? -195f : 195f;
+                avRt.anchoredPosition = new Vector2(x, 0f);
+                avRt.sizeDelta = new Vector2(64f, 64f);
+            }
+        }
+
+        var healthBar = FindDeep(slot, "HealthBar") ?? FindDeep(slot, "HealthTrack");
+        if (healthBar != null)
+        {
+            var hbRt = healthBar.GetComponent<RectTransform>();
+            if (hbRt != null)
+            {
+                hbRt.anchoredPosition = new Vector2(mirrorForP2 ? -16f : 16f, -6f);
+                hbRt.sizeDelta = new Vector2(280f, 20f);
+            }
+
+            var fillImg = FindDeep(healthBar, "Fill")?.GetComponent<Image>();
+            if (fillImg != null)
+            {
+                if (UIArtProvider.HpFull != null)
+                    fillImg.sprite = UIArtProvider.HpFull;
+                // UIManager drives fill via anchorMax — must stay Simple, not Filled.
+                fillImg.type = Image.Type.Simple;
+                fillImg.color = Color.white;
+                fillImg.raycastTarget = false;
+            }
+
+            // Mirror P2 so depleting health shrinks toward the outer score medal.
+            // Un-flip the text overlay so "100 / 100" stays readable.
+            var hbScale = healthBar.localScale;
+            hbScale.x = mirrorForP2 ? -1f : 1f;
+            healthBar.localScale = hbScale;
+            var hpText = FindDeep(healthBar, "HealthText");
+            if (hpText != null)
+            {
+                var ts = hpText.localScale;
+                ts.x = mirrorForP2 ? -1f : 1f;
+                hpText.localScale = ts;
+            }
+        }
+
+        var name = FindDeep(slot, "PlayerName") ?? FindDeep(slot, "Name");
+        if (name != null)
+        {
+            var nRt = name.GetComponent<RectTransform>();
+            if (nRt != null)
+            {
+                nRt.anchoredPosition = new Vector2(mirrorForP2 ? -16f : 16f, 24f);
+                nRt.sizeDelta = new Vector2(260f, 30f);
+                var tmp = name.GetComponent<TextMeshProUGUI>();
+                if (tmp != null)
+                {
+                    tmp.alignment = mirrorForP2
+                        ? TextAlignmentOptions.Right
+                        : TextAlignmentOptions.Left;
+                    // Caption token (22) rather than a private 20-24 clamp (UI_AUDIT H-3).
+                    tmp.fontSize = UIDesignSystem.FontCaption;
+                }
+            }
+        }
+    }
+
+    void EnsureChargeMeter(Transform hudRoot, UIPrefabCatalog catalog)
+    {
+        var chargeSlot = FindDeep(hudRoot, "ChargeMeter");
+        if (chargeSlot == null) return;
+
+        bool hasFill = FindDeep(chargeSlot, "Fill") != null;
+        bool hasSlider = chargeSlot.GetComponent<Slider>() != null
+            || chargeSlot.GetComponentInChildren<Slider>(true) != null;
+
+        // Rebuild when nested kit meter was previously parented under a legacy slot,
+        // or when the authored meter is missing a fill graphic.
+        bool nestedKit = FindDeep(chargeSlot, "HUD_ChargeMeter") != null
+            || (FindDeep(chargeSlot, "ChargeMeter") != null
+                && FindDeep(chargeSlot, "ChargeMeter") != chargeSlot);
+
+        if (nestedKit || !hasFill || !hasSlider)
+        {
+            if (catalog == null || catalog.hudChargeMeter == null) return;
+
+            ClearChildren(chargeSlot);
+            var oldSlider = chargeSlot.GetComponent<Slider>();
+            if (oldSlider != null)
+                Destroy(oldSlider);
+
+            var meter = catalog.Instantiate(catalog.hudChargeMeter, chargeSlot);
+            if (meter != null)
+            {
+                meter.name = "HUD_ChargeMeter";
+                StretchFill(meter.GetComponent<RectTransform>());
+            }
+        }
+
+        PolishChargeMeter(chargeSlot);
+    }
+
+    // hud_shell_charge is painted with its trough at 528x28, y -6 inside a 720x194 plate, and
+    // the CHARGE / MAX / RELEASE labels are placed against those same numbers. Everything is
+    // scaled from the shell's actual width instead of hardcoded, so resizing the meter (720 ->
+    // 520 when it moved to the corner) cannot slide the fill off the painted trough.
+    const float ChargeShellNativeWidth = 720f;
+    /// <summary>Inset of the two bottom-corner HUD widgets (charge meter, fire button).</summary>
+    const float HudCornerInset = 28f;
+    static float ChargeShellScale  => UIDesignSystem.ChargeMeterSize.x / ChargeShellNativeWidth;
+    static float ChargeWellWidth   => 528f * ChargeShellScale;
+    static float ChargeWellHeight  => 28f  * ChargeShellScale;
+    static float ChargeWellY       => -6f  * ChargeShellScale;
+
+    /// <summary>
+    /// Boxes inside the meter scale freely, point sizes do not: a straight 0.72x scale put
+    /// CHARGE at 13 and MAX!/RELEASE at 10, which is unreadable at phone size.
+    /// </summary>
+    static float ChargeFont(float nativeSize) => Mathf.Max(13f, nativeSize * ChargeShellScale);
+
+    static void PolishChargeMeter(Transform chargeSlot)
+    {
+        if (chargeSlot == null) return;
+
+        // Prefer the nested kit meter (has Slider) over an empty outer slot.
+        Transform meter = chargeSlot;
+        var slider = chargeSlot.GetComponent<Slider>()
+            ?? chargeSlot.GetComponentInChildren<Slider>(true);
+        if (slider != null)
+            meter = slider.transform;
+
+        // hud_shell_charge.png is 512×138 (aspect ≈ 3.71). Drawing it at 720×72 crushed the
+        // gold rim, recessed well and tick marks into a flat grey pill (see Play-mode HUD).
+        Vector2 shellSize = UIDesignSystem.ChargeMeterSize;
+        float k = ChargeShellScale;
+        float wellWidth = ChargeWellWidth;
+        float wellHeight = ChargeWellHeight;
+        float wellY = ChargeWellY; // slightly below centre, above the shell's tick rail
+
+        // Placement belongs to the outer slot, not the kit meter: baked GameArena still carries
+        // an 800x80 bottom-centre slot from the pre-kit HUD, and corner-anchoring only the nested
+        // meter would park it in that slot's corner — still centre screen. Slot moves, meter fills.
+        var slotRt = chargeSlot.GetComponent<RectTransform>();
+        if (slotRt != null)
+        {
+            slotRt.anchorMin = slotRt.anchorMax = new Vector2(1f, 0f);
+            slotRt.pivot = new Vector2(1f, 0f);
+            slotRt.anchoredPosition = new Vector2(-HudCornerInset, HudCornerInset);
+            slotRt.sizeDelta = shellSize;
+        }
+
+        var rootRt = meter.GetComponent<RectTransform>();
+        if (rootRt != null && meter != chargeSlot)
+            StretchFill(rootRt);
+
+        var rootImg = meter.GetComponent<Image>();
+        if (rootImg == null)
+        {
+            rootImg = meter.gameObject.AddComponent<Image>();
+            rootImg.raycastTarget = false;
+        }
+        if (rootImg != null)
+        {
+            Sprite shell = UIArtProvider.ChargeMeter;
+            if (shell != null)
+            {
+                rootImg.sprite = shell;
+                rootImg.type = Image.Type.Sliced;
+                rootImg.color = Color.white;
+                rootImg.pixelsPerUnitMultiplier = 1f;
+            }
+            else
+            {
+                UIArtProvider.ApplySliced(rootImg, UIArtProvider.PillBar);
+                rootImg.color = new Color(0.12f, 0.13f, 0.21f, 0.96f);
+            }
+            rootImg.enabled = true;
+            rootImg.raycastTarget = false;
+        }
+
+        // Shell already paints a recessed well — hide the old opaque track so it doesn't
+        // cover the chrome ticks / texture.
+        var track = FindDeep(meter, "Background");
+        if (track != null)
+        {
+            var trackRt = track.GetComponent<RectTransform>();
+            if (trackRt != null)
+            {
+                trackRt.anchorMin = trackRt.anchorMax = new Vector2(0.5f, 0.5f);
+                trackRt.pivot = new Vector2(0.5f, 0.5f);
+                trackRt.anchoredPosition = new Vector2(0f, wellY);
+                trackRt.sizeDelta = new Vector2(wellWidth, wellHeight);
+            }
+            var trackImg = track.GetComponent<Image>();
+            if (trackImg != null)
+            {
+                trackImg.enabled = false;
+                trackImg.raycastTarget = false;
+            }
+        }
+
+        var fillArea = FindDeep(meter, "Fill Area");
+        if (fillArea != null)
+        {
+            var faRt = fillArea.GetComponent<RectTransform>();
+            if (faRt != null)
+            {
+                faRt.anchorMin = faRt.anchorMax = new Vector2(0.5f, 0.5f);
+                faRt.pivot = new Vector2(0.5f, 0.5f);
+                faRt.anchoredPosition = new Vector2(0f, wellY);
+                faRt.sizeDelta = new Vector2(wellWidth, wellHeight);
+            }
+        }
+
+        var fill = FindDeep(meter, "Fill")?.GetComponent<Image>();
+        if (fill != null)
+        {
+            // Neutral white shape — ChargeMeterUI tints green → gold → red. Never hp_full
+            // (sprite × tint turned max charge olive). See designs/UI_AUDIT.md H-1.
+            if (UIArtProvider.PillBar != null)
+                fill.sprite = UIArtProvider.PillBar;
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fill.color = Color.white;
+            fill.raycastTarget = false;
+        }
+
+        // "CHARGE" sits in the shell's top chrome band (not a dim secondary caption).
+        var label = FindDeep(meter, "ChargeLabel")?.GetComponent<TextMeshProUGUI>()
+            ?? FindDeep(meter, "Label")?.GetComponent<TextMeshProUGUI>();
+        if (label != null)
+        {
+            var lrt = label.rectTransform;
+            if (lrt != null)
+            {
+                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
+                lrt.pivot = new Vector2(0.5f, 0.5f);
+                lrt.anchoredPosition = new Vector2(0f, 68f * k);
+                lrt.sizeDelta = new Vector2(280f * k, 28f * k);
+                lrt.localScale = Vector3.one;
+            }
+            label.text = "CHARGE";
+            label.alignment = TextAlignmentOptions.Center;
+            label.fontSize = ChargeFont(18f);
+            label.color = Color.white;
+            label.characterSpacing = 8f;
+            label.enableWordWrapping = false;
+            label.raycastTarget = false;
+            if (UIFontProvider.Bold != null)
+                UIFontProvider.Apply(label, UIFontProvider.Bold);
+        }
+
+        EnsureChargeTipMarker(meter, wellWidth, wellHeight, wellY);
+    }
+
+    static void EnsureChargeTipMarker(Transform meter, float wellWidth, float wellHeight, float wellY)
+    {
+        if (meter == null) return;
+
+        Transform tip = FindDeep(meter, "TipMarker");
+        if (tip == null)
+        {
+            var go = new GameObject("TipMarker", typeof(RectTransform), typeof(CanvasRenderer));
+            tip = go.transform;
+            tip.SetParent(meter, false);
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.text = "▼";
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.fontSize = ChargeFont(16f);
+            tmp.color = Color.white;
+            tmp.raycastTarget = false;
+            if (UIFontProvider.Bold != null)
+                UIFontProvider.Apply(tmp, UIFontProvider.Bold);
+        }
+
+        var tipRt = tip.GetComponent<RectTransform>();
+        if (tipRt != null)
+        {
+            tipRt.anchorMin = tipRt.anchorMax = new Vector2(0.5f, 0.5f);
+            tipRt.pivot = new Vector2(0.5f, 1f);
+            tipRt.sizeDelta = new Vector2(24f, 20f) * ChargeShellScale;
+            // Resting position; ChargeMeterUI.SetCharge repositions along the well.
+            tipRt.anchoredPosition = new Vector2(-wellWidth * 0.5f, wellY + wellHeight * 0.5f + 2f);
+        }
+
+        tip.gameObject.SetActive(false);
+    }
+
+    void NormalizeHudChrome()
+    {
+        Transform hudRoot = FindHudRoot();
+        if (hudRoot == null) return;
+
+        // Inset whole HUD for notches / rounded corners.
+        if (hudRoot.GetComponent<SafeAreaFitter>() == null
+            && FindDeep(hudRoot, "SafeArea") == null)
+            hudRoot.gameObject.AddComponent<SafeAreaFitter>();
+
+        // Pause: top-right (scene had mid-right).
+        var pause = FindDeep(hudRoot, "PauseBtn") ?? FindDeep(hudRoot, "PauseButton");
+        if (pause != null)
+        {
+            var rt = pause.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+                rt.pivot = new Vector2(1f, 1f);
+                rt.anchoredPosition = new Vector2(-20f, -20f);
+                rt.sizeDelta = new Vector2(88f, 88f);
+            }
+        }
+
+        // Round pill: compact top-center, under safe inset.
+        var round = FindDeep(hudRoot, "RoundBadge");
+        if (round != null)
+        {
+            var rt = round.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = new Vector2(0f, -16f);
+                rt.sizeDelta = new Vector2(168f, 52f);
+            }
+
+            var img = round.GetComponent<Image>();
+            if (img != null)
+            {
+                UIArtProvider.ApplySliced(img, UIArtProvider.Pill128);
+                img.color = new Color(0.06f, 0.08f, 0.13f, 0.94f);
+                img.raycastTarget = false;
+            }
+        }
+
+        // Wind badge removed from the HUD (2026-08-05, owner direction). Baked scenes and
+        // stale Screen_GameHUD prefabs still carry the node, so hide it here rather than
+        // relying on a kit rebuild. WindSystem keeps applying wind to arrows.
+        var wind = FindDeep(hudRoot, "WindBadge")
+            ?? FindDeep(hudRoot, "HUD_WindBadge")
+            ?? FindDeep(hudRoot, "WindIndicator");
+        if (wind != null)
+            wind.gameObject.SetActive(false);
+    }
+
+    void BindPrefabHudReferences()
+    {
+        UIManager ui = GetComponent<UIManager>() ?? GetComponentInParent<UIManager>();
+        if (ui == null)
+        {
+            var managers = FindObjectsOfType<UIManager>(true);
+            if (managers.Length > 0)
+                ui = managers[0];
+        }
         if (ui == null) return;
 
-        ui.roundNumberText = null;
-        if (pause != null) ui.pauseButton = pause;
-        if (windText != null) ui.windText = windText;
-        if (p1Score != null)
+        Transform hudRoot = FindHudRoot();
+        if (hudRoot == null) return;
+
+        if (ui.gameHUDPanel == null)
+            ui.gameHUDPanel = hudRoot.gameObject;
+
+        var pauseButton = FindDeep(hudRoot, "PauseBtn")?.GetComponent<Button>()
+            ?? FindDeep(hudRoot, "PauseButton")?.GetComponent<Button>();
+        if (pauseButton != null)
+            ui.pauseButton = pauseButton;
+
+        // Only bind the wind readout if a live one exists. The badge was removed from the HUD,
+        // so the node NormalizeHudChrome() finds is deactivated — binding it would leave
+        // UpdateWind() writing into a hidden label every round.
+        var wind = FindDeep(hudRoot, "WindValue")?.GetComponent<TextMeshProUGUI>()
+            ?? FindDeep(hudRoot, "WindText")?.GetComponent<TextMeshProUGUI>();
+        if (wind != null && wind.gameObject.activeInHierarchy)
+            ui.windText = wind;
+
+        var roundNum = FindDeep(hudRoot, "RoundNumber")?.GetComponent<TextMeshProUGUI>();
+        if (roundNum != null)
+            ui.roundNumberText = roundNum;
+
+        BindPlayerHud(ui, hudRoot, true);
+        BindPlayerHud(ui, hudRoot, false);
+
+        var charge = FindDeep(hudRoot, "ChargeMeter");
+        var slider = charge != null
+            ? charge.GetComponent<Slider>() ?? charge.GetComponentInChildren<Slider>(true)
+            : null;
+        if (slider != null)
+            ui.chargeMeter = slider;
+
+        if (SceneManager.GetActiveScene().name == "GameArena" && ui.gameHUDPanel != null)
+            ui.gameHUDPanel.SetActive(true);
+
+        ui.WirePauseButton();
+    }
+
+    void BindPlayerHud(UIManager ui, Transform hudRoot, bool playerOne)
+    {
+        Transform hud = FindDeep(hudRoot, playerOne ? "P1Hud" : "P2Hud");
+        if (hud == null) return;
+
+        var score = FindDeep(hud, "Score")?.GetComponent<TextMeshProUGUI>();
+        var name = FindDeep(hud, "PlayerName")?.GetComponent<TextMeshProUGUI>()
+            ?? FindDeep(hud, "Name")?.GetComponent<TextMeshProUGUI>();
+        var healthBar = FindDeep(hud, "HealthBar") ?? FindDeep(hud, "HealthTrack");
+        var fill = healthBar != null
+            ? FindDeep(healthBar, "Fill")?.GetComponent<Image>()
+            : null;
+        var healthText = healthBar != null
+            ? FindDeep(healthBar, "HealthText")?.GetComponent<TextMeshProUGUI>()
+            : null;
+
+        if (playerOne)
         {
-            ui.player1ScoreText = p1Score;
-            ui.player1ScoreBadge = p1Score;
+            if (score != null)
+            {
+                ui.player1ScoreText = score;
+                ui.player1ScoreBadge = score;
+            }
+            if (name != null) ui.player1NameText = name;
+            if (fill != null) ui.player1HealthBar = fill;
+            if (healthText != null) ui.player1HealthText = healthText;
         }
-        if (p2Score != null)
+        else
         {
-            ui.player2ScoreText = p2Score;
-            ui.player2ScoreBadge = p2Score;
+            if (score != null)
+            {
+                ui.player2ScoreText = score;
+                ui.player2ScoreBadge = score;
+            }
+            if (name != null) ui.player2NameText = name;
+            if (fill != null) ui.player2HealthBar = fill;
+            if (healthText != null) ui.player2HealthText = healthText;
         }
     }
 
-    void BuildChargeBarLabels()
+    void BuildChargeMeterBinding()
     {
-        Transform chargeMeter = FindDeep(canvas.transform, "ChargeMeter");
+        Transform hudRoot = FindHudRoot();
+        if (hudRoot == null) return;
+
+        Transform chargeMeter = FindDeep(hudRoot, "ChargeMeter");
         if (chargeMeter == null) return;
 
-        // Power is charge-based again (hold longer = faster arrow), so show the meter so
-        // the player can read their power as they press.
         chargeMeter.gameObject.SetActive(true);
-        BuildChargeBarLabels_Legacy(chargeMeter);
-    }
+        PolishChargeMeter(chargeMeter);
 
-    // Retained (unused) so the old charge-meter styling can be restored if needed.
-    void BuildChargeBarLabels_Legacy(Transform chargeMeter)
-    {
-        NormalizeChargeMeter(chargeMeter);
-
-        TextMeshProUGUI releaseLabel = EnsureTextLabel(
-            chargeMeter,
-            "ReleaseToFireLabel",
-            "RELEASE TO FIRE",
-            new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 74f),
-            new Vector2(360f, 24f),
-            14f,
-            Color.white,
-            TextAlignmentOptions.Center);
-        releaseLabel.characterSpacing = 6f;
-        releaseLabel.gameObject.SetActive(false);
-
-        TextMeshProUGUI maxLabel = EnsureTextLabel(
-            chargeMeter,
-            "MaxChargeLabel",
-            "MAX!",
-            new Vector2(1f, 0.5f),
-            new Vector2(-84f, 8f),
-            new Vector2(120f, 24f),
-            14f,
-            new Color(0.95f, 0.25f, 0.25f),
-            TextAlignmentOptions.Right);
-        maxLabel.characterSpacing = 2f;
-        maxLabel.gameObject.SetActive(false);
+        Slider slider = chargeMeter.GetComponent<Slider>()
+            ?? chargeMeter.GetComponentInChildren<Slider>(true);
 
         Image fillImage = null;
-        Slider slider = chargeMeter.GetComponent<Slider>();
         if (slider != null && slider.fillRect != null)
             fillImage = slider.fillRect.GetComponent<Image>();
 
@@ -131,302 +619,178 @@ public class GameUISetup : MonoBehaviour
 
         if (fillImage == null) return;
 
-        RectTransform fillRT = EnsureRect(fillImage.gameObject);
-        fillRT.anchorMin = new Vector2(0f, 0f);
-        fillRT.anchorMax = new Vector2(1f, 1f);
-        fillRT.offsetMin = Vector2.zero;
-        fillRT.offsetMax = Vector2.zero;
+        if (slider != null && slider.fillRect == null)
+            slider.fillRect = fillImage.rectTransform;
+
         fillImage.type = Image.Type.Filled;
         fillImage.fillMethod = Image.FillMethod.Horizontal;
         fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
         fillImage.raycastTarget = false;
 
-        ChargeMeterUI chargeUI = fillImage.GetComponent<ChargeMeterUI>()
+        var chargeUI = fillImage.GetComponent<ChargeMeterUI>()
             ?? fillImage.gameObject.AddComponent<ChargeMeterUI>();
         chargeUI.fillImage = fillImage;
-        chargeUI.releaseToFireLabel = releaseLabel;
-        chargeUI.maxChargeLabel = maxLabel;
+        chargeUI.releaseToFireLabel = FindDeep(chargeMeter, "ReleaseToFireLabel")?.GetComponent<TextMeshProUGUI>();
+        chargeUI.maxChargeLabel = FindDeep(chargeMeter, "MaxChargeLabel")?.GetComponent<TextMeshProUGUI>();
+        var tip = FindDeep(chargeMeter, "TipMarker")?.GetComponent<RectTransform>();
+        if (tip != null)
+        {
+            chargeUI.tipMarker = tip;
+            chargeUI.wellWidth = ChargeWellWidth;
+            chargeUI.wellY = ChargeWellY;
+            chargeUI.wellHeight = ChargeWellHeight;
+        }
         chargeUI.SetCharge(slider != null ? slider.value : 0f);
     }
 
-    void NormalizeChargeMeter(Transform chargeMeter)
+    /// <summary>
+    /// Bottom-left round action button — hold to draw, release to fire. Built here rather than
+    /// only in the prefab kit because the baked GameArena HUD has no such node, so a kit rebuild
+    /// is not a prerequisite for the button existing in Play mode (same reason the charge meter's
+    /// tip marker is created at runtime).
+    /// </summary>
+    void EnsureFireButton()
     {
-        RectTransform rootRT = EnsureRect(chargeMeter.gameObject);
-        rootRT.anchorMin = rootRT.anchorMax = new Vector2(0.5f, 0f);
-        rootRT.pivot = new Vector2(0.5f, 0.5f);
-        rootRT.anchoredPosition = new Vector2(0f, 40f);
-        rootRT.sizeDelta = UIDesignSystem.ChargeMeterSize;
+        Transform hudRoot = FindHudRoot();
+        if (hudRoot == null) return;
 
-        Image rootImage = chargeMeter.GetComponent<Image>() ?? chargeMeter.gameObject.AddComponent<Image>();
-        rootImage.color = new Color(0.12f, 0.14f, 0.22f, 0.96f);
-        rootImage.raycastTarget = false;
-        UIArtProvider.ApplySliced(rootImage, UIArtProvider.PillBar);
-
-        Transform label = chargeMeter.Find("ChargeLabel") ?? chargeMeter.Find("Label");
-        if (label != null)
+        Transform existing = FindDeep(hudRoot, "FireBtn");
+        GameObject go;
+        if (existing != null)
         {
-            label.name = "ChargeLabel";
-            TextMeshProUGUI labelText = label.GetComponent<TextMeshProUGUI>();
-            if (labelText != null)
-            {
-                labelText.text = "CHARGE";
-                labelText.fontSize = 14f;
-                labelText.fontStyle = FontStyles.Bold;
-                labelText.alignment = TextAlignmentOptions.Left;
-                labelText.color = new Color(1f, 1f, 1f, 0.55f);
-                labelText.characterSpacing = 4f;
-            }
-
-            RectTransform labelRT = EnsureRect(label.gameObject);
-            labelRT.anchorMin = labelRT.anchorMax = new Vector2(0.5f, 0.5f);
-            labelRT.pivot = new Vector2(0.5f, 0.5f);
-            labelRT.anchoredPosition = new Vector2(-276f, 8f);
-            labelRT.sizeDelta = new Vector2(200f, 24f);
-        }
-
-        Transform track = FindDeep(chargeMeter, "Background") ?? FindDeep(chargeMeter, "ChargeTrack");
-        if (track != null)
-        {
-            track.name = "Background";
-            RectTransform trackRT = EnsureRect(track.gameObject);
-            trackRT.anchorMin = trackRT.anchorMax = new Vector2(0.5f, 0.5f);
-            trackRT.pivot = new Vector2(0.5f, 0.5f);
-            trackRT.anchoredPosition = new Vector2(0f, -16f);
-            trackRT.sizeDelta = new Vector2(752f, 24f);
-
-            Image trackImage = track.GetComponent<Image>() ?? track.gameObject.AddComponent<Image>();
-            trackImage.color = new Color(0.04f, 0.05f, 0.11f, 1f);
-            trackImage.raycastTarget = false;
-            UIArtProvider.ApplySliced(trackImage, UIArtProvider.PillBar);
-        }
-
-        Transform fillArea = FindDeep(chargeMeter, "Fill Area");
-        if (fillArea != null)
-        {
-            RectTransform fillAreaRT = EnsureRect(fillArea.gameObject);
-            fillAreaRT.anchorMin = fillAreaRT.anchorMax = new Vector2(0.5f, 0.5f);
-            fillAreaRT.pivot = new Vector2(0.5f, 0.5f);
-            fillAreaRT.anchoredPosition = new Vector2(0f, -16f);
-            fillAreaRT.sizeDelta = new Vector2(752f, 24f);
-        }
-    }
-
-    TextMeshProUGUI EnsureTextLabel(Transform parent, string objectName, string text,
-        Vector2 anchor, Vector2 anchoredPosition, Vector2 size, float fontSize,
-        Color color, TextAlignmentOptions alignment)
-    {
-        Transform existing = parent.Find(objectName);
-        GameObject labelGO = existing != null ? existing.gameObject : CreateChild(parent, objectName);
-        RectTransform rt = EnsureRect(labelGO);
-        rt.anchorMin = rt.anchorMax = anchor;
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = anchoredPosition;
-        rt.sizeDelta = size;
-
-        TextMeshProUGUI label = labelGO.GetComponent<TextMeshProUGUI>()
-            ?? labelGO.AddComponent<TextMeshProUGUI>();
-        label.text = text;
-        label.fontSize = fontSize;
-        label.fontStyle = FontStyles.Bold;
-        label.alignment = alignment;
-        label.color = color;
-        label.raycastTarget = false;
-        return label;
-    }
-
-    Button MovePauseButton(Transform hudPanel)
-    {
-        Transform pause = FindDeep(hudPanel, "PauseBtn") ?? FindDeep(hudPanel, "PauseButton");
-        if (pause == null) return null;
-
-        pause.name = "PauseBtn";
-        RectTransform rt = EnsureRect(pause.gameObject);
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(0f, -80f);
-        rt.sizeDelta = new Vector2(96f, 96f);
-
-        return pause.GetComponent<Button>() ?? pause.gameObject.AddComponent<Button>();
-    }
-
-    TextMeshProUGUI NormalizeWindIndicator(Transform hudPanel)
-    {
-        Transform wind = FindDeep(hudPanel, "WindBadge") ?? FindDeep(hudPanel, "WindIndicator");
-        if (wind == null) return null;
-
-        wind.name = "WindBadge";
-        RectTransform rt = EnsureRect(wind.gameObject);
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(0f, -170f);
-        rt.sizeDelta = UIDesignSystem.WindBadgeSize;
-
-        Image windImage = wind.GetComponent<Image>() ?? wind.gameObject.AddComponent<Image>();
-        windImage.color = new Color(0.06f, 0.08f, 0.13f, 0.94f);
-        windImage.raycastTarget = false;
-        UIArtProvider.ApplySliced(windImage, UIArtProvider.Pill128);
-
-        TextMeshProUGUI label = EnsureTextLabel(
-            wind,
-            "WindLabel",
-            "WIND",
-            new Vector2(0.5f, 0.5f),
-            new Vector2(-46f, 0f),
-            new Vector2(70f, 24f),
-            14f,
-            new Color(1f, 1f, 1f, 0.58f),
-            TextAlignmentOptions.Center);
-        label.characterSpacing = 2f;
-
-        TextMeshProUGUI arrow = EnsureTextLabel(
-            wind,
-            "WindArrow",
-            "→",
-            new Vector2(0.5f, 0.5f),
-            new Vector2(14f, 0f),
-            new Vector2(28f, 24f),
-            22f,
-            UIDesignSystem.Gold,
-            TextAlignmentOptions.Center);
-        arrow.characterSpacing = 0f;
-
-        TextMeshProUGUI value = EnsureTextLabel(
-            wind,
-            "WindValue",
-            "0.0",
-            new Vector2(0.5f, 0.5f),
-            new Vector2(58f, 0f),
-            new Vector2(60f, 24f),
-            16f,
-            UIDesignSystem.Success,
-            TextAlignmentOptions.Center);
-        value.characterSpacing = 0f;
-        return value;
-    }
-
-    TextMeshProUGUI NormalizePlayerHud(Transform hudPanel, bool isPlayerOne)
-    {
-        Transform hud = FindPlayerHud(hudPanel, isPlayerOne);
-        if (hud == null) return null;
-
-        Transform circle = hud.Find("ScoreCircle") ?? hud.Find("Portrait");
-        if (circle == null)
-            circle = CreateChild(hud, "ScoreCircle").transform;
-        circle.name = "ScoreCircle";
-
-        Transform oldBadge = hud.Find("ScoreBadge");
-        TextMeshProUGUI score = oldBadge != null
-            ? oldBadge.GetComponentInChildren<TextMeshProUGUI>(true)
-            : circle.GetComponentInChildren<TextMeshProUGUI>(true);
-
-        for (int i = circle.childCount - 1; i >= 0; i--)
-        {
-            Transform child = circle.GetChild(i);
-            if (score == null || child != score.transform)
-                Destroy(child.gameObject);
-        }
-
-        if (score == null)
-        {
-            GameObject scoreGO = new GameObject("Score");
-            scoreGO.transform.SetParent(circle, false);
-            score = scoreGO.AddComponent<TextMeshProUGUI>();
-            score.text = "0";
+            go = existing.gameObject;
         }
         else
         {
-            score.transform.SetParent(circle, false);
-            score.name = "Score";
+            go = new GameObject("FireBtn", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            // SafeArea in kit screens, Safe in baked ones — same split MainMenuController handles.
+            Transform parent = FindDeep(hudRoot, "SafeArea") ?? FindDeep(hudRoot, "Safe") ?? hudRoot;
+            go.transform.SetParent(parent, false);
         }
 
-        RectTransform circleRT = EnsureRect(circle.gameObject);
-        circleRT.anchorMin = circleRT.anchorMax = new Vector2(0.5f, 0.5f);
-        circleRT.pivot = new Vector2(0.5f, 0.5f);
-        circleRT.anchoredPosition = new Vector2(isPlayerOne ? -210f : 210f, 0f);
-        circleRT.sizeDelta = new Vector2(96f, 96f);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 0f);
+        rt.pivot = new Vector2(0f, 0f);
+        rt.anchoredPosition = new Vector2(HudCornerInset, HudCornerInset);
+        rt.sizeDelta = UIDesignSystem.FireBtnSize;
 
-        Image circleImage = circle.GetComponent<Image>() ?? circle.gameObject.AddComponent<Image>();
-        Sprite circleSpr = UIArtProvider.Circle128;
-        if (circleSpr != null) { circleImage.sprite = circleSpr; circleImage.type = Image.Type.Simple; }
-        circleImage.color = UIDesignSystem.Gold;
-        circleImage.raycastTarget = false;
+        // Gold ring + dark disc: the HUD's own round-chrome recipe (score medal, pause button),
+        // with the gold reserved for the one interactive element on the play field.
+        var ring = go.GetComponent<Image>() ?? go.AddComponent<Image>();
+        ring.sprite = UIArtProvider.Circle128;
+        ring.type = Image.Type.Simple;
+        ring.color = UIDesignSystem.Gold;
+        ring.raycastTarget = true;
 
-        RectTransform scoreRT = EnsureRect(score.gameObject);
-        scoreRT.anchorMin = scoreRT.anchorMax = new Vector2(0.5f, 0.5f);
-        scoreRT.pivot = new Vector2(0.5f, 0.5f);
-        scoreRT.anchoredPosition = Vector2.zero;
-        scoreRT.sizeDelta = new Vector2(96f, 96f);
-        score.fontSize = 42f;
-        score.fontStyle = FontStyles.Bold;
-        score.alignment = TextAlignmentOptions.Center;
-        score.color = new Color(0.10f, 0.10f, 0.10f, 1f);
-        score.raycastTarget = false;
+        // "Disc", not "Fill" — CLChromePolish force-hides children named Fill when it swaps a
+        // painted button shell in, and ApplyShellSprite treats Fill as a legacy gradient layer.
+        var disc = EnsureFireButtonChild(go.transform, "Disc");
+        var discRt = disc.GetComponent<RectTransform>();
+        discRt.anchorMin = Vector2.zero;
+        discRt.anchorMax = Vector2.one;
+        discRt.offsetMin = new Vector2(6f, 6f);
+        discRt.offsetMax = new Vector2(-6f, -6f);
+        var discImg = disc.GetComponent<Image>() ?? disc.gameObject.AddComponent<Image>();
+        discImg.sprite = UIArtProvider.Circle128;
+        discImg.type = Image.Type.Simple;
+        discImg.color = new Color(0.078f, 0.102f, 0.161f, 0.96f);
+        discImg.raycastTarget = false;
 
-        if (oldBadge != null)
-            Destroy(oldBadge.gameObject);
-
-        return score;
-    }
-
-    void NormalizeHealthBars(Transform hudPanel)
-    {
-        Sprite pillBarShape = UIArtProvider.PillBar;
-        if (pillBarShape == null) return;
-
-        string[] barNames = { "P1HealthBar", "P1HP", "Player1Health",
-                               "P2HealthBar", "P2HP", "Player2Health" };
-        foreach (string n in barNames)
+        if (UIArtProvider.IconBow != null)
         {
-            Transform bar = FindDeep(hudPanel, n);
-            if (bar == null) continue;
-
-            // Style the bar container background
-            Image bg = bar.GetComponent<Image>();
-            if (bg == null) continue;
-            if (bg.sprite == null) // only override if no sprite already set
-            {
-                bg.sprite = pillBarShape;
-                bg.type = Image.Type.Sliced;
-            }
-
-            // Style any fill child
-            Transform fill = bar.Find("Fill") ?? bar.Find("HealthFill") ?? bar.Find("HPFill");
-            if (fill != null)
-            {
-                Image fillImg = fill.GetComponent<Image>();
-                if (fillImg != null && fillImg.sprite == null)
-                {
-                    fillImg.sprite = pillBarShape;
-                    fillImg.type = Image.Type.Sliced;
-                }
-            }
+            var icon = EnsureFireButtonChild(go.transform, "Icon");
+            var iconRt = icon.GetComponent<RectTransform>();
+            iconRt.anchorMin = iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            iconRt.pivot = new Vector2(0.5f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(0f, 12f);
+            iconRt.sizeDelta = new Vector2(84f, 84f);
+            var iconImg = icon.GetComponent<Image>() ?? icon.gameObject.AddComponent<Image>();
+            iconImg.sprite = UIArtProvider.IconBow;
+            iconImg.color = Color.white; // gold ring already marks the action; gold on gold muddies it
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
         }
-    }
 
-    Transform FindPlayerHud(Transform hudPanel, bool isPlayerOne)
-    {
-        string[] names = isPlayerOne
-            ? new[] { "P1Hud", "Player1HUD", "Player1Hud" }
-            : new[] { "P2Hud", "Player2HUD", "Player2Hud" };
-
-        foreach (string hudName in names)
+        Transform caption = FindDeep(go.transform, "Caption");
+        if (caption == null)
         {
-            Transform found = FindDeep(hudPanel, hudName);
-            if (found != null) return found;
+            var capGO = new GameObject("Caption", typeof(RectTransform), typeof(CanvasRenderer));
+            capGO.transform.SetParent(go.transform, false);
+            caption = capGO.transform;
+            capGO.AddComponent<TextMeshProUGUI>();
+        }
+        var capRt = caption.GetComponent<RectTransform>();
+        capRt.anchorMin = capRt.anchorMax = new Vector2(0.5f, 0.5f);
+        capRt.pivot = new Vector2(0.5f, 0.5f);
+        capRt.anchoredPosition = new Vector2(0f, -50f);
+        capRt.sizeDelta = new Vector2(150f, 26f);
+        var capTmp = caption.GetComponent<TextMeshProUGUI>();
+        if (capTmp != null)
+        {
+            capTmp.text = "HOLD";
+            capTmp.fontSize = 18f;
+            capTmp.characterSpacing = 6f;
+            capTmp.alignment = TextAlignmentOptions.Center;
+            capTmp.color = new Color(1f, 1f, 1f, 0.8f);
+            capTmp.enableWordWrapping = false;
+            capTmp.raycastTarget = false;
+            if (UIFontProvider.Bold != null)
+                UIFontProvider.Apply(capTmp, UIFontProvider.Bold);
         }
 
-        return null;
+        var button = go.GetComponent<Button>() ?? go.AddComponent<Button>();
+        button.targetGraphic = ring;
+        button.transition = Selectable.Transition.ColorTint;
+
+        if (go.GetComponent<HudFireButton>() == null)
+            go.AddComponent<HudFireButton>();
     }
 
-    void DestroyIfFound(Transform root, string objectName)
+    static Transform EnsureFireButtonChild(Transform parent, string name)
     {
-        Transform target = FindDeep(root, objectName);
-        if (target != null)
-            Destroy(target.gameObject);
+        Transform child = FindDeep(parent, name);
+        if (child != null && child != parent) return child;
+
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
+        go.transform.SetParent(parent, false);
+        return go.transform;
     }
 
-    Transform FindDeep(Transform root, string objectName)
+    Transform FindHudRoot()
     {
+        return FindDeep(canvas.transform, "GameHUDPanel")
+            ?? FindDeep(canvas.transform, "Screen_GameHUD");
+    }
+
+    static void ClearChildren(Transform parent)
+    {
+        if (parent == null) return;
+        // DestroyImmediate so Follow-up FindDeep("Score") cannot bind to
+        // deferred-destroyed legacy texts (causes MissingReferenceException on kill pop).
+        for (int i = parent.childCount - 1; i >= 0; i--)
+            Object.DestroyImmediate(parent.GetChild(i).gameObject);
+    }
+
+    static void CenterInParent(RectTransform rt)
+    {
+        if (rt == null) return;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+    }
+
+    static void StretchFill(RectTransform rt)
+    {
+        if (rt == null) return;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+    }
+
+    static Transform FindDeep(Transform root, string objectName)
+    {
+        if (root == null) return null;
         if (root.name == objectName) return root;
         for (int i = 0; i < root.childCount; i++)
         {
@@ -434,19 +798,6 @@ public class GameUISetup : MonoBehaviour
             if (found != null) return found;
         }
         return null;
-    }
-
-    RectTransform EnsureRect(GameObject target)
-    {
-        return target.GetComponent<RectTransform>() ?? target.AddComponent<RectTransform>();
-    }
-
-    GameObject CreateChild(Transform parent, string objectName)
-    {
-        GameObject child = new GameObject(objectName);
-        child.transform.SetParent(parent, false);
-        child.AddComponent<RectTransform>();
-        return child;
     }
 
     void SetupRoundDisplay()
@@ -460,28 +811,28 @@ public class GameUISetup : MonoBehaviour
         rt.anchorMin = new Vector2(0.5f, 0.5f);
         rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = Vector2.zero;
-        rt.sizeDelta = new Vector2(600, 300);
+        rt.sizeDelta = new Vector2(600f, 300f);
 
         CanvasGroup cg = roundObj.AddComponent<CanvasGroup>();
         cg.alpha = 0f;
 
-        // Round text
         GameObject textObj = new GameObject("RoundText");
         textObj.transform.SetParent(roundObj.transform, false);
         RectTransform textRt = textObj.AddComponent<RectTransform>();
         textRt.anchorMin = Vector2.zero;
         textRt.anchorMax = Vector2.one;
-        textRt.offsetMin = new Vector2(0, 50);
-        textRt.offsetMax = new Vector2(0, 0);
+        textRt.offsetMin = new Vector2(0f, 50f);
+        textRt.offsetMax = Vector2.zero;
 
         TextMeshProUGUI roundText = textObj.AddComponent<TextMeshProUGUI>();
         roundText.text = "ROUND 1";
-        roundText.fontSize = 72;
-        roundText.fontStyle = FontStyles.Bold;
+        roundText.fontSize = UIDesignSystem.FontH1;
         roundText.alignment = TextAlignmentOptions.Center;
-        roundText.color = Color.white;
+        roundText.color = UIDesignSystem.TextPrimary;
+        // RoundTransition.BuildExtras restyles this into the hero number, but bind the
+        // brand face here too so a frame never renders in TMP's default LiberationSans.
+        UIFontProvider.Apply(roundText, UIFontProvider.ExtraBold);
 
-        // Arena name text
         GameObject arenaObj = new GameObject("ArenaName");
         arenaObj.transform.SetParent(roundObj.transform, false);
         RectTransform arenaRt = arenaObj.AddComponent<RectTransform>();
@@ -491,12 +842,16 @@ public class GameUISetup : MonoBehaviour
         arenaRt.offsetMax = Vector2.zero;
 
         TextMeshProUGUI arenaText = arenaObj.AddComponent<TextMeshProUGUI>();
-        arenaText.text = "";
-        arenaText.fontSize = 36;
+        arenaText.text = string.Empty;
+        arenaText.fontSize = UIDesignSystem.FontBody;
         arenaText.alignment = TextAlignmentOptions.Center;
-        arenaText.color = new Color(1f, 0.8f, 0.2f);
+        arenaText.color = UIDesignSystem.Gold;
+        arenaText.characterSpacing = 6f;
+        arenaText.enableWordWrapping = false;
+        // Was default-font TMP with a raw (1, 0.8, 0.2) tint — the only non-Inter label
+        // in the transition. See designs/UI_AUDIT.md R-2.
+        UIFontProvider.Apply(arenaText, UIFontProvider.Bold);
 
-        // Wire component
         RoundTransition transition = roundObj.AddComponent<RoundTransition>();
         transition.roundText = roundText;
         transition.arenaNameText = arenaText;
@@ -514,20 +869,35 @@ public class GameUISetup : MonoBehaviour
         rt.anchorMin = new Vector2(0.5f, 0.5f);
         rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = Vector2.zero;
-        rt.sizeDelta = new Vector2(1100, 220);
+        rt.sizeDelta = new Vector2(1100f, 220f);
 
         CanvasGroup cg = hsObj.AddComponent<CanvasGroup>();
         cg.alpha = 0f;
 
         TextMeshProUGUI hsText = hsObj.AddComponent<TextMeshProUGUI>();
         hsText.text = "HEADSHOT!";
-        hsText.fontSize = 96;
-        hsText.fontStyle = FontStyles.Bold;
+        // Was raw default-font TMP at 96 with a hand-mixed red and no shadow — flat text
+        // over a bright arena, at the game's highest-stakes moment. Now on the brand face,
+        // the Danger token, and the same underlay treatment as every display title.
+        // See designs/UI_AUDIT.md HS-1..HS-4.
+        hsText.fontSize = UIDesignSystem.FontDisplay;
         hsText.alignment = TextAlignmentOptions.Center;
-        hsText.color = new Color(1f, 0.2f, 0.1f);
-        // Never wrap to a second line on narrow/scaled screens.
+        hsText.color = UIDesignSystem.Danger;
+        hsText.characterSpacing = 8f;
         hsText.enableWordWrapping = false;
         hsText.overflowMode = TextOverflowModes.Overflow;
+        UIFontProvider.Apply(hsText, UIFontProvider.Black);
+        // Gold rim + dark underlay so it reads against both the sky and the ground.
+        hsText.enableVertexGradient = true;
+        hsText.colorGradient = new VertexGradient(
+            UIDesignSystem.DangerTop, UIDesignSystem.DangerTop,
+            UIDesignSystem.DangerBot, UIDesignSystem.DangerBot);
+        hsText.color = Color.white;
+        // Drop shadow, not an SDF outline: ApplyTitleDropShadow instances a material from
+        // fontSharedMaterial, which would discard an outline set beforehand — and outlines
+        // fragment at display sizes anyway (same call the round number and result titles make).
+        TMPSafe.SetOutline(hsText, 0f, Color.clear);
+        UIFontProvider.ApplyTitleDropShadow(hsText);
 
         HeadshotFeedback feedback = hsObj.AddComponent<HeadshotFeedback>();
         feedback.headshotText = hsText;

@@ -3,17 +3,14 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// One-time setup: configures ALL art assets with correct import settings.
-/// Kenney pixel platformer tiles = 18×18 px (PPU=18)
-/// Kenney simplified platformer = 64×64 px (PPU=64)
-/// Kenney background elements = variable (PPU=100)
-/// Character sprites = ~50×80 px (PPU=32)
-/// All pixel art uses Point filtering for crisp rendering.
+/// One-time setup: configures art assets with correct import settings.
+/// Arena plates = Bilinear. Characters = high PPU. Future platform art under
+/// Platforms/ uses Point + 64 PPU (folders may be empty after 2026-07-28 cutover).
 /// </summary>
 [InitializeOnLoad]
 public static class SpriteImportSetup
 {
-    const string DoneKey = "SpriteImportSetup_v8";
+    const string DoneKey = "SpriteImportSetup_v9_cutover";
 
     static SpriteImportSetup()
     {
@@ -30,29 +27,21 @@ public static class SpriteImportSetup
         Debug.Log("[SpriteImportSetup] Configuring sprite imports...");
         int count = 0;
 
-        // Pixel platformer tiles (18×18)
-        count += SetupFolder("Assets/Resources/Platforms", 18, FilterMode.Point);
-        count += SetupFolder("Assets/Art/Platforms", 18, FilterMode.Point);
+        // Future platform art (empty until user supplies platform_top / pillar / crate)
+        count += SetupFolder("Assets/Resources/Platforms", 64, FilterMode.Point);
+        count += SetupFolder("Assets/Art/Platforms", 64, FilterMode.Point);
 
-        // Simplified platformer tiles (64×64)
-        count += SetupFolder("Assets/Resources/Platforms/building_wall.png", 64, FilterMode.Point);
-        count += SetupFolder("Assets/Resources/Platforms/building_wall_alt.png", 64, FilterMode.Point);
-        count += SetupFolder("Assets/Resources/Platforms/building_window.png", 64, FilterMode.Point);
-        count += SetupFolder("Assets/Resources/Platforms/grass_top.png", 64, FilterMode.Point);
-        count += SetupFolder("Assets/Resources/Platforms/dirt_fill.png", 64, FilterMode.Point);
-        count += SetupFolder("Assets/Resources/Platforms/fence.png", 64, FilterMode.Point);
-
-        // Background elements (variable, use Bilinear since they scale up)
+        // Arena background plates
         count += SetupFolder("Assets/Resources/Backgrounds", 100, FilterMode.Bilinear);
         count += SetupFolder("Assets/Art/Backgrounds", 100, FilterMode.Bilinear);
 
-        // Character sprites (512 PPU for 1024px images = 2 world units; Bilinear for smooth scaling)
+        // Character sprites (512 PPU for 1024px images = 2 world units)
         count += SetupFolder("Assets/Art/Sprites/Player1_Adventurer", 512, FilterMode.Bilinear);
         count += SetupFolder("Assets/Art/Sprites/Player2_Soldier", 512, FilterMode.Bilinear);
         count += SetupFolder("Assets/Resources/Characters/Player1", 512, FilterMode.Bilinear);
         count += SetupFolder("Assets/Resources/Characters/Player2", 512, FilterMode.Bilinear);
 
-        // Bird sprite (128 PPU for 137px Kenney parrot = ~1 world unit, Point for crisp look)
+        // Bird
         count += SetupFolder("Assets/Resources/Sprites", 128, FilterMode.Point);
 
         AssetDatabase.SaveAssets();
@@ -79,6 +68,7 @@ public static class SpriteImportSetup
         }
         else
         {
+            if (!AssetDatabase.IsValidFolder(path)) return 0;
             guids = AssetDatabase.FindAssets("t:Texture2D", new[] { path });
         }
 

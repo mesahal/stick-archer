@@ -2,7 +2,7 @@
 
 Blueprint: [`designs/01_main_menu.svg`](../01_main_menu.svg). Read [`00_foundations.md`](00_foundations.md) first (Canvas, recipes, prefabs).
 
-Scene: `Assets/Scenes/MainMenu.unity`. Reuse the existing Canvas + `MainMenuController`; rebuild via `Tools → Design Sync → 4 – Polish MainMenu (v12)`.
+Scene: `Assets/Scenes/MainMenu.unity`. Reuse the existing Canvas + `MainMenuController`; rebuild via prefab kit (`UIPrefabKitBuilder.BuildScreenMainMenu`).
 
 All positions are **anchoredPosition (x,y)** in 1920×1080 px. "+y is up." Sizes are **sizeDelta (w,h)**.
 
@@ -10,26 +10,30 @@ All positions are **anchoredPosition (x,y)** in 1920×1080 px. "+y is up." Sizes
 
 > **Design consistency:** [`../DESIGN_CONSISTENCY.md`](../DESIGN_CONSISTENCY.md) — standard defs (`gPrimary`, `gSuccess`, `gPanel`, `shadowSoft`, `goldTitle`), shared components in [`00_foundations.md`](00_foundations.md) §7.
 
+> **Play funnel:** Single **PLAY** CTA → matchmaking (spec 04). Character pick is in Settings, not here. See `docs/superpowers/specs/2026-07-30-unified-play-matchmaking-design.md`.
+
 ---
 
 ## Hierarchy
 
 ```
 Canvas  (Screen Space-Overlay, scaler 1920×1080 @0.5)
-├─ BG                Image  UI/Backgrounds/menu_bg   (stretch, full-bleed — composite sky+stars+mountains+ground)
-└─ Safe              stretch 0,0–1,1, offsets 0  (no SafeAreaFitter in editor build)
-   ├─ ProfileBadge   ProfileBadge component + pill UI (level, coins, gems)
-   ├─ Title          TMP  "STICK ARCHER"   + Bob
-   ├─ Subtitle       TMP  "BATTLE OF THE BOWS"
-   ├─ SubtitleOrnament  image lines + dot
-   ├─ PlayOnline     pill button  (globe icon)
-   ├─ VsComputer     pill button  (robot icon)
-   ├─ Gear           icon button  (gear icon)
-   ├─ FooterL        TMP  version
-   └─ FooterR        TMP  copyright
+├─ BG                Image  UI/Backgrounds/menu_bg   (stretch, full-bleed)
+└─ Safe              stretch 0,0–1,1
+   ├─ Gear           icon button (top-left)
+   ├─ Title          TMP  "STICK ARCHER"          (top band)
+   ├─ Hero           image  archer cut-out (transparent PNG), standing on the arena floor
+   ├─ PlayOnlineButton  button  label "PLAY"      (directly below the hero)
+   ├─ ProfileBadge   avatar + level star, then gem/coin blocks (top-right)
+   └─ FreeCoinsChip  gold chip  "FREE COINS"      (under profile)
 ```
 
-**Background approach:** use the pre-rendered **`menu_bg.png`** (1920×1080, exported from `menu_bg.svg`) as a single full-screen Image. Do **not** stack separate mountain/star/glow layers — the composite PNG matches the design exactly.
+**Removed from funnel:** `VsComputerButton` / difficulty picker. Runtime still hides a leftover VsComputer node if an old prefab is present.
+
+**Removed from the screen (art review 2026-08-02):** `LogoEmblem` (bow-and-crossed-arrows
+crest), `Subtitle` ("BATTLE OF THE BOWS"), `StatusText` (blank at rest — the lobby owns
+search status), `FooterL` ("v1.0.0") and `FooterR` ("© Stick Archer 2026"). The hero
+cut-out now carries the centre of the screen and the wordmark sits alone at the top.
 
 ---
 
@@ -37,50 +41,57 @@ Canvas  (Screen Space-Overlay, scaler 1920×1080 @0.5)
 
 | Element | Anchor | Pivot | Pos (x,y) | Size (w,h) | Content / settings |
 |---|---|---|---|---|---|
-| **BG** | stretch | .5,.5 | 0,0 | stretch | Image `Art/UI/Backgrounds/menu_bg.png`, Simple, white. Raycast off. |
-| **ProfileBadge** | top-left (0,1) | 0,1 | 0,0 | 0,0 | Empty root; child **ProfilePill** at (40,-40), size **480×72**. See profile table below. |
-| **Title** | top-center (.5,1) | .5,1 | 0,-95 | 1600,240 | TMP "STICK ARCHER", size **160**, Bold/Black, Center, Gold gradient `#FFF3A0`→`#C9990A`. Letter spacing +8. Outline `#3A2200` ~0.22. **Shadow** dy=-8 α35%. `Bob` (amp 12, speed 1.2). |
-| **Subtitle** | top-center (.5,1) | .5,1 | 0,-322 | 1200,50 | TMP "BATTLE OF THE BOWS", size **28**, Center, TextMid (white 75%). Letter spacing +12. |
-| **SubtitleOrnament** | top-center (.5,1) | .5,.5 | 0,-370 | 400,20 | Gold WS lines (±200→±40), **chevron** arrows at ±30, Circle128 dot r=6. |
-| **PlayOnline** | center (.5,.5) | .5,.5 | 0,**0** | 640,140 | `btn_primary` fill. Label "PLAY ONLINE" **44** Bold, letter-spacing +3. Icon `globe` 56×56 at x=-230. **DropShadow** dy=-6. |
-| **VsComputer** | center (.5,.5) | .5,.5 | 0,**-180** | 640,140 | `btn_success` fill. Label "VS COMPUTER" 44 Bold. Icon `robot`. DropShadow. |
-| **Gear** | top-right (1,1) | 1,1 | -40,-40 | 72,72 | Circle128 bg, icon `gear`; **same top edge as ProfileBadge** (y=40), 40px from right. OnClick → SettingsPanel. |
-| **FooterL** | bottom-left (0,0) | 0,0 | 40,30 | 420,30 | TMP "v1.0.0 · Build 142", size 20, TextDim, Left. |
-| **FooterR** | bottom-right (1,0) | 1,0 | -40,30 | 420,30 | TMP "© Stick Archer 2026", size 20, TextDim, Right. |
-
-### ProfileBadge (ProfilePill children)
-
-| Child | Anchor | Pos | Size | Notes |
-|---|---|---|---|---|
-| **ProfilePill** | top-left | (40,-40) | **480×72** | `rounded_16` sliced, fill `rgba(26,31,51,0.34)`, subtle white border |
-| **LevelIcon** | left-center | (36,0) | 40×40 | `Icons/star`, Gold |
-| **Level** | left-center | (68,0) | 48×36 | TMP "{n}", 28 Bold, TextHi |
-| **Divider1** | — | x=128 | — | 1px vertical white 8% alpha |
-| **CoinIcon** | left-center | (168,0) | 32×32 | `Icons/coin` |
-| **Coins** | left-center | (196,0) | 100×36 | TMP amount, 28 Bold, white |
-| **Divider2** | — | x=308 | — | 1px vertical white 8% alpha |
-| **GemIcon** | left-center | (348,0) | 32×32 | `Icons/gem` |
-| **Gems** | left-center | (384,0) | 64×36 | TMP amount, 28 Bold, white |
-
-Data source: `ProfileManager.Instance.Profile` (level, xp, coins, **gems**). Refreshes on `OnProfileChanged`.
-
----
+| **BG** | stretch | .5,.5 | 0,0 | stretch | Image `Art/UI/Backgrounds/menu_bg.png` |
+| **ProfileBadge** | top-right (1,1) | 1,1 | 0,0 | 0,0 | ProfileBadgeSlot → ProfileBadge pill at **-40,-40** (hangs left from the right edge). **Total 414×88.** Same internal layout as before (avatar breaks left cap of shell, gems/coins). |
+| **Title** | top (.5,1) | .5,1 | 0,-140 | 1600,140 | "STICK ARCHER" · 104pt ExtraBold · `goldTitle` · spacing 8 · no subtitle beneath |
+| **Hero** | center (.5,.5) | .5,**0** (feet) | 0,**-275** | **369,540** | Transparent archer cut-out — the app-icon hero art on alpha, supplied by the art owner (`designs/assets/icons/hero_cutout.png`, source aspect 900:1316). Feet planted on the arena floor at y=815; seated with a warm backlight glow + soft contact ellipse. **No disc, no ring** — it must read as part of the painted plate, not a badge over it. Decorative, not interactive. |
+| **PlayOnlineButton** | center (.5,.5) | .5,.5 | 0,**-386** | **400,128** | Label **PLAY**, primary shell, play icon. Sized to its own label — the old 640×160 was ~60% wider than the word needed. |
+| **FreeCoinsChip** | top-right (1,1) | 1,1 | -40,-152 | **268,64** | Gold shell · chest icon **36** at x=18 · label **20pt** — sits under the profile badge |
+| **Gear** | top-left (0,1) | 0,1 | 60,-60 | 96,96 | Opens Settings (character + audio) |
 
 ## Wiring — `MainMenuController`
 
 | Field | Assign |
 |---|---|
-| `playOnlineButton` | **PlayOnline** → Button |
-| `practiceButton` | **VsComputer** → Button |
-| `difficultyDropdown` | *(leave empty)* |
-| `statusText` | *(leave empty)* |
+| `playOnlineButton` | **PlayOnlineButton** → starts matchmaking (`BeginLobby` + `ConnectAndPlay`) |
+| `practiceButton` | unused (hidden if present) |
+| `difficultyDropdown` | unused |
 
-ProfileBadge is **baked into the scene** by the v12 editor tool. `MainMenuController` only creates one at runtime if missing (e.g. old scenes).
+Character is read from `CharacterSelectUI.SelectedCharacter` at spawn time — set in Settings.
 
 ---
 
-## Verify
-1. Run `Tools → Design Sync → 4 – Polish MainMenu (v12)` (stop Play mode first).
-2. Play MainMenu — background matches `01_main_menu.svg`; profile badge shows **level, XP, coins, and gems** top-left.
-3. **VS Computer** → Practice mode. **Play Online** → Photon connect, no errors.
-4. Resize Game view → layout holds; `menu_bg` still full-bleed.
+## Board status (2026-08-02)
+
+[`01_main_menu.svg`](../01_main_menu.svg) is now the **design source of truth** — it shows the
+menu we are building, not a snapshot of the current build. The separate
+`01_main_menu-target.svg` was folded into it; one screen, one board.
+
+**Shipped:** title, hero cut-out, PLAY, profile badge, Free Coins chip, gear.
+**Planned:** the left rail (ARCHERS · TOURS), the right rail (CHESTS · SHOP), the tour line
+under PLAY, and the notification pips. Rationale for rails-not-a-bottom-row is in the SVG
+header comment. Status per feature: [`PROJECT_DOCUMENTATION.md` §3](../../Documentation/PROJECT_DOCUMENTATION.md#3-implementation-status-matrix).
+
+### Rail entry card — 320×164 (rebuilt 2026-08-02)
+
+Shared recipe, four instances. Full spec in
+[`DESIGN_CONSISTENCY.md` §3 "Entry card"](../DESIGN_CONSISTENCY.md).
+
+| Part | Geometry (card-local) |
+|---|---|
+| Plate | `320×164` r24, `gPanel` fill + `cardSheen` overlay, 2px white @ 30% stroke, `cardShadow` |
+| Accent bar | 6px along the top edge, clipped to `cardClip`. Blue `rRare` / gold `gGold` / green `gSuccess` / violet `rGem` |
+| Medallion | glow `r46` accent @ 15% · well `r38` `#0F1730` · art ~54 square · ring 3px in the accent, all at `cx66 cy62` |
+| Title | `x126 y58`, 27/800, letter-spacing 1 |
+| Status | `x126 y88`, 17/600. Green on CHESTS, gold on SHOP — these carry state, not decoration |
+| Divider | `x25 y116`, 270×1.5, white @ 10% |
+| Meter | `x25 y132`, 270 wide, 10 tall, r5, 6px gaps. One segment per unit: 6 archers · 8 tours · 4 chest slots · 3 daily deal slots |
+| Pip | `(286,24)` r16 on a `#0F1730` r17 backing, breaking the top-right corner |
+
+**Art:** ARCHERS uses `avatar_p1.png` (the player's own archer), TOURS `trophy.png`,
+CHESTS `chest_mega.png`, SHOP `gem.png` — all painted. Do not put `bow.png` or `globe.png`
+back in these medallions; they are 1.7k/4.4k flat glyphs and read as a different kit beside
+the painted chest and gem.
+
+**Do not** paint the plate with `panel_shell_card.png` — see
+[`DECISIONS.md`](../../Documentation/DECISIONS.md) on stretching painted shells.

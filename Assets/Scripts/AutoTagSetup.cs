@@ -12,7 +12,7 @@ public class AutoTagSetup : MonoBehaviour
     [MenuItem("Tools/Setup Stick Archers Tags")]
     static void SetupTagsAndLayers()
     {
-        // Setup Tag
+        // Setup Tag (never re-add Unity built-ins like Player — causes console spam)
         string tagName = "Arena";
         if (!TagExists(tagName))
         {
@@ -22,6 +22,17 @@ public class AutoTagSetup : MonoBehaviour
         else
         {
             Debug.Log($"[AutoTagSetup] Tag '{tagName}' already exists");
+        }
+
+        // Arrow is used by gameplay; add if missing. Skip built-in tags.
+        foreach (var extra in new[] { "Arrow" })
+        {
+            if (IsBuiltInTag(extra)) continue;
+            if (!TagExists(extra))
+            {
+                AddTag(extra);
+                Debug.Log($"[AutoTagSetup] Added tag: {extra}");
+            }
         }
         
         // Setup Layers
@@ -43,6 +54,24 @@ public class AutoTagSetup : MonoBehaviour
         Debug.Log("[AutoTagSetup] Tag and layer setup complete!");
     }
     
+    static bool IsBuiltInTag(string tag)
+    {
+        // Unity reserved tags — adding these logs "Default GameObject Tag: X already registered".
+        switch (tag)
+        {
+            case "Untagged":
+            case "Respawn":
+            case "Finish":
+            case "EditorOnly":
+            case "MainCamera":
+            case "Player":
+            case "GameController":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     static bool TagExists(string tag)
     {
         for (int i = 0; i < UnityEditorInternal.InternalEditorUtility.tags.Length; i++)
@@ -55,6 +84,8 @@ public class AutoTagSetup : MonoBehaviour
     
     static void AddTag(string tag)
     {
+        if (IsBuiltInTag(tag)) return;
+        if (TagExists(tag)) return;
         UnityEditorInternal.InternalEditorUtility.AddTag(tag);
     }
     

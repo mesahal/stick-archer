@@ -28,6 +28,13 @@ public class RoundTransition : MonoBehaviour
     public bool enableSwipeWipe = true;
     public float wipeDuration = 1.2f;
 
+    /// <summary>
+    /// Hero size for the round number. BuildExtras and DoFlash's restore used to disagree
+    /// (220 vs 240), so the number grew 9% after the first HEADSHOT flash and stayed there.
+    /// </summary>
+    const float HeroFontSize  = 220f;
+    const float FlashFontSize = 110f;
+
     // Built-on-demand extras
     Image _dimOverlay;
     TextMeshProUGUI _roundLabel;
@@ -69,13 +76,13 @@ public class RoundTransition : MonoBehaviour
         if (roundText != null)
         {
             UIFontProvider.Apply(roundText, UIFontProvider.ExtraBold);
-            roundText.fontSize = 220f;
+            roundText.fontSize = HeroFontSize;
             roundText.alignment = TextAlignmentOptions.Center;
             roundText.enableWordWrapping = false;
             roundText.raycastTarget = false;
             // An SDF outline fragments at this size; the menu title uses a drop shadow
             // with no outline (proven crisp), so match that.
-            roundText.outlineWidth = 0f;
+            TMPSafe.SetOutline(roundText, 0f, Color.clear);
             UIFontProvider.ApplyTitleDropShadow(roundText);
             var nrt = roundText.rectTransform;
             nrt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -333,7 +340,7 @@ public class RoundTransition : MonoBehaviour
         if (roundText != null)
         {
             roundText.enableVertexGradient = false;
-            roundText.fontSize = 110f;
+            roundText.fontSize = FlashFontSize;
             roundText.text = message;
             roundText.color = color;
             roundText.transform.localScale = Vector3.one * 1.4f;
@@ -352,7 +359,7 @@ public class RoundTransition : MonoBehaviour
         canvasGroup.alpha = 0f;
 
         // Restore hero size and decorations for the next round display.
-        if (roundText != null) roundText.fontSize = 240f;
+        if (roundText != null) roundText.fontSize = HeroFontSize;
         if (_roundLabel != null) _roundLabel.gameObject.SetActive(true);
         if (_arrowLeft != null) _arrowLeft.gameObject.SetActive(true);
         if (_arrowRight != null) _arrowRight.gameObject.SetActive(true);

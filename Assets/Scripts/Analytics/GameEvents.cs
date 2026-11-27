@@ -52,5 +52,6 @@ namespace StickArcher.Analytics
         public const string Balance     = "balance";     // resulting balance
         public const string Level       = "level";
         public const string Reason      = "reason";       // why currency moved (e.g. "match_win")
+        public const string OpponentType = "opponent_type"; // "human" | "bot_fallback" | "practice"
     }
 }
