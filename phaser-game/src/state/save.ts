@@ -32,6 +32,8 @@ export interface Profile {
   eco: EcoState;
   /** Offline match reports waiting for the server (max 20). */
   pendingMatches: MatchEvent[];
+  /** Last 20 online/friendly opponents, newest first (FRIENDS → REQUESTS → ADD). */
+  recentOpponents: { uid: string; name: string }[];
 }
 
 export interface Settings {
@@ -75,6 +77,7 @@ const DEFAULT_PROFILE: Profile = {
   displayName: '',
   eco: defaultEco(),
   pendingMatches: [],
+  recentOpponents: [],
 };
 
 const DEFAULT_SETTINGS: Settings = { sfx: 1, music: 0.4, vibration: true, muted: false, aimAssist: true };
@@ -192,6 +195,13 @@ export function formatCountdown(ms: number): string {
 }
 
 export const formatNumber = (n: number) => n.toLocaleString('en-US');
+
+/** Remember an online opponent for "Add a recent opponent" (ECONOMY.md §10). */
+export function rememberOpponent(uid: string, name: string) {
+  if (!uid) return;
+  profile.recentOpponents = [{ uid, name }, ...(profile.recentOpponents ?? []).filter((o) => o.uid !== uid)].slice(0, 20);
+  commitProfile();
+}
 
 /** Mark an online match as running (cleared when its result is recorded). */
 export function markActiveMatch(matchId: string) {

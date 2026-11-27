@@ -12,10 +12,11 @@ import {
   signInWithCredential,
   signOut,
 } from 'firebase/auth';
-import { connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
+import type { Invite } from '../economy/social';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import type { EcoRequest, EcoResponse } from '../economy/protocol';
-import type { AccountBackend, LinkResult } from './backend';
+import type { AccountBackend, LinkResult, Presence } from './backend';
 import type { CloudProfile } from './merge';
 
 export interface FirebaseWebConfig {
@@ -118,6 +119,31 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
 
     ecoTransport() {
       return { call: async (req) => (await ecoFn(req)).data };
+    },
+
+    async setPresence(uid, p) {
+      await setDoc(doc(db, 'presence', uid), { name: p.name.slice(0, 24), state: p.state, at: serverTimestamp() }, { merge: true });
+    },
+
+    async readPresence(uids) {
+      const snaps = await Promise.all(uids.map((u) => getDoc(doc(db, 'presence', u)).catch(() => null)));
+      const out: Record<string, Presence> = {};
+      snaps.forEach((s, i) => {
+        if (!s?.exists()) return;
+        const d = s.data();
+        const at = d.at as Timestamp | undefined;
+        out[uids[i]!] = { name: d.name ?? '', state: d.state ?? 'online', at: at ? at.toMillis() : 0, level: d.level, archer: d.archer, power: d.power };
+      });
+      return out;
+    },
+
+    watchInvites(uid, fn) {
+      const q = query(collection(db, 'invites'), where('to', '==', uid), where('status', '==', 'open'));
+      return onSnapshot(q, (snap) => fn(snap.docs.map((d) => ({ ...(d.data() as Invite), id: d.id }))), () => fn([]));
+    },
+
+    watchInvite(id, fn) {
+      return onSnapshot(doc(db, 'invites', id), (s) => fn(s.exists() ? (s.data() as Invite) : null), () => fn(null));
     },
   };
 }

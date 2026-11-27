@@ -1,10 +1,23 @@
+import type { ArcherId } from '../economy/data';
 import type { EcoTransport } from '../economy/remote';
+import type { Invite } from '../economy/social';
 import type { CloudProfile } from './merge';
 
 export interface AccountUser {
   uid: string;
   isAnonymous: boolean;
   email: string | null;
+}
+
+/** presence/{uid}: name/state/at from the player, level/archer/power from the server. */
+export interface Presence {
+  name: string;
+  state: 'online' | 'match';
+  /** Epoch ms of the last heartbeat. */
+  at: number;
+  level?: number;
+  archer?: ArcherId;
+  power?: number;
 }
 
 export type LinkResult =
@@ -36,4 +49,11 @@ export interface AccountBackend {
   transact(uid: string, fn: (cloud: CloudProfile | null) => CloudProfile): Promise<{ data: CloudProfile; serverTime: number }>;
   /** Calls the `eco` Cloud Function as the signed-in user. */
   ecoTransport(): EcoTransport;
+  /** Heartbeat: my name and state, stamped with the server's time. */
+  setPresence(uid: string, p: { name: string; state: 'online' | 'match' }): Promise<void>;
+  readPresence(uids: string[]): Promise<Record<string, Presence>>;
+  /** Open challenges sent to me, live. Returns an unsubscribe function. */
+  watchInvites(uid: string, fn: (invites: (Invite & { id: string })[]) => void): () => void;
+  /** One invite, live (the challenger waits on it). */
+  watchInvite(id: string, fn: (inv: Invite | null) => void): () => void;
 }

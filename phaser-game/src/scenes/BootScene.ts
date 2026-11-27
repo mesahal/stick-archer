@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { account } from '../account/account';
+import { social } from '../social';
 import { ensureIdentity, settleAbandonedMatch } from '../state/save';
 import { COLORS } from '../ui/theme';
 import { PORTRAIT_IDS } from '../ui/portraits';
@@ -54,6 +55,7 @@ export class BootScene extends Phaser.Scene {
     }
     ensureIdentity();
     void account.init(); // guest sign-in + cloud sync when Firebase is configured; never blocks
+    social.start(); // friends: follows sign-in (presence heartbeat, invite watch)
     // An online match still marked active = the app was closed mid-match: it's a loss (C6).
     if (settleAbandonedMatch()) this.registry.set('abandonedLoss', true);
     this.scene.start('Menu');

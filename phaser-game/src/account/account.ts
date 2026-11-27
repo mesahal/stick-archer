@@ -1,6 +1,7 @@
 import { economy } from '../economy';
 import { commitProfile, onProfileChanged, profile, resetToFreshGuest, setClockOffset } from '../state/save';
-import type { AccountBackend, AccountUser, LinkResult } from './backend';
+import type { Invite } from '../economy/social';
+import type { AccountBackend, AccountUser, LinkResult, Presence } from './backend';
 import { applyCloud, CloudProfile, isPlausible, merge3, toCloud } from './merge';
 
 /**
@@ -143,6 +144,26 @@ export class Account {
     removeBase(uid);
     resetToFreshGuest(); // A5
     await this.backend.ensureSignedIn();
+  }
+
+  // ── friends: presence and invites (src/social/client.ts) ────────────────
+  async setPresence(p: { name: string; state: 'online' | 'match' }) {
+    if (this.backend && this.state.uid) await this.backend.setPresence(this.state.uid, p).catch(() => undefined);
+  }
+
+  async readPresence(uids: string[]): Promise<Record<string, Presence>> {
+    if (!this.backend || !uids.length) return {};
+    return this.backend.readPresence(uids).catch(() => ({}));
+  }
+
+  watchInvites(fn: (invites: (Invite & { id: string })[]) => void): () => void {
+    if (!this.backend || !this.state.uid) return () => {};
+    return this.backend.watchInvites(this.state.uid, fn);
+  }
+
+  watchInvite(id: string, fn: (inv: Invite | null) => void): () => void {
+    if (!this.backend) return () => {};
+    return this.backend.watchInvite(id, fn);
   }
 
   /** Push now if anything is waiting (e.g. before leaving the app). */

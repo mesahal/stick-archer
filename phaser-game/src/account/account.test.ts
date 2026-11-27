@@ -53,6 +53,16 @@ class FakeBackend implements AccountBackend {
     this.cloud.set(uid, structuredClone(next));
     return { data: next, serverTime: Date.now() };
   }
+  async setPresence() {}
+  async readPresence() {
+    return {};
+  }
+  watchInvites() {
+    return () => {};
+  }
+  watchInvite() {
+    return () => {};
+  }
   ecoTransport() {
     return {
       call: async (req: EcoRequest): Promise<EcoResponse> => {
