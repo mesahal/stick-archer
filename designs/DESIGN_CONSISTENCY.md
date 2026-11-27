@@ -11,7 +11,7 @@
 
 | # | Rule | Requirement |
 |---|------|-------------|
-| 1 | Palette lock | Only tokens from foundations §1 — no orphan hex values |
+| 1 | Palette lock | Only tokens from foundations §1 — no orphan hex values. **Phaser meta screens (since 2026-11-28):** the royal-blue tokens in `phaser-game/src/ui/theme.ts` (`ROYAL`, `PANEL`, `INSET`, `TILE`, `RARITY_GRADIENT`) — see §2.3 |
 | 2 | Button chrome | Buttons on boards use painted `assets/chrome/btn_shell_{primary,success,danger,gold,warning}.png` (9-slice enamel). Keep §2.1 label rule. Secondary/ghost stays hollow white stroke. |
 | 3 | Card / modal recipe | One plate recipe for both, vector not painted — see §2.0 |
 | 4 | Typography | Display 120 · H1 72 · H2 52 · Body 36 · Small 28 · Caption 22. Runtime titles/CTAs on restyled screens use the Lilita One game label — see "Game-label type" below |
@@ -258,6 +258,23 @@ with an optional rounded pill "tab" inset on the right for a timer/callout.
 - Rare: `#4DA3FF` @ 70%, with a soft outer glow (larger, lower-opacity duplicate of the border
   shape, blue-tinted)
 - Epic: `#C77DFF` @ 70%, same glow treatment, purple-tinted
+
+### 2.3 Royal-blue recipes (Phaser build, 2026-11-28)
+
+| Element | Recipe |
+|---|---|
+| Screen | `menu_bg` + royal gradient `#2456b8 → #10265a` at 0.72 (Home) / 0.85 (others) |
+| Panel / modal | `#2a63c4 → #1d4aa0`, 4 px white border at 0.9, 3 px `#6fb0ff` top highlight, soft shadow; modal title gold in a darker `#1b3f8f → #16306b` band |
+| Inset (empty slots, claimed rows) | `#102552 → #16306b`, 2 px `#6fb0ff` at 0.35, no shadow |
+| Shop tile | `#4f9bff → #2b6fd6`, 4 px white border, 12% gloss on the top half, green price button; orange "+n%" ribbon, red "2X VALUE" flag |
+| Archer card | rarity gradient (common `#a9b8d6 → #5f6f93`, rare `#5aa6ff → #2462c9`, epic `#b878ff → #6a2fc4`, legendary `#ffc04a → #e0701a`), bust portrait filling the top, 96 px dark name strip, level badge top-right, progress pill or green UPGRADE pill; locked = greyscale + lock |
+| Currency | gem and coin as separate dark pills, each with a green "+" that opens the Shop; the level is a star on the avatar button (no "LV" pill) |
+| Tabs | raised: active `#6fb0ff → #2f78e0`, inactive `#1f4ea8 → #173d86` |
+| Bottom nav | `#0e1a3d` bar; active tab a raised green block |
+
+Code: `phaser-game/src/ui/paint.ts` bakes these into cached canvas textures (Phaser's gradient fill
+doesn't work on rounded rects); widgets in `phaser-game/src/ui/widgets.ts`.
+Spec: `docs/superpowers/specs/2026-11-28-royal-blue-restyle-design.md`.
 
 ---
 

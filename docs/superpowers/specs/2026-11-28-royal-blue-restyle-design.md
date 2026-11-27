@@ -90,11 +90,14 @@ Gradient and bevel drawing lives in one helper, `src/ui/paint.ts`, used by all o
 
 ### 3.4 `currencyBar(scene, rightX, y)`
 
-Replaces `makeProfileBadge` everywhere. It shows three dark pills:
+Replaces `makeProfileBadge` everywhere. It shows two dark pills:
 
-- level star
 - gems, with a green "+" that opens the Shop
 - coins, with a green "+" that opens the Shop
+
+*Changed during the build:* the level moved from the bar to a star badge on the avatar button,
+because three pills collided with the Home title. That matches `DESIGN_CONSISTENCY.md` §3,
+ProfileBadge: "the number sits in the star".
 
 The amounts refresh on the same events the badge uses today.
 

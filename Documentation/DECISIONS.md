@@ -5,11 +5,26 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-11-27.
+**Last updated:** 2026-11-28.
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Meta screens: navy/gold → royal blue
+
+**Date:** 2026-11-28. Owner decision. **Reverses** the "Pack C navy/gold" palette lock
+(`designs/DESIGN_CONSISTENCY.md` rule 1, `designs/moodboard_cl/README.md`) for the Phaser meta screens.
+
+The owner wants Cricket League-level polish, and the dark navy/gold menus read as flat and dark
+next to it. Home, Archers, Shop, Goals, popups, Matchmaking and Result moved to a royal-blue
+palette with full-portrait archer cards, bright shop tiles, separate gem/coin pills and raised
+tabs. **Kept:** landscape layout (the duel needs the width) and the in-match HUD. Panels are baked
+into canvas textures (`phaser-game/src/ui/paint.ts`) because Phaser's gradient fill doesn't work
+on rounded rects. Archer cards crop the in-game sprite until generated portraits are approved
+(`src/ui/portraits.ts`). Spec: `docs/superpowers/specs/2026-11-28-royal-blue-restyle-design.md`.
 
 ---
 

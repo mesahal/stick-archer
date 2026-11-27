@@ -1,6 +1,6 @@
 # Cricket League moodboard — REFERENCE ONLY
 
-**Legal / usage:** Screenshots are for **style study only**. Do **not** copy, crop, or ship Miniclip art. Stick Archer keeps its own Pack C navy/gold archery theme.
+**Legal / usage:** Screenshots are for **style study only**. Do **not** copy, crop, or ship Miniclip art. Stick Archer keeps its own archery art; since 2026-11-28 its meta screens use a royal-blue palette (see `DESIGN_CONSISTENCY.md` §2.3).
 
 **Sources:** Google Play public listing screenshots for *Cricket League* (Miniclip), downloaded 2026-07-19 into this folder as `cl_ref_*.jpg`.
 
