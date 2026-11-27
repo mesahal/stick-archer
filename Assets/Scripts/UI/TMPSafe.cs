@@ -36,6 +36,10 @@ public static class TMPSafe
     {
         WhenReady(text, t =>
         {
+            // Game labels (Lilita One) carry outline + shadow in their shared material. A
+            // per-label outline call would instance that material and override the preset
+            // (and can swap an older Inter instance back onto the renderer). Skip them.
+            if (UIFontProvider.IsDisplayFont(t.font)) return;
             t.outlineWidth = width;
             if (width > 0f) t.outlineColor = color;
         });

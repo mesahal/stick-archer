@@ -60,7 +60,8 @@ public static class UIDesignSystem
     public static readonly Color TextTertiary   = new Color(1f, 1f, 1f, 0.6f);
     public static readonly Color TextHint       = new Color(1f, 1f, 1f, 0.55f);
     public static readonly Color TextDisabled   = new Color(1f, 1f, 1f, 0.35f);
-    public static readonly Color TextVersion    = new Color(1f, 1f, 1f, 0.25f);
+    // 0.25 was near-invisible on the menu backdrop; 0.45 stays quiet but legible.
+    public static readonly Color TextVersion    = new Color(1f, 1f, 1f, 0.45f);
 
     // ── PALETTE: HEALTH BAR ────────────────────────────
     public static readonly Color HpFull      = HexColor("#33B859");
@@ -121,6 +122,15 @@ public static class UIDesignSystem
 
     // ── DISABLED STATE ─────────────────────────────────
     public const float DisabledAlpha = 0.4f;
+
+    /// <summary>
+    /// Black scrim behind every modal. Settings shipped 0.92 and Daily Rewards 0.65 — two
+    /// modals, two depths — and at 0.65 the gold menu title still read through beside the card.
+    /// 0.80 and 0.88 both still let the gold title read through beside the card in Play mode
+    /// (worst on 4:3 iPad); 0.92 — Settings' original value — removes it.
+    /// Applied by ModalChrome.
+    /// </summary>
+    public const float ModalScrimAlpha = 0.92f;
 
     // ── HELPERS ────────────────────────────────────────
 

@@ -76,3 +76,32 @@ point. WATCH AD double-reward and the coin fly-to-badge animation are deferred u
 2. Claim hourly → +100 coins, badge updates.
 3. Re-open within 60 min — hourly locked with timer.
 4. 12h chest shows gems row with gem icon.
+
+## Runtime polish pass (2026-11-27, Play-mode verified on Note20, iPad Pro 12.9, iPhone 12 Pro Max)
+
+`DailyRewardsScreen.PolishLayout()`:
+- Header row via `ModalChrome.PlaceHeader` (60px close disc inside the shell's corner slice;
+  it sat on the gold rim before). Subtitle 24pt @ 80%, 44 units under the title.
+- Cards at **±170, y −60** (were ±200, y −30): ~46 units to the side and bottom rims instead of
+  16 to the sides and a dead band below.
+- Reward row: amounts sized to their text (were fixed 72px left-aligned boxes), icon→amount 8,
+  plus a 12-unit `GroupGap` between the coin and gem groups. Header pill text 22pt.
+- The claimed state already exists: CLAIM dims and `TimerText` shows "Available in …".
+
+### Game-label type + lime CTA (2026-11-27, Play-mode verified on Note20)
+
+Matched to the casual "collect" look (see `DESIGN_CONSISTENCY.md` → "Game-label type"):
+
+| Element | Treatment |
+|---|---|
+| Title DAILY REWARDS | Game label, 52pt, spacing 2 |
+| HOURLY / 12 HOUR pills | Game label, 26pt (white + outline on both the gold and blue pill) |
+| Reward amounts | Game label, 34pt white; icons 40px; row at y −40 |
+| Chest | 120px at y 48 |
+| CLAIM button | **248×70 `btn_shell_lime`** at y −106 (was 220×56 emerald); label game label 36pt, lifted 4 units for optical centre above the lip |
+| Timer line | y −158, unchanged Inter 15pt @ 55% |
+| Subtitle | Inter, unchanged (body copy stays Inter) |
+
+CLAIM labels are fresh TMP objects created before `BindRewardCard` caches them
+(`UIFontProvider.FreshButtonLabel`). **Not verified:** the claimed/disabled state with the new
+plate (claiming would change save data) — it uses the same 40% CanvasGroup dim as before.

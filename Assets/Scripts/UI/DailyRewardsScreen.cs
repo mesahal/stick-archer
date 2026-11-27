@@ -73,9 +73,149 @@ public class DailyRewardsScreen : MonoBehaviour
         Transform hourly = FindDeep(_screen.transform, "HourlyCard");
         Transform twelve = FindDeep(_screen.transform, "TwelveHourCard");
 
+        // Fresh CLAIM labels before BindRewardCard caches them (see FreshButtonLabel).
+        UIFontProvider.FreshButtonLabel(FindDeep(hourly, "ClaimButton"));
+        UIFontProvider.FreshButtonLabel(FindDeep(twelve, "ClaimButton"));
+
         BindRewardCard(hourly, true);
         BindRewardCard(twelve, false);
+        PolishLayout(hourly, twelve);
         Refresh();
+    }
+
+    /// <summary>
+    /// Re-fits the kit layout to the painted modal shell (gold line ~34 units in, 72-unit
+    /// curved corner slice). As built, the cards sat at ±200 x 300 wide — 16 units off the side
+    /// rims — and their tops 14 units under the subtitle, leaving a dead band beneath them; the
+    /// close disc sat on the gold line in the top-right curve. Now: header row inside the corner
+    /// slice, cards at ±170 with even ~46-unit margins to the side and bottom rim.
+    /// </summary>
+    void PolishLayout(Transform hourly, Transform twelve)
+    {
+        ModalChrome.ApplyScrim(_screen.transform);
+
+        var panel = FindDeep(_screen.transform, "Panel") as RectTransform;
+        if (panel == null) return;
+
+        float header = ModalChrome.PlaceHeader(panel,
+            FindDeep(panel, "CloseButton") as RectTransform,
+            FindDeep(panel, "Title") as RectTransform, 60f);   // 218 on the 640-tall panel
+
+        var title = FindDeep(panel, "Title")?.GetComponent<TextMeshProUGUI>();
+        if (UIFontProvider.ApplyGameLabel(title))
+        {
+            title.fontSize = 52f;
+            title.characterSpacing = 2f;
+        }
+
+        var sub = ModalChrome.Place(panel, "Subtitle", 0f, header - 44f, 680f, 34f);
+        var subText = sub != null ? sub.GetComponent<TextMeshProUGUI>() : null;
+        if (subText != null)
+        {
+            subText.fontSize = 24f;
+            subText.color = new Color(1f, 1f, 1f, 0.8f);
+        }
+
+        ModalChrome.Place(panel, "HourlyCard", -170f, -60f);
+        ModalChrome.Place(panel, "TwelveHourCard", 170f, -60f);
+
+        PolishRewardCard(hourly);
+        PolishRewardCard(twelve);
+    }
+
+    /// <summary>
+    /// The reward row ran icon/amount/icon/amount at one uniform 12px spacing inside fixed
+    /// 72px text boxes, so "+600 ◆ +5" read as one cramped run and the left-aligned boxes
+    /// pushed the visible content off-centre. Size amounts to their text, keep icon→amount
+    /// tight and put a wider gap between the coin and gem groups.
+    /// </summary>
+    static void PolishRewardCard(Transform card)
+    {
+        if (card == null) return;
+
+        // Casual-game type (spec 12 "Game-label type"): Lilita One, white with a dark outline
+        // and hard shadow, on the header pill, the amounts and the CTA.
+        var header = FindDeep(card, "Header")?.GetComponent<TextMeshProUGUI>();
+        if (UIFontProvider.ApplyGameLabel(header))
+        {
+            header.fontSize = 26f;
+            header.characterSpacing = 2f;
+        }
+        else if (header != null) header.fontSize = 22f;
+
+        ModalChrome.Place(card, "Chest", 0f, 48f, 120f, 120f);
+        PolishClaimButton(card);
+
+        var row = FindDeep(card, "RewardRow");
+        if (row == null) return;
+        ModalChrome.Place(card, "RewardRow", 0f, -40f, 260f, 48f);
+
+        var layout = row.GetComponent<HorizontalLayoutGroup>();
+        if (layout != null) layout.spacing = 8f;
+
+        foreach (var name in new[] { "CoinIcon", "GemIcon" })
+        {
+            var icon = row.Find(name);
+            var ile = icon != null ? icon.GetComponent<LayoutElement>() : null;
+            if (ile != null) { ile.preferredWidth = 40f; ile.preferredHeight = 40f; }
+        }
+
+        foreach (var name in new[] { "CoinText", "GemText" })
+        {
+            var t = row.Find(name);
+            if (t == null) continue;
+            var le = t.GetComponent<LayoutElement>();
+            if (le != null) le.preferredWidth = -1f;   // let TMP report its own width
+            var tmp = t.GetComponent<TextMeshProUGUI>();
+            if (tmp != null)
+            {
+                tmp.alignment = TextAlignmentOptions.MidlineLeft;
+                tmp.fontSize = UIFontProvider.ApplyGameLabel(tmp) ? 34f : 26f;
+            }
+        }
+
+        var gemIcon = row.Find("GemIcon");
+        if (gemIcon != null && row.Find("GroupGap") == null)
+        {
+            var gap = new GameObject("GroupGap", typeof(RectTransform), typeof(LayoutElement));
+            gap.transform.SetParent(row, false);
+            gap.transform.SetSiblingIndex(gemIcon.GetSiblingIndex());
+            var gle = gap.GetComponent<LayoutElement>();
+            gle.preferredWidth = 12f;
+            gle.minWidth = 12f;
+        }
+    }
+
+    /// <summary>
+    /// The kit CTA was 220×56 emerald with a 30pt Inter label — small and flat next to the
+    /// chest. Now a taller lime plate (btn_shell_lime, the casual "collect" green) whose
+    /// game-label fills ~half its height. Body stays Simple (painted bevel), so keep the plate
+    /// close to the sprite's 4:1 aspect.
+    /// </summary>
+    static void PolishClaimButton(Transform card)
+    {
+        var btn = ModalChrome.Place(card, "ClaimButton", 0f, -106f, 248f, 70f);
+        if (btn == null) return;
+
+        var bodyT = btn.Find("Body");
+        var body = bodyT != null ? bodyT.GetComponent<Image>() : btn.GetComponent<Image>();
+        var lime = UIArtProvider.BtnLime;
+        if (body != null && lime != null)
+        {
+            body.sprite = lime;
+            body.type = Image.Type.Simple;
+            body.color = Color.white;
+        }
+
+        var label = btn.Find("Label")?.GetComponent<TextMeshProUGUI>();
+        if (UIFontProvider.ApplyGameLabel(label))
+        {
+            label.fontSize = 36f;
+            label.characterSpacing = 1f;
+            label.rectTransform.offsetMin = new Vector2(0f, 4f);   // optical centre above the lip
+        }
+
+        ModalChrome.Place(card, "TimerText", 0f, -158f, 260f, 24f);
     }
 
     void BindRewardCard(Transform card, bool hourly)

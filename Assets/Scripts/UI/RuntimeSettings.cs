@@ -49,6 +49,10 @@ public class RuntimeSettings : MonoBehaviour
 
         CLChromePolish.Apply(_screen.transform);
 
+        // Button labels restyled in Lilita One get fresh TMP objects (see FreshButtonLabel).
+        foreach (var n in new[] { "AdventurerChip", "SoldierChip", "ResetBtn" })
+            UIFontProvider.FreshButtonLabel(FindDeep(_screen.transform, n));
+
         WireButton("Dim", Close, Selectable.Transition.None);
         WireButton("CloseBtn", Close);
         WireButton("ResetBtn", OnResetProgress);
@@ -77,14 +81,296 @@ public class RuntimeSettings : MonoBehaviour
             if (_musicVal != null) _musicVal.text = Pct(v);
         });
 
-        BindToggle("MuteToggle", am != null && am.Muted,
-            on => AudioManager.Instance?.SetMuted(on));
+        bool muted = am != null && am.Muted;
+        BindToggle("MuteToggle", muted, on =>
+        {
+            AudioManager.Instance?.SetMuted(on);
+            SetVolumeRowsEnabled(!on);
+        });
 
         BindToggle("VibrationToggle", GameSettings.Vibration,
             on => GameSettings.Vibration = on);
 
         BindToggle("AimAssistToggle", GameSettings.AimAssist,
             on => GameSettings.AimAssist = on);
+
+        PolishLayout();
+        SetVolumeRowsEnabled(!muted);
+    }
+
+    // ── Layout polish ────────────────────────────────────────────────────────
+    // The kit's rows were authored against the raw 800px card, not the painted shell:
+    // labels started at x=-330/-340 while headers and sliders started at -310, toggles ended
+    // at 298 while values ended at 310, the close disc sat inside the shell's curved corner on
+    // the gold line, and the title's top touched the rim. Everything below is placed on ONE
+    // 620-wide column (-310..310) with a fixed vertical rhythm. See designs/specs/03.
+
+    const float ColLeft = -310f;
+    const float ColRight = 310f;
+    const float ColWidth = 620f;
+
+    static readonly Color SectionInk = new Color(1f, 0.85f, 0.45f, 0.9f);
+    static readonly Color TrackColor = UIDesignSystem.HexColor("#2B3350");
+    static readonly Color ToggleOff = UIDesignSystem.HexColor("#4A5270");
+
+    void PolishLayout()
+    {
+        var card = FindDeep(_screen.transform, "Card") as RectTransform;
+        if (card == null) return;
+
+        ModalChrome.ApplyScrim(_screen.transform);
+
+        // 980 tall left a ~130-unit dead band under Aim Assist once the rows were re-spaced.
+        card.sizeDelta = new Vector2(card.sizeDelta.x, 900f);
+        float header = ModalChrome.PlaceHeader(card,
+            FindDeep(card, "CloseBtn") as RectTransform,
+            FindDeep(card, "Title") as RectTransform);   // 346 on the 900-tall card
+
+        var title = FindDeep(card, "Title")?.GetComponent<TextMeshProUGUI>();
+        if (UIFontProvider.ApplyGameLabel(title))
+        {
+            title.fontSize = 52f;
+            title.characterSpacing = 2f;
+        }
+
+        // CHARACTER
+        StyleSectionHeader(card, "CharacterHeader", header - 68f);
+        ModalChrome.Place(card, "AdventurerChip", -155f, header - 126f, 300f, 64f);
+        ModalChrome.Place(card, "SoldierChip", 155f, header - 126f, 300f, 64f);
+
+        // AUDIO
+        StyleSectionHeader(card, "AudioHeader", header - 198f);
+        PlaceValueRow(card, "Sfx", header - 246f);
+        ModalChrome.Place(card, "SfxSliderSlot", 0f, header - 286f, ColWidth, 44f);
+        PlaceValueRow(card, "Music", header - 334f);
+        ModalChrome.Place(card, "MusicSliderSlot", 0f, header - 374f, ColWidth, 44f);
+        PlaceToggleRow(card, "Vibration", header - 430f);
+        PlaceToggleRow(card, "Mute", header - 486f);
+
+        // CONTROLS
+        StyleSectionHeader(card, "ControlsHeader", header - 556f);
+        PlaceToggleRow(card, "AimAssist", header - 608f);
+
+        StyleResetAsLink(card, header - 696f);
+    }
+
+    static void PlaceValueRow(Transform card, string prefix, float y)
+    {
+        ModalChrome.PlaceLeft(card, prefix + "Label", ColLeft, y, 360f);
+        ModalChrome.PlaceRight(card, prefix + "Value", ColRight, y, 140f);
+        StyleRowText(card, prefix + "Label", Color.white);
+        StyleRowText(card, prefix + "Value", UIDesignSystem.TextSecondary);
+    }
+
+    static void PlaceToggleRow(Transform card, string prefix, float y)
+    {
+        ModalChrome.PlaceLeft(card, prefix + "Label", ColLeft, y, 400f);
+        ModalChrome.PlaceRight(card, prefix + "Toggle", ColRight, y, 96f);
+        StyleRowText(card, prefix + "Label", Color.white);
+    }
+
+    /// <summary>Row copy in plain Lilita One so the card reads as one typeface (spec 03).</summary>
+    static void StyleRowText(Transform card, string name, Color color)
+    {
+        var tmp = FindDeep(card, name)?.GetComponent<TextMeshProUGUI>();
+        if (UIFontProvider.ApplyDisplayPlain(tmp, color))
+            tmp.fontSize = 28f;
+    }
+
+    /// <summary>
+    /// Section headers were full-width slate pills with a 20pt caption and a tiny glyph (the
+    /// CHARACTER bow read as a back arrow). A pill per section competed with the controls it
+    /// labelled. Now: a gold caption on the column's left edge over a hairline rule.
+    /// </summary>
+    static void StyleSectionHeader(Transform card, string name, float y)
+    {
+        var rt = ModalChrome.Place(card, name, 0f, y, ColWidth, 40f);
+        if (rt == null) return;
+
+        var plate = rt.GetComponent<Image>();
+        if (plate != null) plate.enabled = false;
+        rt.Find("Border")?.gameObject.SetActive(false);
+        rt.Find("Icon")?.gameObject.SetActive(false);
+
+        var title = rt.Find("Title")?.GetComponent<TextMeshProUGUI>();
+        if (title != null)
+        {
+            var trt = title.rectTransform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(0f, 6f);
+            trt.offsetMax = Vector2.zero;
+            if (UIFontProvider.ApplyGameLabel(title))
+            {
+                // Game label tinted gold: vertex colour multiplies the white face only, the
+                // dark outline/shadow stay put, so the caption keeps the sticker edge.
+                title.fontSize = 28f;
+                title.characterSpacing = 2f;
+                title.color = UIDesignSystem.Gold;
+            }
+            else
+            {
+                title.fontSize = 22f;
+                title.characterSpacing = 4f;
+                title.color = SectionInk;
+            }
+            title.alignment = TextAlignmentOptions.MidlineLeft;
+        }
+
+        if (rt.Find("Rule") == null)
+        {
+            var rule = NewImage(rt, "Rule", new Color(1f, 1f, 1f, 0.14f), false);
+            var rrt = rule.rectTransform;
+            rrt.anchorMin = new Vector2(0f, 0f);
+            rrt.anchorMax = new Vector2(1f, 0f);
+            rrt.pivot = new Vector2(0.5f, 0f);
+            rrt.sizeDelta = new Vector2(0f, 2f);
+            rrt.anchoredPosition = Vector2.zero;
+        }
+    }
+
+    /// <summary>
+    /// RESET PROGRESS was the biggest, brightest control on the card — a red enamel CTA in the
+    /// spot users expect a confirm button. A destructive, rarely-used action should be quiet:
+    /// a red text link, still behind the existing ConfirmDialog.
+    /// </summary>
+    static void StyleResetAsLink(Transform card, float y)
+    {
+        var rt = ModalChrome.Place(card, "ResetBtn", 0f, y, 320f, 56f);
+        if (rt == null) return;
+
+        string[] chrome = { "AmbientShadow", "Shadow", "DropShadow", "GoldRim", "Border", "Highlight" };
+        foreach (var n in chrome)
+            rt.Find(n)?.gameObject.SetActive(false);
+
+        // Keep the plate as a transparent hit target (a disabled Image stops raycasts).
+        var body = rt.Find("Body");
+        var plate = body != null ? body.GetComponent<Image>() : rt.GetComponent<Image>();
+        if (plate != null) plate.color = new Color(1f, 1f, 1f, 0f);
+        if (body != null)
+            for (int i = 0; i < body.childCount; i++)
+                if (body.GetChild(i).name != "Label") body.GetChild(i).gameObject.SetActive(false);
+
+        var btn = rt.GetComponent<Button>();
+        if (btn != null) btn.transition = Selectable.Transition.None;
+
+        var label = rt.Find("Label")?.GetComponent<TextMeshProUGUI>()
+            ?? rt.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (label != null)
+        {
+            // Never swap the font with UIFontProvider.Apply here: it left the old font's
+            // material on the label, TMP sampled the wrong atlas and the link rendered as
+            // scrambled glyphs. ApplyDisplayPlain sets the font *and* its own material.
+            label.text = "<u>RESET PROGRESS</u>";
+            if (UIFontProvider.ApplyDisplayPlain(label, UIDesignSystem.DangerTop))
+            {
+                label.fontSize = 26f;
+                label.characterSpacing = 1f;
+            }
+            else
+            {
+                label.fontSize = 24f;
+                label.characterSpacing = 2f;
+                label.color = UIDesignSystem.DangerTop;
+                TMPSafe.SetOutline(label, 0f, Color.clear);
+            }
+        }
+    }
+
+    /// <summary>Mute All greys out the volume rows so the 100% readouts don't contradict it.</summary>
+    void SetVolumeRowsEnabled(bool enabled)
+    {
+        foreach (var n in new[] { "SfxLabel", "SfxValue", "SfxSliderSlot", "MusicLabel", "MusicValue", "MusicSliderSlot" })
+        {
+            var t = FindDeep(_screen.transform, n);
+            if (t == null) continue;
+            var group = t.GetComponent<CanvasGroup>();
+            if (group == null) group = t.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = enabled ? 1f : UIDesignSystem.DisabledAlpha;
+            group.interactable = enabled;
+            group.blocksRaycasts = enabled;
+        }
+    }
+
+    /// <summary>
+    /// Restyles the kit slider into a proper track + fill + knob.
+    ///
+    /// The kit fills with <c>btn_shell_gold</c> — a painted button plate in Simple mode — squeezed
+    /// into a ~20px bar, which rendered as a thin tapered gold line. Its empty track (#0F1421)
+    /// was invisible on the navy card, and the knob's HandleShadow is a SIBLING anchored at
+    /// x=0, so it never moved with the knob and sat at the left end as a dark stub.
+    /// The track is inset by the knob radius so the knob stays inside the 620 column at 0/100%.
+    /// </summary>
+    static void StyleSlider(Slider slider)
+    {
+        if (slider == null) return;
+        var root = slider.transform as RectTransform;
+        const float trackH = 12f, knob = 44f, inset = knob * 0.5f;
+
+        void Track(RectTransform rt)
+        {
+            if (rt == null) return;
+            rt.anchorMin = new Vector2(0f, 0.5f);
+            rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(-inset * 2f, trackH);
+            rt.anchoredPosition = Vector2.zero;
+        }
+
+        root.Find("Shadow")?.gameObject.SetActive(false);
+
+        var bg = root.Find("Background") as RectTransform;
+        Track(bg);
+        var bgImg = bg != null ? bg.GetComponent<Image>() : null;
+        if (bgImg != null)
+        {
+            UIArtProvider.ApplySliced(bgImg, UIArtProvider.PillBar);
+            bgImg.color = TrackColor;
+            bgImg.raycastTarget = false;
+        }
+
+        var fillArea = root.Find("Fill Area") as RectTransform;
+        Track(fillArea);
+        if (slider.fillRect != null)
+        {
+            var f = slider.fillRect;
+            f.anchorMin = Vector2.zero;
+            f.anchorMax = new Vector2(f.anchorMax.x, 1f);
+            f.offsetMin = f.offsetMax = Vector2.zero;
+            var fImg = f.GetComponent<Image>();
+            if (fImg != null)
+            {
+                UIArtProvider.ApplySliced(fImg, UIArtProvider.PillBar);
+                fImg.color = UIDesignSystem.Gold;
+                fImg.preserveAspect = false;
+            }
+        }
+
+        var handleArea = root.Find("Handle Slide Area") as RectTransform;
+        if (handleArea != null)
+        {
+            handleArea.anchorMin = Vector2.zero;
+            handleArea.anchorMax = Vector2.one;
+            handleArea.offsetMin = new Vector2(inset, 0f);
+            handleArea.offsetMax = new Vector2(-inset, 0f);
+            handleArea.Find("HandleShadow")?.gameObject.SetActive(false);
+        }
+
+        if (slider.handleRect != null)
+        {
+            slider.handleRect.sizeDelta = new Vector2(knob, knob);
+            var hImg = slider.handleRect.GetComponent<Image>();
+            if (hImg != null)
+            {
+                hImg.sprite = UIArtProvider.Circle128;
+                hImg.color = Color.white;
+                hImg.preserveAspect = true;
+                // Drop shadow that travels WITH the knob (the old sibling one didn't).
+                var sh = hImg.GetComponent<Shadow>() ?? hImg.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0f, 0f, 0f, 0.45f);
+                sh.effectDistance = new Vector2(0f, -3f);
+            }
+        }
     }
 
     void WireCharacterChips()
@@ -245,8 +531,20 @@ public class RuntimeSettings : MonoBehaviour
             ?? chip.GetComponentInChildren<TextMeshProUGUI>(true);
         if (label == null) return;
 
-        label.color = selected ? GoldInk : UIDesignSystem.TextSecondary;
-        TMPSafe.SetOutline(label, 0f, Color.clear);
+        // Selected: white game label on gold enamel (outline carries contrast, like the
+        // reference's white-on-colour buttons). Idle: plain Lilita, secondary ink, on the
+        // flat pill. Don't touch outlineWidth after either — it instances the material.
+        if (selected ? UIFontProvider.ApplyGameLabel(label)
+                     : UIFontProvider.ApplyDisplayPlain(label, UIDesignSystem.TextSecondary))
+        {
+            label.fontSize = 30f;
+            label.characterSpacing = 1f;
+        }
+        else
+        {
+            label.color = selected ? GoldInk : UIDesignSystem.TextSecondary;
+            TMPSafe.SetOutline(label, 0f, Color.clear);
+        }
 
         // The kit hangs an AmbientShadow under the chip for the enamel look; a flat idle
         // pill shouldn't float, so only the selected chip keeps it.
@@ -254,7 +552,9 @@ public class RuntimeSettings : MonoBehaviour
         if (shadow != null) shadow.gameObject.SetActive(selected);
     }
 
-    static readonly Color ChipIdle = UIDesignSystem.HexColor("#242938");
+    // #242938 sat almost on the card's navy, so the unselected chip read as bare text, not
+    // as the other half of a two-way choice. A lighter slate keeps it visibly a button.
+    static readonly Color ChipIdle = UIDesignSystem.HexColor("#2E3550");
     /// <summary>Dark ink used on light/gold enamel plates across the whole UI.</summary>
     static readonly Color GoldInk = new Color(0.08f, 0.10f, 0.16f, 1f);
 
@@ -308,7 +608,8 @@ public class RuntimeSettings : MonoBehaviour
         void Apply()
         {
             if (bg != null)
-                bg.color = state ? UIDesignSystem.Success : UIDesignSystem.HexColor("#3A3F52");
+                // Off track was #3A3F52 — nearly the card's own navy, so "off" read as "missing".
+                bg.color = state ? UIDesignSystem.Success : ToggleOff;
             if (knob != null)
                 knob.anchoredPosition = new Vector2(state ? 26f : -26f, 0f);
         }
@@ -344,6 +645,7 @@ public class RuntimeSettings : MonoBehaviour
         // runs and enlarging the handle only there fixed nothing. Normalise whichever
         // slider we ended up with. See designs/UI_AUDIT.md S-1.
         NormalizeSliderTouchTarget(slider);
+        StyleSlider(slider);
 
         slider.minValue = 0f;
         slider.maxValue = 1f;

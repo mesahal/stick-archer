@@ -27,6 +27,8 @@ public static class UIArtProvider
     public static Sprite PanelDark  => PanelModalShell;
     public static Sprite BtnPrimary => Get(ref _btnPrimary, "UI/Chrome/btn_shell_primary");
     public static Sprite BtnSuccess => Get(ref _btnSuccess, "UI/Chrome/btn_shell_success");
+    // Hue-shifted btn_shell_success (emerald → lime, same 9-slice) for casual-style CTAs.
+    public static Sprite BtnLime    => Get(ref _btnLime,    "UI/Chrome/btn_shell_lime");
     public static Sprite BtnGold    => Get(ref _btnGold,    "UI/Chrome/btn_shell_gold");
     public static Sprite BtnDanger  => Get(ref _btnDanger,  "UI/Chrome/btn_shell_danger");
     public static Sprite BtnWarning => Get(ref _btnWarning, "UI/Chrome/btn_shell_warning");
@@ -76,7 +78,7 @@ public static class UIArtProvider
 
     // ── Backing fields ───────────────────────────────────────
     static Sprite _rounded16, _rounded24, _rounded32, _pill128, _pillBar, _circle128;
-    static Sprite _menuBg, _bgVictory, _bgDefeat, _logoEmblem, _btnPrimary, _btnSuccess, _btnGold;
+    static Sprite _menuBg, _bgVictory, _bgDefeat, _logoEmblem, _btnPrimary, _btnSuccess, _btnLime, _btnGold;
     static Sprite _btnDanger, _btnWarning, _hpFull, _hpLow, _chargeMeter;
     static Sprite _hudPillShell, _panelModalShell, _panelCardShell;
     static Sprite _hudPlayerShell, _hudScoreShell, _hudRoundShell, _hudWindShell, _hudProfileShell;

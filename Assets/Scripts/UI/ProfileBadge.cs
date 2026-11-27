@@ -52,6 +52,72 @@ namespace StickArcher.UI
             var pill = transform.Find("ProfilePill");
             if (pill != null)
                 ApplyCornerToPill(pill.GetComponent<RectTransform>(), topRight: true);
+            ReflowRow();   // ApplyCornerToPill resets the width to the fixed default
+        }
+
+        /// <summary>Gap between the LV, gems and coins groups — one value, used for both gaps.</summary>
+        const float ItemGap = 36f;
+
+        /// <summary>
+        /// Content-sized row: [★ LV n] gap [gem n] gap [coin n], with the pill wrapping it.
+        ///
+        /// The fixed layout (600px pill, coins and gems pinned right in 64px value columns)
+        /// left ~150px of empty pill between "LV 3" and the gem, but only ~26px + the unused
+        /// tail of the gem column between the gem and the coin — the gaps read as random.
+        /// Sizing each group to its text keeps both gaps equal at any balance.
+        /// </summary>
+        void ReflowRow()
+        {
+            var pill = transform.Find("ProfilePill") as RectTransform;
+            if (pill == null) return;
+
+            bool hasLevelIcon = pill.Find("LevelIcon") != null;
+            float levelW = TextWidth(_levelText);
+            float levelBlock = (hasLevelIcon ? MedallionSize + LevelGap : 0f) + levelW;
+
+            var gemsBlockT = pill.Find("GemsBlock");
+            var coinsBlockT = pill.Find("CoinsBlock");
+            float gemsW = TextWidth(_gemsText);
+            float coinsW = TextWidth(_coinsText);
+            float gemsBlock = gemsBlockT != null ? MedallionSize + CurrencyIconGap + gemsW : 0f;
+            float coinsBlock = coinsBlockT != null ? MedallionSize + CurrencyIconGap + coinsW : 0f;
+
+            int groups = 1 + (gemsBlock > 0f ? 1 : 0) + (coinsBlock > 0f ? 1 : 0);
+            float width = ContentPadX * 2f + levelBlock + gemsBlock + coinsBlock + ItemGap * (groups - 1);
+            pill.sizeDelta = new Vector2(width, BadgeHeight);
+
+            if (_levelText != null)
+                _levelText.rectTransform.sizeDelta = new Vector2(levelW + 2f, 40f);
+
+            SizeCurrencyBlock(coinsBlockT, _coinsText, coinsW, -ContentPadX);
+            SizeCurrencyBlock(gemsBlockT, _gemsText, gemsW, -(ContentPadX + coinsBlock + ItemGap));
+        }
+
+        static float TextWidth(TextMeshProUGUI tmp)
+        {
+            if (tmp == null || string.IsNullOrEmpty(tmp.text)) return 0f;
+            return Mathf.Ceil(tmp.GetPreferredValues(tmp.text).x);
+        }
+
+        static void SizeCurrencyBlock(Transform block, TextMeshProUGUI value, float valueW, float anchoredX)
+        {
+            if (block == null) return;
+            var blockRT = block as RectTransform;
+            if (blockRT != null)
+            {
+                blockRT.anchoredPosition = new Vector2(anchoredX, 0f);
+                blockRT.sizeDelta = new Vector2(MedallionSize + CurrencyIconGap + valueW, 48f);
+            }
+
+            var col = (block.Find("CoinsColumn") ?? block.Find("GemsColumn")) as RectTransform;
+            if (col != null)
+            {
+                col.sizeDelta = new Vector2(valueW, 48f);
+                var le = col.GetComponent<LayoutElement>();
+                if (le != null) le.preferredWidth = valueW;
+            }
+            if (value != null)
+                value.rectTransform.sizeDelta = new Vector2(valueW + 2f, 36f);
         }
 
         bool PreferTopRight()
@@ -165,6 +231,7 @@ namespace StickArcher.UI
             if (_levelText != null) _levelText.text = $"LV {p.level}";
             if (_coinsText != null) _coinsText.text = FormatCurrency(p.coins);
             if (_gemsText != null) _gemsText.text = FormatCurrency(p.gems);
+            ReflowRow();
             if (_xpFill != null)
             {
                 int needed = ProfileManager.Instance != null ? ProfileManager.Instance.XpForNextLevel() : 1;

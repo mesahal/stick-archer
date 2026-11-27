@@ -14,7 +14,7 @@
 | 1 | Palette lock | Only tokens from foundations §1 — no orphan hex values |
 | 2 | Button chrome | Buttons on boards use painted `assets/chrome/btn_shell_{primary,success,danger,gold,warning}.png` (9-slice enamel). Keep §2.1 label rule. Secondary/ghost stays hollow white stroke. |
 | 3 | Card / modal recipe | One plate recipe for both, vector not painted — see §2.0 |
-| 4 | Typography | Display 120 · H1 72 · H2 52 · Body 36 · Small 28 · Caption 22 |
+| 4 | Typography | Display 120 · H1 72 · H2 52 · Body 36 · Small 28 · Caption 22. Runtime titles/CTAs on restyled screens use the Lilita One game label — see "Game-label type" below |
 | 5 | Shadows | All floating UI uses `shadowSoft` or `shadowDeep` |
 | 6 | Currency chrome | ProfileBadge on every meta screen |
 | 7 | Background tiers | Meta: `gBgVert` or menu composite · In-game: gameplay visible · Results: radial mood |
@@ -148,7 +148,7 @@ so nothing warps at any size:
 | Plate fill | `url(#gPanel)` — active · `url(#gPanelDeep)` — locked / empty / recessed |
 | **Radius R** | **short side <= 320 -> `rx 24`; above -> `rx 32`.** Inset border is `R - 1.5` |
 | Hairline | white @ 30%, 3px. A rarity/state colour (`gGold`, `rRare`, `rEpic`) *replaces* it |
-| Dim | `#000000` @ **0.65** on every modal |
+| Dim | `#000000` @ **0.92** on every modal — `UIDesignSystem.ModalScrimAlpha`, applied by `ModalChrome.ApplyScrim`. Was 0.65 (Settings shipped 0.92): at 0.65 the gold menu title read through beside the card. Changed 2026-11-27. |
 | Shadow | `shadowDeep` on modals, `cardShadow`/`shadowSoft` on cards |
 
 The radius rule keys off the **short** side on purpose: cards laid out in a row share a short
@@ -267,7 +267,7 @@ with an optional rounded pill "tab" inset on the right for a timer/callout.
 |-----------|------|---------|
 | ProfileBadge | 414x88 (340x88 coin-only) | Main Menu / meta — **88 avatar circle with a 4px gold ring breaking the left cap, level star pinned to its bottom-right, then gem/coin blocks** on a rounded-rect shell (radius 26, `gPanel` + 4px `gGold`). Never the stadium `hud_shell_pill`, never the 1920 profile plate. **No "LV" text** — the number sits in the star. Reworked 2026-08-02: the old form was a 600-wide stadium pill reading `★ LV n`, which cost width and read as a different component from every button beside it. |
 | RewardsStrip | 1040x88 | Victory, Defeat |
-| Modal shell | 800x600 card + 65% dim | Settings, Error, Level Up, Login Rewards |
+| Modal shell | 800x600 card + 92% dim | Settings, Error, Level Up, Login Rewards |
 | Character card | 660x700 | Char Select, Lobby |
 | DuelCard | 560x448 | Victory, Defeat — the Lobby character card (avatar well, name, tagline, SPEED/POWER rows at the same local geometry) plus a **win/lose state layer**: `gGold` 4px hairline + `winnerGlow` wash + trophy corner badge + gold WINNER ribbon, or `gPanelDeep` inset + white @18% hairline + art through `feColorMatrix saturate 0.12` + hollow DEFEATED ribbon. Added 2026-08-05 so the results screen states the outcome as a duel instead of a bare score line; the two boards are one geometry with the sides swapped. Geometry table in [`specs/08_results.md`](specs/08_results.md). **The loser ribbon is an outline, never a filled `gDanger` plate** — a solid red plate out-shouts the gold ribbon it is meant to lose to. Not to be confused with the existing `ResultCard` prefab, which is the FINAL SCORE plate. |
 | Primary button | 640x140 / 500x120 | All screens |
@@ -283,7 +283,7 @@ Visual reference: Section 04-05 in [`00_design_system.svg`](00_design_system.svg
 | Tier | Screens | Treatment |
 |------|---------|-------------|
 | Meta composite | 01, 02, 04 | `gBgVert` + mountains (menu-style) |
-| Modal overlay | 03, 10, 11, 12 | `gBgVert` + black @ 65% dim |
+| Modal overlay | 03, 10, 11, 12 | `gBgVert` + black @ 92% dim |
 | Gameplay | 05, 06, 07 | Sky/arena visible; HUD uses dark panels |
 | Results mood | 08, 09 | Purple (win) / crimson (lose) radial |
 
@@ -343,3 +343,35 @@ xmllint --noout designs/*.svg designs/icons/*.svg
 ```
 
 All files must pass before Unity implementation begins.
+
+
+## ModalChrome — header placement on the painted modal shell (2026-11-27)
+
+`panel_shell_modal` is 9-sliced with a **72-unit** border; its gold inner line is ~34 units in
+and the corners are a large curve. Close buttons and titles must sit **inside the corner
+slice**, not against the raw card edge. `ModalChrome.PlaceHeader(card, close, title)` puts the
+close disc's top-right corner 72 units in from the card's top-right and centres the title on
+the same line. Use it for every modal that wears the shell (Settings and Daily Rewards do).
+
+## Game-label type — Lilita One display face (2026-11-27)
+
+Casual-game screens (reference: Cricket League shop) use a rounded display face with a
+sticker edge. Runtime type now has **two faces**:
+
+| Face | Use | API |
+|---|---|---|
+| **Game label** — Lilita One, white face, `#0E1428` outline 0.28, hard drop shadow (underlay offset −0.9, softness 0) | Modal titles, button labels, header pills, reward amounts, section captions (tint the vertex colour, e.g. `Gold`) | `UIFontProvider.ApplyGameLabel(tmp)` |
+| **Display plain** — Lilita One, no outline | Secondary copy on the same card: row labels, values, text links | `UIFontProvider.ApplyDisplayPlain(tmp, color)` |
+| Inter (unchanged) | Body copy, subtitles, timers, HUD | `UIFontProvider.Apply(tmp, …)` |
+
+Rules:
+- The game-label look lives in **one shared material preset**
+  (`TextMesh Pro/Resources/Fonts & Materials/LilitaOne SDF - Game Label.mat`, baked by
+  *Tools → Design Sync → 0b – Bake Missing Fonts*). Never set `outlineWidth`/`outlineColor` on a
+  Lilita label — `TMPSafe.SetOutline` ignores them for that reason.
+- **Restyling a kit button label? Use `UIFontProvider.FreshButtonLabel(button)` first.** Kit
+  button labels carry an Inter material instance from `CLChromePolish`; swapping their font in
+  place rendered scrambled glyphs.
+- Lime CTA: `btn_shell_lime` (`UIArtProvider.BtnLime`) — `btn_shell_success` hue-shifted
+  emerald → lime, same 9-slice borders. Used for "collect"-type actions (Daily Rewards CLAIM).
+- Rolled out on **Settings and Daily Rewards only** so far; other screens still use Inter.

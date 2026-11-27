@@ -9,6 +9,32 @@
 
 ---
 
+## Casual-game type: Lilita One game labels alongside Inter
+
+**Date:** 2026-11-27. Applies to Settings and Daily Rewards; other screens still Inter.
+
+The design system specified **Inter only** (weights 500–900). Next to the painted chests, enamel
+buttons and gold frames, Inter read as an app font, not a game font — the owner's reference
+(Cricket League shop) uses a rounded display face, white with a thick dark outline and a hard
+shadow. **Decision:** add **Lilita One** (SIL OFL 1.1, licence at
+`Assets/Art/UI/Fonts/LilitaOne-OFL.txt`) as the display face for titles, CTAs, pills and reward
+amounts; keep Inter for body copy, subtitles and timers. The outline + shadow is one shared
+material preset, so labels batch and the `UNDERLAY_ON` variant ships in builds.
+
+**Kit button labels are replaced, not restyled.** `CLChromePolish` gives every button label an
+outline, which makes TMP create a per-label Inter material instance. After swapping that label to
+Lilita, the CanvasRenderer kept drawing with "Inter ExtraBold SDF Atlas Material (Instance)"
+(confirmed by logging it) while `fontSharedMaterial` already read Game Label — Lilita glyph UVs on
+the Inter atlas, i.e. scrambled CLAIM text. Re-assigning the material, guarding the deferred
+outline calls and re-instancing the material all failed in Play mode. A fresh TMP object
+(`UIFontProvider.FreshButtonLabel`, old label kept inactive as `Label_Kit`) has none of that
+history and rendered correctly first time. Don't "simplify" this back into an in-place restyle.
+
+**Why not swap the whole app to Lilita now?** Rolled out per screen so it can be judged before it
+touches the HUD and in-match text, where Inter's density matters.
+
+---
+
 ## AI falls back to weaker charges when full power can't land the shot
 
 **Date:** 2026-11-27. Fixes the "match stall" (`designs/UI_AUDIT.md` §1.5).
@@ -942,3 +968,16 @@ character art is re-exported with different framing, re-measure the bottom paddi
 wing-flap rewrote `localScale.x` every frame, erasing any flip. Facing is now applied in `Start`
 (`direction == -1` mirrors) and carried through the flap. Verified: Direction -1 → scale.x −0.0625,
 Direction 1 → +0.0625.
+
+## Modal scrim raised from 65% to 92%; Reset Progress demoted to a text link
+**Date:** 2026-11-27. Owner-approved defaults during the Settings / Daily Rewards polish pass.
+
+**Scrim.** `00_foundations` and `DESIGN_CONSISTENCY` specified a 65% dim on every modal, but
+Settings shipped 92% and Daily Rewards 65% — two depths in one app. At 65% (and at 80% / 88%,
+tried in Play mode) the gold STICK ARCHER title read through beside the card, worst on 4:3 iPad.
+`UIDesignSystem.ModalScrimAlpha = 0.92`, applied by `ModalChrome.ApplyScrim`. `ConfirmDialog`
+still hard-codes 0.65 and stacks on top of Settings, so it is not changed here.
+
+**Reset Progress.** Was the largest, brightest control on Settings (red enamel CTA where users
+expect a confirm button). Now an underlined red text link; the `ConfirmDialog` step is unchanged.
+**How to apply:** don't promote it back to a filled button without a separate "danger zone".

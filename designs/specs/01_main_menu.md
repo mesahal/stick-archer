@@ -95,3 +95,11 @@ the painted chest and gem.
 
 **Do not** paint the plate with `panel_shell_card.png` — see
 [`DECISIONS.md`](../../Documentation/DECISIONS.md) on stretching painted shells.
+
+
+## ProfileBadge row + footers (2026-11-27, Play-mode verified)
+- The pill is now **content-sized** (`ProfileBadge.ReflowRow`): `[★ LV n]`, `[gem n]`, `[coin n]`
+  separated by one 36-unit gap each, 56-unit end padding. The fixed 600-wide layout pinned gems
+  and coins right in 64px columns, leaving ~150 units between "LV 3" and the gem but ~26 + the
+  column tail between gem and coin. FREE COINS stays right-aligned under it at -40.
+- `FooterLeft`/`FooterRight` use `UIDesignSystem.TextVersion`, raised from white@25% to @45%.

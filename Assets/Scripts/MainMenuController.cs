@@ -135,6 +135,14 @@ public class MainMenuController : MonoBehaviourPunCallbacks
         PolishPlayButtonLayout();
         PolishMainMenuChromeCorners();
 
+        // Version / copyright footers were baked at white@25% — nearly invisible on the
+        // backdrop. Use the shared token (now 45%) so they stay quiet but legible.
+        foreach (var footer in new[] { "FooterLeft", "FooterRight" })
+        {
+            var t = FindDeep(_uiRoot, footer)?.GetComponent<TextMeshProUGUI>();
+            if (t != null) t.color = UIDesignSystem.TextVersion;
+        }
+
         // Soften icon fringe on gear — preserveAspect + opaque white.
         var gear = FindDeep(_uiRoot, "GearButton");
         if (gear != null)

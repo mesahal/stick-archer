@@ -12,33 +12,73 @@ public static class InterFontSetup
     const string FontsDir = "Assets/Art/UI/Fonts";
     const string OutDir   = "Assets/TextMesh Pro/Resources/Fonts & Materials";
 
-    static readonly (string ttf, string asset)[] Weights =
+    // padding 0 = TMP's default bake (what the Inter assets were made with). Lilita One is the
+    // display face for "game labels" (thick outline + hard drop shadow, see UIFontProvider), and
+    // both effects are drawn inside the glyph's SDF padding — the default 9px at 90pt clips them.
+    static readonly (string ttf, string asset, int padding)[] Weights =
     {
-        ("Inter-Black.ttf",     "Inter Black SDF"),
-        ("Inter-ExtraBold.ttf", "Inter ExtraBold SDF"),
-        ("Inter-Bold.ttf",      "Inter Bold SDF"),
-        ("Inter-Medium.ttf",    "Inter Medium SDF"),
-        ("Inter-Regular.ttf",   "Inter Regular SDF"),
+        ("Inter-Black.ttf",       "Inter Black SDF",     0),
+        ("Inter-ExtraBold.ttf",   "Inter ExtraBold SDF", 0),
+        ("Inter-Bold.ttf",        "Inter Bold SDF",      0),
+        ("Inter-Medium.ttf",      "Inter Medium SDF",    0),
+        ("Inter-Regular.ttf",     "Inter Regular SDF",   0),
+        ("LilitaOne-Regular.ttf", "LilitaOne SDF",       16),
     };
 
     [MenuItem("Tools/Design Sync/0 – Setup Inter Fonts")]
     public static void SetupAll() => EnsureAll(force: true);
 
+    /// <summary>
+    /// Bakes only the SDF assets that don't exist yet. Prefer this over the force rebake above:
+    /// force deletes and recreates each asset, which gives it a new GUID and breaks every
+    /// prefab/material that references the old one.
+    /// </summary>
+    [MenuItem("Tools/Design Sync/0b – Bake Missing Fonts")]
+    public static void BakeMissing() => EnsureAll(force: false);
+
     /// <summary>Creates missing or broken Inter SDF assets. Safe to call repeatedly.</summary>
     public static void EnsureAll(bool force = false)
     {
         int created = 0;
-        foreach (var (ttf, asset) in Weights)
+        foreach (var (ttf, asset, padding) in Weights)
         {
-            if (EnsureOne(ttf, asset, force)) created++;
+            if (EnsureOne(ttf, asset, padding, force)) created++;
         }
 
+        AssetDatabase.SaveAssets();
+        EnsureGameLabelMaterial();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Debug.Log($"[InterFontSetup] Ready — {created} asset(s) created/updated.");
     }
 
-    static bool EnsureOne(string ttfFile, string assetName, bool force)
+    /// <summary>
+    /// Persists the game-label preset (outline + hard underlay) next to the font so
+    /// UIFontProvider loads a real asset: a material that only exists at runtime does not
+    /// make the build keep the UNDERLAY_ON shader variant.
+    /// </summary>
+    static void EnsureGameLabelMaterial()
+    {
+        var font = Load("LilitaOne SDF");
+        if (font == null || font.material == null) return;
+
+        string path = $"{OutDir}/{UIFontProvider.GameLabelMaterialName}.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(font.material) { name = UIFontProvider.GameLabelMaterialName };
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else
+        {
+            mat.shader = font.material.shader;
+            mat.SetTexture(ShaderUtilities.ID_MainTex, font.material.GetTexture(ShaderUtilities.ID_MainTex));
+        }
+        UIFontProvider.ConfigureGameLabel(mat);
+        EditorUtility.SetDirty(mat);
+    }
+
+    static bool EnsureOne(string ttfFile, string assetName, int padding, bool force)
     {
         string ttfPath = $"{FontsDir}/{ttfFile}";
         string outPath = $"{OutDir}/{assetName}.asset";
@@ -64,7 +104,7 @@ public static class InterFontSetup
         if (existing != null)
             AssetDatabase.DeleteAsset(outPath);
 
-        if (!CreateAndSaveFontAsset(source, assetName, outPath))
+        if (!CreateAndSaveFontAsset(source, assetName, outPath, padding))
             return false;
 
         Debug.Log($"[InterFontSetup] Created {outPath}");
@@ -72,9 +112,12 @@ public static class InterFontSetup
     }
 
     /// <summary>CreateFontAsset + embed atlas texture and material as sub-assets (public TMP API only).</summary>
-    static bool CreateAndSaveFontAsset(Font sourceFont, string assetName, string outPath)
+    static bool CreateAndSaveFontAsset(Font sourceFont, string assetName, string outPath, int padding)
     {
-        var fontAsset = TMP_FontAsset.CreateFontAsset(sourceFont);
+        var fontAsset = padding > 0
+            ? TMP_FontAsset.CreateFontAsset(sourceFont, 90, padding,
+                UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048)   // wide padding → fewer glyphs per atlas
+            : TMP_FontAsset.CreateFontAsset(sourceFont);
         if (fontAsset == null)
         {
             Debug.LogError($"[InterFontSetup] TMP failed for [{sourceFont.name}] — enable Include Font Data on the TTF import.");
