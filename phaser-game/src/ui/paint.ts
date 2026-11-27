@@ -139,7 +139,7 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
     const side = Math.min(W - 2 * b, H - CARD_STRIP);
-    if (locked) ctx.filter = 'grayscale(1) brightness(0.55)';
+    if (locked) ctx.filter = 'grayscale(1) brightness(0.75)';
     drawTinted(ctx, portraitSource(scene, id), (W - side) / 2, H - CARD_STRIP - side, side);
     ctx.filter = 'none';
     ctx.fillStyle = 'rgba(14,26,61,0.88)';
