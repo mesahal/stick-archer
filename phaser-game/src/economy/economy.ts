@@ -1,3 +1,4 @@
+import { ECONOMY } from '../config';
 import { makeRng } from '../util/math';
 import {
   ACHIEVEMENTS,
@@ -83,6 +84,8 @@ export interface EcoProfile {
   activeMatchId: string | null;
   localUid: string;
   eco: EcoState;
+  lastHourlyClaim: number; // epoch ms, 0 = never
+  last12hClaim: number;
 }
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; reason: string };
@@ -108,6 +111,8 @@ export interface MatchReward {
   capped: boolean;
   completed: string[];
   newTour: number | null;
+  /** Offline: the report is queued and pays on reconnect. */
+  queued?: boolean;
 }
 
 export interface ChestContents {
@@ -259,6 +264,23 @@ export class Economy {
     this.e.tour = i;
     this.commit();
     return { ok: true };
+  }
+
+  // ── timed chests (hourly / 12 h) ────────────────────────────────────────
+  claimTimedChest(kind: 'hourly' | 'twelve'): Result<{ coins: number; gems: number }> {
+    const p = this.prof;
+    const now = this.now();
+    const last = kind === 'hourly' ? p.lastHourlyClaim : p.last12hClaim;
+    const cd = kind === 'hourly' ? ECONOMY.hourlyCooldownMs : ECONOMY.twelveCooldownMs;
+    if (last + cd > now) return { ok: false, reason: 'Not ready yet' };
+    const coins = kind === 'hourly' ? ECONOMY.hourlyCoins : ECONOMY.twelveCoins;
+    const gems = kind === 'hourly' ? 0 : ECONOMY.twelveGems;
+    p.coins += coins;
+    p.gems += gems;
+    if (kind === 'hourly') p.lastHourlyClaim = now;
+    else p.last12hClaim = now;
+    this.commit();
+    return { ok: true, coins, gems };
   }
 
   get tourIndex() {

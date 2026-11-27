@@ -9,6 +9,7 @@ function setup(seed = 7) {
   const prof: EcoProfile = {
     coins: 0, gems: 0, level: 1, xp: 0, totalXp: 0, wins: 0, losses: 0, character: 'adventurer',
     rewardedMatchIds: [], activeMatchId: null, localUid: 'u1', eco: defaultEco(),
+    lastHourlyClaim: 0, last12hClaim: 0,
   };
   const eco = new Economy(() => prof, () => {}, () => t, makeRng(seed));
   return { prof, eco, advance: (ms: number) => (t += ms) };
@@ -205,5 +206,17 @@ describe('daily deals, challenges and achievements', () => {
     expect(eco.claimAchievement('win1')).toMatchObject({ ok: true, gems: 5 });
     expect(eco.claimAchievement('win1').ok).toBe(false);
     expect(prof.gems).toBe(5);
+  });
+});
+
+describe('timed chests', () => {
+  it('pay once per cooldown on the engine clock', () => {
+    const { prof, eco, advance } = setup();
+    expect(eco.claimTimedChest('hourly')).toEqual({ ok: true, coins: 100, gems: 0 });
+    expect(prof.coins).toBe(100);
+    expect(eco.claimTimedChest('hourly').ok).toBe(false);
+    expect(eco.claimTimedChest('twelve')).toEqual({ ok: true, coins: 600, gems: 5 });
+    advance(60 * 60 * 1000);
+    expect(eco.claimTimedChest('hourly').ok).toBe(true);
   });
 });

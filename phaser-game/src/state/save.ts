@@ -160,20 +160,6 @@ export function chestRemainingMs(kind: ChestKind, now = nowMs()): number {
 export const canClaim = (kind: ChestKind) => chestRemainingMs(kind) === 0;
 export const hasClaimableChest = () => canClaim('hourly') || canClaim('twelve');
 
-export function claimChest(kind: ChestKind): boolean {
-  if (!canClaim(kind)) return false;
-  if (kind === 'hourly') {
-    profile.coins += ECONOMY.hourlyCoins;
-    profile.lastHourlyClaim = nowMs();
-  } else {
-    profile.coins += ECONOMY.twelveCoins;
-    profile.gems += ECONOMY.twelveGems;
-    profile.last12hClaim = nowMs();
-  }
-  commitProfile();
-  return true;
-}
-
 export function resetProgress() {
   Object.assign(profile, DEFAULT_PROFILE, {
     eco: defaultEco(),

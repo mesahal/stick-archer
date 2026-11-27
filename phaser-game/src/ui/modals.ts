@@ -2,11 +2,11 @@ import Phaser from 'phaser';
 import { ECONOMY } from '../config';
 import { account, AccountState } from '../account/account';
 import { applyVolumes, Sfx } from '../audio/sfx';
+import { economy } from '../economy';
 import {
   canClaim,
   ChestKind,
   chestRemainingMs,
-  claimChest,
   commitSettings,
   formatCountdown,
   profile,
@@ -161,7 +161,7 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
     const timer = scene.add.text(x, y + 158, '', bodyText(16, 'rgba(255,255,255,0.55)')).setOrigin(0.5);
     c.add(timer);
     const btn: Button = makeButton(scene, x, y + 106, 248, 70, 'CLAIM', () => {
-      if (!claimChest(kind)) return;
+      if (!economy.claimTimedChest(kind).ok) return;
       Sfx.coins();
       Sfx.vibrate(40);
       const burst = scene.add.image(x, y - 40, 'sparkle').setDisplaySize(60, 60);

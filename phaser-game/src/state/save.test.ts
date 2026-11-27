@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ECONOMY } from '../config';
-import { canClaim, claimChest, profile, xpToAdvance } from './save';
+import { profile, xpToAdvance } from './save';
 
 describe('economy (Unity ProfileManager rules)', () => {
   beforeEach(() => {
@@ -12,12 +11,4 @@ describe('economy (Unity ProfileManager rules)', () => {
     expect(xpToAdvance(3)).toBe(200);
   });
 
-  it('chests pay out once per cooldown', () => {
-    expect(claimChest('hourly')).toBe(true);
-    expect(profile.coins).toBe(ECONOMY.hourlyCoins);
-    expect(canClaim('hourly')).toBe(false);
-    expect(claimChest('hourly')).toBe(false);
-    expect(claimChest('twelve')).toBe(true);
-    expect(profile.gems).toBe(ECONOMY.twelveGems);
-  });
 });
