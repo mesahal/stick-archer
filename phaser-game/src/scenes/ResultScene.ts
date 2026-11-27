@@ -5,7 +5,8 @@ import type { MatchResultInfo, MatchView } from '../net/match';
 import { economy, MatchReward } from '../economy';
 import { CHESTS, TOURS } from '../economy/data';
 import { formatNumber, profile, recordAbandon, xpToAdvance } from '../state/save';
-import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
+import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL } from '../ui/theme';
+import { addPanel } from '../ui/paint';
 import { archerAvatar, Button, makeButton, currencyBar, toast } from '../ui/widgets';
 import type { GameSceneData, MatchResult } from './GameScene';
 
@@ -41,10 +42,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     if (why) this.add.text(GAME_W / 2, 282, why, bodyText(26, CSS.secondary, 800)).setOrigin(0.5);
 
     // Score card
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.3).fillRoundedRect(GAME_W / 2 - 380, 320 + 8, 760, 220, 32);
-    g.fillStyle(COLORS.ink, 0.9).fillRoundedRect(GAME_W / 2 - 380, 320, 760, 220, 32);
-    g.lineStyle(4, r.won ? COLORS.gold : COLORS.danger, 0.7).strokeRoundedRect(GAME_W / 2 - 380, 320, 760, 220, 32);
+    addPanel(this, GAME_W / 2, 430, 760, 220, { ...PANEL, borderColor: r.won ? '#ffd933' : '#ff7070' });
     const side = (x: number, char: keyof typeof CHARACTERS, name: string, color: number) => {
       this.add.circle(x, 400, 62, color);
       archerAvatar(this, x, 400, char, 110);
@@ -97,9 +95,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
 
   private rewardsStrip(rewards: MatchReward | null) {
     const strip = this.add.container(GAME_W / 2, 680).setAlpha(this.r.won ? 1 : 0.8);
-    const sg = this.add.graphics();
-    sg.fillStyle(COLORS.ink, 0.85).fillRoundedRect(-330, -50, 660, 100, 50);
-    strip.add(sg);
+    strip.add(addPanel(this, 0, 0, 660, 100, { ...INSET, radius: 50 }));
     if (!rewards) {
       strip.add(this.add.text(0, -2, 'No rewards', gameLabel(40, CSS.tertiary)).setOrigin(0.5));
     } else {
