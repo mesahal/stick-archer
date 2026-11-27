@@ -5,7 +5,7 @@ import { economy } from '../economy';
 import { profile } from '../state/save';
 import { openAccount, openSettings } from './modals';
 import { COLORS, CSS, gameLabel, ROYAL } from './theme';
-import { archerAvatar, currencyBar, makeIconButton, showQueuedToast } from './widgets';
+import { archerAvatar, currencyBar, makeIconButton, showQueuedToast, toast } from './widgets';
 
 export type Tab = 'Menu' | 'Archers' | 'Shop' | 'Goals';
 
@@ -78,6 +78,9 @@ export function buildShell(scene: Phaser.Scene, active: Tab) {
     });
   });
   showQueuedToast(scene);
+  // A server refusal of a predicted action (rolled back already) — say why.
+  const offNotice = economy.onNotice((msg) => toast(scene, msg, CSS.danger));
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offNotice);
 }
 
 export function goTo(scene: Phaser.Scene, key: string, data?: object) {

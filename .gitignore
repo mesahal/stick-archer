@@ -22,3 +22,7 @@ _downloads/
 
 # Brainstorming visual-companion sessions
 .superpowers/
+
+# Local tool caches and emulator logs
+.vite/
+*-debug.log

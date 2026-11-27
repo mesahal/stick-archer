@@ -1,5 +1,5 @@
 import { CharacterId, Difficulty, ECONOMY } from '../config';
-import { defaultEco, EcoState, migrateEco } from '../economy/economy';
+import { defaultEco, EcoState, MatchEvent, migrateEco } from '../economy/economy';
 import { STARTING } from '../economy/snapshot';
 
 /**
@@ -30,6 +30,8 @@ export interface Profile {
   displayName: string;
   /** Roster, chests, deals, challenges, achievements (src/economy). */
   eco: EcoState;
+  /** Offline match reports waiting for the server (max 20). */
+  pendingMatches: MatchEvent[];
 }
 
 export interface Settings {
@@ -72,6 +74,7 @@ const DEFAULT_PROFILE: Profile = {
   localUid: '',
   displayName: '',
   eco: defaultEco(),
+  pendingMatches: [],
 };
 
 const DEFAULT_SETTINGS: Settings = { sfx: 1, music: 0.4, vibration: true, muted: false, aimAssist: true };
@@ -164,6 +167,7 @@ export const hasClaimableChest = () => canClaim('hourly') || canClaim('twelve');
 export function resetProgress() {
   Object.assign(profile, DEFAULT_PROFILE, {
     eco: defaultEco(),
+    pendingMatches: [],
     character: 'adventurer',
     difficulty: profile.difficulty,
     localUid: profile.localUid,
@@ -174,7 +178,7 @@ export function resetProgress() {
 
 /** Back to a brand-new player (sign out / account deleted): new id and name too (A2, A5). */
 export function resetToFreshGuest() {
-  Object.assign(profile, DEFAULT_PROFILE, { rewardedMatchIds: [], eco: defaultEco() });
+  Object.assign(profile, DEFAULT_PROFILE, { rewardedMatchIds: [], eco: defaultEco(), pendingMatches: [] });
   ensureIdentity();
   commitProfile();
 }

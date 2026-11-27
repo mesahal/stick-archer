@@ -1,6 +1,7 @@
 import { commitProfile, nowMs, profile } from '../state/save';
-import { Economy, EcoProfile } from './economy';
+import type { EcoProfile, MatchEvent } from './economy';
+import { EconomyFacade } from './remote';
 
-/** The game's economy, on the local save (server version later — docs/ECONOMY.md §13). */
-export const economy = new Economy(() => profile as unknown as EcoProfile, commitProfile, nowMs);
+/** The game's economy: local, or server-backed once signed in (account.ts calls setRemote). */
+export const economy = new EconomyFacade(() => profile as unknown as EcoProfile & { pendingMatches: MatchEvent[] }, commitProfile, nowMs);
 export type { ChestContents, MatchEvent, MatchReward } from './economy';

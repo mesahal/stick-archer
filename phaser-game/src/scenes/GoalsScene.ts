@@ -85,10 +85,12 @@ export class GoalsScene extends Phaser.Scene {
       }, { skin: 'lime', size: 30 });
     } else if (!weekly && !profile.eco.daily.rerolled) {
       makeButton(this, x + w - 240, y + h / 2, 200, 70, 'SWAP', () => {
-        const r = economy.rerollChallenge(c.id);
-        if (!r.ok) return toast(this, r.reason, CSS.danger);
-        Sfx.click();
-        this.scene.restart();
+        void economy.rerollChallenge(c.id).then((r) => {
+          if (!this.sys.isActive()) return;
+          if (!r.ok) return toast(this, r.reason, CSS.danger);
+          Sfx.click();
+          this.scene.restart();
+        });
       }, { skin: 'primary', size: 26, icon: 'retry' });
     }
   }

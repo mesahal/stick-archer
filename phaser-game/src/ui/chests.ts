@@ -15,6 +15,9 @@ export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: Ches
   return img;
 }
 
+/** A chest open waiting on the server — a second tap mustn't send another. */
+let opening = false;
+
 /** Tapping a chest slot: start it, show the timer + skip, or open it. */
 export function onChestSlot(scene: Phaser.Scene, i: number, refresh: () => void) {
   const state = economy.chestState(i);
@@ -23,9 +26,15 @@ export function onChestSlot(scene: Phaser.Scene, i: number, refresh: () => void)
     return;
   }
   if (state === 'ready') {
+    if (opening) return;
+    opening = true;
     const tier = profile.eco.chests[i]!.tier; // read before opening empties the slot
-    const r = economy.openChest(i);
-    if (r.ok) showChestReveal(scene, tier, r.contents, refresh);
+    void economy.openChest(i).then((r) => {
+      opening = false;
+      if (!scene.sys.isActive()) return;
+      if (r.ok) showChestReveal(scene, tier, r.contents, refresh);
+      else toast(scene, r.reason, CSS.danger);
+    });
     return;
   }
   if (state === 'waiting') {
@@ -68,11 +77,16 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
   const cost = economy.skipCost(i);
   c.add(
     makeButton(scene, -170, 200, 400, 96, `OPEN NOW  ${cost}`, () => {
-      const r = economy.skipChest(i);
-      if (!r.ok) return toast(scene, r.reason, CSS.danger);
-      revealing = true;
-      m.close();
-      showChestReveal(scene, slot.tier, r.contents, refresh);
+      if (opening) return;
+      opening = true;
+      void economy.skipChest(i).then((r) => {
+        opening = false;
+        if (!scene.sys.isActive()) return;
+        if (!r.ok) return toast(scene, r.reason, CSS.danger);
+        revealing = true;
+        m.close();
+        showChestReveal(scene, slot.tier, r.contents, refresh);
+      });
     }, { skin: 'lime', size: 32, icon: 'gem' }),
   );
   c.add(makeButton(scene, 230, 200, 300, 96, 'ODDS', () => showOdds(scene), { skin: 'primary', size: 32 }));

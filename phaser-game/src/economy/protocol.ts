@@ -1,3 +1,4 @@
+import { MATCH } from '../config';
 import { ARCHER_IDS, ArcherId, CHEST_SLOTS, TOURS } from './data';
 import { Economy, EcoProfile, MatchEvent } from './economy';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
@@ -17,7 +18,7 @@ export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'r
 
 export class ArgError extends Error {}
 
-const MAX_SCORE = 5;
+const MAX_SCORE = MATCH.scoreToWin;
 const rec = (a: unknown) => (a && typeof a === 'object' ? (a as Record<string, unknown>) : {});
 const int = (v: unknown, lo: number, hi: number, name: string) => {
   if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new ArgError(`bad ${name}`);

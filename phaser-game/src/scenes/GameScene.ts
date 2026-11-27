@@ -873,7 +873,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       won: r.won,
       draw: r.draw,
       reason: r.reason,
-      matchId: r.matchId,
+      matchId: r.matchId ?? (this.mode === 'online' ? undefined : crypto.randomUUID()),
       scores: [r.seatScores[this.mySeat], r.seatScores[this.oppSeat]],
       character: this.me.character,
       opponent: { ...this.opponent, character: this.archers[this.oppSeat].character },

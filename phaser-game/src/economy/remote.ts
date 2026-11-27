@@ -1,0 +1,179 @@
+import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
+import type { ArcherId } from './data';
+import type { EcoRequest, EcoResponse } from './protocol';
+import { applySnapshot } from './snapshot';
+
+export const OFFLINE = 'No connection';
+const TIMEOUT_MS = 8_000;
+const MAX_QUEUE = 20;
+/** While offline, actions try to reconnect at most this often. */
+const RETRY_MS = 5_000;
+
+export interface EcoTransport {
+  call(req: EcoRequest): Promise<EcoResponse>;
+}
+
+type Prof = EcoProfile & { pendingMatches: MatchEvent[] };
+const NO_REWARD: MatchReward = { coins: 0, xp: 0, gems: 0, levelsGained: 0, levelUpCoins: 0, chest: null, chestSlotsFull: false, capped: false, completed: [], newTour: null };
+
+/**
+ * The game's economy API (docs/superpowers/specs/2026-11-28-server-economy-design.md §4).
+ * No remote → the local engine, exactly as before. With a remote → deterministic actions are
+ * predicted locally and confirmed by the server; random ones wait for it; offline matches queue.
+ */
+export class EconomyFacade {
+  private remote: EcoTransport | null = null;
+  private uid: string | null = null;
+  private down = false;
+  /** Highest server version applied; older answers that arrive late are ignored. */
+  private version = -1;
+  private lastRetry = -Infinity;
+  private notices = new Set<(msg: string) => void>();
+  private readonly engine: Economy;
+
+  constructor(private readonly p: () => Prof, private readonly commit: () => void, now: () => number) {
+    // Daily rotations are seeded by player id: use the server uid when signed in so both sides agree.
+    const view = () => (this.uid ? new Proxy(this.p(), { get: (t, k) => (k === 'localUid' ? this.uid : Reflect.get(t, k)) }) : this.p());
+    this.engine = new Economy(view as () => EcoProfile, commit, now);
+  }
+
+  get serverMode() {
+    return this.remote !== null;
+  }
+
+  setRemote(t: EcoTransport | null, uid: string | null) {
+    this.remote = t;
+    this.uid = t ? uid : null;
+    this.down = false;
+    this.version = -1;
+  }
+
+  onNotice(fn: (msg: string) => void) {
+    this.notices.add(fn);
+    return () => this.notices.delete(fn);
+  }
+
+  async load() {
+    if (!this.remote) return;
+    const r = await this.send({ action: 'load' });
+    if (r) await this.flushQueue();
+  }
+
+  async flushQueue() {
+    const q = this.p().pendingMatches;
+    if (!this.remote || !q.length) return;
+    const r = await this.send({ action: 'reportMatches', args: { events: q.slice(0, MAX_QUEUE) } });
+    if (r) {
+      this.p().pendingMatches = q.slice(MAX_QUEUE);
+      this.commit();
+    }
+  }
+
+  // ── reads ───────────────────────────────────────────────────────────────
+  archer(id: ArcherId) { return this.engine.archer(id); }
+  nextCardGoal(id: ArcherId) { return this.engine.nextCardGoal(id); }
+  upgradeCost(id: ArcherId) { return this.engine.upgradeCost(id); }
+  canUpgrade(id: ArcherId) { return this.engine.canUpgrade(id); }
+  unlockedTours(level?: number) { return this.engine.unlockedTours(level); }
+  get tourIndex() { return this.engine.tourIndex; }
+  get tour() { return this.engine.tour; }
+  chestRemainingMs(i: number) { return this.engine.chestRemainingMs(i); }
+  chestState(i: number) { return this.engine.chestState(i); }
+  skipCost(i: number) { return this.engine.skipCost(i); }
+  ensureDaily() { this.engine.ensureDaily(); }
+  gemDeal() { return this.engine.gemDeal(); }
+  challengeDef(id: string) { return this.engine.challengeDef(id); }
+  achievementValue(...a: Parameters<Economy['achievementValue']>) { return this.engine.achievementValue(...a); }
+  pendingCounts(linked?: boolean) { return this.engine.pendingCounts(linked); }
+
+  // ── deterministic actions: predict, then confirm ────────────────────────
+  selectArcher(id: ArcherId) { return this.det(() => this.engine.selectArcher(id), { action: 'selectArcher', args: { id } }); }
+  selectTour(i: number) { return this.det(() => this.engine.selectTour(i), { action: 'selectTour', args: { i } }); }
+  unlock(id: ArcherId, route: 'coins' | 'gems' | 'cards') { return this.det(() => this.engine.unlock(id, route), { action: 'unlock', args: { id, route } }); }
+  upgrade(id: ArcherId) { return this.det(() => this.engine.upgrade(id), { action: 'upgrade', args: { id } }); }
+  claimTimedChest(kind: 'hourly' | 'twelve') { return this.det(() => this.engine.claimTimedChest(kind), { action: 'claimTimedChest', args: { kind } }); }
+  startChest(i: number) { return this.det(() => this.engine.startChest(i), { action: 'startChest', args: { i } }); }
+  buyCoinBundle() { return this.det(() => this.engine.buyCoinBundle(), { action: 'buyCoinBundle' }); }
+  buyPickCards(id: ArcherId) { return this.det(() => this.engine.buyPickCards(id), { action: 'buyPickCards', args: { id } }); }
+  buyGemCards() { return this.det(() => this.engine.buyGemCards(), { action: 'buyGemCards' }); }
+  refreshDeals() { return this.det(() => this.engine.refreshDeals(), { action: 'refreshDeals' }); }
+  claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
+  claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }
+
+  // ── random actions: the server decides ──────────────────────────────────
+  async reportMatch(ev: MatchEvent): Promise<MatchReward> {
+    if (!this.remote) return this.engine.reportMatch(ev);
+    const r = await this.send({ action: 'reportMatch', args: ev });
+    if (r) return r as MatchReward;
+    const p = this.p();
+    if (ev.matchId && !p.pendingMatches.some((m) => m.matchId === ev.matchId)) {
+      p.pendingMatches = [...p.pendingMatches, ev].slice(-MAX_QUEUE);
+      this.commit();
+    }
+    return { ...NO_REWARD, queued: true };
+  }
+  openChest(i: number) { return this.rnd(() => this.engine.openChest(i), { action: 'openChest', args: { i } }); }
+  skipChest(i: number) { return this.rnd(() => this.engine.skipChest(i), { action: 'skipChest', args: { i } }); }
+  rerollChallenge(id: string) { return this.rnd(() => this.engine.rerollChallenge(id), { action: 'rerollChallenge', args: { id } }); }
+
+  // ── internals ───────────────────────────────────────────────────────────
+  private det<T extends Result>(local: () => T, req: EcoRequest): T {
+    if (!this.remote) return local();
+    if (this.down) return this.offline<T>();
+    const predicted = local();
+    if (predicted.ok) {
+      void this.send(req).then((r) => {
+        const res = r as Result | null;
+        if (res && !res.ok) this.notify(res.reason);
+      });
+    }
+    return predicted;
+  }
+
+  private async rnd<T extends Result>(local: () => T, req: EcoRequest): Promise<T> {
+    if (!this.remote) return local();
+    if (this.down) return this.offline<T>();
+    const r = await this.send(req);
+    return (r ?? { ok: false, reason: OFFLINE }) as T;
+  }
+
+  /** Refuses while offline and, at most every RETRY_MS, tries to reconnect in the background. */
+  private offline<T>(): T {
+    const now = Date.now();
+    if (now - this.lastRetry >= RETRY_MS) {
+      this.lastRetry = now;
+      void this.load();
+    }
+    return { ok: false, reason: OFFLINE } as T;
+  }
+
+  /** Calls the server and applies its state. null = no connection (state untouched). */
+  private async send(req: EcoRequest): Promise<unknown | null> {
+    const t = this.remote;
+    if (!t) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const res = await Promise.race([
+        t.call(req),
+        new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))),
+      ]);
+      if (this.remote !== t) return null; // signed out meanwhile
+      this.down = false;
+      if (res.state.version >= this.version) {
+        this.version = res.state.version;
+        applySnapshot(this.p(), res.state);
+        this.commit();
+      }
+      return res.result;
+    } catch {
+      if (this.remote === t) this.down = true;
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private notify(msg: string) {
+    this.notices.forEach((fn) => fn(msg));
+  }
+}
