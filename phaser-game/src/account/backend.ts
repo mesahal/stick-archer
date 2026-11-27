@@ -1,6 +1,6 @@
 import type { ArcherId } from '../economy/data';
 import type { EcoTransport } from '../economy/remote';
-import type { Invite } from '../economy/social';
+import type { Invite, SocialDoc } from '../economy/social';
 import type { CloudProfile } from './merge';
 
 export interface AccountUser {
@@ -54,6 +54,8 @@ export interface AccountBackend {
   readPresence(uids: string[]): Promise<Record<string, Presence>>;
   /** Open challenges sent to me, live. Returns an unsubscribe function. */
   watchInvites(uid: string, fn: (invites: (Invite & { id: string })[]) => void): () => void;
+  /** My social doc, live. */
+  watchSocial(uid: string, fn: (d: SocialDoc | null) => void): () => void;
   /** One invite, live (the challenger waits on it). */
   watchInvite(id: string, fn: (inv: Invite | null) => void): () => void;
 }

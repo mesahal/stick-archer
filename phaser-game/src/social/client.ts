@@ -24,6 +24,8 @@ export interface SocialDeps {
     setPresence(p: { name: string; state: PresenceState }): Promise<void>;
     readPresence(uids: string[]): Promise<Record<string, Presence>>;
     watchInvites(fn: (invites: LiveInvite[]) => void): () => void;
+    /** My social doc, live (requests and gifts arrive while the app is open). */
+    watchSocial(fn: (d: SocialDoc | null) => void): () => void;
   };
 }
 
@@ -36,6 +38,7 @@ export class SocialClient {
   private state: PresenceState = 'online';
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private offInvites: (() => void) | null = null;
+  private offSocial: (() => void) | null = null;
   private seenInvites = new Set<string>();
   private changeFns = new Set<() => void>();
   private inviteFns = new Set<(inv: LiveInvite) => void>();
@@ -53,6 +56,7 @@ export class SocialClient {
       this.beat();
       this.heartbeat = setInterval(() => this.beat(), HEARTBEAT_MS);
       this.offInvites = this.deps.account.watchInvites((list) => this.onInvites(list));
+      this.offSocial = this.deps.account.watchSocial((d) => d && this.onSocial(d));
     });
   }
 
@@ -61,6 +65,8 @@ export class SocialClient {
     this.heartbeat = null;
     this.offInvites?.();
     this.offInvites = null;
+    this.offSocial?.();
+    this.offSocial = null;
     this.view = null;
     this.presence = {};
     this.seenInvites.clear();
@@ -83,6 +89,18 @@ export class SocialClient {
 
   private changed() {
     this.changeFns.forEach((fn) => fn());
+  }
+
+  /** A live update of my social doc; reads presence for anyone new on it. */
+  private onSocial(d: SocialDoc) {
+    this.view = d;
+    this.changed();
+    const fresh = [...Object.keys(d.friends), ...Object.keys(d.requestsIn), ...d.inbox.map((g) => g.from)].filter((u) => !this.presence[u]);
+    if (!fresh.length) return;
+    void this.deps.account.readPresence([...new Set(fresh)]).then((p) => {
+      this.presence = { ...this.presence, ...p };
+      this.changed();
+    });
   }
 
   /** Each open, unexpired invite is announced once. */

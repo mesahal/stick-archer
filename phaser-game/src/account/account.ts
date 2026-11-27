@@ -1,6 +1,6 @@
 import { economy } from '../economy';
 import { commitProfile, onProfileChanged, profile, resetToFreshGuest, setClockOffset } from '../state/save';
-import type { Invite } from '../economy/social';
+import type { Invite, SocialDoc } from '../economy/social';
 import type { AccountBackend, AccountUser, LinkResult, Presence } from './backend';
 import { applyCloud, CloudProfile, isPlausible, merge3, toCloud } from './merge';
 
@@ -159,6 +159,11 @@ export class Account {
   watchInvites(fn: (invites: (Invite & { id: string })[]) => void): () => void {
     if (!this.backend || !this.state.uid) return () => {};
     return this.backend.watchInvites(this.state.uid, fn);
+  }
+
+  watchSocial(fn: (d: SocialDoc | null) => void): () => void {
+    if (!this.backend || !this.state.uid) return () => {};
+    return this.backend.watchSocial(this.state.uid, fn);
   }
 
   watchInvite(id: string, fn: (inv: Invite | null) => void): () => void {

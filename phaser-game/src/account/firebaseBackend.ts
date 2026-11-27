@@ -13,7 +13,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
-import type { Invite } from '../economy/social';
+import type { Invite, SocialDoc } from '../economy/social';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import type { EcoRequest, EcoResponse } from '../economy/protocol';
 import type { AccountBackend, LinkResult, Presence } from './backend';
@@ -140,6 +140,10 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
     watchInvites(uid, fn) {
       const q = query(collection(db, 'invites'), where('to', '==', uid), where('status', '==', 'open'));
       return onSnapshot(q, (snap) => fn(snap.docs.map((d) => ({ ...(d.data() as Invite), id: d.id }))), () => fn([]));
+    },
+
+    watchSocial(uid, fn) {
+      return onSnapshot(doc(db, 'social', uid), (s) => fn(s.exists() ? (s.data() as SocialDoc) : null), () => fn(null));
     },
 
     watchInvite(id, fn) {

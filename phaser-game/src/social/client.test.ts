@@ -8,6 +8,7 @@ function setup(answers: Record<string, unknown> = {}) {
   const calls: string[] = [];
   let signIn: (s: { uid: string | null }) => void = () => {};
   let invites: (list: LiveInvite[]) => void = () => {};
+  let socialDoc: (d: SocialDoc | null) => void = () => {};
   const presenceWrites: string[] = [];
   const deps: SocialDeps = {
     call: async (action) => {
@@ -28,11 +29,15 @@ function setup(answers: Record<string, unknown> = {}) {
         invites = fn;
         return () => {};
       },
+      watchSocial: (fn) => {
+        socialDoc = fn;
+        return () => {};
+      },
     },
   };
   const client = new SocialClient(deps);
   client.start();
-  return { client, calls, signIn: (uid: string | null) => signIn({ uid }), invites: (l: LiveInvite[]) => invites(l), presenceWrites };
+  return { client, calls, signIn: (uid: string | null) => signIn({ uid }), invites: (l: LiveInvite[]) => invites(l), pushSocial: (d: SocialDoc | null) => socialDoc(d), presenceWrites };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -82,5 +87,18 @@ describe('social client', () => {
     s.signIn(null);
     expect(s.client.view).toBeNull();
     expect(s.client.pendingCount()).toBe(0);
+  });
+
+  it('a new request arrives live: the view, badge and presence update without a refresh', async () => {
+    const s = setup({ social: { ok: true, social: doc({}) } });
+    s.signIn('me');
+    await tick();
+    let changes = 0;
+    s.client.onChange(() => changes++);
+    s.pushSocial(doc({ requestsIn: { newbie: { at: 0 } } }));
+    await tick();
+    expect(s.client.pendingCount()).toBe(1);
+    expect(s.client.presence.newbie?.name).toBe('newbie');
+    expect(changes).toBeGreaterThan(0);
   });
 });

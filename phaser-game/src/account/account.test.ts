@@ -63,6 +63,9 @@ class FakeBackend implements AccountBackend {
   watchInvite() {
     return () => {};
   }
+  watchSocial() {
+    return () => {};
+  }
   ecoTransport() {
     return {
       call: async (req: EcoRequest): Promise<EcoResponse> => {
