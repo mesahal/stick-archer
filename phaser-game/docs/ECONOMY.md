@@ -1,10 +1,11 @@
 # Stick Archer economy — Phaser build
 
-> **Status: approved 2026-11-27; a local version is built** (`src/economy/`, status in
-> `Documentation/PROJECT_DOCUMENTATION.md` §3). Built locally: roster of 7 (5 with placeholder art),
-> power stats, the first 4 tours, chests, daily deals, challenges, achievements, match rewards.
-> Not built: server authority and Remote Config (§13–14; the tables are constants in
-> `src/economy/data.ts` for now), tours 5–8, friends and private duels (§10), IAP and ads (§11).
+> **Status: approved 2026-11-27; built** (`src/economy/`, status in
+> `Documentation/PROJECT_DOCUMENTATION.md` §3): roster of 7 (5 with placeholder art), power stats,
+> the first 4 tours, chests, daily deals, challenges, achievements, match rewards, server authority
+> through the `eco` Cloud Function (§13, emulator-verified, not deployed), anti-cheat, friends,
+> private duels and gifts (§10). Not built: Remote Config (§14.2; the tables are constants in
+> `src/economy/data.ts`), tours 5–8, IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
@@ -389,6 +390,17 @@ season pass are recorded in Appendix A as a starting point.
 - **Abuse limits:** private duels never pay coins, chests or normal challenge progress; gifts are
   capped on both ends; friend requests are rate-limited (20/day).
 
+**Built 2026-11-28** (signed in only; spec `docs/superpowers/specs/2026-11-28-friends-design.md`):
+FRIENDS is the 5th bottom tab (friends list with online / in a match / offline, CHALLENGE, GIFT;
+REQUESTS with your code, ADD BY CODE and recent opponents; GIFTS inbox with COLLECT ALL). The
+friend code is shown there rather than on the Account screen. Challenges pop up on any menu screen
+for 60 s and are declined automatically during a match. A friendly duel runs in a private room
+keyed by the invite (no bot fallback; 30 s to join), goes through the same anti-cheat as online
+duels and counts toward the 40/day cap — past the cap it pays **no XP** either. Friend
+challenges ("Play a friend", "Send 3 gifts") are only rolled for players with accounts; the
+achievements "Add 5 friends" and "Win 10 friendly duels" are added. Presence is a Firestore
+heartbeat (every 60 s; offline after 150 s), not the Realtime Database.
+
 ---
 
 ## 11. Monetization
@@ -521,8 +533,10 @@ instead of one function per row: `load`, `selectArcher`, `selectTour`, `unlock`,
 `claimTimedChest`, `startChest`, `openChest`, `skipChest`, `buyCoinBundle`, `buyPickCards`,
 `buyGemCards`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
 `reportMatch`, `reportMatches` (offline queue, max 20), `startMatch` (match ticket / online
-registration), `issueLoadout` (signed loadout, §13.4), plus `transferOut` / `transferIn` for the
-Google-conflict "keep this device" choice. Online duels: both players register the match id;
+registration), `issueLoadout` (signed loadout, §13.4), the social actions (`social`,
+`friendRequest`, `respondFriend`, `removeFriend`, `sendGift`, `claimGifts`, `invite`,
+`respondInvite`, `cancelInvite` — `src/economy/socialServer.ts`), plus `transferOut` /
+`transferIn` for the Google-conflict "keep this device" choice. Online duels: both players register the match id;
 a loss pays at once, a win waits for the opponent's report and pays when they agree (one winner,
 mirrored scores) or after 5 min of silence (a forfeit leaver never reports); two claimed wins pay
 both as a loss. Held wins live in `economy/{uid}.pendingWins` and settle on the player's next call. The action list and argument checks are in
@@ -575,10 +589,10 @@ call per player per day:
 | `transfers/{ticket}` (built) | from uid, expiresAt (5 min) | server |
 | `matches/{matchId}` (built) | players, join times, each player's report | server |
 | `profiles/{uid}/purchases/{token}` | SKU, gems, status | server |
-| `friends/{uid}/list/{friendUid}` | status, since | server |
-| `gifts/{uid}/inbox/{id}` | from, amount, expiresAt | server |
-| `invites/{id}` | from, to, expiresAt, roomName | server |
-| Presence | online / in match | Realtime Database (cheap presence with disconnect detection) |
+| `social/{uid}` (built) | code, friends, requests in/out, daily request/gift/collect counters, gift inbox, open challenge | server; owner reads |
+| `codes/{code}` (built) | uid | server only |
+| `invites/{id}` (built) | from, fromName, to, room, expiresAt (60 s), status | server; its two players read |
+| `presence/{uid}` (built) | name, state (online / match), at — by the player; level, archer, power — by the server | any signed-in player reads |
 
 ### 14.2 Remote Config keys (defaults are the numbers in this document)
 

@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (103 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), networking, match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (127 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking, match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -37,7 +37,7 @@ Needs the Firebase CLI and **Java 21+** (`JAVA_HOME` pointing at it).
 
 ```bash
 npm --prefix functions install                 # once, from the repo root
-npm --prefix functions run test:emulator       # 12 tests against Auth + Firestore + Functions emulators (one waits 21 s)
+npm --prefix functions run test:emulator       # 14 tests against Auth + Firestore + Functions emulators (one waits 21 s)
 npm --prefix functions run build && firebase emulators:start --only auth,firestore,functions --project demo-stick-archer
 npm --prefix phaser-game run dev:emulator      # second terminal; the game signs in as a guest on the emulator
 ```
@@ -80,8 +80,9 @@ src/
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
-  scenes/              Boot · Menu (HOME) · Archers · Shop · Goals · Matchmaking · Game · Result
-  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts)
+  scenes/              Boot · Menu (HOME) · Archers · Shop · Goals · Friends · Matchmaking · Game · Result
+  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites)
+  social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
   ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/reveal/odds
@@ -100,5 +101,5 @@ World units are metres, y up, with the camera 11 units tall (kept from the Unity
 
 The Photon adapter (needs the App ID), a run against a real Firebase project (the server economy
 is verified on the emulators only), Android/iOS packaging (Capacitor; Google sign-in there needs
-the native plugin), gem purchases/ads, friends and private duels, tours 5–8, and art for 5 archers.
+the native plugin), gem purchases/ads, tours 5–8, and art for 5 archers.
 Not yet tested on a real phone.

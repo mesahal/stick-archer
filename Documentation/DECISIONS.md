@@ -13,6 +13,26 @@
 
 ---
 
+## Friends: Firestore presence, FRIENDS tab, no XP past the cap
+
+**Date:** 2026-11-28. Owner decisions (scope "all of ECONOMY.md §10"; FRIENDS as a 5th tab).
+
+- **Presence is a Firestore heartbeat** (60 s; offline after 150 s), not the Realtime Database
+  that ECONOMY.md §14.1 named: one database, the emulator already runs it, and online /
+  in a match / offline is all the list shows. The server writes level/archer/power into it so a
+  modified client can't show a fake level.
+- **All social writes go through the `eco` function** — gifts pay coins and progress goals, so
+  the server must decide them; players only read their own `social` doc and their invites.
+- **Friendly duels pay no XP past the 40/day cap** (normal matches still give XP there): XP gives
+  level-up coins and gems, so two friends must not be able to farm it.
+- **Friend challenges are rolled only with accounts** — local-mode players can't have friends.
+- A friendly duel keeps `mode: 'online'` in the game scenes (networking, rematch) with a
+  `friendly` flag; only the economy report uses mode `friend`.
+
+Spec: `docs/superpowers/specs/2026-11-28-friends-design.md`.
+
+---
+
 ## Anti-cheat: bounded farming, offline pays nothing
 
 **Date:** 2026-11-28. Owner decisions.

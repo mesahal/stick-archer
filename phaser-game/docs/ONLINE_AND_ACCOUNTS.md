@@ -57,6 +57,14 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
 **Required by Google Play:** in-app **Delete account** (Settings) that removes the cloud save and
 the login, plus a web page with the same option.
 
+**Friends and friendly duels** (built 2026-11-28, signed in only — [ECONOMY.md](ECONOMY.md) §10):
+the FRIENDS tab, live through Firestore listeners on `social/{uid}` (requests, gifts) and
+`invites` (challenges). A challenge accepted within 60 s opens `Matchmaking` in private mode:
+both players join the room `${PROTOCOL_VERSION}:p:<inviteId>` with `joinRandomOrCreate`, so no
+stranger can match into it and no bot steps in; after that it is an ordinary online duel
+(rematch, reconnect) whose result is reported as mode `friend`. Each `?profile=` slot has its
+own Firebase sign-in, so two tabs can befriend and challenge each other on the emulator.
+
 ---
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
