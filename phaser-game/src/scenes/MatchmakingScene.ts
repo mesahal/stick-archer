@@ -11,7 +11,6 @@ import type { NetClient } from '../net/types';
 import { profile, randomPlayerName } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
 import { archerAvatar, makeButton, toast } from '../ui/widgets';
-import { addRoyalBackdrop } from '../ui/paint';
 import type { GameSceneData, OpponentInfo } from './GameScene';
 
 const CONNECT_TIMEOUT_MS = 6_000;
@@ -48,7 +47,6 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.match = null;
     this.ui = [];
     this.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg').setDisplaySize(GAME_W, GAME_H);
-    addRoyalBackdrop(this, GAME_W, GAME_H, 0.8);
     this.cameras.main.fadeIn(250, 10, 14, 28);
 
     this.add.text(GAME_W / 2, 170, 'ONLINE DUEL', gameLabel(96, CSS.goldTitle)).setOrigin(0.5);

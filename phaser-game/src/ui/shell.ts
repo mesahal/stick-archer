@@ -6,7 +6,6 @@ import { profile } from '../state/save';
 import { openAccount, openSettings } from './modals';
 import { COLORS, CSS, gameLabel, ROYAL } from './theme';
 import { archerAvatar, currencyBar, makeIconButton, showQueuedToast } from './widgets';
-import { addRoyalBackdrop } from './paint';
 
 export type Tab = 'Menu' | 'Archers' | 'Shop' | 'Goals';
 
@@ -26,7 +25,6 @@ export const HEADER_H = 130;
  */
 export function buildShell(scene: Phaser.Scene, active: Tab) {
   scene.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg').setDisplaySize(GAME_W, GAME_H);
-  addRoyalBackdrop(scene, GAME_W, GAME_H, active === 'Menu' ? 0.72 : 0.85);
   scene.cameras.main.fadeIn(220, 10, 14, 28);
   scene.input.once('pointerdown', () => {
     unlockAudio();

@@ -263,7 +263,7 @@ with an optional rounded pill "tab" inset on the right for a timer/callout.
 
 | Element | Recipe |
 |---|---|
-| Screen | `menu_bg` + royal gradient `#2456b8 → #10265a` at 0.72 (Home) / 0.85 (others) |
+| Screen | `menu_bg` shown as is, with **no overlay** (owner, 2026-11-28: the art must stay visible). The blue lives in the panels, tiles and cards |
 | Panel / modal | `#2a63c4 → #1d4aa0`, 4 px white border at 0.9, 3 px `#6fb0ff` top highlight, soft shadow; modal title gold in a darker `#1b3f8f → #16306b` band |
 | Inset (empty slots, claimed rows) | `#102552 → #16306b`, 2 px `#6fb0ff` at 0.35, no shadow |
 | Shop tile | `#4f9bff → #2b6fd6`, 4 px white border, 12% gloss on the top half, green price button; orange "+n%" ribbon, red "2X VALUE" flag |

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ARCHERS, ArcherId } from '../economy/data';
 import { bustCrop, panelKey, PanelStyle } from './paintMath';
-import { gameLabel, RARITY_GRADIENT, ROYAL } from './theme';
+import { gameLabel, RARITY_GRADIENT } from './theme';
 
 /** Pixels of drop shadow baked under a panel. */
 const SHADOW = 10;
@@ -146,16 +146,4 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
     ctx.fillRect(0, H - CARD_STRIP, W, CARD_STRIP);
     ctx.restore();
   });
-}
-
-/** Full-screen royal gradient overlay over the menu art. */
-export function addRoyalBackdrop(scene: Phaser.Scene, w: number, h: number, alpha = 0.82) {
-  const key = canvasTexture(scene, `royal_bg_${w}x${h}`, w, h, (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, ROYAL.bgTop);
-    g.addColorStop(1, ROYAL.bgBottom);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  });
-  return scene.add.image(w / 2, h / 2, key).setAlpha(alpha);
 }
