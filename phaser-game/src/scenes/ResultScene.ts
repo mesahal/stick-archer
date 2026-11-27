@@ -187,7 +187,8 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     this.go('Game', data);
   }
 
-  private toMenu() {
+  /** Also the Android back button (src/native/back.ts). */
+  toMenu() {
     if (this.r.online) {
       this.r.online.match.declineRematch();
       this.r.online.match.dispose();

@@ -94,6 +94,20 @@ export interface Modal {
  * Painted modal shell (panel_modal, 72-unit corner slice) over a 92% scrim. The close disc and
  * title sit inside the corner slice — the Unity ModalChrome rule.
  */
+/** Open popups, newest last — the Android back button closes the top one (src/native/back.ts). */
+const openModals: (() => void)[] = [];
+const forget = (close: () => void) => {
+  const i = openModals.indexOf(close);
+  if (i >= 0) openModals.splice(i, 1);
+};
+export const hasOpenModal = () => openModals.length > 0;
+/** Closes the most recent popup; false when none is open. */
+export function closeTopModal() {
+  const close = openModals[openModals.length - 1];
+  close?.();
+  return !!close;
+}
+
 export function makeModal(scene: Phaser.Scene, w: number, h: number, title: string, onClosed?: () => void, depth = 100): Modal {
   const root = scene.add.container(0, 0).setDepth(depth);
   const dim = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.7).setInteractive();
@@ -109,6 +123,7 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
   const close = () => {
     if (closed) return;
     closed = true;
+    forget(close);
     scene.tweens.add({
       targets: content,
       scale: 0.92,
@@ -121,6 +136,8 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
     });
     scene.tweens.add({ targets: dim, alpha: 0, duration: 140 });
   };
+  openModals.push(close);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => forget(close));
   const closeBtn = makeIconButton(scene, w / 2 - 60, headerY, 'close', 64, close);
   content.add(closeBtn);
   dim.on('pointerup', close);

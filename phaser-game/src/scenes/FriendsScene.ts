@@ -8,6 +8,7 @@ import { social } from '../social';
 import { nowMs, profile } from '../state/save';
 import { confirm } from '../ui/modals';
 import { challengeFriend } from '../ui/invite';
+import { crossDeviceOnline } from '../native/platform';
 import { buildShell } from '../ui/shell';
 import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
@@ -96,8 +97,9 @@ export class FriendsScene extends Phaser.Scene {
       const stats = p?.level ? `LV ${p.level}  ·  Power ${p.power ?? '—'}  ·  ${status}` : status;
       this.add.text(LEFT + 200, y + 22, stats, bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
 
-      const canChallenge = online && !inMatch;
+      const canChallenge = online && !inMatch && crossDeviceOnline();
       const ch = makeButton(this, LEFT + W - 520, y, 240, 76, 'CHALLENGE', () => {
+        if (!crossDeviceOnline()) return toast(this, 'Friendly duels need internet play (coming soon)', CSS.danger);
         if (!canChallenge) return toast(this, `${this.nameOf(uid)} isn't available`, CSS.danger);
         Sfx.click();
         challengeFriend(this, uid, this.nameOf(uid));

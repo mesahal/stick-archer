@@ -10,6 +10,7 @@ import { MatchmakingScene } from './scenes/MatchmakingScene';
 import { MenuScene } from './scenes/MenuScene';
 import { ResultScene } from './scenes/ResultScene';
 import { installInvitePopup } from './ui/invite';
+import { installBackButton } from './native/backButton';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -25,6 +26,8 @@ const game = new Phaser.Game({
 
 // Friendly-duel challenges pop up on any menu screen (ui/invite.ts).
 installInvitePopup(game);
+// Android back button: close popup / pause / home / leave (src/native/back.ts).
+installBackButton(game);
 
 // Exposed for debugging and automated checks (e.g. reading scene state from the console).
 (window as unknown as { __game: Phaser.Game }).__game = game;

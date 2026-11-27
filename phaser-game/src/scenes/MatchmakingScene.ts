@@ -232,7 +232,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     makeButton(this, GAME_W / 2 + 220, 930, 360, 100, 'BACK', () => this.go('Menu'), { skin: 'primary', icon: 'back' });
   }
 
-  private cancel() {
+  /** Also the Android back button (src/native/back.ts). */
+  cancel() {
     this.state = 'leaving';
     this.match?.dispose();
     if (this.net) {

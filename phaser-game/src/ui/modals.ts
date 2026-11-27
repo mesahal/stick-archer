@@ -16,6 +16,7 @@ import {
 import { bodyText, COLORS, CSS, gameLabel, plainLabel, TILE } from './theme';
 import { addPanel } from './paint';
 import { archerAvatar, Button, makeButton, makeModal, makeSlider, makeToggle, toast } from './widgets';
+import { isNative } from '../native/platform';
 
 // ── Settings — layout follows designs/specs/03_settings_modal.md (one 620-wide column) ──────
 export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
@@ -247,6 +248,8 @@ export function openAccount(scene: Phaser.Scene) {
   };
 
   const link = async () => {
+    // The popup flow doesn't work in the Android WebView; the native Google plugin comes later.
+    if (isNative()) return toast(scene, 'Coming soon on Android');
     const r = await account.linkGoogle();
     if (r.kind === 'linked') toast(scene, 'Signed in — progress saved', CSS.gold);
     else if (r.kind === 'error') toast(scene, "Couldn't sign in", CSS.danger);

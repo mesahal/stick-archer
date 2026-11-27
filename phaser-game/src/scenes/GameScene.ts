@@ -847,7 +847,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   // ── Pause / leave / end ───────────────────────────────────────────────────
-  private openPause() {
+  /** Also the Android back button (src/native/back.ts). */
+  openPause() {
     if (this.paused || this.matchOver) return;
     if (this.me.charging) {
       this.me.cancelCharge();
