@@ -1,0 +1,25 @@
+{
+  "name": "stick-archer-functions",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:emulator": "npm run build && cd .. && firebase emulators:exec --only auth,firestore,functions --project demo-stick-archer \"npm --prefix functions test\"",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "firebase-functions": "7.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "firebase": "11.0.2",
+    "typescript": "5.6.3",
+    "vitest": "2.1.8"
+  }
+}

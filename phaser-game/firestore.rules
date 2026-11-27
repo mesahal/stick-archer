@@ -1,33 +1,27 @@
 rules_version = '2';
 
-// Cloud saves: profiles/{uid}. A player can read and write only their own document, and only
-// with sane values (mirrors isPlausible() in src/account/merge.ts). The economy is still
-// client-trusted — see Documentation/DECISIONS.md — so these limits stop garbage, not a
-// determined cheater. Deploy: firebase deploy --only firestore:rules
+// profiles/{uid}: preferences only (cloud save). economy/{uid}: written only by the `eco`
+// Cloud Function (Admin SDK) — clients can read their own and never write it.
+// Deploy: firebase deploy --only firestore:rules
 service cloud.firestore {
   match /databases/{database}/documents {
     match /profiles/{uid} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid && validProfile(request.resource.data);
+      allow create, update: if request.auth != null && request.auth.uid == uid && validPrefs(request.resource.data);
+    }
+    match /economy/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /transfers/{id} {
+      allow read, write: if false;
     }
 
-    function nonNeg(v, max) {
-      return v is number && v >= 0 && v <= max;
-    }
-
-    function validProfile(d) {
-      return d.keys().hasOnly(['coins', 'gems', 'totalXp', 'wins', 'losses', 'character', 'difficulty',
-                               'displayName', 'lastHourlyClaim', 'last12hClaim', 'rewardedMatchIds',
-                               'prefsAt', 'updatedAt'])
-        && nonNeg(d.coins, 10000000)
-        && nonNeg(d.gems, 1000000)
-        && nonNeg(d.totalXp, 100000000)
-        && nonNeg(d.wins, 10000000)
-        && nonNeg(d.losses, 10000000)
-        && d.character in ['adventurer', 'soldier']
+    function validPrefs(d) {
+      return d.keys().hasOnly(['difficulty', 'displayName', 'prefsAt', 'updatedAt'])
         && d.difficulty in ['easy', 'normal', 'hard']
         && d.displayName is string && d.displayName.size() <= 24
-        && d.rewardedMatchIds is list && d.rewardedMatchIds.size() <= 30
+        && d.prefsAt is number
         && d.updatedAt == request.time;
     }
   }

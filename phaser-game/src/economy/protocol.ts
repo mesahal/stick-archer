@@ -5,7 +5,9 @@ import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapsho
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
   | 'buyCoinBundle' | 'buyPickCards' | 'buyGemCards' | 'refreshDeals' | 'claimChallenge' | 'claimAchievement'
-  | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge';
+  | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge'
+  /** Account moves — handled in functions/src/index.ts (Firestore), never by runAction. */
+  | 'transferOut' | 'transferIn';
 
 export interface EcoRequest { action: EcoAction; args?: unknown }
 export interface EcoResponse { result: unknown; state: EcoSnapshot }
