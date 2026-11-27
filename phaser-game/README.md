@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (87 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, networking, match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (103 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), networking, match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -37,13 +37,16 @@ Needs the Firebase CLI and **Java 21+** (`JAVA_HOME` pointing at it).
 
 ```bash
 npm --prefix functions install                 # once, from the repo root
-npm --prefix functions run test:emulator       # 7 tests against Auth + Firestore + Functions emulators
+npm --prefix functions run test:emulator       # 12 tests against Auth + Firestore + Functions emulators (one waits 21 s)
 npm --prefix functions run build && firebase emulators:start --only auth,firestore,functions --project demo-stick-archer
 npm --prefix phaser-game run dev:emulator      # second terminal; the game signs in as a guest on the emulator
 ```
 
 The `demo-` project id can never reach a real Firebase project. Emulator data is wiped on
-restart.
+restart. Two tabs `?profile=a&autoplay=1` and `?profile=b&autoplay=1` are two signed-in players
+(each `?profile=` slot has its own Firebase sign-in), for online duels against the server economy.
+Loadouts are signed with a committed dev key there; `npm --prefix functions run gen-loadout-key`
+makes the production pair.
 
 ## Online duels and accounts
 
@@ -78,7 +81,7 @@ src/
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
   scenes/              Boot · Menu (HOME) · Archers · Shop · Goals · Matchmaking · Game · Result
-  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed)
+  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts)
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
   ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/reveal/odds

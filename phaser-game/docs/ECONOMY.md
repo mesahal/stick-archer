@@ -259,6 +259,14 @@ level** like cards do — the earlier linear table was paid off within days at t
 Practice: 10 rewarded per day. These stop scripted farming without touching a normal player
 (an engaged player plays ~20).
 
+**Anti-cheat (built 2026-11-28, signed in only):** bot and practice matches run on the phone, so
+the server can't know who won — the goal is that a modified client earns no more than a dedicated
+honest player. Every match needs a **server ticket** from its start (`startMatch`); a report pays
+only with an unused ticket, at least **20 s** after it was issued and within 30 min, inside the
+caps above. A report without one (offline, too fast, reused) only counts in the win/loss record.
+**Offline matches pay nothing.** Online duels pay only if both players registered the match and
+their reports agree (§13.2). Spec: `docs/superpowers/specs/2026-11-28-anti-cheat-design.md`.
+
 ---
 
 ## 8. Chests
@@ -512,28 +520,37 @@ economy with real money, **the server owns every balance**:
 instead of one function per row: `load`, `selectArcher`, `selectTour`, `unlock`, `upgrade`,
 `claimTimedChest`, `startChest`, `openChest`, `skipChest`, `buyCoinBundle`, `buyPickCards`,
 `buyGemCards`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
-`reportMatch`, `reportMatches` (offline queue, max 20), plus `transferOut` / `transferIn` for the
-Google-conflict "keep this device" choice. The action list and argument checks are in
+`reportMatch`, `reportMatches` (offline queue, max 20), `startMatch` (match ticket / online
+registration), `issueLoadout` (signed loadout, §13.4), plus `transferOut` / `transferIn` for the
+Google-conflict "keep this device" choice. Online duels: both players register the match id;
+a loss pays at once, a win waits for the opponent's report and pays when they agree (one winner,
+mirrored scores) or after 5 min of silence (a forfeit leaver never reports); two claimed wins pay
+both as a loss. Held wins live in `economy/{uid}.pendingWins` and settle on the player's next call. The action list and argument checks are in
 `src/economy/protocol.ts` (pure, unit-tested; the function wraps it in a Firestore transaction).
 Server clock and server randomness decide timers and rolls. Online matches are still accepted on
-the reporting client's word within the caps (no both-players agreement yet). Social, ads,
+both players' agreeing reports (above). Social, ads,
 purchases and signed loadouts are not built. Verified on the Firebase emulator only — not
 deployed.
 
 ### 13.3 Offline play and refunds
 
-- Practice and bot matches played offline queue on the device and are sent on reconnect; the
-  server applies them within the same daily caps.
+- Matches played offline (practice only — matchmaking needs a connection) count only in the
+  win/loss record when they reach the server: no coins, XP, chest or goal progress (owner decision
+  2026-11-28).
 - **Refunds / chargebacks:** a daily job reads Google Play's voided purchases and removes those
   gems; if they're already spent, the balance goes to 0 and the account is flagged — repeat
   cases lose purchasing.
 
 ### 13.4 Signed loadouts (online fairness)
 
-Before matchmaking, `issueLoadout` returns `{uid, archerId, level, power, expiresAt}` signed with
-a server key. Clients attach it to their room profile; the host verifies the signature (public
-key in the client) and refuses mismatches. This stops a modified client claiming a stronger
-archer than it owns.
+**Built 2026-11-28.** Before matchmaking, `issueLoadout` returns a token
+`{uid, archer, level, exp: +10 min}` signed with ECDSA P-256 (`src/economy/loadout.ts`, Web Crypto).
+It travels in the room profile; each client checks the opponent's token against the public key
+(`VITE_LOADOUT_PUBLIC_JWK`) and uses its level — a missing, forged or someone else's token means
+**level 1**. This stops a modified client claiming a stronger archer than it owns. A hacked
+**host** can still cheat inside its own match (it is the referee). Keys: `npm --prefix functions
+run gen-loadout-key` prints a pair; the private half is the Functions secret `LOADOUT_PRIVATE_JWK`.
+The emulator uses a committed dev pair (`functions/.secret.local`).
 
 ### 13.5 Cost (approximate — check current Firebase pricing)
 
@@ -556,6 +573,7 @@ call per player per day:
 | `economy/{uid}` (built) | coins, gems, level, xp, totalXp, wins, losses, selected archer, paid match ids, timed-chest claims, `eco` state (archers, chests, deals, daily/weekly challenges, achievements, totals), version | server (`eco` function); the owner can read and delete it |
 | `profiles/{uid}` (built) | difficulty, displayName, prefsAt | client (preferences only) |
 | `transfers/{ticket}` (built) | from uid, expiresAt (5 min) | server |
+| `matches/{matchId}` (built) | players, join times, each player's report | server |
 | `profiles/{uid}/purchases/{token}` | SKU, gems, status | server |
 | `friends/{uid}/list/{friendUid}` | status, since | server |
 | `gifts/{uid}/inbox/{id}` | from, amount, expiresAt | server |

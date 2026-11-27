@@ -13,6 +13,23 @@
 
 ---
 
+## Anti-cheat: bounded farming, offline pays nothing
+
+**Date:** 2026-11-28. Owner decisions.
+
+Bot and practice matches are simulated on the phone, so no server can know who won them; the
+goal is **bounded farming** — a modified client earns at most what a dedicated honest player can
+(the daily caps), not zero cheating. Hence: a server **ticket** per match, a 20 s minimum match
+length, single-use tickets; online duels pay only when **both** players' reports agree (two
+claimed wins pay both as a loss; a silent opponent for 5 min counts as a forfeit). **Offline
+matches pay nothing** and only count in the win/loss record (owner: "no reward on offline match,
+only stat") — this replaces "offline matches queue and pay on reconnect" from the server-economy
+entry below. Archer levels in duels come from **server-signed loadouts**; a missing or forged
+one plays at **level 1** rather than refusing the match. Not addressed: a hacked host inside its
+own match. Spec: `docs/superpowers/specs/2026-11-28-anti-cheat-design.md`.
+
+---
+
 ## Server-authoritative economy
 
 **Date:** 2026-11-28. Owner decision. **Supersedes** "Economy balances are client-trusted

@@ -38,9 +38,13 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
   deterministic actions (upgrade, unlock, claim…) apply at once and the server confirms — a
   refusal rolls back and shows a toast; rolls (match rewards, chest opens, challenge swaps) wait
   for the server. localStorage is only a cache of the server's state.
-- **Offline while signed in:** practice/bot matches queue (max 20) and pay on reconnect; spending
+- **Offline while signed in:** only practice is possible; its result queues (max 20) and counts
+  only in the win/loss record on reconnect — offline matches pay nothing (anti-cheat). Spending
   shows "No connection". Reconnect happens on the browser's `online` event, or on the next action
   (at most every 5 s).
+- **Anti-cheat:** every match needs a server ticket and a realistic length (20 s); online results
+  pay only when both players' reports agree; archer levels in a duel come from server-signed
+  loadouts. Details: [ECONOMY.md](ECONOMY.md) §7, §13.2, §13.4.
 - Timers and rolls use the server's clock and randomness, so changing the phone's date or the
   local save does nothing.
 - Signing in starts from the server's state: progress made locally before accounts existed is
@@ -149,8 +153,11 @@ duplicate ones are ignored)
 | A5 | Delete account | Confirm dialog, then cloud save, server economy and login deleted; fresh guest |
 
 ### Known limitations (accepted for launch)
-- No game server: the host's device is the referee, so a hacked **host** client could cheat. Fix
-  later with Photon server plugins or a small authoritative server, before real-money rewards.
+- No game server: the host's device is the referee, so a hacked **host** client could cheat inside
+  that match (signed loadouts only stop a stronger archer being claimed). Fix later with Photon
+  server plugins or a small authoritative server, before real-money rewards.
+- Two accounts run by the same cheater can agree on fake online results; they stay within the
+  daily caps (ECONOMY.md §7).
 - Disguised bot matches must be excluded from any future ranked leaderboard.
 
 ---
@@ -190,7 +197,10 @@ loss for the dropped player); bot fallback after 10 s searching alone.
 ## 6. What the owner needs to set up
 1. **Firebase project** on the pay-as-you-go **Blaze** plan (Cloud Functions need it): add a *Web
    app* and copy its config; enable Authentication → *Anonymous* and *Google*; create a Firestore
-   database; then `firebase deploy --only functions,firestore:rules` from the repo root. (The web
+   database; generate the loadout key pair (`npm --prefix functions run gen-loadout-key`), set
+   the private half with `firebase functions:secrets:set LOADOUT_PRIVATE_JWK` and put the public
+   half in `.env.local` as `VITE_LOADOUT_PUBLIC_JWK`; then `firebase deploy --only
+   functions,firestore:rules` from the repo root. (The web
    config is a public identifier, not a password.) Until then, `npm run dev:emulator` runs
    everything locally on the Firebase emulators (see `phaser-game/README.md`).
 2. **Photon**: create a new app of type **Realtime** in the Photon dashboard and copy its App ID.
