@@ -96,12 +96,13 @@ export interface Modal {
  */
 export function makeModal(scene: Phaser.Scene, w: number, h: number, title: string, onClosed?: () => void, depth = 100): Modal {
   const root = scene.add.container(0, 0).setDepth(depth);
-  const dim = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.92).setInteractive();
+  const dim = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.7).setInteractive();
   const content = scene.add.container(GAME_W / 2, GAME_H / 2);
-  const panel = scene.add.nineslice(0, 0, 'panel_modal', undefined, w, h, 72, 72, 72, 72);
-  const headerY = -h / 2 + 72 + 30;
-  const titleText = scene.add.text(0, headerY, title, gameLabel(52)).setOrigin(0.5);
-  content.add([panel, titleText]);
+  const panel = addPanel(scene, 0, 0, w, h, { ...PANEL, radius: 36, border: 5 });
+  const headerY = -h / 2 + 64;
+  const band = addPanel(scene, 0, headerY - 4, w - 10, 84, { top: '#1b3f8f', bottom: '#16306b', radius: 30, border: 0, borderColor: 'rgba(0,0,0,0)', shadow: false });
+  const titleText = scene.add.text(0, headerY, title, gameLabel(52, CSS.goldTitle)).setOrigin(0.5);
+  content.add([panel, band, titleText]);
   root.add([dim, content]);
 
   let closed = false;
@@ -120,7 +121,7 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
     });
     scene.tweens.add({ targets: dim, alpha: 0, duration: 140 });
   };
-  const closeBtn = makeIconButton(scene, w / 2 - 72 - 30, headerY, 'close', 60, close);
+  const closeBtn = makeIconButton(scene, w / 2 - 60, headerY, 'close', 64, close);
   content.add(closeBtn);
   dim.on('pointerup', close);
 
