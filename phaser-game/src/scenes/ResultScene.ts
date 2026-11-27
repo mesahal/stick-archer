@@ -57,7 +57,9 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       .setOrigin(0.5);
 
     // Signed in, the server decides the reward — show a placeholder until it answers.
-    const pending = this.add.text(GAME_W / 2, 680, '…', gameLabel(48, CSS.tertiary)).setOrigin(0.5);
+    // An online win can take a few seconds: the server waits for the opponent's report too.
+    const waitText = r.mode === 'online' && r.won ? 'Confirming result…' : '…';
+    const pending = this.add.text(GAME_W / 2, 680, waitText, gameLabel(waitText === '…' ? 48 : 36, CSS.tertiary)).setOrigin(0.5);
     void this.settle(r).then((rewards) => {
       if (!this.sys.isActive()) return;
       pending.destroy();
@@ -98,12 +100,21 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     return '';
   }
 
+  /** Why the strip shows no coins, or null when the match paid (anti-cheat spec §2–3). */
+  private noRewardText(rewards: MatchReward | null): string | null {
+    if (!rewards) return 'No rewards';
+    if (rewards.pending) return 'Win reward arrives when confirmed';
+    if (rewards.queued) return this.r.ticketed ? "Rewards when you're back online" : 'Offline — no rewards, result recorded';
+    if (rewards.statsOnly) return 'No rewards for this match';
+    return null;
+  }
+
   private rewardsStrip(rewards: MatchReward | null) {
     const strip = this.add.container(GAME_W / 2, 680).setAlpha(this.r.won ? 1 : 0.8);
     strip.add(addPanel(this, 0, 0, 660, 100, { ...INSET, radius: 50 }));
-    if (!rewards || rewards.queued) {
-      const msg = rewards?.queued ? "Rewards when you're back online" : 'No rewards';
-      strip.add(this.add.text(0, -2, msg, gameLabel(rewards?.queued ? 32 : 40, CSS.tertiary)).setOrigin(0.5));
+    const msg = this.noRewardText(rewards);
+    if (msg || !rewards) {
+      strip.add(this.add.text(0, -2, msg ?? 'No rewards', gameLabel(!msg || msg === 'No rewards' ? 40 : 30, CSS.tertiary)).setOrigin(0.5));
     } else {
       strip.add(this.add.image(-230, 0, 'coin').setDisplaySize(56, 56));
       const coinText = this.add.text(-190, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
@@ -142,7 +153,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     bar.fillStyle(COLORS.track, 1).fillRoundedRect(bx, 760, 600, 20, 10);
     bar.fillStyle(COLORS.gem, 1).fillRoundedRect(bx, 760, Math.max(20, (600 * profile.xp) / need), 20, 10);
     this.add.text(GAME_W / 2, 800, `LV ${profile.level}  ·  ${profile.xp} / ${need} XP`, bodyText(20, CSS.secondary, 800)).setOrigin(0.5, 0);
-    if (rewards && !rewards.queued) this.economyNotes(rewards);
+    if (rewards && !msg) this.economyNotes(rewards);
   }
 
   /** Chest earned, daily cap, finished challenges, new tour (ECONOMY.md §7–9). */

@@ -35,7 +35,9 @@ export interface FirebaseWebConfig {
  * native Google sign-in plugin (@capacitor-firebase/authentication) behind this same interface.
  */
 export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
-  const app = initializeApp(cfg);
+  // One Firebase app (and sign-in) per ?profile= slot, so two test tabs are two players.
+  const slot = new URLSearchParams(globalThis.location?.search ?? '').get('profile');
+  const app = initializeApp(cfg, slot ? `slot-${slot.replace(/[^\w-]/g, '')}` : undefined);
   const auth = getAuth(app);
   const db = getFirestore(app);
   const google = new GoogleAuthProvider();

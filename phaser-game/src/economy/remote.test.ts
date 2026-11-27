@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS, defaultEco, EcoProfile, MatchEvent } from './economy';
 import { OFFLINE, EconomyFacade, EcoTransport } from './remote';
@@ -145,5 +145,30 @@ describe('EconomyFacade', () => {
     await facade.load();
     expect(prof.coins).toBe(250);
   });
-});
+  it('startMatch returns a server ticket; without a server it is null', async () => {
+    const { facade, transport } = setup();
+    expect(await facade.startMatch('cpu')).toBeNull();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    expect(await facade.startMatch('cpu')).toMatch(/^t/);
+  });
 
+  it('a pending online win is retried until it is decided', async () => {
+    vi.useFakeTimers();
+    const { facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    let n = 0;
+    transport.call = async function (req) {
+      if (req.action !== 'reportMatch') return runAction(null, 'uid-1', req, T, makeRng(1), false);
+      n++;
+      const base = runAction(null, 'uid-1', { action: 'load' }, T, makeRng(1), false);
+      return { result: n < 3 ? { pending: true, coins: 0 } : { coins: 35 }, state: base.state };
+    };
+    const p = facade.reportMatch({ mode: 'online', won: true, matchId: 'm', scores: [5, 0], headshots: 0, birds: 0 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await p).coins).toBe(35);
+    expect(n).toBe(3);
+    vi.useRealTimers();
+  });
+});

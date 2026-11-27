@@ -68,6 +68,8 @@ export interface MatchResult {
   hits: number;
   birds: number;
   online?: { match: OnlineMatch; net: NetClient };
+  /** Signed in: the match has a server ticket / online registration, so its report can pay. */
+  ticketed?: boolean;
 }
 
 interface ArrowState {
@@ -154,6 +156,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.hpBars = [];
     this.ending = null;
     this.ai = null;
+    this.ticket = null;
+    this.registered = null;
   }
 
   private get me() {
@@ -163,6 +167,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
     return (1 - this.mySeat) as Seat;
   }
   private cpuOpponent: OpponentInfo | null = null;
+  /** Server match ticket for practice/bot (anti-cheat); null = none yet, local economy or offline. */
+  private ticket: string | null = null;
+  /** The online match id registered with the server. */
+  private registered: string | null = null;
   private get opponent(): OpponentInfo {
     if (this.d.opponent) return this.d.opponent;
     // Practice: the computer brings an archer of about your Power.
@@ -219,10 +227,12 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.buildHud();
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
+    if (this.mode !== 'online') void economy.startMatch(this.mode).then((id) => (this.ticket = id));
     if (this.match) {
       // Start from the match's current round, not the one that opened this screen: a hidden tab
       // can open the game screen late (Phaser pauses scene changes while hidden).
       const cur = this.match.currentRound;
+      this.registerOnline(); // also when this screen opens mid-match (late or hidden tab)
       this.roundStart(cur.round > 0 ? cur : this.d.online!.firstRound);
       if (cur.round > 0) {
         this.archers[0].hp = cur.hp[0];
@@ -241,7 +251,17 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
   /** MatchView: a round begins (from the host in online play). */
   roundStart(info: RoundInfo) {
+    if (info.round === 1) this.registerOnline();
     this.setupRound(info);
+  }
+
+  /** Online: register this match (and each rematch) with the server so its result can pay. */
+  private registerOnline() {
+    const id = this.match?.matchId;
+    const opp = this.match?.opponent?.uid;
+    if (!id || !opp || id === this.registered) return;
+    this.registered = id;
+    void economy.startMatch('online', { matchId: id, opponentUid: opp });
   }
 
   private setupRound(info: RoundInfo) {
@@ -873,7 +893,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
       won: r.won,
       draw: r.draw,
       reason: r.reason,
-      matchId: r.matchId ?? (this.mode === 'online' ? undefined : crypto.randomUUID()),
+      matchId: r.matchId ?? this.ticket ?? (this.mode === 'online' ? undefined : crypto.randomUUID()),
+      ticketed: this.mode === 'online' ? this.registered !== null : this.ticket !== null,
       scores: [r.seatScores[this.mySeat], r.seatScores[this.oppSeat]],
       character: this.me.character,
       opponent: { ...this.opponent, character: this.archers[this.oppSeat].character },

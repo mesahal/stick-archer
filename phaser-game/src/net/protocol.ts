@@ -27,9 +27,11 @@ export interface PeerProfile {
   name: string;
   level: number;
   character: CharacterId;
-  /** The archer's upgrade level — sets its health and damage (ECONOMY.md §4). Unsigned for now;
-   *  the server version carries a signed loadout (ECONOMY.md §13.4). */
+  /** The archer's upgrade level — sets its health and damage (ECONOMY.md §4). As claimed by the
+   *  player; replaced by the verified level once their signed loadout is checked. */
   archerLevel?: number;
+  /** Server-signed {uid, archer, level} (anti-cheat spec §4); absent without accounts. */
+  loadout?: string;
 }
 
 /** Seat 0 is the left platform in canonical (host) coordinates; seat 1 the right. */

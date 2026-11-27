@@ -6,6 +6,9 @@ import { applySnapshot } from './snapshot';
 export const OFFLINE = 'No connection';
 const TIMEOUT_MS = 8_000;
 const MAX_QUEUE = 20;
+/** An online win waiting for the opponent's report is re-sent this often, this many times in all. */
+const PENDING_RETRY_MS = 3_000;
+const PENDING_RETRIES = 5;
 /** While offline, actions try to reconnect at most this often. */
 const RETRY_MS = 5_000;
 
@@ -103,10 +106,30 @@ export class EconomyFacade {
   claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
   claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }
 
+  // ── anti-cheat (docs/superpowers/specs/2026-11-28-anti-cheat-design.md) ──
+  /** A server match ticket (practice/bot) or online registration. null = local economy or no connection. */
+  async startMatch(mode: 'cpu' | 'bot' | 'online', online?: { matchId: string; opponentUid: string }): Promise<string | null> {
+    if (!this.remote || this.down) return null;
+    const r = (await this.send({ action: 'startMatch', args: { mode, ...online } })) as { ok?: boolean; matchId?: string } | null;
+    return r?.ok ? r.matchId ?? null : null;
+  }
+
+  /** A server-signed loadout for matchmaking; null = local economy or no connection. */
+  async issueLoadout(): Promise<string | null> {
+    if (!this.remote) return null;
+    const r = (await this.send({ action: 'issueLoadout' })) as { token?: string } | null;
+    return r?.token ?? null;
+  }
+
   // ── random actions: the server decides ──────────────────────────────────
   async reportMatch(ev: MatchEvent): Promise<MatchReward> {
     if (!this.remote) return this.engine.reportMatch(ev);
-    const r = await this.send({ action: 'reportMatch', args: ev });
+    let r = await this.send({ action: 'reportMatch', args: ev });
+    // An online win waits for the opponent's report: ask again a few times (the server is idempotent).
+    for (let i = 0; r && (r as MatchReward).pending && i < PENDING_RETRIES - 1; i++) {
+      await new Promise((res) => setTimeout(res, PENDING_RETRY_MS));
+      r = (await this.send({ action: 'reportMatch', args: ev })) ?? r;
+    }
     if (r) return r as MatchReward;
     const p = this.p();
     if (ev.matchId && !p.pendingMatches.some((m) => m.matchId === ev.matchId)) {

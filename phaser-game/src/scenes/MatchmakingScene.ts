@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CHARACTERS, CharacterId, Difficulty, GAME_H, GAME_W } from '../config';
 import { account } from '../account/account';
 import { economy } from '../economy';
+import { verifyLoadout } from '../economy/loadout';
 import { loadoutNearPower, powerOf } from '../economy/stats';
 import { Sfx } from '../audio/sfx';
 import { createNetClient } from '../net/factory';
@@ -37,8 +38,26 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     super('Matchmaking');
   }
 
+  /** Server-signed loadout (anti-cheat); null without accounts or connection. */
+  private loadout: string | null = null;
+
   private me(): PeerProfile {
-    return { uid: account.playerId(), name: profile.displayName, level: profile.level, character: profile.character, archerLevel: economy.archer(profile.character).level };
+    return {
+      uid: account.playerId(),
+      name: profile.displayName,
+      level: profile.level,
+      character: profile.character,
+      archerLevel: economy.archer(profile.character).level,
+      ...(this.loadout ? { loadout: this.loadout } : {}),
+    };
+  }
+
+  /** The opponent's level from their signed loadout; level 1 if it's missing or forged. Unchecked without a key. */
+  private async opponentLevel(p: PeerProfile): Promise<number> {
+    const raw = import.meta.env.VITE_LOADOUT_PUBLIC_JWK as string | undefined;
+    if (!raw || !economy.serverMode) return p.archerLevel ?? 1;
+    const claim = await verifyLoadout(p.loadout, JSON.parse(raw) as JsonWebKey, { uid: p.uid, archer: p.character }, Date.now());
+    return claim?.level ?? 1;
   }
 
   create() {
@@ -76,6 +95,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   private async start() {
     const net = createNetClient();
     this.net = net;
+    this.loadout = null;
+    const loadout = economy.issueLoadout(); // signed while we connect
     net.on('connection', (s) => {
       if (s === 'lost' && this.state !== 'found') this.showOffline();
     });
@@ -85,6 +106,9 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     ]);
     if (!this.scene.isActive() || this.state === 'leaving') return;
     if (!connected) return this.showOffline();
+    this.loadout = await loadout;
+    // The player may have cancelled while we waited (TS narrowed state before the await).
+    if (!this.scene.isActive() || (this.state as string) === 'leaving') return;
 
     this.state = 'searching';
     this.status.setText('Finding an opponent…');
@@ -139,8 +163,13 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     const opp = this.net.actors().find((a) => a.actorId !== this.net!.actorId)!;
     const p = opp.props as unknown as PeerProfile;
     this.showOpponent(p.name, p.level, p.character);
-    this.match = new OnlineMatch(this.net, this.me(), this);
-    this.match.begin(); // host starts round 1; the guest waits for it
+    const match = new OnlineMatch(this.net, this.me(), this);
+    this.match = match;
+    void this.opponentLevel(p).then((lvl) => {
+      if (this.match !== match) return;
+      match.setOpponentLevel(lvl);
+      match.begin(); // host starts round 1 with the checked level; the guest waits for it
+    });
   }
 
   private showOpponent(name: string, level: number, character: CharacterId) {
@@ -206,7 +235,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       mode: 'online',
       difficulty: 'normal',
       character: profile.character,
-      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: p?.archerLevel ?? 1 },
+      // archerLevel from the match: the level checked against the opponent's signed loadout.
+      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: this.match.opponent?.archerLevel ?? 1 },
       tour: economy.tourIndex,
       online: { match: this.match, net: this.net, firstRound: info },
     };

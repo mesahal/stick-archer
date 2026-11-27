@@ -62,7 +62,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
  */
 export class OnlineMatch {
   mySeat: Seat = 0;
-  readonly opponent: PeerProfile | null;
+  private _opponent: PeerProfile | null;
   private state: RoomMatchState;
   private shots = new Map<string, ShotRecord>();
   private lastShotAt: [number | undefined, number | undefined] = [undefined, undefined];
@@ -85,7 +85,7 @@ export class OnlineMatch {
     private readonly bowOf: (seat: Seat) => Vec = (seat) => arenaBow(this.state.seed, seat),
   ) {
     const opp = net.actors().find((a) => a.actorId !== net.actorId);
-    this.opponent = (opp?.props as unknown as PeerProfile) ?? null;
+    this._opponent = (opp?.props as unknown as PeerProfile) ?? null;
     const existing = net.roomProps().match as RoomMatchState | undefined;
     this.state = existing ?? {
       matchId: newId(),
@@ -112,6 +112,15 @@ export class OnlineMatch {
       net.on('joined', (info) => info.rejoin && this.resync()),
       net.on('tick', (dt) => this.update(dt)),
     );
+  }
+
+  get opponent(): PeerProfile | null {
+    return this._opponent;
+  }
+
+  /** The opponent's archer level after checking their signed loadout (MatchmakingScene). */
+  setOpponentLevel(level: number) {
+    if (this._opponent) this._opponent = { ...this._opponent, archerLevel: level };
   }
 
   /** The profile (archer + level) sitting in a seat. */
