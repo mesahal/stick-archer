@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import type { PanelStyle } from './paintMath';
+import type { Rarity } from '../economy/data';
 
 /** Design tokens — mirrors Assets/Scripts/UI/UIDesignSystem.cs. */
 export const COLORS = {
@@ -33,7 +35,59 @@ export const CSS = {
   success: '#5bd980',
 };
 
-export const FONT_DISPLAY = '"Lilita One", "Arial Black", sans-serif';
+/** Royal-blue meta palette (spec 2026-11-28 §2). Strings: these feed the 2D canvas painter. */
+export const ROYAL = {
+  bgTop: '#2456b8',
+  bgBottom: '#10265a',
+  panelTop: '#2a63c4',
+  panelBottom: '#1d4aa0',
+  panelBorder: '#ffffff',
+  panelHighlight: '#6fb0ff',
+  inset: '#16306b',
+  insetDeep: '#102552',
+  navBg: '#0e1a3d',
+  navBgHex: 0x0e1a3d,
+  insetHex: 0x16306b,
+} as const;
+
+/** Raised royal panel — modals, cards, the tour panel. */
+export const PANEL: PanelStyle = {
+  top: ROYAL.panelTop,
+  bottom: ROYAL.panelBottom,
+  radius: 28,
+  border: 4,
+  borderColor: 'rgba(255,255,255,0.9)',
+  highlight: ROYAL.panelHighlight,
+};
+
+/** Recessed plate — empty slots, rows, tracks. */
+export const INSET: PanelStyle = {
+  top: ROYAL.insetDeep,
+  bottom: ROYAL.inset,
+  radius: 22,
+  border: 2,
+  borderColor: 'rgba(111,176,255,0.35)',
+  shadow: false,
+};
+
+/** Bright shop tile. */
+export const TILE: PanelStyle = {
+  top: '#4f9bff',
+  bottom: '#2b6fd6',
+  radius: 24,
+  border: 4,
+  borderColor: '#ffffff',
+  gloss: true,
+};
+
+export const RARITY_GRADIENT: Record<Rarity, [string, string]> = {
+  common: ['#a9b8d6', '#5f6f93'],
+  rare: ['#5aa6ff', '#2462c9'],
+  epic: ['#b878ff', '#6a2fc4'],
+  legendary: ['#ffc04a', '#e0701a'],
+};
+
+export const FONT_DISPLAY ='"Lilita One", "Arial Black", sans-serif';
 export const FONT_BODY = 'Inter, "Helvetica Neue", Arial, sans-serif';
 
 type Style = Phaser.Types.GameObjects.Text.TextStyle;
