@@ -8,7 +8,8 @@ import { commitProfile, hasClaimableChest, profile } from '../state/save';
 import { drawChestSlot, showOdds } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
 import { buildShell, goTo } from '../ui/shell';
-import { bodyText, COLORS, CSS, gameLabel, plainLabel } from '../ui/theme';
+import { bodyText, COLORS, CSS, gameLabel, PANEL, plainLabel } from '../ui/theme';
+import { addPanel } from '../ui/paint';
 import { makeButton, toast } from '../ui/widgets';
 import type { GameSceneData } from './GameScene';
 
@@ -53,6 +54,8 @@ export class MenuScene extends Phaser.Scene {
     const def = ARCHERS[id];
     const a = economy.archer(id);
     const x = 470;
+    const glow = this.add.image(x, 520, 'glow').setDisplaySize(520, 520).setAlpha(0.35).setTint(0x9fd0ff);
+    this.tweens.add({ targets: glow, alpha: 0.5, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     this.add.ellipse(x, 712, 280, 36, 0x000000, 0.35);
     const hero = this.add.image(x, 716, `${def.art}_idle`).setOrigin(0.52, 0.9375).setScale(1.12);
     if (def.tint !== null) hero.setTint(def.tint);
@@ -67,18 +70,18 @@ export class MenuScene extends Phaser.Scene {
   // ── tour + play ─────────────────────────────────────────────────────────
   private drawPlayCard() {
     const cx = 1330;
-    this.add.nineslice(cx, 470, 'panel_card', undefined, 820, 560, 64, 64, 64, 64).setAlpha(0.97);
+    addPanel(this, cx, 470, 820, 560, PANEL);
+    addPanel(this, cx, 262, 520, 76, { top: '#ffd24a', bottom: '#e0951a', radius: 20, border: 3, borderColor: '#ffffff', shadow: false });
 
     // Tour picker
     const unlocked = economy.unlockedTours();
     const t = economy.tour;
     const idx = economy.tourIndex;
-    this.add.text(cx, 250, 'TOUR', gameLabel(26, CSS.gold)).setOrigin(0.5);
-    this.add.text(cx, 300, t.name, gameLabel(48)).setOrigin(0.5);
-    this.add.text(cx, 346, `×${t.mult.toFixed(2)} coins  ·  tour ${idx + 1} of ${TOURS.length}`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5);
+    this.add.text(cx, 260, t.name.toUpperCase(), gameLabel(44)).setOrigin(0.5);
+    this.add.text(cx, 330, `TOUR ${idx + 1} OF ${TOURS.length}  ·  ×${t.mult.toFixed(2)} COINS`, gameLabel(24, CSS.white)).setOrigin(0.5);
     const arrow = (dx: number, to: number) => {
       const on = to >= 0 && to < unlocked;
-      const btn = this.add.text(cx + dx, 300, dx < 0 ? '◀' : '▶', gameLabel(56, on ? CSS.white : 'rgba(255,255,255,0.25)')).setOrigin(0.5);
+      const btn = this.add.text(cx + dx, 262, dx < 0 ? '◀' : '▶', gameLabel(56, on ? CSS.white : 'rgba(255,255,255,0.25)')).setOrigin(0.5);
       if (on)
         btn.setInteractive({ useHandCursor: true }).on('pointerup', () => {
           Sfx.click();

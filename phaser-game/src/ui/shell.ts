@@ -39,6 +39,10 @@ export function buildShell(scene: Phaser.Scene, active: Tab) {
   const img = acct.list[2] as Phaser.GameObjects.Image;
   img.destroy();
   acct.add(archerAvatar(scene, 0, 0, profile.character, 64));
+  // Level star on the avatar, Cricket League style.
+  const star = scene.add.image(30, 28, 'star').setDisplaySize(50, 50);
+  const lv = scene.add.text(30, 29, String(profile.level), gameLabel(profile.level >= 10 ? 20 : 24)).setOrigin(0.5);
+  acct.add([star, lv]);
   currencyBar(scene, GAME_W - 40, 66, () => goTo(scene, 'Shop')).setDepth(40);
 
   // Bottom tabs

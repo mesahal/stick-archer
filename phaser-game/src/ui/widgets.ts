@@ -360,7 +360,7 @@ export function tabStrip(scene: Phaser.Scene, x: number, y: number, labels: stri
   return c;
 }
 
-/** ★ LV · gems (+) · coins (+) — separate dark pills, top-right of meta screens. */
+/** Gems (+) · coins (+) — separate dark pills, top-right of meta screens. Level lives on the avatar (shell). */
 export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPlus?: () => void) {
   const c = scene.add.container(0, y);
   const build = () => {
@@ -368,12 +368,12 @@ export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPl
     let x = 0;
     const pill = (icon: string, text: string, color: string, plus: boolean) => {
       const t = scene.add.text(0, 0, text, gameLabel(30, color)).setOrigin(1, 0.5);
-      const w = Math.max(150, t.width + 110 + (plus ? 40 : 0));
+      const w = Math.max(130, t.width + 84 + (plus ? 48 : 0));
       const g = scene.add.graphics();
       g.fillStyle(0x000000, 0.3).fillRoundedRect(x, -28 + 4, w, 56, 28);
       g.fillStyle(ROYAL.navBgHex, 0.92).fillRoundedRect(x, -28, w, 56, 28);
       g.lineStyle(2, 0xffffff, 0.18).strokeRoundedRect(x, -28, w, 56, 28);
-      const img = scene.add.image(x + 30, 0, icon).setDisplaySize(52, 52);
+      const img = scene.add.image(x + 28, 0, icon).setDisplaySize(48, 48);
       t.setPosition(x + w - (plus ? 58 : 22), -2);
       c.add([g, img, t]);
       if (plus) {
@@ -390,7 +390,6 @@ export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPl
       }
       x += w + 16;
     };
-    pill('star', `LV ${profile.level}`, CSS.gold, false);
     pill('gem', formatNumber(profile.gems), CSS.white, !!onPlus);
     pill('coin', formatNumber(profile.coins), CSS.white, !!onPlus);
     c.x = rightX - (x - 16);

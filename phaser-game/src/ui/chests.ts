@@ -3,7 +3,8 @@ import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
 import { ARCHERS, ArcherId, CHEST_ODDS_FLAWLESS, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
-import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
+import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
+import { addPanel } from './paint';
 import { archerAvatar, makeButton, makeModal, toast } from './widgets';
 
 /** Chest art: two painted chests tinted per tier until tier art exists. */
@@ -155,12 +156,15 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
   const g = scene.add.graphics();
   const slot = profile.eco.chests[i];
   const state = economy.chestState(i);
-  g.fillStyle(0x000000, 0.35).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 24);
-  g.fillStyle(state === 'ready' ? 0x1f5e33 : COLORS.ink, 0.92).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
-  g.lineStyle(3, slot ? CHESTS[slot.tier].color : 0xffffff, slot ? 0.8 : 0.15).strokeRoundedRect(-w / 2, -h / 2, w, h, 24);
-  cont.add(g);
+  const tierHex = slot ? `#${CHESTS[slot.tier].color.toString(16).padStart(6, '0')}` : '';
+  const plate = !slot
+    ? addPanel(scene, 0, 0, w, h, INSET)
+    : state === 'ready'
+      ? addPanel(scene, 0, 0, w, h, { ...PANEL, top: '#4fcf6e', bottom: '#1f7a3a', borderColor: '#ffffff' })
+      : addPanel(scene, 0, 0, w, h, { ...PANEL, borderColor: tierHex });
+  cont.add([plate, g]);
   if (!slot) {
-    cont.add(scene.add.text(0, 0, 'Win to earn\na chest', { ...bodyText(22, CSS.tertiary, 800), align: 'center' }).setOrigin(0.5));
+    cont.add(scene.add.text(0, 0, 'FREE SLOT', gameLabel(30, CSS.tertiary)).setOrigin(0.5));
   } else {
     const img = chestImage(scene, -78, 0, slot.tier, 110);
     cont.add(img);

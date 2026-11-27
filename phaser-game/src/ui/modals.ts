@@ -13,7 +13,8 @@ import {
   resetProgress,
   settings,
 } from '../state/save';
-import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
+import { bodyText, COLORS, CSS, gameLabel, plainLabel, TILE } from './theme';
+import { addPanel } from './paint';
 import { archerAvatar, Button, makeButton, makeModal, makeSlider, makeToggle, toast } from './widgets';
 
 // ── Settings — layout follows designs/specs/03_settings_modal.md (one 620-wide column) ──────
@@ -123,10 +124,8 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
   const card = (kind: ChestKind, x: number) => {
     const y = 60; // card centre (spec 12: −60 in Unity's y-up space)
     const accent = kind === 'hourly' ? COLORS.gold : COLORS.gem;
+    c.add(addPanel(scene, x, y, 300, 360, TILE));
     const g = scene.add.graphics();
-    g.fillStyle(0x000000, 0.3).fillRoundedRect(x - 150, y - 180 + 8, 300, 360, 24);
-    g.fillStyle(accent, 0.55).fillRoundedRect(x - 150, y - 180, 300, 360, 24);
-    g.fillStyle(COLORS.cardInner, 1).fillRoundedRect(x - 146, y - 176, 292, 352, 22);
     g.fillStyle(accent, 1).fillRoundedRect(x - 124, y - 161, 248, 42, 21);
     c.add(g);
     c.add(scene.add.text(x, y - 142, kind === 'hourly' ? 'HOURLY' : '12 HOUR', gameLabel(26)).setOrigin(0.5));
