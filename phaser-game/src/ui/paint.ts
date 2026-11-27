@@ -138,9 +138,18 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
     glow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
-    const side = Math.min(W - 2 * b, H - CARD_STRIP);
+    const src = portraitSource(scene, id);
     if (locked) ctx.filter = 'grayscale(1) brightness(0.75)';
-    drawTinted(ctx, portraitSource(scene, id), (W - side) / 2, H - CARD_STRIP - side, side);
+    if (src.tint === null && scene.textures.exists(`portrait_${id}`)) {
+      // Painted portrait with its own background: cover the whole area above the strip,
+      // anchored to the top so the head is never cut; the strip hides the overflow.
+      const side = Math.max(W - 2 * b, H - CARD_STRIP - b);
+      drawTinted(ctx, src, (W - side) / 2, b, side);
+    } else {
+      // Transparent sprite crop: a square sitting on the name strip.
+      const side = Math.min(W - 2 * b, H - CARD_STRIP);
+      drawTinted(ctx, src, (W - side) / 2, H - CARD_STRIP - side, side);
+    }
     ctx.filter = 'none';
     ctx.fillStyle = 'rgba(14,26,61,0.88)';
     ctx.fillRect(0, H - CARD_STRIP, W, CARD_STRIP);

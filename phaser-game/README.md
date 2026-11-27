@@ -69,7 +69,7 @@ src/
   state/save.ts        profile/settings in localStorage, hourly/12 h chests, XP curve
   audio/sfx.ts         Web Audio synth SFX + music (no audio files)
 public/assets/         game art (the source of truth; add new art here)
-  portraits/           approved archer bust portraits, listed in src/ui/portraits.ts (cards crop the idle sprite otherwise)
+  portraits/           archer card portraits (512 px JPEG), listed in src/ui/portraits.ts; full-size originals in designs/generated_portraits/
 ```
 
 World units are metres, y up, with the camera 11 units tall (kept from the Unity version).

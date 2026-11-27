@@ -38,7 +38,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('panel_modal', 'ui/panel_modal.png');
     this.load.image('panel_card', 'ui/panel_card.png');
     for (const k of ICONS) this.load.image(k, `icons/${k}.png`);
-    for (const id of PORTRAIT_IDS) this.load.image(`portrait_${id}`, `portraits/${id}.png`);
+    for (const id of PORTRAIT_IDS) this.load.image(`portrait_${id}`, `portraits/${id}.jpg`);
   }
 
   async create() {

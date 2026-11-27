@@ -23,8 +23,9 @@ next to it. Home, Archers, Shop, Goals, popups, Matchmaking and Result moved to 
 palette with full-portrait archer cards, bright shop tiles, separate gem/coin pills and raised
 tabs. **Kept:** landscape layout (the duel needs the width) and the in-match HUD. Panels are baked
 into canvas textures (`phaser-game/src/ui/paint.ts`) because Phaser's gradient fill doesn't work
-on rounded rects. Archer cards crop the in-game sprite until generated portraits are approved
-(`src/ui/portraits.ts`). Spec: `docs/superpowers/specs/2026-11-28-royal-blue-restyle-design.md`.
+on rounded rects. Archer cards use bust portraits generated in the owner's Google Flow project (all male, by owner
+request), with each archer's rarity colour as the background so they blend into the card; the
+sprite-crop fallback in `src/ui/paint.ts` stays for any archer without one (`src/ui/portraits.ts`). Spec: `docs/superpowers/specs/2026-11-28-royal-blue-restyle-design.md`.
 
 ---
 
