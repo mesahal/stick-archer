@@ -7,6 +7,28 @@
 
 **Last updated:** 2026-11-27.
 
+> Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
+> prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
+> "Remove the Unity project" commit.
+
+---
+
+## Unity project removed — the Phaser build is the game
+
+**Date:** 2026-11-27. Owner decision. **Supersedes** "Phaser web build" below on one point: Unity
+is no longer kept alongside as the art source.
+
+The Phaser build (`phaser-game/`) now covers everything the Unity version did plus online duels,
+accounts and the economy, so the Unity project (`Assets/`, `Packages/`, `ProjectSettings/`, its C#
+code, Unity-only docs, build leftovers) was deleted rather than maintained twice. What was kept:
+the decision log, the Cricket League study, art prompts, UI mockups and specs (`designs/`), and the
+raw generated art packs. `phaser-game/public/assets/` is now the art source of truth, and
+`scripts/import_art.py` (which cropped art out of `../Assets`) was removed with it. The gameplay
+rules from the Unity-era `GAMEPLAY_SYSTEMS.md` are summarised in `PROJECT_DOCUMENTATION.md` §4–5.
+
+**If you need something from Unity** (an original high-resolution sprite, a C# reference
+implementation): `git show <commit before removal>:Assets/...`.
+
 ---
 
 ## Phaser economy: strong upgrade power, balanced by headshots and Power matchmaking

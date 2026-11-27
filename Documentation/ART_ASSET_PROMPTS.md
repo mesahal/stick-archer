@@ -976,7 +976,7 @@ Avoid: text, letters, numbers, watermark, signature, logo text, bright green gra
 ## 11b. Wave C-CARD — Archer card token (⬜ GENERATE — blocks the roster UI)
 
 Adopted with the Cricket League card system — see
-[`FEATURES_COINS_GEMS_LEVEL.md` §3](FEATURES_COINS_GEMS_LEVEL.md). Design boards 13/14/15/17/18/19
+[ECONOMY.md](../phaser-game/docs/ECONOMY.md). Design boards 13/14/15/17/18/19
 currently draw this as an inline SVG `<symbol>` placeholder; it needs a real sprite before any
 roster or chest UI is built.
 

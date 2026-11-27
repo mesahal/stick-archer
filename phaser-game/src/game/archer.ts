@@ -7,7 +7,7 @@ import { HitZones, speedForCharge, velocityFor } from './ballistics';
 import { bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
- * Sprite geometry, measured from the imported 360×480 canvases (scripts/import_art.py):
+ * Sprite geometry, measured from the imported 360×480 canvases (public/assets/characters):
  * every standing pose puts the feet at x≈0.52, y=0.9375, and the figure from feet to head top
  * spans ~410 px. Displayed 2.0 world units tall (Unity's 1.8 read small on a phone).
  */

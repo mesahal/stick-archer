@@ -3,30 +3,15 @@
 #   git config core.hooksPath .githooks
 # See AGENTS.md §4.
 
-staged=$(git diff --cached --name-only)
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
-# 1. Never commit the Photon secret asset (docs/CONTRIBUTING.md "Git Workflow").
-if echo "$staged" | grep -q "PhotonServerSettings\.asset$"; then
-    echo "ERROR: PhotonServerSettings.asset is staged. This file contains the Photon App ID secret and must stay untracked (only its .meta is)." >&2
-    echo "Unstage it with: git restore --staged Assets/Photon/PhotonUnityNetworking/Resources/PhotonServerSettings.asset" >&2
+# Never commit local secrets: the Firebase web config or signing keys.
+bad=$(echo "$staged" | grep -E '(^|/)\.env(\..*)?\.local$|\.(keystore|jks)$')
+if [ -n "$bad" ]; then
+    echo "ERROR: secret file(s) staged — these must stay untracked:" >&2
+    echo "$bad" >&2
+    echo "Unstage with: git restore --staged <file>" >&2
     exit 1
 fi
-
-# 2. Warn (don't block) if only one side of a dual-mode pair changed.
-# See docs/CONTRIBUTING.md "Dual Mode Pattern" and AGENTS.md §2 Definition of done.
-check_pair() {
-    a="$1"; b="$2"
-    a_changed=$(echo "$staged" | grep -c "$a$")
-    b_changed=$(echo "$staged" | grep -c "$b$")
-    if [ "$a_changed" -gt 0 ] && [ "$b_changed" -eq 0 ]; then
-        echo "WARN: $a changed but $b did not — dual-mode pair may be out of sync (see docs/CONTRIBUTING.md)." >&2
-    elif [ "$b_changed" -gt 0 ] && [ "$a_changed" -eq 0 ]; then
-        echo "WARN: $b changed but $a did not — dual-mode pair may be out of sync (see docs/CONTRIBUTING.md)." >&2
-    fi
-}
-
-check_pair "Assets/Scripts/Archer.cs" "Assets/Scripts/ArcherLocal.cs"
-check_pair "Assets/Scripts/Arrow.cs" "Assets/Scripts/ArrowLocal.cs"
-check_pair "Assets/Scripts/GameManager.cs" "Assets/Scripts/PracticeGameManager.cs"
 
 exit 0

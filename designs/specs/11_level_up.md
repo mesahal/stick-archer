@@ -1,7 +1,7 @@
 # 11 — Level Up Modal (build spec)
 
 Blueprint: [`designs/11_level_up.svg`](../11_level_up.svg).  
-Feature rules: [`Documentation/FEATURES_COINS_GEMS_LEVEL.md`](../../Documentation/FEATURES_COINS_GEMS_LEVEL.md).
+Feature rules: [`phaser-game/docs/ECONOMY.md`](../../phaser-game/docs/ECONOMY.md).
 
 **Overlay modal** — shown on top of Main Menu or Result screen when `ProfileManager.OnLevelUp` fires. Blocks input until dismissed.
 

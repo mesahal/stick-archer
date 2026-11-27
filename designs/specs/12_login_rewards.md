@@ -1,7 +1,7 @@
 # 12 — Login Rewards (build spec)
 
 Blueprint: [`designs/12_login_rewards.svg`](../12_login_rewards.svg).  
-Feature rules: [`Documentation/FEATURES_COINS_GEMS_LEVEL.md`](../../Documentation/FEATURES_COINS_GEMS_LEVEL.md).
+Feature rules: [`phaser-game/docs/ECONOMY.md`](../../phaser-game/docs/ECONOMY.md).
 
 **Overlay modal** on Main Menu — entry via Home promo chip ("Free Coins") or auto-prompt when chest ready.
 

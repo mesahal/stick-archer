@@ -1,6 +1,6 @@
 /**
- * Game constants. Values are ported from the Unity project (Documentation/GAMEPLAY_SYSTEMS.md)
- * unless a comment says otherwise. World units are Unity metres, y up, origin at screen centre.
+ * Game constants. Values were ported from the original Unity version unless a comment says
+ * otherwise; Documentation/PROJECT_DOCUMENTATION.md §4–5 describes the rules. World units are Unity metres, y up, origin at screen centre.
  */
 
 export const GAME_W = 1920;

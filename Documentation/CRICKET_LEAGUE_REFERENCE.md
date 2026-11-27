@@ -10,7 +10,7 @@
 >
 > **Last updated:** 2026-08-02 (Stick Archer status columns corrected against shipped code)
 
-**Related:** [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [Documentation index](README.md)
+**Related:** [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md) · [ECONOMY.md](../phaser-game/docs/ECONOMY.md)
 
 ---
 
@@ -98,7 +98,7 @@ Bottom tab bar — five primary destinations:
 **Stick Archer today:** coins, gems, XP and account level all exist (`PlayerProfile`,
 `ProfileManager`), earned from matches, level-ups and the hourly/12h chests. The **spend**
 side is the gap — one coin sink (Soldier, 500) and **zero gem sinks**. No match entry fee.
-Full breakdown: [FEATURES_COINS_GEMS_LEVEL.md §2](FEATURES_COINS_GEMS_LEVEL.md).
+Full breakdown: [ECONOMY.md](../phaser-game/docs/ECONOMY.md).
 
 ### 4.2 Player / character progression
 
@@ -118,7 +118,7 @@ Eight iconic cities: Mumbai (free start), Karachi, Adelaide, Dubai, Johannesburg
 - Higher tours = **more coin rewards**
 - Visual stadium change per tour
 
-**Stick Archer parallel — approved:** 8 tours gated by account level (1/3/6/10/15/22/32/45), each a matchmaking bracket, a coin multiplier (1.00→3.60) and a theme. Four arena backgrounds exist; tours 5–8 ship when their art lands. Detail: [FEATURES_COINS_GEMS_LEVEL.md §4](FEATURES_COINS_GEMS_LEVEL.md).
+**Stick Archer parallel — approved:** 8 tours gated by account level (1/3/6/10/15/22/32/45), each a matchmaking bracket, a coin multiplier (1.00→3.60) and a theme. Four arena backgrounds exist; tours 5–8 ship when their art lands. Detail: [ECONOMY.md](../phaser-game/docs/ECONOMY.md).
 
 ### 4.4 Post-match rewards
 
@@ -236,7 +236,7 @@ Cricket League first session:
 
 Use this table when deciding **yes / no / later** for Stick Archer.
 
-See **[FEATURES_COINS_GEMS_LEVEL.md](FEATURES_COINS_GEMS_LEVEL.md)** for the full coins / gems / level spec (Cricket League–inspired).
+See **[ECONOMY.md](../phaser-game/docs/ECONOMY.md)** for the full coins / gems / level spec (Cricket League–inspired).
 
 | # | Feature | Cricket League | Stick Archer now | Suggested phase | Priority |
 |---|---------|:--------------:|:----------------:|:---------------:|:--------:|

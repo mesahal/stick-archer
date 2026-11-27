@@ -6,8 +6,8 @@
 > Not built: server authority and Remote Config (§13–14; the tables are constants in
 > `src/economy/data.ts` for now), tours 5–8, friends and private duels (§10), IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
-> Supersedes `Documentation/FEATURES_COINS_GEMS_LEVEL.md` for this build; that doc stays as the
-> Unity history and is the source of several tables reused here. Decisions:
+> Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
+> history), the source of several tables reused here. Decisions:
 > `Documentation/DECISIONS.md` ("strong power", "server-authoritative economy", "economy scope").
 >
 > **Every number here is a Remote Config default (§14), not a constant.** Pacing figures (§12)

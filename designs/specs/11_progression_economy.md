@@ -1,6 +1,6 @@
 # 11 — Progression Economy (Coins, Gems, Level)
 
-> Full feature rules: [`Documentation/FEATURES_COINS_GEMS_LEVEL.md`](../../Documentation/FEATURES_COINS_GEMS_LEVEL.md)  
+> Full feature rules: [`phaser-game/docs/ECONOMY.md`](../../phaser-game/docs/ECONOMY.md)  
 > Implementation status: [`PROJECT_DOCUMENTATION.md` §3](../../Documentation/PROJECT_DOCUMENTATION.md#3-implementation-status-matrix)  
 > Cricket League reference: [`Documentation/CRICKET_LEAGUE_REFERENCE.md`](../../Documentation/CRICKET_LEAGUE_REFERENCE.md)
 
@@ -60,7 +60,7 @@ Needs a real sprite before implementation.
 | **Cards** | ⬜ needs art | rarity-tinted (Common `#9A9AA8` · Rare `#4DA3FF` · Epic `#C77DFF`) | Reward chests, shop | Archer unlocks + upgrades |
 
 Cards are **per-archer**, not a pooled balance — every card UI shows which archer it belongs
-to. See [`FEATURES_COINS_GEMS_LEVEL.md` §3](../../Documentation/FEATURES_COINS_GEMS_LEVEL.md).
+to. See [`phaser-game/docs/ECONOMY.md`](../../phaser-game/docs/ECONOMY.md).
 
 Add **Gem** to [`00_foundations.md`](00_foundations.md) token table when implementing.
 
