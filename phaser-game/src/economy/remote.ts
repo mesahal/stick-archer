@@ -55,6 +55,9 @@ export class EconomyFacade {
 
   async load() {
     if (!this.remote) return;
+    // A load is a full resync: accept its state even if the server's version went backwards
+    // (doc reset). Answers to calls sent after this one still carry higher versions and win.
+    this.version = -1;
     const r = await this.send({ action: 'load' });
     if (r) await this.flushQueue();
   }

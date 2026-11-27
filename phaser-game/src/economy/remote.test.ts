@@ -131,4 +131,19 @@ describe('EconomyFacade', () => {
     await tick();
     expect(facade.claimTimedChest('hourly').ok).toBe(true);
   });
+
+  it('load accepts the server even when its version went backwards (server-side reset)', async () => {
+    const { prof, facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    for (let i = 0; i < 3; i++) facade.selectTour(0);
+    facade.claimTimedChest('hourly');
+    await tick();
+    expect(prof.coins).toBe(350);
+    const fresh = runAction(null, 'uid-1', { action: 'load' }, T, makeRng(1), false);
+    transport.call = async () => fresh; // the player's doc was wiped: version 1, 250 coins
+    await facade.load();
+    expect(prof.coins).toBe(250);
+  });
 });
+
