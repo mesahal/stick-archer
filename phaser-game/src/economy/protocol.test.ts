@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
-import { ArgError, runAction } from './protocol';
+import { ArgError, runAction, transferredState } from './protocol';
 import { freshSnapshot } from './snapshot';
 
 const T = DAY_MS * 20_000 + 3_600_000;
@@ -58,6 +58,13 @@ describe('runAction (server economy)', () => {
     expect(() => run(s, 'startChest', { i: 9 })).toThrow(ArgError);
     expect(() => run(s, 'reportMatch', { mode: 'cpu', won: true, matchId: 'x', scores: [99, 0], headshots: 0, birds: 0 })).toThrow(ArgError);
     expect(() => run(s, 'reportMatch', { mode: 'cpu', won: true, scores: [5, 0], headshots: 0, birds: 0 })).toThrow(ArgError);
+  });
+
+  it('a transferred economy gets a version past both accounts', () => {
+    const guest = { ...run(null, 'load').state, coins: 400, version: 2 };
+    const acct = { ...run(null, 'load').state, coins: 9000, version: 7 };
+    expect(transferredState(guest, acct)).toMatchObject({ coins: 400, version: 8 });
+    expect(transferredState(guest, null).version).toBe(3);
   });
 
   it('every write bumps the version', () => {

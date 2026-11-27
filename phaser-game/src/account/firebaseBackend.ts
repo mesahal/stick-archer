@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   AuthCredential,
+  connectAuthEmulator,
   deleteUser,
   getAuth,
   GoogleAuthProvider,
@@ -11,7 +12,9 @@ import {
   signInWithCredential,
   signOut,
 } from 'firebase/auth';
-import { deleteDoc, doc, getDoc, getFirestore, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import type { EcoRequest, EcoResponse } from '../economy/protocol';
 import type { AccountBackend, LinkResult } from './backend';
 import type { CloudProfile } from './merge';
 
@@ -20,10 +23,12 @@ export interface FirebaseWebConfig {
   authDomain: string;
   projectId: string;
   appId: string;
+  /** Talk to the local Firebase emulators (npm run dev:emulator). */
+  emulator?: boolean;
 }
 
 /**
- * Firebase Auth (anonymous + Google) and Firestore `profiles/{uid}`.
+ * Firebase Auth (anonymous + Google), Firestore `profiles/{uid}` and the `eco` Cloud Function.
  * Loaded with a dynamic import only when a Firebase config is present (account.ts).
  *
  * Android note: popups don't work inside a Capacitor WebView — the packaged app will need the
@@ -34,6 +39,13 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const google = new GoogleAuthProvider();
+  const functions = getFunctions(app, 'us-central1');
+  if (cfg.emulator) {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    connectFunctionsEmulator(functions, '127.0.0.1', 5001);
+  }
+  const ecoFn = httpsCallable<EcoRequest, EcoResponse>(functions, 'eco', { timeout: 8_000 });
 
   return {
     onUser(fn) {
@@ -73,6 +85,7 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
 
     async deleteAccount(uid) {
       await deleteDoc(doc(db, 'profiles', uid));
+      await deleteDoc(doc(db, 'economy', uid));
       const user = auth.currentUser;
       if (!user) return;
       try {
@@ -99,6 +112,10 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
       const after = await getDoc(ref);
       const ts = after.get('updatedAt') as Timestamp | undefined;
       return { data, serverTime: ts ? ts.toMillis() : Date.now() };
+    },
+
+    ecoTransport() {
+      return { call: async (req) => (await ecoFn(req)).data };
     },
   };
 }

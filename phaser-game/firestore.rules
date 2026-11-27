@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // profiles/{uid}: preferences only (cloud save). economy/{uid}: written only by the `eco`
-// Cloud Function (Admin SDK) — clients can read their own and never write it.
+// Cloud Function (Admin SDK) — clients can read their own, never create or change it, and may
+// delete it (account deletion; that can only lose progress, never gain any).
 // Deploy: firebase deploy --only firestore:rules
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -10,8 +11,8 @@ service cloud.firestore {
       allow create, update: if request.auth != null && request.auth.uid == uid && validPrefs(request.resource.data);
     }
     match /economy/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow write: if false;
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if false;
     }
     match /transfers/{id} {
       allow read, write: if false;

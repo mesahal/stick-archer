@@ -1,3 +1,4 @@
+import type { EcoTransport } from '../economy/remote';
 import type { CloudProfile } from './merge';
 
 export interface AccountUser {
@@ -26,11 +27,13 @@ export interface AccountBackend {
   /** Sign in to the Google account from a conflict (abandons the current guest id). */
   signInPending(pending: unknown): Promise<void>;
   signOut(): Promise<void>;
-  /** Deletes the cloud save and the login (re-authenticates if the provider requires it). */
+  /** Deletes the cloud save, the server economy and the login (re-authenticates if the provider requires it). */
   deleteAccount(uid: string): Promise<void>;
   /**
    * Atomically read-modify-write `profiles/{uid}`. Returns what was written and the server's
    * clock at that moment.
    */
   transact(uid: string, fn: (cloud: CloudProfile | null) => CloudProfile): Promise<{ data: CloudProfile; serverTime: number }>;
+  /** Calls the `eco` Cloud Function as the signed-in user. */
+  ecoTransport(): EcoTransport;
 }

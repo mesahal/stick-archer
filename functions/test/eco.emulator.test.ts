@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
-import { connectFirestoreEmulator, doc, getFirestore, setDoc } from 'firebase/firestore';
+import { connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 
 const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app', authDomain: 'demo-stick-archer.firebaseapp.com' });
@@ -52,11 +52,25 @@ describe('eco callable (emulator)', () => {
   });
 
   it('a transfer ticket moves progress to a new account', async () => {
-    const mine = (await call('load')).state.coins;
+    const mine = (await call('load')).state;
+    const from = auth.currentUser!.uid;
     const { result } = await call('transferOut');
     await auth.signOut();
     await signInAnonymously(auth); // a different uid
+    const fresh = (await call('load')).state;
     const r = await call('transferIn', { ticket: result.ticket });
-    expect(r.state.coins).toBe(mine);
+    expect(r.state.coins).toBe(mine.coins);
+    expect(r.state.version).toBeGreaterThan(Math.max(mine.version, fresh.version));
+    expect(r.state.updatedAt).toBeUndefined();
+    await expect(call('transferIn', { ticket: result.ticket })).rejects.toMatchObject({ code: 'functions/failed-precondition' });
+    expect(from).not.toBe(auth.currentUser!.uid);
+  });
+
+  it('a player can delete their own economy document (account deletion)', async () => {
+    await call('load');
+    const ref = doc(db, 'economy', auth.currentUser!.uid);
+    expect((await getDoc(ref)).exists()).toBe(true);
+    await deleteDoc(ref);
+    expect((await getDoc(ref)).exists()).toBe(false);
   });
 });

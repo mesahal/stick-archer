@@ -33,6 +33,15 @@ const archer = (v: unknown): ArcherId => {
   return v as ArcherId;
 };
 
+/**
+ * transferIn: the guest's economy replaces the account's. The version moves past both, so a
+ * device that already showed the account's snapshot accepts the moved one (remote.ts ignores
+ * older versions).
+ */
+export function transferredState(from: EcoSnapshot, into: EcoSnapshot | null): EcoSnapshot {
+  return { ...structuredClone(from), version: Math.max(from.version, into?.version ?? 0) + 1 };
+}
+
 export function parseMatch(a: unknown): MatchEvent {
   const r = rec(a);
   if (r.mode !== 'online' && r.mode !== 'bot' && r.mode !== 'cpu') throw new ArgError('bad mode');

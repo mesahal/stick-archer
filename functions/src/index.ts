@@ -2,13 +2,19 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { ArgError, EcoRequest, runAction } from '../../phaser-game/src/economy/protocol';
+import { ArgError, EcoRequest, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 
 initializeApp();
 const db = getFirestore();
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 const TICKET_MS = 5 * 60_000;
+
+/** The stored doc carries a Firestore `updatedAt`; clients get the plain snapshot. */
+function stripTs(s: EcoSnapshot & { updatedAt?: unknown }): EcoSnapshot {
+  const { updatedAt: _ts, ...rest } = s;
+  return rest;
+}
 
 export const eco = onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {
   const uid = request.auth?.uid;
@@ -31,13 +37,16 @@ export const eco = onCall({ region: 'us-central1', enforceAppCheck: false }, asy
       if (!t.exists || (t.get('expiresAt') as number) < Date.now()) throw new HttpsError('failed-precondition', 'Ticket expired');
       const from = t.get('from') as string;
       const src = await tx.get(db.doc(`economy/${from}`));
-      const state = (src.exists ? src.data() : null) as EcoSnapshot | null;
-      if (state) {
-        tx.set(ref, { ...state, updatedAt: FieldValue.serverTimestamp() });
+      const dest = await tx.get(ref);
+      const into = (dest.exists ? dest.data() : null) as EcoSnapshot | null;
+      const moved = src.exists && from !== uid ? transferredState(src.data() as EcoSnapshot, into) : null;
+      if (moved) {
+        tx.set(ref, { ...moved, updatedAt: FieldValue.serverTimestamp() });
         tx.delete(src.ref);
       }
       tx.delete(tRef);
-      return { result: { ok: true }, state: state ?? runAction(null, uid, { action: 'load' }, Date.now(), rng, linked).state };
+      const state = moved ?? into ?? runAction(null, uid, { action: 'load' }, Date.now(), rng, linked).state;
+      return { result: { ok: true }, state: stripTs(state) };
     });
   }
 

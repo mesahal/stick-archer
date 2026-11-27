@@ -1,3 +1,4 @@
+import { economy } from '../economy';
 import { commitProfile, onProfileChanged, profile, resetToFreshGuest, setClockOffset } from '../state/save';
 import type { AccountBackend, AccountUser, LinkResult } from './backend';
 import { applyCloud, CloudProfile, isPlausible, merge3, toCloud } from './merge';
@@ -7,7 +8,8 @@ import { applyCloud, CloudProfile, isPlausible, merge3, toCloud } from './merge'
  *
  * Without a Firebase config (VITE_FIREBASE_* env vars) accounts are 'disabled' and the game runs
  * on the local save only. With one: guest sign-in at launch, optional Google link, and a
- * background sync of the profile after every change.
+ * background sync of the preferences after they change. Signed in, the economy is server-owned:
+ * the `economy` facade is pointed at the `eco` Cloud Function (src/economy/remote.ts).
  */
 
 export type AccountStatus = 'disabled' | 'starting' | 'guest' | 'google' | 'error';
@@ -60,7 +62,11 @@ export class Account {
     this.prefsSnapshot = this.prefs();
     backend.onUser((u) => this.onUser(u));
     this.offProfile = onProfileChanged(() => this.onLocalChange());
-    if (typeof window !== 'undefined') window.addEventListener('online', () => this.state.pending && this.schedule(0));
+    if (typeof window !== 'undefined')
+      window.addEventListener('online', () => {
+        if (this.state.uid) void economy.load(); // reconnect: resync and pay queued matches
+        if (this.state.pending) this.schedule(0);
+      });
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => document.hidden && this.state.pending && this.schedule(0));
   }
 
@@ -70,6 +76,7 @@ export class Account {
     if (this.timer !== null) clearTimeout(this.timer);
     this.listeners.clear();
     this.backend = null;
+    economy.setRemote(null, null);
   }
 
   get enabled() {
@@ -96,15 +103,23 @@ export class Account {
 
   /**
    * A1: the Google account already has progress. 'account' keeps it (this device's guest
-   * progress is dropped); 'device' keeps this device's and overwrites the account's.
+   * progress is dropped); 'device' keeps this device's and overwrites the account's. The server
+   * economy moves with a one-time ticket: issued to the guest, redeemed by the Google account.
    */
   async resolveConflict(pending: unknown, keep: 'account' | 'device') {
     if (!this.backend) return;
     const local = toCloud(profile, this.prefsAt);
+    let ticket: string | null = null;
+    if (keep === 'device') {
+      const r = await this.backend.ecoTransport().call({ action: 'transferOut' });
+      ticket = (r.result as { ticket?: string }).ticket ?? null;
+    }
     await this.backend.signInPending(pending);
     const uid = await this.waitForUid((u) => u !== null);
     if (keep === 'device') {
-      // Overwrite the account with this device's save, then continue normally.
+      if (ticket) await this.backend.ecoTransport().call({ action: 'transferIn', args: { ticket } });
+      await economy.load();
+      // Overwrite the account's preferences with this device's, then continue normally.
       const r = await this.backend.transact(uid, () => local);
       this.adopt(uid, r.data, r.serverTime);
     } else {
@@ -138,8 +153,14 @@ export class Account {
   // ── internals ──────────────────────────────────────────────────────────
   private onUser(u: AccountUser | null) {
     if (!u) {
+      economy.setRemote(null, null);
       this.set({ uid: null, email: null, status: 'starting' });
       return;
+    }
+    if (u.uid !== this.state.uid) {
+      // New player id: the server's economy replaces whatever the device had (fresh start).
+      economy.setRemote(this.backend!.ecoTransport(), u.uid);
+      void economy.load();
     }
     this.set({ uid: u.uid, email: u.email, status: u.isAnonymous ? 'guest' : 'google', error: null });
     void this.sync();
@@ -147,11 +168,11 @@ export class Account {
 
   private onLocalChange() {
     if (this.applying || !this.backend || !this.state.uid) return;
+    // Only preferences live in the cloud save; economy changes go through the `eco` function.
     const p = this.prefs();
-    if (p !== this.prefsSnapshot) {
-      this.prefsSnapshot = p;
-      this.prefsAt = Date.now();
-    }
+    if (p === this.prefsSnapshot) return;
+    this.prefsSnapshot = p;
+    this.prefsAt = Date.now();
     this.set({ pending: true });
     this.schedule(SYNC_DEBOUNCE_MS);
   }
@@ -211,7 +232,7 @@ export class Account {
   }
 
   private prefs() {
-    return `${profile.character}|${profile.difficulty}|${profile.displayName}`;
+    return `${profile.difficulty}|${profile.displayName}`;
   }
 
   private set(patch: Partial<AccountState>) {
@@ -253,8 +274,9 @@ function firebaseConfig() {
     projectId: env.VITE_FIREBASE_PROJECT_ID as string | undefined,
     appId: env.VITE_FIREBASE_APP_ID as string | undefined,
   };
+  const emulator = env.VITE_FIREBASE_EMULATOR === '1';
   if (!cfg.apiKey || !cfg.authDomain || !cfg.projectId || !cfg.appId) return null;
-  return { apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId };
+  return { apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId, emulator };
 }
 
 export const account = new Account();
