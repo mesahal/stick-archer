@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
 import { economy } from '../economy';
+import { social } from '../social';
 import { TOURS } from '../economy/data';
 import { loadoutNearPower, powerOf } from '../economy/stats';
 import { archerAvatar } from '../ui/widgets';
@@ -43,6 +44,8 @@ export interface GameSceneData {
   /** Tour index (arena + coin multiplier). Defaults to the selected tour. */
   tour?: number;
   online?: { match: OnlineMatch; net: NetClient; firstRound: RoundInfo };
+  /** A private duel with a friend (an online match that pays XP only). */
+  friendly?: boolean;
 }
 
 interface RoundInfo {
@@ -70,6 +73,8 @@ export interface MatchResult {
   online?: { match: OnlineMatch; net: NetClient };
   /** Signed in: the match has a server ticket / online registration, so its report can pay. */
   ticketed?: boolean;
+  /** A private duel with a friend. */
+  friendly?: boolean;
 }
 
 interface ArrowState {
@@ -228,6 +233,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
     if (this.mode !== 'online') void economy.startMatch(this.mode).then((id) => (this.ticket = id));
+    // Friends see "in a match" (no challenges then).
+    social.setPresence('match');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => social.setPresence('online'));
     if (this.match) {
       // Start from the match's current round, not the one that opened this screen: a hidden tab
       // can open the game screen late (Phaser pauses scene changes while hidden).
@@ -261,7 +269,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const opp = this.match?.opponent?.uid;
     if (!id || !opp || id === this.registered) return;
     this.registered = id;
-    void economy.startMatch('online', { matchId: id, opponentUid: opp });
+    void economy.startMatch(this.d.friendly ? 'friend' : 'online', { matchId: id, opponentUid: opp });
   }
 
   private setupRound(info: RoundInfo) {
@@ -895,6 +903,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       reason: r.reason,
       matchId: r.matchId ?? this.ticket ?? (this.mode === 'online' ? undefined : crypto.randomUUID()),
       ticketed: this.mode === 'online' ? this.registered !== null : this.ticket !== null,
+      friendly: this.d.friendly,
       scores: [r.seatScores[this.mySeat], r.seatScores[this.oppSeat]],
       character: this.me.character,
       opponent: { ...this.opponent, character: this.archers[this.oppSeat].character },

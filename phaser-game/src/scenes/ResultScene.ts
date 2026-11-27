@@ -85,7 +85,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       return Promise.resolve(null);
     }
     return economy.reportMatch({
-      mode: r.mode,
+      mode: r.friendly ? 'friend' : r.mode, // a friendly duel pays XP only (ECONOMY.md §7)
       won: r.won,
       matchId: r.matchId,
       scores: r.scores,
@@ -243,6 +243,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       opponent: r.opponent,
       tour: economy.tourIndex,
       online: { match: r.online.match, net: r.online.net, firstRound: info },
+      friendly: r.friendly,
     };
     this.scene.start('Game', data);
   }

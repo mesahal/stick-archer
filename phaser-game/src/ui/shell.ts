@@ -2,18 +2,20 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { Sfx, startMusic, unlockAudio } from '../audio/sfx';
 import { economy } from '../economy';
+import { social } from '../social';
 import { profile } from '../state/save';
 import { openAccount, openSettings } from './modals';
 import { COLORS, CSS, gameLabel, ROYAL } from './theme';
 import { archerAvatar, currencyBar, makeIconButton, showQueuedToast, toast } from './widgets';
 
-export type Tab = 'Menu' | 'Archers' | 'Shop' | 'Goals';
+export type Tab = 'Menu' | 'Archers' | 'Shop' | 'Goals' | 'Friends';
 
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'Menu', label: 'HOME', icon: 'home' },
   { key: 'Archers', label: 'ARCHERS', icon: 'bow' },
   { key: 'Shop', label: 'SHOP', icon: 'gem' },
   { key: 'Goals', label: 'GOALS', icon: 'trophy' },
+  { key: 'Friends', label: 'FRIENDS', icon: 'heart' },
 ];
 
 export const NAV_H = 118;
@@ -65,11 +67,18 @@ export function buildShell(scene: Phaser.Scene, active: Tab) {
     const icon = scene.add.image(x, y - 16, t.icon).setDisplaySize(58, 58).setDepth(41);
     if (!on) icon.setAlpha(0.75);
     scene.add.text(x, y + 34, t.label, gameLabel(28, on ? CSS.white : CSS.secondary)).setOrigin(0.5).setDepth(41);
-    const n = badgeFor[t.key] ?? 0;
-    if (n > 0) {
-      scene.add.circle(x + 42, y - 40, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
-      scene.add.text(x + 42, y - 41, String(n), gameLabel(20)).setOrigin(0.5).setDepth(43);
-    }
+    // Badge: things waiting to be claimed. FRIENDS updates live (requests and gifts arrive any time).
+    const dot = scene.add.circle(x + 42, y - 40, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+    const num = scene.add.text(x + 42, y - 41, '', gameLabel(20)).setOrigin(0.5).setDepth(43);
+    const showBadge = (n: number) => {
+      dot.setVisible(n > 0);
+      num.setVisible(n > 0).setText(String(n));
+    };
+    if (t.key === 'Friends') {
+      showBadge(social.pendingCount());
+      const off = social.onChange(() => dot.active && showBadge(social.pendingCount()));
+      scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+    } else showBadge(badgeFor[t.key] ?? 0);
     const hit = scene.add.rectangle(x, y, w, NAV_H, 0xffffff, 0.001).setDepth(44).setInteractive({ useHandCursor: true });
     hit.on('pointerup', () => {
       if (on) return;

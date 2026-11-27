@@ -9,10 +9,14 @@ import { createNetClient } from '../net/factory';
 import { MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { BOT_FALLBACK_MS, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION } from '../net/protocol';
 import type { NetClient } from '../net/types';
-import { profile, randomPlayerName } from '../state/save';
+import { profile, randomPlayerName, rememberOpponent } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
 import { archerAvatar, makeButton, toast } from '../ui/widgets';
+import { goTo } from '../ui/shell';
 import type { GameSceneData, OpponentInfo } from './GameScene';
+
+/** How long a friendly duel waits for the friend to enter the private room. */
+const PRIVATE_WAIT_MS = 30_000;
 
 const CONNECT_TIMEOUT_MS = 6_000;
 
@@ -25,6 +29,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   private net: NetClient | null = null;
   private match: OnlineMatch | null = null;
   private elapsed = 0;
+  /** Friendly duel: the invite's private room (no strangers, no bot). */
+  private privateRoom: string | null = null;
   private state: 'connecting' | 'searching' | 'found' | 'leaving' | 'offline' = 'connecting';
   private status!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
@@ -60,7 +66,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     return claim?.level ?? 1;
   }
 
-  create() {
+  create(data?: { privateRoom?: string; friendUid?: string }) {
+    this.privateRoom = data?.privateRoom ?? null;
     this.elapsed = 0;
     this.state = 'connecting';
     this.match = null;
@@ -68,7 +75,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg').setDisplaySize(GAME_W, GAME_H);
     this.cameras.main.fadeIn(250, 10, 14, 28);
 
-    this.add.text(GAME_W / 2, 170, 'ONLINE DUEL', gameLabel(96, CSS.goldTitle)).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 170, this.privateRoom ? 'FRIENDLY DUEL' : 'ONLINE DUEL', gameLabel(96, CSS.goldTitle)).setOrigin(0.5);
     this.status = this.add.text(GAME_W / 2, 270, 'Connecting…', bodyText(30, CSS.secondary, 800)).setOrigin(0.5);
 
     // Me vs ?
@@ -111,11 +118,13 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     if (!this.scene.isActive() || (this.state as string) === 'leaving') return;
 
     this.state = 'searching';
-    this.status.setText('Finding an opponent…');
+    this.status.setText(this.privateRoom ? 'Waiting for your friend…' : 'Finding an opponent…');
     net.on('actorJoined', () => this.onPaired());
     try {
       // One queue per tour (ECONOMY.md §5); the Power band arrives with the server version.
-      await net.joinRandomOrCreate({ version: `${PROTOCOL_VERSION}:t${economy.tourIndex}`, ttlMs: PLAYER_TTL_MS, props: { ...this.me() } });
+      // A friendly duel meets in the invite's own room; strangers can never match into it.
+      const version = this.privateRoom ? `${PROTOCOL_VERSION}:p:${this.privateRoom}` : `${PROTOCOL_VERSION}:t${economy.tourIndex}`;
+      await net.joinRandomOrCreate({ version, ttlMs: PLAYER_TTL_MS, props: { ...this.me() } });
     } catch {
       return this.showOffline();
     }
@@ -136,7 +145,18 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       this.oppAvatar.setTexture(Math.random() < 0.5 ? 'avatar_p1' : 'avatar_p2');
     }
 
-    if (this.elapsed >= BOT_FALLBACK_MS) void this.fallbackToBot();
+    if (this.privateRoom) {
+      if (this.elapsed >= PRIVATE_WAIT_MS) this.friendNoShow();
+    } else if (this.elapsed >= BOT_FALLBACK_MS) void this.fallbackToBot();
+  }
+
+  /** The friend never arrived in the private room: back to FRIENDS (no bot for friendly duels). */
+  private friendNoShow() {
+    this.state = 'leaving';
+    this.net?.leave();
+    this.net?.disconnect();
+    toast(this, "Your friend didn't join", CSS.danger);
+    this.time.delayedCall(1200, () => goTo(this, 'Friends'));
   }
 
   /** M1/M2: close the room first; if a human slipped in meanwhile, play them instead. */
@@ -162,6 +182,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.state = 'found';
     const opp = this.net.actors().find((a) => a.actorId !== this.net!.actorId)!;
     const p = opp.props as unknown as PeerProfile;
+    rememberOpponent(p.uid, p.name);
     this.showOpponent(p.name, p.level, p.character);
     const match = new OnlineMatch(this.net, this.me(), this);
     this.match = match;
@@ -239,6 +260,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: this.match.opponent?.archerLevel ?? 1 },
       tour: economy.tourIndex,
       online: { match: this.match, net: this.net, firstRound: info },
+      friendly: this.privateRoom !== null,
     };
     // setTimeout, not the scene clock: it must fire even if this tab is in the background.
     setTimeout(() => this.scene.start('Game', data), 700);
