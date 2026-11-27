@@ -3,6 +3,8 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { DEV_LOADOUT_PUBLIC_JWK } from '../../phaser-game/src/economy/dev-loadout-key';
+import { verifyLoadout } from '../../phaser-game/src/economy/loadout';
 
 const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app', authDomain: 'demo-stick-archer.firebaseapp.com' });
 const auth = getAuth(app);
@@ -14,12 +16,24 @@ connectFirestoreEmulator(db, '127.0.0.1', 8080);
 const eco = httpsCallable(fns, 'eco');
 const call = async (action: string, args?: unknown) => (await eco({ action, args })).data as { result: any; state: any };
 
+// A second player for online duels.
+const appB = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app-b', authDomain: 'demo-stick-archer.firebaseapp.com' }, 'b');
+const authB = getAuth(appB);
+const fnsB = getFunctions(appB, 'us-central1');
+connectAuthEmulator(authB, 'http://127.0.0.1:9099', { disableWarnings: true });
+connectFunctionsEmulator(fnsB, '127.0.0.1', 5001);
+const ecoB = httpsCallable(fnsB, 'eco');
+const callB = async (action: string, args?: unknown) => (await ecoB({ action, args })).data as { result: any; state: any };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 describe('eco callable (emulator)', () => {
   beforeAll(async () => {
     await signInAnonymously(auth);
+    await signInAnonymously(authB);
   });
   afterAll(async () => {
     await deleteApp(app);
+    await deleteApp(appB);
   });
 
   it('load creates a fresh player', async () => {
@@ -27,12 +41,77 @@ describe('eco callable (emulator)', () => {
     expect(r.state).toMatchObject({ coins: 250, gems: 5, level: 1 });
   });
 
-  it('a match pays once per matchId', async () => {
+  it('a match without a ticket only counts in the record, once per matchId', async () => {
     const ev = { mode: 'bot', won: true, matchId: 'emu-1', scores: [5, 1], headshots: 0, birds: 0 };
     const a = await call('reportMatch', ev);
     const b = await call('reportMatch', ev);
-    expect(a.state.coins).toBeGreaterThan(250);
-    expect(b.state.coins).toBe(a.state.coins);
+    expect(a.result.statsOnly).toBe(true);
+    expect(a.state.coins).toBe(250);
+    expect(b.state.wins).toBe(a.state.wins);
+  });
+
+  it('a report too soon after startMatch is stats only', async () => {
+    const { result } = await call('startMatch', { mode: 'bot' });
+    const before = (await call('load')).state;
+    const r = await call('reportMatch', { mode: 'bot', won: true, matchId: result.matchId, scores: [5, 0], headshots: 0, birds: 0 });
+    expect(r.result.statsOnly).toBe(true);
+    expect(r.state.coins).toBe(before.coins);
+    expect(r.state.wins).toBe(before.wins + 1);
+  });
+
+  it('online reports are stats only until 20 s after both players joined', async () => {
+    const id = `early-${Date.now()}`;
+    await call('startMatch', { mode: 'online', matchId: id, opponentUid: authB.currentUser!.uid });
+    await callB('startMatch', { mode: 'online', matchId: id, opponentUid: auth.currentUser!.uid });
+    const r = await call('reportMatch', { mode: 'online', won: true, matchId: id, scores: [5, 1], headshots: 0, birds: 0 });
+    expect(r.result.statsOnly).toBe(true);
+  });
+
+  it('after the minimum time: a ticket pays, an agreed duel pays both, a double win pays no win', async () => {
+    const uidA = auth.currentUser!.uid;
+    const uidB = authB.currentUser!.uid;
+    const ticket = (await call('startMatch', { mode: 'bot' })).result.matchId;
+    const agreed = `agree-${Date.now()}`;
+    const forged = `forge-${Date.now()}`;
+    for (const id of [agreed, forged]) {
+      await call('startMatch', { mode: 'online', matchId: id, opponentUid: uidB });
+      await callB('startMatch', { mode: 'online', matchId: id, opponentUid: uidA });
+    }
+    await sleep(21_000);
+
+    const bot = await call('reportMatch', { mode: 'bot', won: true, matchId: ticket, scores: [5, 0], headshots: 0, birds: 0 });
+    expect(bot.result.coins).toBeGreaterThan(0);
+    const reused = await call('reportMatch', { mode: 'bot', won: true, matchId: ticket, scores: [5, 0], headshots: 0, birds: 0 });
+    expect(reused.result.coins).toBe(0);
+
+    const win = { mode: 'online', won: true, scores: [5, 2], headshots: 0, birds: 0 };
+    const a1 = await call('reportMatch', { ...win, matchId: agreed });
+    expect(a1.result.pending).toBe(true);
+    const b1 = await callB('reportMatch', { ...win, won: false, scores: [2, 5], matchId: agreed });
+    expect(b1.result.coins).toBeGreaterThan(0); // the loser's participation reward
+    const a2 = await call('reportMatch', { ...win, matchId: agreed }); // the device's retry
+    expect(a2.result.coins).toBeGreaterThan(b1.result.coins);
+    expect(a2.state.pendingWins).toEqual([]);
+
+    const fa = await call('reportMatch', { ...win, matchId: forged });
+    expect(fa.result.pending).toBe(true);
+    const fb = await callB('reportMatch', { ...win, matchId: forged }); // B also claims the win
+    const fa2 = await call('reportMatch', { ...win, matchId: forged });
+    expect(fb.result.coins).toBe(b1.result.coins); // paid as a loss
+    expect(fa2.result.coins).toBe(b1.result.coins);
+  }, 40_000);
+
+  it('a stranger cannot join or report on a duel', async () => {
+    const id = `private-${Date.now()}`;
+    await call('startMatch', { mode: 'online', matchId: id, opponentUid: 'someone-else' });
+    const r = await callB('startMatch', { mode: 'online', matchId: id, opponentUid: auth.currentUser!.uid });
+    expect(r.result).toMatchObject({ ok: false });
+  });
+
+  it('a loadout token verifies with the dev public key', async () => {
+    const { result } = await call('issueLoadout');
+    const claim = await verifyLoadout(result.token, DEV_LOADOUT_PUBLIC_JWK, { uid: auth.currentUser!.uid, archer: 'adventurer' }, Date.now());
+    expect(claim).toMatchObject({ archer: 'adventurer', level: 1 });
   });
 
   it('a refused action leaves the balance as it was', async () => {

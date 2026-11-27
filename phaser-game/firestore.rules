@@ -17,6 +17,10 @@ service cloud.firestore {
     match /transfers/{id} {
       allow read, write: if false;
     }
+    // Online match registrations and reports (anti-cheat) — only the eco function touches them.
+    match /matches/{id} {
+      allow read, write: if false;
+    }
 
     function validPrefs(d) {
       return d.keys().hasOnly(['difficulty', 'displayName', 'prefsAt', 'updatedAt'])

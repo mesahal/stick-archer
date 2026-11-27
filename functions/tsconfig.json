@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "strict": true,
-    "noEmit": true, "skipLibCheck": true, "lib": ["ES2022"], "types": ["node"]
+    "noEmit": true, "skipLibCheck": true, "lib": ["ES2022", "DOM"], "types": ["node"]
   },
   "include": ["src", "test", "../phaser-game/src/economy/*.ts", "../phaser-game/src/util/math.ts", "../phaser-game/src/config.ts"],
   "exclude": ["../phaser-game/src/economy/*.test.ts", "../phaser-game/src/economy/index.ts", "../phaser-game/src/economy/remote.ts"]

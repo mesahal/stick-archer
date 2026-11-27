@@ -10,7 +10,8 @@
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "test:emulator": "npm run build && cd .. && firebase emulators:exec --only auth,firestore,functions --project demo-stick-archer \"npm --prefix functions test\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen-loadout-key": "node scripts/gen-loadout-key.mjs"
   },
   "dependencies": {
     "firebase-admin": "14.5.1",
