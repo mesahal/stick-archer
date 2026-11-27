@@ -17,6 +17,7 @@ import {
   ChallengeDef,
   ChallengeMetric,
   DAILY_CHALLENGES,
+  SOCIAL_METRICS,
   DEALS,
   MATCH_REWARDS,
   MAX_ARCHER_LEVEL,
@@ -66,7 +67,7 @@ export interface EcoState {
   daily: { challenges: ChallengeState[]; rerolled: boolean; matches: number; practice: number };
   week: number;
   weekly: ChallengeState;
-  totals: { wins: number; headshots: number; flawless: number; birds: number; chestsOpened: number };
+  totals: { wins: number; headshots: number; flawless: number; birds: number; chestsOpened: number; friends: number; friendWins: number };
   claimedAchievements: string[];
 }
 
@@ -91,7 +92,8 @@ export interface EcoProfile {
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; reason: string };
 
 export interface MatchEvent {
-  mode: 'online' | 'bot' | 'cpu';
+  /** 'friend' = a private duel with a friend (XP only, ECONOMY.md §7). */
+  mode: 'online' | 'bot' | 'cpu' | 'friend';
   won: boolean;
   matchId?: string;
   /** [me, opponent] */
@@ -141,7 +143,7 @@ export function defaultEco(): EcoState {
     daily: { challenges: [], rerolled: false, matches: 0, practice: 0 },
     week: -1,
     weekly: { id: WEEKLY_CHALLENGES[0].id, progress: 0, claimed: false },
-    totals: { wins: 0, headshots: 0, flawless: 0, birds: 0, chestsOpened: 0 },
+    totals: { wins: 0, headshots: 0, flawless: 0, birds: 0, chestsOpened: 0, friends: 0, friendWins: 0 },
     claimedAchievements: [],
   };
 }
@@ -166,6 +168,8 @@ export class Economy {
     private readonly commit: () => void,
     private readonly now: () => number = () => Date.now(),
     private readonly rng: () => number = Math.random,
+    /** Social features on (accounts): friend challenges can be rolled. */
+    private readonly social: () => boolean = () => false,
   ) {}
 
   private get prof() {
@@ -309,14 +313,16 @@ export class Economy {
     else p.losses++;
 
     const practice = ev.mode === 'cpu';
+    const friendly = ev.mode === 'friend';
     const d = this.e.daily;
     const capped = practice ? d.practice >= MATCH_REWARDS.dailyRewardedPractice : d.matches >= MATCH_REWARDS.dailyRewardedMatches;
     if (practice) d.practice++;
     else d.matches++;
 
     const mult = this.tour.mult * (practice ? MATCH_REWARDS.practiceMult : 1);
-    const coins = capped ? 0 : Math.round((MATCH_REWARDS.coinsPerMatch + (ev.won ? MATCH_REWARDS.coinsPerWin : 0)) * mult);
-    const xp = Math.round((MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0)) * (practice ? MATCH_REWARDS.practiceMult : 1));
+    // Friendly duels pay XP only, and nothing past the daily cap (stops friends farming level-ups).
+    const coins = capped || friendly ? 0 : Math.round((MATCH_REWARDS.coinsPerMatch + (ev.won ? MATCH_REWARDS.coinsPerWin : 0)) * mult);
+    const xp = friendly && capped ? 0 : Math.round((MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0)) * (practice ? MATCH_REWARDS.practiceMult : 1));
     p.coins += coins;
     const toursBefore = this.unlockedTours();
     const lv = this.addXp(xp);
@@ -325,7 +331,7 @@ export class Economy {
     // Chest on a win (not practice, not past the daily cap).
     let chest: ChestTier | null = null;
     let chestSlotsFull = false;
-    if (ev.won && !practice && !capped) {
+    if (ev.won && !practice && !friendly && !capped) {
       const slot = this.e.chests.findIndex((c) => c === null);
       if (slot < 0) chestSlotsFull = true;
       else {
@@ -338,6 +344,13 @@ export class Economy {
     // Challenges and achievements: practice only counts for "play" challenges.
     const completed: string[] = [];
     const bump = (metric: ChallengeMetric, by: number) => completed.push(...this.progress(metric, by));
+    if (friendly) {
+      // Friendly duels count only for friend goals (ECONOMY.md §7, §10).
+      bump('friendDuels', 1);
+      if (ev.won) this.e.totals.friendWins++;
+      this.commit();
+      return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
+    }
     bump('plays', 1);
     if (!practice) {
       const flawless = ev.won && ev.scores[1] === 0;
@@ -359,6 +372,26 @@ export class Economy {
     }
     this.commit();
     return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
+  }
+
+  // ── social side effects (the eco function's social actions) ─────────────
+  /** A gift was sent: progresses "Send 3 gifts". Returns completed challenge texts. */
+  recordGiftSent(): string[] {
+    const done = this.progress('giftsSent', 1);
+    this.commit();
+    return done;
+  }
+
+  /** Collected gift coins (they come from the game, not the sender's wallet). */
+  receiveGifts(coins: number) {
+    this.prof.coins += coins;
+    this.commit();
+  }
+
+  /** Current friend count, for the "Add 5 friends" achievement. */
+  setFriendCount(n: number) {
+    this.e.totals.friends = n;
+    this.commit();
   }
 
   /** Stats-only result: the win/loss record, nothing that pays (anti-cheat spec §2). */
@@ -522,7 +555,7 @@ export class Economy {
 
   private rollDaily(day: number): ChallengeState[] {
     const r = makeRng((day * 2654435761) ^ this.uidHash());
-    const pool = [...DAILY_CHALLENGES];
+    const pool = this.dailyPool();
     const out: ChallengeState[] = [];
     while (out.length < 3 && pool.length) out.push({ id: pool.splice(Math.floor(r() * pool.length), 1)[0].id, progress: 0, claimed: false });
     return out;
@@ -583,6 +616,11 @@ export class Economy {
   }
 
   // ── challenges ──────────────────────────────────────────────────────────
+  /** Friend/gift challenges only when the player can have friends. */
+  private dailyPool() {
+    return DAILY_CHALLENGES.filter((c) => this.social() || !SOCIAL_METRICS.has(c.metric));
+  }
+
   challengeDef(id: string): ChallengeDef {
     return [...DAILY_CHALLENGES, ...WEEKLY_CHALLENGES].find((c) => c.id === id)!;
   }
@@ -624,7 +662,7 @@ export class Economy {
     const i = d.challenges.findIndex((c) => c.id === id);
     if (i < 0 || d.challenges[i].claimed) return { ok: false, reason: "Can't swap this one" };
     const taken = new Set(d.challenges.map((c) => c.id));
-    const pool = DAILY_CHALLENGES.filter((c) => !taken.has(c.id));
+    const pool = this.dailyPool().filter((c) => !taken.has(c.id));
     if (!pool.length) return { ok: false, reason: 'Nothing to swap to' };
     d.challenges[i] = { id: pool[Math.floor(this.rng() * pool.length)].id, progress: 0, claimed: false };
     d.rerolled = true;
@@ -656,6 +694,10 @@ export class Economy {
         return this.prof.level;
       case 'linked':
         return linked ? 1 : 0;
+      case 'friends':
+        return e.totals.friends;
+      case 'friendWins':
+        return e.totals.friendWins;
     }
   }
 

@@ -60,7 +60,7 @@ export function transferredState(from: EcoSnapshot, into: EcoSnapshot | null): E
 
 export function parseMatch(a: unknown): MatchEvent {
   const r = rec(a);
-  if (r.mode !== 'online' && r.mode !== 'bot' && r.mode !== 'cpu') throw new ArgError('bad mode');
+  if (r.mode !== 'online' && r.mode !== 'bot' && r.mode !== 'cpu' && r.mode !== 'friend') throw new ArgError('bad mode');
   if (typeof r.won !== 'boolean') throw new ArgError('bad won');
   const scores = Array.isArray(r.scores) ? r.scores : [];
   if (scores.length !== 2) throw new ArgError('bad scores');
@@ -76,7 +76,7 @@ export function parseMatch(a: unknown): MatchEvent {
 
 const onlineId = (e: unknown) => {
   const r = rec(e);
-  return r.mode === 'online' && typeof r.matchId === 'string' ? [r.matchId] : [];
+  return (r.mode === 'online' || r.mode === 'friend') && typeof r.matchId === 'string' ? [r.matchId] : [];
 };
 
 /** The matches/* docs the server must read before runAction. */
@@ -93,12 +93,18 @@ export function matchIdsNeeded(prev: EcoSnapshot | null, req: EcoRequest): strin
  * match docs it needs → new snapshot, the engine's result and match docs to write.
  * functions/src/index.ts wraps it in a Firestore transaction.
  */
-export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest, now: number, rng: () => number, linked: boolean, ctx: ActionContext = {}): RunOutput {
+/** The server's engine over a stored snapshot (social features on: the player has an account). */
+export function engineFor(prev: EcoSnapshot | null, uid: string, now: number, rng: () => number) {
   const base = prev ?? freshSnapshot();
   const prof: EcoProfile = { ...freshSnapshot(), activeMatchId: null, localUid: uid } as EcoProfile;
   applySnapshot(prof, base);
-  const eco = new Economy(() => prof, () => {}, () => now, rng);
+  const eco = new Economy(() => prof, () => {}, () => now, rng, () => true);
   eco.ensureDaily();
+  return { base, prof, eco };
+}
+
+export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest, now: number, rng: () => number, linked: boolean, ctx: ActionContext = {}): RunOutput {
+  const { base, prof, eco } = engineFor(prev, uid, now, rng);
   const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
   const matchWrites: Record<string, MatchDoc> = {};
   const putMatch = (id: string, d: MatchDoc) => {
@@ -120,7 +126,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const report = (ev: MatchEvent): MatchReward => {
     const id = ev.matchId!;
     if (settled[id]) return settled[id]!;
-    if (ev.mode !== 'online') {
+    if (ev.mode !== 'online' && ev.mode !== 'friend') {
       const t = takeTicket(tickets, id, ev.mode, now);
       tickets = t.tickets;
       return t.verdict === 'pay' ? eco.reportMatch(ev) : eco.recordResult(id, ev.won);
@@ -176,7 +182,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       break;
     }
     case 'startMatch': {
-      if (a.mode === 'online') {
+      if (a.mode === 'online' || a.mode === 'friend') {
         const id = str(a.matchId, 64, 'matchId');
         const opp = str(a.opponentUid, 128, 'opponent');
         if (opp === uid) throw new ArgError('bad opponent');

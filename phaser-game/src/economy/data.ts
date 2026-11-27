@@ -121,8 +121,10 @@ export const DEALS = {
   refreshGems: 20,
 };
 
-// ── Challenges (ECONOMY.md §9.3) — friend/gift ones wait for the friends feature ──
-export type ChallengeMetric = 'wins' | 'headshots' | 'headshotsOneMatch' | 'flawless' | 'winTopTour' | 'birds' | 'chestsOpened' | 'plays' | 'winRarePlus';
+// ── Challenges (ECONOMY.md §9.3) — friend/gift ones are rolled only with accounts (server mode) ──
+export type ChallengeMetric = 'wins' | 'headshots' | 'headshotsOneMatch' | 'flawless' | 'winTopTour' | 'birds' | 'chestsOpened' | 'plays' | 'winRarePlus' | 'friendDuels' | 'giftsSent';
+/** Challenges that need friends: only rolled when social features are on. */
+export const SOCIAL_METRICS: ReadonlySet<ChallengeMetric> = new Set<ChallengeMetric>(['friendDuels', 'giftsSent']);
 export interface ChallengeDef {
   id: string;
   text: string;
@@ -143,6 +145,8 @@ export const DAILY_CHALLENGES: ChallengeDef[] = [
   { id: 'chest2', text: 'Open 2 chests', metric: 'chestsOpened', target: 2, coins: 100, cards: 5 },
   { id: 'play5', text: 'Play 5 duels', metric: 'plays', target: 5, coins: 100 },
   { id: 'rarewin', text: 'Win with a Rare-or-better archer', metric: 'winRarePlus', target: 1, coins: 150 },
+  { id: 'friend1', text: 'Play a friend', metric: 'friendDuels', target: 1, coins: 100 },
+  { id: 'gift3', text: 'Send 3 gifts', metric: 'giftsSent', target: 3, coins: 50 },
 ];
 export const WEEKLY_CHALLENGES: ChallengeDef[] = [
   { id: 'w_win15', text: 'Win 15 duels', metric: 'wins', target: 15, coins: 0, gems: 10 },
@@ -151,7 +155,7 @@ export const WEEKLY_CHALLENGES: ChallengeDef[] = [
 ];
 
 // ── Achievements (ECONOMY.md §9.4) ───────────────────────────────────────────
-export type AchievementStat = 'wins' | 'headshots' | 'flawless' | 'unlocked' | 'rareUnlockedAll' | 'maxed' | 'tour' | 'level' | 'chestsOpened' | 'linked';
+export type AchievementStat = 'wins' | 'headshots' | 'flawless' | 'unlocked' | 'rareUnlockedAll' | 'maxed' | 'tour' | 'level' | 'chestsOpened' | 'linked' | 'friends' | 'friendWins';
 export interface AchievementDef {
   id: string;
   text: string;
@@ -178,4 +182,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'lv50', text: 'Reach level 50', stat: 'level', target: 50, gems: 25 },
   { id: 'chest50', text: 'Open 50 chests', stat: 'chestsOpened', target: 50, gems: 15 },
   { id: 'link', text: 'Link a Google account', stat: 'linked', target: 1, gems: 100 },
+  { id: 'friends5', text: 'Add 5 friends', stat: 'friends', target: 5, gems: 10 },
+  { id: 'fwin10', text: 'Win 10 friendly duels', stat: 'friendWins', target: 10, gems: 10 },
 ];

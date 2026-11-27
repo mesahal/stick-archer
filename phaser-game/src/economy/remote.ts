@@ -37,7 +37,7 @@ export class EconomyFacade {
   constructor(private readonly p: () => Prof, private readonly commit: () => void, now: () => number) {
     // Daily rotations are seeded by player id: use the server uid when signed in so both sides agree.
     const view = () => (this.uid ? new Proxy(this.p(), { get: (t, k) => (k === 'localUid' ? this.uid : Reflect.get(t, k)) }) : this.p());
-    this.engine = new Economy(view as () => EcoProfile, commit, now);
+    this.engine = new Economy(view as () => EcoProfile, commit, now, Math.random, () => this.remote !== null);
   }
 
   get serverMode() {
@@ -106,9 +106,15 @@ export class EconomyFacade {
   claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
   claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }
 
+  /** A raw eco call (social actions): applies the server state, returns the result; null offline. */
+  async call(action: EcoRequest['action'], args?: unknown): Promise<unknown | null> {
+    if (!this.remote) return null;
+    return this.send({ action, args });
+  }
+
   // ── anti-cheat (docs/superpowers/specs/2026-11-28-anti-cheat-design.md) ──
   /** A server match ticket (practice/bot) or online registration. null = local economy or no connection. */
-  async startMatch(mode: 'cpu' | 'bot' | 'online', online?: { matchId: string; opponentUid: string }): Promise<string | null> {
+  async startMatch(mode: 'cpu' | 'bot' | 'online' | 'friend', online?: { matchId: string; opponentUid: string }): Promise<string | null> {
     if (!this.remote || this.down) return null;
     const r = (await this.send({ action: 'startMatch', args: { mode, ...online } })) as { ok?: boolean; matchId?: string } | null;
     return r?.ok ? r.matchId ?? null : null;

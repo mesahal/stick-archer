@@ -220,3 +220,21 @@ describe('timed chests', () => {
     expect(eco.claimTimedChest('hourly').ok).toBe(true);
   });
 });
+
+describe('friendly duels and friend goals', () => {
+  it('pay XP only and progress only friend goals', () => {
+    const { prof, eco } = setup();
+    const r = eco.reportMatch({ mode: 'friend', won: true, scores: [5, 0], headshots: 3, birds: 1 });
+    expect(r).toMatchObject({ coins: 0, xp: 100, chest: null });
+    expect(prof.eco.totals).toMatchObject({ friendWins: 1, wins: 0, headshots: 0 });
+  });
+
+  it('friend challenges are rolled only with social features on', () => {
+    const { eco, prof } = setup();
+    for (let d = 0; d < 60; d++) {
+      prof.eco.day = 0;
+      eco.ensureDaily();
+      expect(prof.eco.daily.challenges.some((c) => ['friend1', 'gift3'].includes(c.id))).toBe(false);
+    }
+  });
+});
