@@ -3,7 +3,8 @@ import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { formatNumber, onProfileChanged, profile } from '../state/save';
 import { ARCHERS, ArcherId } from '../economy/data';
-import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
+import { bodyText, COLORS, CSS, gameLabel, PANEL, plainLabel, ROYAL, TILE } from './theme';
+import { addFlag, addPanel, addRibbon, archerCardTexture, CARD_STRIP } from './paint';
 
 export type ButtonSkin = 'lime' | 'gold' | 'primary' | 'success' | 'danger';
 
@@ -280,4 +281,161 @@ export function archerAvatar(scene: Phaser.Scene, x: number, y: number, id: Arch
   const img = scene.add.image(x, y, def.avatar).setDisplaySize(size, size);
   if (def.tint !== null) img.setTint(def.tint);
   return img;
+}
+
+/** Rounded progress pill with "value / goal" (or MAX) centred on it. */
+export function progressPill(scene: Phaser.Scene, x: number, y: number, w: number, h: number, value: number, goal: number | null, label?: string) {
+  const c = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  g.fillStyle(ROYAL.insetHex, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  g.lineStyle(2, 0x000000, 0.35).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  const pct = goal === null ? 1 : Math.min(1, value / goal);
+  const color = goal === null ? COLORS.gold : pct >= 1 ? COLORS.success : COLORS.gem;
+  g.fillStyle(color, 1).fillRoundedRect(-w / 2 + 3, -h / 2 + 3, Math.max(h - 6, (w - 6) * pct), h - 6, (h - 6) / 2);
+  c.add([g, scene.add.text(0, -1, label ?? (goal === null ? 'MAX' : `${value} / ${goal}`), gameLabel(Math.round(h * 0.7))).setOrigin(0.5)]);
+  return c;
+}
+
+export type CardState = 'owned' | 'upgradable' | 'locked';
+
+/** Cricket League-style collectible card: baked portrait plate + level badge + name + progress. */
+export function archerCard(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  id: ArcherId,
+  o: { state: CardState; level: number; cards: number; goal: number | null; inUse: boolean; footer?: string },
+) {
+  const def = ARCHERS[id];
+  const locked = o.state === 'locked';
+  const c = scene.add.container(x, y) as Phaser.GameObjects.Container & { hit: Phaser.GameObjects.Rectangle };
+  const plate = scene.add.image(0, 0, archerCardTexture(scene, id, w, h, locked)).setOrigin(0.5, h / 2 / (h + 10));
+  c.add(plate);
+  if (o.inUse) {
+    const ring = scene.add.graphics();
+    ring.lineStyle(6, COLORS.gold, 1).strokeRoundedRect(-w / 2 - 5, -h / 2 - 5, w + 10, h + 10, 26);
+    c.add(ring);
+    const tag = addPanel(scene, 0, -h / 2 - 4, 120, 34, { top: '#5bd980', bottom: '#258f44', radius: 10, border: 2, borderColor: '#ffffff', shadow: false });
+    c.add([tag, scene.add.text(0, -h / 2 - 5, 'IN USE', gameLabel(20)).setOrigin(0.5)]);
+  }
+  // level badge, top-right (ink tab)
+  if (!locked) {
+    const badge = scene.add.graphics();
+    badge.fillStyle(COLORS.ink, 0.92).fillRoundedRect(w / 2 - 74, -h / 2 + 4, 70, 52, { tl: 0, tr: 18, bl: 16, br: 0 });
+    c.add([badge, scene.add.text(w / 2 - 39, -h / 2 + 30, String(o.level), gameLabel(34)).setOrigin(0.5)]);
+  }
+  if (def.rarity !== 'common') {
+    c.add(scene.add.text(-w / 2 + 16, -h / 2 + 22, def.rarity.toUpperCase(), gameLabel(20)).setOrigin(0, 0.5));
+  }
+  if (locked) c.add(scene.add.image(0, -h / 2 + (h - CARD_STRIP) / 2, 'lock').setDisplaySize(72, 72).setAlpha(0.9));
+  const stripY = h / 2 - CARD_STRIP;
+  c.add(scene.add.text(0, stripY + 28, def.name, gameLabel(30)).setOrigin(0.5));
+  if (o.state === 'upgradable') {
+    const up = addPanel(scene, 0, stripY + 68, w - 40, 34, { top: '#7be35a', bottom: '#2f9e2a', radius: 17, border: 2, borderColor: '#ffffff', shadow: false });
+    c.add([up, scene.add.text(0, stripY + 67, 'UPGRADE ▲', gameLabel(22)).setOrigin(0.5)]);
+  } else {
+    c.add(progressPill(scene, 0, stripY + 68, w - 40, 30, o.cards, o.goal, o.footer));
+  }
+  c.hit = scene.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+  c.add(c.hit);
+  return c;
+}
+
+export interface ShopTileSpec {
+  title: string;
+  amount?: string;
+  art: (c: Phaser.GameObjects.Container) => void;
+  price: string;
+  priceIcon?: string;
+  onBuy: () => void;
+  bonus?: string;
+  flag?: string;
+  sold?: boolean;
+  titleColor?: string;
+}
+
+/** Bright shop tile: title, optional amount, art, green price button; ribbon/flag/sold states. */
+export function shopTile(scene: Phaser.Scene, x: number, y: number, w: number, h: number, s: ShopTileSpec) {
+  const c = scene.add.container(x, y);
+  c.add(addPanel(scene, 0, 0, w, h, TILE));
+  c.add(scene.add.text(0, -h / 2 + 32, s.title, gameLabel(26, s.titleColor ?? CSS.white)).setOrigin(0.5));
+  if (s.amount) c.add(scene.add.text(0, -h / 2 + 72, s.amount, gameLabel(36)).setOrigin(0.5));
+  s.art(c);
+  if (s.bonus) c.add(addRibbon(scene, w / 2 - 44, -h / 2 + 22, s.bonus));
+  if (s.flag) c.add(addFlag(scene, -w / 2 + 70, h / 2 - 104, s.flag));
+  if (s.sold) {
+    c.add(scene.add.rectangle(0, 0, w, h, 0x000000, 0.5));
+    c.add(scene.add.text(0, 0, 'SOLD', gameLabel(60, CSS.secondary)).setOrigin(0.5).setAngle(-10));
+    return c;
+  }
+  c.add(makeButton(scene, 0, h / 2 - 48, Math.min(w - 40, 280), 72, s.price, s.onBuy, { skin: 'lime', size: 30, icon: s.priceIcon }));
+  return c;
+}
+
+/** Raised Cricket League tabs. x = left edge, y = centre. */
+export function tabStrip(scene: Phaser.Scene, x: number, y: number, labels: string[], active: number, onPick: (i: number) => void) {
+  const c = scene.add.container(x, y);
+  let cx = 0;
+  labels.forEach((label, i) => {
+    const on = i === active;
+    const t = scene.add.text(0, 0, label, gameLabel(28, on ? CSS.white : CSS.secondary)).setOrigin(0.5);
+    const w = Math.max(220, t.width + 60);
+    const h = on ? 70 : 62;
+    const tab = addPanel(scene, cx + w / 2, on ? -4 : 0, w, h, on
+      ? { ...PANEL, top: '#6fb0ff', bottom: '#2f78e0', radius: 18 }
+      : { ...PANEL, top: '#1f4ea8', bottom: '#173d86', radius: 18, borderColor: 'rgba(255,255,255,0.35)', highlight: undefined });
+    t.setPosition(cx + w / 2, on ? -6 : -2);
+    c.add([tab, t]);
+    if (!on) {
+      tab.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        Sfx.click();
+        onPick(i);
+      });
+    }
+    cx += w + 12;
+  });
+  return c;
+}
+
+/** ★ LV · gems (+) · coins (+) — separate dark pills, top-right of meta screens. */
+export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPlus?: () => void) {
+  const c = scene.add.container(0, y);
+  const build = () => {
+    c.removeAll(true);
+    let x = 0;
+    const pill = (icon: string, text: string, color: string, plus: boolean) => {
+      const t = scene.add.text(0, 0, text, gameLabel(30, color)).setOrigin(1, 0.5);
+      const w = Math.max(150, t.width + 110 + (plus ? 40 : 0));
+      const g = scene.add.graphics();
+      g.fillStyle(0x000000, 0.3).fillRoundedRect(x, -28 + 4, w, 56, 28);
+      g.fillStyle(ROYAL.navBgHex, 0.92).fillRoundedRect(x, -28, w, 56, 28);
+      g.lineStyle(2, 0xffffff, 0.18).strokeRoundedRect(x, -28, w, 56, 28);
+      const img = scene.add.image(x + 30, 0, icon).setDisplaySize(52, 52);
+      t.setPosition(x + w - (plus ? 58 : 22), -2);
+      c.add([g, img, t]);
+      if (plus) {
+        const p = scene.add.graphics();
+        p.fillStyle(0x3bb54a, 1).fillRoundedRect(x + w - 48, -22, 44, 44, 10);
+        p.fillStyle(0xffffff, 1).fillRect(x + w - 34, -3, 16, 6).fillRect(x + w - 29, -8, 6, 16);
+        c.add(p);
+        const hit = scene.add.rectangle(x + w - 26, 0, 56, 56, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+        hit.on('pointerup', () => {
+          Sfx.click();
+          onPlus?.();
+        });
+        c.add(hit);
+      }
+      x += w + 16;
+    };
+    pill('star', `LV ${profile.level}`, CSS.gold, false);
+    pill('gem', formatNumber(profile.gems), CSS.white, !!onPlus);
+    pill('coin', formatNumber(profile.coins), CSS.white, !!onPlus);
+    c.x = rightX - (x - 16);
+  };
+  build();
+  const off = onProfileChanged(build);
+  c.once(Phaser.GameObjects.Events.DESTROY, off);
+  return c;
 }
