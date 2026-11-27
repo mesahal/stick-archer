@@ -1,0 +1,97 @@
+import { ARCHER_IDS, ArcherId, CHEST_SLOTS, TOURS } from './data';
+import { Economy, EcoProfile, MatchEvent } from './economy';
+import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
+
+export type EcoAction =
+  | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
+  | 'buyCoinBundle' | 'buyPickCards' | 'buyGemCards' | 'refreshDeals' | 'claimChallenge' | 'claimAchievement'
+  | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge';
+
+export interface EcoRequest { action: EcoAction; args?: unknown }
+export interface EcoResponse { result: unknown; state: EcoSnapshot }
+
+/** Actions whose outcome depends on a roll — the device never predicts these. */
+export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'skipChest', 'rerollChallenge']);
+
+export class ArgError extends Error {}
+
+const MAX_SCORE = 5;
+const rec = (a: unknown) => (a && typeof a === 'object' ? (a as Record<string, unknown>) : {});
+const int = (v: unknown, lo: number, hi: number, name: string) => {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new ArgError(`bad ${name}`);
+  return v;
+};
+const str = (v: unknown, max: number, name: string) => {
+  if (typeof v !== 'string' || !v || v.length > max) throw new ArgError(`bad ${name}`);
+  return v;
+};
+const archer = (v: unknown): ArcherId => {
+  if (!ARCHER_IDS.includes(v as ArcherId)) throw new ArgError('bad archer');
+  return v as ArcherId;
+};
+
+export function parseMatch(a: unknown): MatchEvent {
+  const r = rec(a);
+  if (r.mode !== 'online' && r.mode !== 'bot' && r.mode !== 'cpu') throw new ArgError('bad mode');
+  if (typeof r.won !== 'boolean') throw new ArgError('bad won');
+  const scores = Array.isArray(r.scores) ? r.scores : [];
+  if (scores.length !== 2) throw new ArgError('bad scores');
+  return {
+    mode: r.mode,
+    won: r.won,
+    matchId: str(r.matchId, 64, 'matchId'),
+    scores: [int(scores[0], 0, MAX_SCORE, 'score'), int(scores[1], 0, MAX_SCORE, 'score')],
+    headshots: int(r.headshots, 0, 50, 'headshots'),
+    birds: int(r.birds, 0, 50, 'birds'),
+  };
+}
+
+/**
+ * The server's whole economy logic, pure: previous snapshot (null = new player) + request →
+ * new snapshot + the engine's result. functions/src/index.ts wraps it in a Firestore transaction.
+ */
+export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest, now: number, rng: () => number, linked: boolean): EcoResponse {
+  const base = prev ?? freshSnapshot();
+  const prof: EcoProfile = { ...freshSnapshot(), activeMatchId: null, localUid: uid } as EcoProfile;
+  applySnapshot(prof, base);
+  const eco = new Economy(() => prof, () => {}, () => now, rng);
+  eco.ensureDaily();
+  const a = rec(req.args);
+  let result: unknown;
+  switch (req.action) {
+    case 'load': result = { ok: true }; break;
+    case 'selectArcher': result = eco.selectArcher(archer(a.id)); break;
+    case 'selectTour': result = eco.selectTour(int(a.i, 0, TOURS.length - 1, 'tour')); break;
+    case 'unlock': {
+      if (a.route !== 'coins' && a.route !== 'gems' && a.route !== 'cards') throw new ArgError('bad route');
+      result = eco.unlock(archer(a.id), a.route);
+      break;
+    }
+    case 'upgrade': result = eco.upgrade(archer(a.id)); break;
+    case 'claimTimedChest': {
+      if (a.kind !== 'hourly' && a.kind !== 'twelve') throw new ArgError('bad kind');
+      result = eco.claimTimedChest(a.kind);
+      break;
+    }
+    case 'startChest': result = eco.startChest(int(a.i, 0, CHEST_SLOTS - 1, 'slot')); break;
+    case 'openChest': result = eco.openChest(int(a.i, 0, CHEST_SLOTS - 1, 'slot')); break;
+    case 'skipChest': result = eco.skipChest(int(a.i, 0, CHEST_SLOTS - 1, 'slot')); break;
+    case 'buyCoinBundle': result = eco.buyCoinBundle(); break;
+    case 'buyPickCards': result = eco.buyPickCards(archer(a.id)); break;
+    case 'buyGemCards': result = eco.buyGemCards(); break;
+    case 'refreshDeals': result = eco.refreshDeals(); break;
+    case 'claimChallenge': result = eco.claimChallenge(str(a.id, 40, 'challenge')); break;
+    case 'rerollChallenge': result = eco.rerollChallenge(str(a.id, 40, 'challenge')); break;
+    case 'claimAchievement': result = eco.claimAchievement(str(a.id, 40, 'achievement'), linked); break;
+    case 'reportMatch': result = eco.reportMatch(parseMatch(a)); break;
+    case 'reportMatches': {
+      const evs = Array.isArray(a.events) ? a.events : null;
+      if (!evs || evs.length > 20) throw new ArgError('bad events');
+      result = evs.map((e) => eco.reportMatch(parseMatch(e)));
+      break;
+    }
+    default:
+      throw new ArgError(`unknown action ${String(req.action)}`);
+  }
+  return { result, state: snapshotOf(prof, base.version + 1) };
+}

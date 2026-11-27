@@ -1,5 +1,6 @@
 import { CharacterId, Difficulty, ECONOMY } from '../config';
 import { defaultEco, EcoState, migrateEco } from '../economy/economy';
+import { STARTING } from '../economy/snapshot';
 
 /**
  * Local profile + settings, persisted to localStorage. Every access is wrapped: storage can be
@@ -55,8 +56,8 @@ const PROFILE_KEY = `stickarcher.profile.v1${PROFILE_SLOT}`;
 const SETTINGS_KEY = 'stickarcher.settings.v1';
 
 const DEFAULT_PROFILE: Profile = {
-  coins: 250,
-  gems: 5,
+  coins: STARTING.coins,
+  gems: STARTING.gems,
   level: 1,
   xp: 0,
   totalXp: 0,
