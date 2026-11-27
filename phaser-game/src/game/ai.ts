@@ -1,0 +1,125 @@
+import { AI_TUNING, CHARGE, Difficulty } from '../config';
+import { rand } from '../util/math';
+import type { Archer } from './archer';
+import { Env, HitZones, shotError, speedForCharge, velocityFor } from './ballistics';
+import type { Rect, Vec } from '../util/math';
+
+/**
+ * Computer opponent — port of Unity AIController:
+ * brute-force the launch angle by simulating the real arrow under this round's gravity and wind;
+ * full power first, weaker charges only if full power can't land within 0.6 of the target
+ * (low-gravity rounds otherwise stall — DECISIONS.md). Difficulty adds reaction delay and noise.
+ */
+export class AIController {
+  private wait: number;
+  private plan: { angle: number; charge: number } | null = null;
+  enabled = true;
+
+  constructor(
+    private readonly me: Archer,
+    private readonly foe: Archer,
+    private readonly difficulty: Difficulty,
+    private readonly getEnv: () => Env,
+    private readonly getSolids: () => Rect[],
+  ) {
+    this.wait = this.reaction() + 0.8;
+  }
+
+  private reaction() {
+    const [lo, hi] = AI_TUNING[this.difficulty].delay;
+    return rand(lo, hi);
+  }
+
+  reset() {
+    this.plan = null;
+    this.me.aimOverride = null;
+    this.wait = this.reaction() + 0.6;
+  }
+
+  update(dt: number) {
+    if (!this.enabled || this.me.dead || this.foe.dead) {
+      if (this.me.charging) this.me.cancelCharge();
+      this.me.aimOverride = null;
+      this.plan = null;
+      return;
+    }
+    if (!this.plan) {
+      this.wait -= dt;
+      if (this.wait > 0) return;
+      this.plan = this.solve();
+      this.me.aimOverride = this.plan.angle;
+      this.me.beginCharge();
+      return;
+    }
+    // Charge was cancelled (round reset, pause): drop the plan and think again.
+    if (!this.me.charging) {
+      this.plan = null;
+      this.wait = this.reaction();
+      return;
+    }
+    // Release once the bow has reached the planned power.
+    if (this.me.charging && this.me.chargeTime >= this.plan.charge * CHARGE.maxTime - 1e-3) {
+      this.me.aimDeg = this.plan.angle; // short charges can release before the bow finishes turning
+      this.fire?.();
+      this.plan = null;
+      this.wait = this.reaction();
+    }
+  }
+
+  /** Set by the game scene: performs the release (spawns the arrow). */
+  fire?: () => void;
+
+  private solve(): { angle: number; charge: number } {
+    const best = solveShot(this.me.bowPoint(), this.me.facing, this.foe.center(), this.foe.zones(), this.getEnv(), this.getSolids());
+    const tune = AI_TUNING[this.difficulty];
+    let angle = best.angle + rand(-tune.aimNoise, tune.aimNoise);
+    let charge = best.charge;
+    if (charge < 1) charge = Math.min(1, Math.max(0.05, charge + rand(tune.chargeNoise[0], tune.chargeNoise[1])));
+    angle = Math.max(-25, Math.min(85, angle));
+    return { angle, charge };
+  }
+}
+
+/**
+ * Noise-free best shot: angle (deg) and charge (0..1) with its miss distance (0 = lands on a
+ * hit zone). Full power first; weaker charges only when full power misses by more than 0.6.
+ */
+export function solveShot(
+  origin: Vec,
+  facing: 1 | -1,
+  target: Vec,
+  zones: HitZones,
+  env: Env,
+  solids: Rect[],
+): { angle: number; charge: number; err: number } {
+  // Sweep in 0.5° steps. Where a run of angles all land on the opponent, aim at the middle of
+  // the longest run: the first hitting angle only grazes the feet (15 dmg), and the middle
+  // keeps hitting under the difficulty's aim noise.
+  const search = (charge: number) => {
+    let best = { angle: 30, err: Infinity };
+    let run: number[] = [];
+    let bestRun: number[] = [];
+    for (let a = -20; a <= 80; a += 0.5) {
+      const v = velocityFor(a, facing, speedForCharge(charge));
+      const err = shotError(origin, v, env, solids, target, zones);
+      if (err < best.err) best = { angle: a, err };
+      if (err === 0) {
+        run.push(a);
+        if (run.length > bestRun.length) bestRun = run;
+      } else {
+        run = [];
+      }
+    }
+    if (bestRun.length) best = { angle: bestRun[Math.floor(bestRun.length / 2)], err: 0 };
+    return best;
+  };
+  let best = { ...search(1), charge: 1 };
+  if (best.err > 0.6) {
+    for (let c = 0.9; c >= 0.1 - 1e-9; c -= 0.1) {
+      const s = search(c);
+      if (s.err < best.err) best = { ...s, charge: c };
+      if (best.err === 0) break;
+    }
+  }
+  return best;
+}

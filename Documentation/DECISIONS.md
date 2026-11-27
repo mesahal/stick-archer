@@ -9,6 +9,32 @@
 
 ---
 
+## Phaser web build: a parallel from-scratch version in `phaser-game/`
+
+**Date:** 2026-11-27. Owner request after six months of AI-assisted Unity work that still wasn't
+where they wanted it.
+
+**Decision:** build the game again in TypeScript + Phaser 3, alongside (not replacing) Unity, so the
+two can be compared. Chosen over Flutter (built for app UI, weak game physics, no Photon SDK) and
+Three.js (a 3D renderer, not a game engine; this game is 2D). The main reason is verification:
+the whole game is plain code, runs in a browser, and has a test suite, so an AI agent can run it,
+screenshot it and fast-forward full matches itself instead of driving the Unity Editor by hand.
+
+Art is imported from `../Assets` by `phaser-game/scripts/import_art.py`, so Unity stays the art
+source. Rules and constants are ported from GAMEPLAY_SYSTEMS / §5, with these deliberate changes:
+
+- **Wind is felt and shown.** Unity applied `AddForce(wind × fixedDeltaTime)` to a 0.5 kg arrow —
+  at most ±0.32 m/s², not noticeable — and had no wind HUD. Here it is ±1 m/s², shown with a value.
+- **AI aims at the middle of the hitting window.** Taking the first angle that hits grazed the feet
+  (15 damage): Hard hit ~15% of shots and matches ran 2–3 minutes. Mid-window shots land on the
+  body and survive aim noise (Hard ~90–100%, Normal ~40–90%, Easy ~15–40%).
+- **Both archers reset to full HP each round** (Unity reset only the one who died).
+- **Characters are drawn 2.0 units tall** (Unity 1.8 read small on a phone); hit zones scale with it.
+- **Round start is gated on the scene clock, not the "ROUND N" banner tween,** so matches can be
+  stepped deterministically (tests, a future lockstep netcode).
+
+---
+
 ## Casual-game type: Lilita One game labels alongside Inter
 
 **Date:** 2026-11-27. Applies to Settings and Daily Rewards; other screens still Inter.

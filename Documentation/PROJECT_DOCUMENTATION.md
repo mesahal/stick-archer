@@ -165,6 +165,22 @@ phased so each stage is independently shippable.
 | Environment & background art | 🟡 | sky gradient done; mountain layers exist but unwired in Main Menu |
 | Per-scene design spec alignment | 🟡 | Main Menu ~98%; **Victory/Defeat duel-card rebuild (two `DuelCard`s + 280×190 score medal, `designs/specs/08_results.md`)** — `UIPrefabKitBuilder.BuildDuelCard()` + `UIManager.BindDuelCard()`. Prefab kit rebuilt and **Defeat screen verified in Play mode 2026-11-27** (two completed Practice matches, both lost 0–5; cards, medal, rewards strip and buttons render; a stray dark band from `ResultCard/Shadow` was found and fixed). **Victory screen still not seen** (no win achieved) — same prefab builder, so likely fine, but unverified; HUD/lobby/etc. in §13 |
 
+### Phaser web build (`phaser-game/`, started 2026-11-27)
+A from-scratch TypeScript + Phaser 3 version of the game, reusing the Unity art. See
+[`phaser-game/README.md`](../phaser-game/README.md) and DECISIONS "Phaser web build".
+
+| Feature | Status | Notes |
+|---|---|---|
+| Core duel vs computer (sway, charge, arrows, wind/gravity, head/body/leg damage, rounds, first to 5) | ✅ | Full CPU-vs-CPU matches run to the Result screen with no errors (Play-mode harness, 2026-11-27) |
+| AI opponent, 3 difficulties | ✅ | Vitest: a hitting shot exists in ≥97% of 300 arenas from both sides; Hard ~90–100% / Normal ~40–90% / Easy ~15–40% accuracy |
+| Arena generation (seeded), birds, trajectory preview, HUD, pause | ✅ | |
+| Main menu, Settings, Daily Rewards, Results, local save (coins/gems/XP/levels) | ✅ | Daily Rewards claim + claimed state verified in browser |
+| Procedural SFX + music | 🟡 | Synthesized; not listened to on a device |
+| Online PvP (Photon JS SDK) | ⬜ | Needs the Photon app ID; arena generation is already seed-deterministic |
+| Android/iOS packaging (Capacitor) | ⬜ | |
+| Tested on a real phone | ⬜ | Browser-emulated phone sizes only |
+| Automated tests | 🟡 | `npm test` (Vitest): arena, ballistics, AI solvability, economy. No UI tests |
+
 ---
 
 ## 4. Game Rules

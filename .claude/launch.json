@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8412", "--directory", "designs"],
       "port": 8412
+    },
+    {
+      "name": "phaser-game",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "phaser-game", "run", "dev"],
+      "port": 5173
     }
   ]
 }

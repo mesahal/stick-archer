@@ -1,0 +1,223 @@
+import Phaser from 'phaser';
+import { CHARACTERS, CharacterId, ECONOMY } from '../config';
+import { applyVolumes, Sfx } from '../audio/sfx';
+import {
+  canClaim,
+  ChestKind,
+  chestRemainingMs,
+  claimChest,
+  commitProfile,
+  commitSettings,
+  formatCountdown,
+  profile,
+  resetProgress,
+  settings,
+} from '../state/save';
+import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
+import { Button, makeButton, makeModal, makeSlider, makeToggle, toast } from './widgets';
+
+// ── Settings — layout follows designs/specs/03_settings_modal.md (one 620-wide column) ──────
+export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
+  const W = 800;
+  const H = 900;
+  const m = makeModal(scene, W, H, 'SETTINGS', onClosed);
+  const c = m.content;
+  const L = -310;
+  const R = 310;
+  let y = m.headerY + 68;
+
+  const section = (title: string) => {
+    c.add(scene.add.text(L, y, title, gameLabel(28, CSS.gold)).setOrigin(0, 0.5));
+    c.add(scene.add.rectangle(0, y + 24, R - L, 2, 0xffffff, 0.14));
+    y += 58;
+  };
+  // Return the Text, not c.add()'s result — that is the whole modal, and Mute All greyed and
+  // disabled every control through it.
+  const rowLabel = (text: string, yy: number) => {
+    const t = scene.add.text(L, yy, text, plainLabel(28)).setOrigin(0, 0.5);
+    c.add(t);
+    return t;
+  };
+
+  section('CHARACTER');
+  const chips: Record<CharacterId, { bg: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text }> = {} as never;
+  const chipY = y + 4;
+  const drawChips = () => {
+    (Object.keys(CHARACTERS) as CharacterId[]).forEach((id, i) => {
+      const chip = chips[id];
+      const selected = profile.character === id;
+      const x = i === 0 ? -155 : 155;
+      chip.bg.clear();
+      if (selected) {
+        chip.bg.fillStyle(COLORS.goldDark, 1).fillRoundedRect(x - 150, chipY - 32 + 4, 300, 64, 32);
+        chip.bg.fillStyle(COLORS.gold, 1).fillRoundedRect(x - 150, chipY - 32, 300, 64, 32);
+      } else {
+        chip.bg.fillStyle(COLORS.slate, 1).fillRoundedRect(x - 150, chipY - 32, 300, 64, 32);
+      }
+      chip.label.setStyle(selected ? gameLabel(30) : plainLabel(30, CSS.secondary));
+    });
+  };
+  (Object.keys(CHARACTERS) as CharacterId[]).forEach((id, i) => {
+    const x = i === 0 ? -155 : 155;
+    const bg = scene.add.graphics();
+    const label = scene.add.text(x, chipY - 2, CHARACTERS[id].name, plainLabel(30)).setOrigin(0.5);
+    const hit = scene.add.rectangle(x, chipY, 300, 64, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+    hit.on('pointerup', () => {
+      profile.character = id;
+      commitProfile();
+      Sfx.click();
+      drawChips();
+    });
+    chips[id] = { bg, label };
+    c.add([bg, label, hit]);
+  });
+  drawChips();
+  y += 72 + 12;
+
+  section('AUDIO');
+  const volumeRows: Phaser.GameObjects.GameObject[] = [];
+  const volumeRow = (label: string, get: () => number, set: (v: number) => void) => {
+    const l = rowLabel(label, y);
+    const val = scene.add.text(R, y, `${Math.round(get() * 100)}%`, plainLabel(28, CSS.secondary)).setOrigin(1, 0.5);
+    c.add(val);
+    const s = makeSlider(scene, 0, y + 40, R - L, get(), (v) => {
+      set(v);
+      val.setText(`${Math.round(v * 100)}%`);
+      applyVolumes();
+      commitSettings();
+    });
+    c.add(s);
+    volumeRows.push(l, val, s);
+    y += 88;
+  };
+  volumeRow('Sound FX', () => settings.sfx, (v) => (settings.sfx = v));
+  volumeRow('Music', () => settings.music, (v) => (settings.music = v));
+
+  // Mute All greys out and locks the volume rows so "100%" doesn't contradict it.
+  const setVolumeRowsEnabled = (on: boolean) =>
+    volumeRows.forEach((o) => {
+      (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha(on ? 1 : 0.4);
+      if (o instanceof Phaser.GameObjects.Container)
+        o.list.forEach((ch) => {
+          if (ch.input) ch.input.enabled = on;
+        });
+    });
+
+  const toggleRow = (label: string, get: () => boolean, set: (v: boolean) => void) => {
+    rowLabel(label, y);
+    c.add(makeToggle(scene, R - 48, y, get(), (v) => {
+      set(v);
+      commitSettings();
+    }));
+    y += 56;
+  };
+  toggleRow('Vibration', () => settings.vibration, (v) => (settings.vibration = v));
+  toggleRow('Mute All', () => settings.muted, (v) => {
+    settings.muted = v;
+    applyVolumes();
+    setVolumeRowsEnabled(!v);
+  });
+  setVolumeRowsEnabled(!settings.muted);
+  y += 14;
+
+  section('CONTROLS');
+  toggleRow('Aim Assist (trajectory preview)', () => settings.aimAssist, (v) => (settings.aimAssist = v));
+
+  const reset = scene.add.text(0, H / 2 - 72 - 26, 'RESET PROGRESS', plainLabel(26, CSS.danger)).setOrigin(0.5);
+  const underline = scene.add.rectangle(0, reset.y + 18, reset.width - 8, 2, 0xff7070);
+  reset.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+    Sfx.click();
+    confirm(scene, 'RESET PROGRESS?', 'This erases your coins, gems, level and stats.\nThis cannot be undone.', 'RESET', () => {
+      resetProgress();
+      toast(scene, 'Progress reset');
+    });
+  });
+  c.add([reset, underline]);
+  return m;
+}
+
+export function confirm(scene: Phaser.Scene, title: string, body: string, okLabel: string, onOk: () => void) {
+  const m = makeModal(scene, 760, 460, title, undefined, 200);
+  m.content.add(scene.add.text(0, -30, body, { ...bodyText(26, CSS.secondary), align: 'center' }).setOrigin(0.5));
+  // Cancel is the safe default: neutral blue; the destructive action is red.
+  m.content.add(makeButton(scene, -150, 120, 260, 84, 'CANCEL', () => m.close(), { skin: 'primary', size: 34 }));
+  m.content.add(makeButton(scene, 150, 120, 260, 84, okLabel, () => { m.close(); onOk(); }, { skin: 'danger', size: 34 }));
+  return m;
+}
+
+// ── Daily Rewards — designs/specs/12_login_rewards.md ────────────────────────────────────
+export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
+  const W = 800;
+  const H = 640;
+  const m = makeModal(scene, W, H, 'DAILY REWARDS', onClosed);
+  const c = m.content;
+  c.add(scene.add.text(0, m.headerY + 46, 'Claim free coins and gems', bodyText(24, 'rgba(255,255,255,0.8)')).setOrigin(0.5));
+
+  const refreshers: (() => void)[] = [];
+  const card = (kind: ChestKind, x: number) => {
+    const y = 60; // card centre (spec 12: −60 in Unity's y-up space)
+    const accent = kind === 'hourly' ? COLORS.gold : COLORS.gem;
+    const g = scene.add.graphics();
+    g.fillStyle(0x000000, 0.3).fillRoundedRect(x - 150, y - 180 + 8, 300, 360, 24);
+    g.fillStyle(accent, 0.55).fillRoundedRect(x - 150, y - 180, 300, 360, 24);
+    g.fillStyle(COLORS.cardInner, 1).fillRoundedRect(x - 146, y - 176, 292, 352, 22);
+    g.fillStyle(accent, 1).fillRoundedRect(x - 124, y - 161, 248, 42, 21);
+    c.add(g);
+    c.add(scene.add.text(x, y - 142, kind === 'hourly' ? 'HOURLY' : '12 HOUR', gameLabel(26)).setOrigin(0.5));
+    const chest = scene.add.image(x, y - 40, kind === 'hourly' ? 'chest_hourly' : 'chest_mega').setDisplaySize(130, 112);
+    c.add(chest);
+    scene.tweens.add({ targets: chest, y: chest.y - 6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+
+    // reward row
+    const row = scene.add.container(x, y + 40);
+    const items: Phaser.GameObjects.GameObject[] = [];
+    const add = (icon: string, amount: number) => {
+      items.push(scene.add.image(0, 0, icon).setDisplaySize(40, 40));
+      items.push(scene.add.text(0, -2, `+${amount}`, gameLabel(34)).setOrigin(0, 0.5));
+    };
+    add('coin', kind === 'hourly' ? ECONOMY.hourlyCoins : ECONOMY.twelveCoins);
+    if (kind === 'twelve') add('gem', ECONOMY.twelveGems);
+    let px = 0;
+    items.forEach((o, i) => {
+      const isIcon = o instanceof Phaser.GameObjects.Image;
+      if (isIcon && i > 0) px += 20;
+      if (isIcon) {
+        (o as Phaser.GameObjects.Image).setX(px + 20);
+        px += 48;
+      } else {
+        (o as Phaser.GameObjects.Text).setX(px);
+        px += (o as Phaser.GameObjects.Text).width;
+      }
+    });
+    items.forEach((o) => ((o as Phaser.GameObjects.Image).x -= px / 2));
+    row.add(items);
+    c.add(row);
+
+    const timer = scene.add.text(x, y + 158, '', bodyText(16, 'rgba(255,255,255,0.55)')).setOrigin(0.5);
+    c.add(timer);
+    const btn: Button = makeButton(scene, x, y + 106, 248, 70, 'CLAIM', () => {
+      if (!claimChest(kind)) return;
+      Sfx.coins();
+      Sfx.vibrate(40);
+      const burst = scene.add.image(x, y - 40, 'sparkle').setDisplaySize(60, 60);
+      c.add(burst);
+      scene.tweens.add({ targets: burst, scale: 3, alpha: 0, duration: 500, onComplete: () => burst.destroy() });
+      toast(scene, kind === 'hourly' ? `+${ECONOMY.hourlyCoins} coins` : `+${ECONOMY.twelveCoins} coins  +${ECONOMY.twelveGems} gems`, CSS.gold);
+      refresh();
+    }, { skin: 'lime', size: 36 });
+    c.add(btn);
+    const refresh = () => {
+      const ok = canClaim(kind);
+      btn.setEnabled(ok);
+      timer.setText(ok ? '' : `Available in ${formatCountdown(chestRemainingMs(kind))}`);
+    };
+    refresh();
+    refreshers.push(refresh);
+  };
+  card('hourly', -170);
+  card('twelve', 170);
+
+  const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: () => refreshers.forEach((r) => r()) });
+  m.root.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  return m;
+}

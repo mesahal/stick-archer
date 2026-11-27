@@ -18,6 +18,7 @@
 | Document | Purpose |
 |----------|---------|
 | [../README.md](../README.md) | Project overview, quick start, build |
+| [../phaser-game/README.md](../phaser-game/README.md) | Phaser web build — run, test, layout |
 | [../SETUP_README.md](../SETUP_README.md) | One-time Unity setup checklist |
 | [../designs/specs/](../designs/specs/) | Per-screen design specifications (SVG companions) |
 | [../designs/DESIGN_CONSISTENCY.md](../designs/DESIGN_CONSISTENCY.md) | Cricket League-tier design rules, standard defs, audit matrix |
