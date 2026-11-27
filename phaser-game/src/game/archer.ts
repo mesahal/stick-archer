@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { CHARGE, CharacterId, MAX_HP, PPU, SWAY } from '../config';
+import { CharacterId, PPU, SWAY } from '../config';
+import { ARCHERS } from '../economy/data';
+import { ArcherStats, statsFor } from '../economy/stats';
 import { DEG, lerp, sx, sy, Vec, viewSign } from '../util/math';
 import { HitZones, speedForCharge, velocityFor } from './ballistics';
 import { bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
@@ -23,7 +25,9 @@ export class Archer {
   /** Hide the sway arrow (an online opponent's aim isn't synced, so it would lie). */
   showAim = true;
   feet: Vec = { x: 0, y: 0 };
-  hp = MAX_HP;
+  /** Health, damage multiplier and draw time for this archer's level (docs/ECONOMY.md §4.2). */
+  readonly stats: ArcherStats;
+  hp: number;
   dead = false;
   score = 0;
 
@@ -46,14 +50,18 @@ export class Archer {
     private readonly scene: Phaser.Scene,
     readonly index: 0 | 1,
     readonly character: CharacterId,
+    readonly level = 1,
   ) {
     this.facing = index === 0 ? 1 : -1;
+    this.stats = statsFor(character, level);
+    this.hp = this.stats.maxHp;
     this.sprite = scene.add
-      .image(0, 0, `${character}_idle`)
+      .image(0, 0, `${ARCHERS[character].art}_idle`)
       .setScale(SPRITE_SCALE)
       .setOrigin(this.screenFacing === 1 ? ORIGIN_X : 1 - ORIGIN_X, ORIGIN_Y)
       .setFlipX(this.screenFacing === -1)
       .setDepth(20);
+    this.applyBaseTint(this.sprite);
     // Ghost arrow showing the current sway angle — the timing read the whole game is about.
     this.ghost = scene.add.image(0, 0, 'arrow').setOrigin(0.15, 0.5).setAlpha(0.55).setDepth(21);
     this.ghost.setDisplaySize(0.95 * PPU * 0.9, (0.95 * PPU * 0.9 * 224) / 1530);
@@ -73,8 +81,23 @@ export class Archer {
     return bowPointFor(this.feet, this.facing);
   }
 
+  get maxHp() {
+    return this.stats.maxHp;
+  }
+
+  get drawTime() {
+    return this.stats.drawTime;
+  }
+
   get charge01() {
-    return Math.min(1, this.chargeTime / CHARGE.maxTime);
+    return Math.min(1, this.chargeTime / this.stats.drawTime);
+  }
+
+  /** Placeholder archers are tinted versions of the two painted sets until their own art exists. */
+  private applyBaseTint(img: Phaser.GameObjects.Image) {
+    const t = ARCHERS[this.character].tint;
+    if (t !== null) img.setTint(t);
+    else img.clearTint();
   }
 
   update(dt: number) {
@@ -90,7 +113,7 @@ export class Archer {
       const t = (Math.sin(this.phase) + 1) / 2;
       this.aimDeg = lerp(SWAY.minDeg, SWAY.maxDeg, t);
     }
-    if (this.charging) this.chargeTime = Math.min(CHARGE.maxTime, this.chargeTime + dt);
+    if (this.charging) this.chargeTime = Math.min(this.stats.drawTime, this.chargeTime + dt);
 
     if (this.fireTimer > 0) {
       this.fireTimer -= dt;
@@ -105,7 +128,7 @@ export class Archer {
     if (this.hitFlashT > 0) {
       this.hitFlashT -= dt;
       this.sprite.setTint(0xff7070);
-      if (this.hitFlashT <= 0) this.sprite.clearTint();
+      if (this.hitFlashT <= 0) this.applyBaseTint(this.sprite);
     }
 
     const bow = this.bowPoint();
@@ -118,7 +141,7 @@ export class Archer {
   }
 
   setPose(pose: Pose) {
-    this.sprite.setTexture(`${this.character}_${pose}`);
+    this.sprite.setTexture(`${ARCHERS[this.character].art}_${pose}`);
   }
 
   beginCharge() {
@@ -183,10 +206,11 @@ export class Archer {
     this.sprite.setVisible(false);
     this.ghost.setVisible(false);
     const c = this.scene.add
-      .image(this.sprite.x, this.sprite.y - 0.6 * PPU, `${this.character}_ragdoll`)
+      .image(this.sprite.x, this.sprite.y - 0.6 * PPU, `${ARCHERS[this.character].art}_ragdoll`)
       .setScale(SPRITE_SCALE)
       .setFlipX(this.screenFacing === -1)
       .setDepth(19);
+    this.applyBaseTint(c);
     this.corpse = c;
     const dir = (Math.sign(push.x) || -this.facing) * viewSign();
     this.scene.tweens.add({
@@ -204,13 +228,14 @@ export class Archer {
   respawn(feet: Vec) {
     this.corpse?.destroy();
     this.corpse = undefined;
-    this.hp = MAX_HP;
+    this.hp = this.stats.maxHp;
     this.dead = false;
     this.charging = false;
     this.chargeTime = 0;
     this.placeAt(feet);
     this.setPose('idle');
-    this.sprite.setVisible(true).clearTint().setAlpha(0);
+    this.sprite.setVisible(true).setAlpha(0);
+    this.applyBaseTint(this.sprite);
     this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 250 });
   }
 

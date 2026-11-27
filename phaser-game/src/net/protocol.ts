@@ -27,6 +27,9 @@ export interface PeerProfile {
   name: string;
   level: number;
   character: CharacterId;
+  /** The archer's upgrade level — sets its health and damage (ECONOMY.md §4). Unsigned for now;
+   *  the server version carries a signed loadout (ECONOMY.md §13.4). */
+  archerLevel?: number;
 }
 
 /** Seat 0 is the left platform in canonical (host) coordinates; seat 1 the right. */

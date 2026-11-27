@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { CHARACTERS, CharacterId, Difficulty, GAME_H, GAME_W } from '../config';
 import { account } from '../account/account';
+import { economy } from '../economy';
+import { loadoutNearPower, powerOf } from '../economy/stats';
 import { Sfx } from '../audio/sfx';
 import { createNetClient } from '../net/factory';
 import { MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
@@ -8,7 +10,7 @@ import { BOT_FALLBACK_MS, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION } from '.
 import type { NetClient } from '../net/types';
 import { profile, randomPlayerName } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
-import { makeButton, toast } from '../ui/widgets';
+import { archerAvatar, makeButton, toast } from '../ui/widgets';
 import type { GameSceneData, OpponentInfo } from './GameScene';
 
 const CONNECT_TIMEOUT_MS = 6_000;
@@ -36,7 +38,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   }
 
   private me(): PeerProfile {
-    return { uid: account.playerId(), name: profile.displayName, level: profile.level, character: profile.character };
+    return { uid: account.playerId(), name: profile.displayName, level: profile.level, character: profile.character, archerLevel: economy.archer(profile.character).level };
   }
 
   create() {
@@ -54,7 +56,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     // Me vs ?
     const card = (x: number, char: CharacterId, name: string, color: number) => {
       this.add.circle(x, 520, 120, color);
-      const img = this.add.image(x, 520, CHARACTERS[char].avatar).setDisplaySize(210, 210);
+      const img = archerAvatar(this, x, 520, char, 210);
       const t = this.add.text(x, 690, name, gameLabel(40)).setOrigin(0.5);
       return { img, t };
     };
@@ -89,7 +91,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.status.setText('Finding an opponent…');
     net.on('actorJoined', () => this.onPaired());
     try {
-      await net.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...this.me() } });
+      // One queue per tour (ECONOMY.md §5); the Power band arrives with the server version.
+      await net.joinRandomOrCreate({ version: `${PROTOCOL_VERSION}:t${economy.tourIndex}`, ttlMs: PLAYER_TTL_MS, props: { ...this.me() } });
     } catch {
       return this.showOffline();
     }
@@ -146,18 +149,22 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.status.setText('Opponent found!');
     this.spinner.setVisible(false);
     this.oppAvatar.setTexture(CHARACTERS[character].avatar).setAlpha(1);
+    const tint = CHARACTERS[character].tint;
+    if (tint !== null) this.oppAvatar.setTint(tint);
+    else this.oppAvatar.clearTint();
     this.oppName.setText(name);
     this.timerText.setText(`LV ${level}`);
   }
 
   private startBot() {
     const level = Math.max(1, profile.level + Phaser.Math.Between(-1, 1));
-    const character: CharacterId = Math.random() < 0.5 ? 'adventurer' : 'soldier';
-    const opponent: OpponentInfo = { name: randomPlayerName(), level, character };
+    // The bot brings an archer within ±5% of your Power (ECONOMY.md §5).
+    const loadout = loadoutNearPower(powerOf(profile.character, economy.archer(profile.character).level));
+    const opponent: OpponentInfo = { name: randomPlayerName(), level, character: loadout.id, archerLevel: loadout.level };
     this.state = 'found';
     this.showOpponent(opponent.name, opponent.level, opponent.character);
     const difficulty: Difficulty = profile.level >= 10 ? 'hard' : profile.level >= 3 ? 'normal' : 'easy';
-    const data: GameSceneData = { mode: 'bot', difficulty, character: profile.character, opponent };
+    const data: GameSceneData = { mode: 'bot', difficulty, character: profile.character, opponent, tour: economy.tourIndex };
     this.time.delayedCall(1200, () => this.go('Game', data));
   }
 
@@ -200,7 +207,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       mode: 'online',
       difficulty: 'normal',
       character: profile.character,
-      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier' },
+      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: p?.archerLevel ?? 1 },
+      tour: economy.tourIndex,
       online: { match: this.match, net: this.net, firstRound: info },
     };
     // setTimeout, not the scene clock: it must fire even if this tab is in the background.

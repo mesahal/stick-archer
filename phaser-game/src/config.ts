@@ -79,10 +79,8 @@ export const AI_TUNING: Record<Difficulty, { delay: [number, number]; aimNoise: 
   hard: { delay: [0.7, 1.3], aimNoise: 2.5, chargeNoise: [-0.01, 0.01] },
 };
 
-export type CharacterId = 'adventurer' | 'soldier';
-export const CHARACTERS: Record<CharacterId, { name: string; avatar: string }> = {
-  adventurer: { name: 'ADVENTURER', avatar: 'avatar_p1' },
-  soldier: { name: 'SOLDIER', avatar: 'avatar_p2' },
-};
+/** Archers are the economy roster (src/economy/data.ts); kept under the old names for callers. */
+export type { ArcherId as CharacterId } from './economy/data';
+export { ARCHERS as CHARACTERS } from './economy/data';
 
 export const ARENAS = ['arena_duel', 'arena_forest', 'arena_canyon', 'arena_fortress'] as const;

@@ -1,7 +1,10 @@
 # Stick Archer economy — Phaser build
 
-> **Status: DESIGN, approved direction 2026-11-27, nothing below is built yet** (what *is* built:
-> coins, gems, XP/levels, hourly + 12 h chests, match rewards — `src/state/save.ts`).
+> **Status: approved 2026-11-27; a local version is built** (`src/economy/`, status in
+> `Documentation/PROJECT_DOCUMENTATION.md` §3). Built locally: roster of 7 (5 with placeholder art),
+> power stats, the first 4 tours, chests, daily deals, challenges, achievements, match rewards.
+> Not built: server authority and Remote Config (§13–14; the tables are constants in
+> `src/economy/data.ts` for now), tours 5–8, friends and private duels (§10), IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
 > Supersedes `Documentation/FEATURES_COINS_GEMS_LEVEL.md` for this build; that doc stays as the
 > Unity history and is the source of several tables reused here. Decisions:

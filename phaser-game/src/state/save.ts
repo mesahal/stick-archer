@@ -1,4 +1,5 @@
 import { CharacterId, Difficulty, ECONOMY } from '../config';
+import { defaultEco, EcoState, migrateEco } from '../economy/economy';
 
 /**
  * Local profile + settings, persisted to localStorage. Every access is wrapped: storage can be
@@ -26,6 +27,8 @@ export interface Profile {
   /** Stable player id until Firebase sign-in provides one. */
   localUid: string;
   displayName: string;
+  /** Roster, chests, deals, challenges, achievements (src/economy). */
+  eco: EcoState;
 }
 
 export interface Settings {
@@ -67,6 +70,7 @@ const DEFAULT_PROFILE: Profile = {
   rewardedMatchIds: [],
   localUid: '',
   displayName: '',
+  eco: defaultEco(),
 };
 
 const DEFAULT_SETTINGS: Settings = { sfx: 1, music: 0.4, vibration: true, muted: false, aimAssist: true };
@@ -93,6 +97,8 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 
 export const profile: Profile = load(PROFILE_KEY, DEFAULT_PROFILE);
+// Saves from before the roster: owning whichever character was selected, plus the new fields.
+profile.eco = migrateEco(profile.eco, profile.character === 'soldier');
 // Saves from before totalXp existed: rebuild it from level + xp.
 if (!profile.totalXp && (profile.level > 1 || profile.xp > 0)) profile.totalXp = totalXpFor(profile.level, profile.xp);
 export const settings: Settings = load(SETTINGS_KEY, DEFAULT_SETTINGS);
@@ -133,41 +139,6 @@ export function totalXpFor(level: number, xp: number) {
   return total;
 }
 
-export interface MatchRewards {
-  coins: number;
-  xp: number;
-  levelsGained: number;
-  levelUpCoins: number;
-}
-
-export function grantMatchRewards(won: boolean, matchId?: string): MatchRewards {
-  if (matchId) {
-    if (profile.rewardedMatchIds.includes(matchId)) return { coins: 0, xp: 0, levelsGained: 0, levelUpCoins: 0 };
-    profile.rewardedMatchIds = [...profile.rewardedMatchIds, matchId].slice(-30);
-    if (profile.activeMatchId === matchId) profile.activeMatchId = null;
-  }
-  const coins = ECONOMY.coinsPerMatch + (won ? ECONOMY.coinsPerWin : 0);
-  const xp = ECONOMY.xpPerMatch + (won ? ECONOMY.xpPerWin : 0);
-  profile.coins += coins;
-  if (won) profile.wins++;
-  else profile.losses++;
-
-  let levelsGained = 0;
-  let levelUpCoins = 0;
-  profile.totalXp += xp;
-  profile.xp += xp;
-  while (profile.xp >= xpToAdvance(profile.level)) {
-    profile.xp -= xpToAdvance(profile.level);
-    profile.level++;
-    levelsGained++;
-    const bonus = 50 * profile.level;
-    levelUpCoins += bonus;
-    profile.coins += bonus;
-  }
-  commitProfile();
-  return { coins, xp, levelsGained, levelUpCoins };
-}
-
 /**
  * Server clock correction (set by cloud sync), so chest cooldowns can't be skipped by changing
  * the phone's date.
@@ -205,7 +176,8 @@ export function claimChest(kind: ChestKind): boolean {
 
 export function resetProgress() {
   Object.assign(profile, DEFAULT_PROFILE, {
-    character: profile.character,
+    eco: defaultEco(),
+    character: 'adventurer',
     difficulty: profile.difficulty,
     localUid: profile.localUid,
     displayName: profile.displayName,
@@ -215,7 +187,7 @@ export function resetProgress() {
 
 /** Back to a brand-new player (sign out / account deleted): new id and name too (A2, A5). */
 export function resetToFreshGuest() {
-  Object.assign(profile, DEFAULT_PROFILE, { rewardedMatchIds: [] });
+  Object.assign(profile, DEFAULT_PROFILE, { rewardedMatchIds: [], eco: defaultEco() });
   ensureIdentity();
   commitProfile();
 }

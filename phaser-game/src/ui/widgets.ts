@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { formatNumber, onProfileChanged, profile } from '../state/save';
+import { ARCHERS, ArcherId } from '../economy/data';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
 
 export type ButtonSkin = 'lime' | 'gold' | 'primary' | 'success' | 'danger';
@@ -247,6 +248,36 @@ export function toast(scene: Phaser.Scene, text: string, color = CSS.white) {
   });
 }
 
+/** Toasts queued across a scene restart (a restart destroys anything shown before it). */
+const queuedToasts = new Map<string, [string, string]>();
+
+/** Show a toast after the scene's next restart (e.g. one a modal's close triggers). */
+export function queueToast(scene: Phaser.Scene, text: string, color = CSS.white) {
+  queuedToasts.set(scene.sys.settings.key, [text, color]);
+}
+
+/** Restart the scene to redraw it, then show the toast on the fresh screen. */
+export function restartWithToast(scene: Phaser.Scene, text: string, color = CSS.white) {
+  queueToast(scene, text, color);
+  scene.scene.restart();
+}
+
+/** Called from a scene's create(): shows a toast queued by restartWithToast. */
+export function showQueuedToast(scene: Phaser.Scene) {
+  const q = queuedToasts.get(scene.sys.settings.key);
+  if (!q) return;
+  queuedToasts.delete(scene.sys.settings.key);
+  toast(scene, q[0], q[1]);
+}
+
 /** Small "x / y" Inter caption helper used by cards. */
 export const caption = (scene: Phaser.Scene, x: number, y: number, s: string, size = 22, color = CSS.tertiary) =>
   scene.add.text(x, y, s, bodyText(size, color)).setOrigin(0.5);
+
+/** An archer's portrait (placeholder archers are tinted versions of the two painted ones). */
+export function archerAvatar(scene: Phaser.Scene, x: number, y: number, id: ArcherId, size: number) {
+  const def = ARCHERS[id];
+  const img = scene.add.image(x, y, def.avatar).setDisplaySize(size, size);
+  if (def.tint !== null) img.setTint(def.tint);
+  return img;
+}

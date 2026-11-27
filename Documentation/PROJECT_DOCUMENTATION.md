@@ -175,13 +175,14 @@ A from-scratch TypeScript + Phaser 3 version of the game, reusing the Unity art.
 | AI opponent, 3 difficulties | ✅ | Vitest: a hitting shot exists in ≥97% of 300 arenas from both sides; Hard ~90–100% / Normal ~40–90% / Easy ~15–40% accuracy |
 | Arena generation (seeded), birds, trajectory preview, HUD, pause | ✅ | |
 | Main menu, Settings, Daily Rewards, Results, local save (coins/gems/XP/levels) | ✅ | Daily Rewards claim + claimed state verified in browser |
+| Economy, local (`phaser-game/docs/ECONOMY.md`): 7 archers with card unlock/upgrade and per-archer power, 4 tours, 4-slot timed chests with gem skip + published odds, Shop daily deals, daily/weekly challenges, 17 achievements, bottom-nav shell | 🟡 | Built 2026-11-27 and played through in the browser: a bot win paid coins/XP and a chest, chest start → gem skip → reveal, Goals claim + swap, Shop deal purchase, archer upgrade and card unlock all worked. **Runs on the device save only** — not server-authoritative (Cloud Functions not built) and archers/cards/chests/goals are **not in cloud save** yet. 5 of 7 archers are tinted placeholders of the 2 painted ones. Not built: tours 5–8, friends/private duels, gem purchases (shown as "Google Play version"), ads |
 | Procedural SFX + music | 🟡 | Synthesized; not listened to on a device |
 | Online duel: matchmaking, host-refereed match, rematch, reconnect/forfeit edge cases | 🟡 | Built and tested (24 automated tests + two-tab runs) on a local room server; **Photon adapter not built** (needs the App ID), so no internet play yet — `phaser-game/docs/ONLINE_AND_ACCOUNTS.md` |
 | Bot fallback after 10 s, shown as a player | ✅ | Owner decision (DECISIONS) |
 | Accounts + cloud save (guest, Google link, conflict choice, sign out, delete account, offline retry) | 🟡 | Built; 16 tests with a fake backend. **Not yet run against a real Firebase project** (needs the config) |
 | Android/iOS packaging (Capacitor) | ⬜ | |
 | Tested on a real phone | ⬜ | Browser-emulated phone sizes only |
-| Automated tests | 🟡 | `npm test` (Vitest, 50 tests): arena, ballistics, AI, economy, networking, match referee, cloud-save merge, account flow. No UI tests |
+| Automated tests | 🟡 | `npm test` (Vitest, 66 tests): arena, ballistics, AI, economy engine (rewards, caps, chests, unlocks, upgrades, deals, challenges, achievements), networking, match referee, cloud-save merge, account flow. No UI tests |
 
 ---
 

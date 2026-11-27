@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CHARACTERS, CharacterId, ECONOMY } from '../config';
+import { ECONOMY } from '../config';
 import { account, AccountState } from '../account/account';
 import { applyVolumes, Sfx } from '../audio/sfx';
 import {
@@ -7,7 +7,6 @@ import {
   ChestKind,
   chestRemainingMs,
   claimChest,
-  commitProfile,
   commitSettings,
   formatCountdown,
   profile,
@@ -15,12 +14,12 @@ import {
   settings,
 } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
-import { Button, makeButton, makeModal, makeSlider, makeToggle, toast } from './widgets';
+import { archerAvatar, Button, makeButton, makeModal, makeSlider, makeToggle, toast } from './widgets';
 
 // ── Settings — layout follows designs/specs/03_settings_modal.md (one 620-wide column) ──────
 export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   const W = 800;
-  const H = 900;
+  const H = 760;
   const m = makeModal(scene, W, H, 'SETTINGS', onClosed);
   const c = m.content;
   const L = -310;
@@ -40,41 +39,7 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
     return t;
   };
 
-  section('CHARACTER');
-  const chips: Record<CharacterId, { bg: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text }> = {} as never;
-  const chipY = y + 4;
-  const drawChips = () => {
-    (Object.keys(CHARACTERS) as CharacterId[]).forEach((id, i) => {
-      const chip = chips[id];
-      const selected = profile.character === id;
-      const x = i === 0 ? -155 : 155;
-      chip.bg.clear();
-      if (selected) {
-        chip.bg.fillStyle(COLORS.goldDark, 1).fillRoundedRect(x - 150, chipY - 32 + 4, 300, 64, 32);
-        chip.bg.fillStyle(COLORS.gold, 1).fillRoundedRect(x - 150, chipY - 32, 300, 64, 32);
-      } else {
-        chip.bg.fillStyle(COLORS.slate, 1).fillRoundedRect(x - 150, chipY - 32, 300, 64, 32);
-      }
-      chip.label.setStyle(selected ? gameLabel(30) : plainLabel(30, CSS.secondary));
-    });
-  };
-  (Object.keys(CHARACTERS) as CharacterId[]).forEach((id, i) => {
-    const x = i === 0 ? -155 : 155;
-    const bg = scene.add.graphics();
-    const label = scene.add.text(x, chipY - 2, CHARACTERS[id].name, plainLabel(30)).setOrigin(0.5);
-    const hit = scene.add.rectangle(x, chipY, 300, 64, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () => {
-      profile.character = id;
-      commitProfile();
-      Sfx.click();
-      drawChips();
-    });
-    chips[id] = { bg, label };
-    c.add([bg, label, hit]);
-  });
-  drawChips();
-  y += 72 + 12;
-
+  // Archers are chosen on the ARCHERS screen now (roster, docs/ECONOMY.md §4).
   section('AUDIO');
   const volumeRows: Phaser.GameObjects.GameObject[] = [];
   const volumeRow = (label: string, get: () => number, set: (v: number) => void) => {
@@ -232,7 +197,7 @@ export function openAccount(scene: Phaser.Scene) {
   const top = m.headerY + 90;
 
   c.add(scene.add.circle(-250, top + 40, 66, COLORS.gold));
-  c.add(scene.add.image(-250, top + 40, CHARACTERS[profile.character].avatar).setDisplaySize(118, 118));
+  c.add(archerAvatar(scene, -250, top + 40, profile.character, 118));
   const name = scene.add.text(-150, top + 10, profile.displayName, gameLabel(40)).setOrigin(0, 0.5);
   const stats = scene.add.text(-150, top + 62, `LV ${profile.level}   ·   ${profile.wins} wins   ·   ${profile.losses} losses`, bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
   c.add([name, stats]);

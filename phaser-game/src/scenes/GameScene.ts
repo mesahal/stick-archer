@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
-import { ARROW, CHARACTERS, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, MAX_HP, PPU } from '../config';
+import { ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
+import { economy } from '../economy';
+import { TOURS } from '../economy/data';
+import { loadoutNearPower, powerOf } from '../economy/stats';
+import { archerAvatar } from '../ui/widgets';
 import { Sfx } from '../audio/sfx';
 import { AIController } from '../game/ai';
 import { Archer } from '../game/archer';
@@ -24,8 +28,11 @@ export type GameMode = 'cpu' | 'bot' | 'online';
 
 export interface OpponentInfo {
   name: string;
+  /** Account level (shown as "LV n"). */
   level: number;
   character: CharacterId;
+  /** The archer's upgrade level (sets its stats). */
+  archerLevel: number;
 }
 
 export interface GameSceneData {
@@ -33,6 +40,8 @@ export interface GameSceneData {
   difficulty: Difficulty;
   character: CharacterId;
   opponent?: OpponentInfo;
+  /** Tour index (arena + coin multiplier). Defaults to the selected tour. */
+  tour?: number;
   online?: { match: OnlineMatch; net: NetClient; firstRound: RoundInfo };
 }
 
@@ -57,6 +66,7 @@ export interface MatchResult {
   headshots: number;
   shots: number;
   hits: number;
+  birds: number;
   online?: { match: OnlineMatch; net: NetClient };
 }
 
@@ -103,7 +113,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private netBlocked = false;
   private shotSeq = 0;
   private scores: [number, number] = [0, 0];
-  private stats = { headshots: 0, shots: 0, hits: 0 };
+  private stats = { headshots: 0, shots: 0, hits: 0, birds: 0 };
   /** Local referee (cpu/bot): first kill of the round and the draw window (G1). */
   private ending: { victim: Seat; at: number; closesAt: number; second: Seat | null } | null = null;
 
@@ -139,7 +149,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.netBlocked = false;
     this.accumulator = 0;
     this.scores = [0, 0];
-    this.stats = { headshots: 0, shots: 0, hits: 0 };
+    this.stats = { headshots: 0, shots: 0, hits: 0, birds: 0 };
+    this.cpuOpponent = null;
     this.hpBars = [];
     this.ending = null;
     this.ai = null;
@@ -151,9 +162,21 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private get oppSeat(): Seat {
     return (1 - this.mySeat) as Seat;
   }
+  private cpuOpponent: OpponentInfo | null = null;
   private get opponent(): OpponentInfo {
     if (this.d.opponent) return this.d.opponent;
-    return { name: `CPU · ${this.d.difficulty.toUpperCase()}`, level: 1, character: this.d.character === 'adventurer' ? 'soldier' : 'adventurer' };
+    // Practice: the computer brings an archer of about your Power.
+    if (!this.cpuOpponent) {
+      const l = loadoutNearPower(powerOf(this.d.character, this.myLevel));
+      this.cpuOpponent = { name: `CPU · ${this.d.difficulty.toUpperCase()}`, level: 1, character: l.id, archerLevel: l.level };
+    }
+    return this.cpuOpponent;
+  }
+  private get myLevel() {
+    return economy.archer(this.d.character)?.level ?? 1;
+  }
+  private get tourIndex() {
+    return this.d.tour ?? economy.tourIndex;
   }
   /** Shared clock: the server's in online play, the scene's otherwise. */
   private nowMs() {
@@ -171,7 +194,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.arenaLayer = this.add.container(0, 0).setDepth(10);
     this.preview = this.add.graphics().setDepth(24);
     const chars: [CharacterId, CharacterId] = this.mySeat === 0 ? [this.d.character, this.opponent.character] : [this.opponent.character, this.d.character];
-    this.archers = [new Archer(this, 0, chars[0]), new Archer(this, 1, chars[1])];
+    const levels: [number, number] = this.mySeat === 0 ? [this.myLevel, this.opponent.archerLevel] : [this.opponent.archerLevel, this.myLevel];
+    this.archers = [new Archer(this, 0, chars[0], levels[0]), new Archer(this, 1, chars[1], levels[1])];
 
     if (this.mode === 'online') {
       this.archers[this.oppSeat].showAim = false; // their sway isn't synced
@@ -224,7 +248,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.round = info.round;
     this.scores = [...info.scores] as [number, number];
     this.updateScore();
-    this.layout = generateArena(info.seed);
+    this.layout = generateArena(info.seed, TOURS[Math.min(this.tourIndex, TOURS.length - 1)].bg);
     this.env = envFor(this.layout);
     this.bg.setTexture(this.layout.background);
     this.bg.setDisplaySize(GAME_W * 1.02, GAME_H * 1.02);
@@ -539,7 +563,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.puff(at, 'hit_burst', 0.6); // fired after the round was decided: no damage (G1)
       return;
     }
-    const dmg = zone === 'head' ? DAMAGE.head : zone === 'body' ? DAMAGE.body : DAMAGE.limb;
+    // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
+    const shooter = this.archers[a.seat];
+    const dmg = zone === 'head' ? victim.hp : Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * shooter.stats.dmg);
     if (a.seat === this.mySeat && victimSeat === this.oppSeat) {
       this.stats.hits++;
       if (zone === 'head') this.stats.headshots++;
@@ -598,6 +624,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
   private onBirdHit(a: ArrowState, b: BirdSpec, p: Vec) {
     a.age = Infinity;
+    if (a.seat === this.mySeat) this.stats.birds++;
     this.birdsDown.add(b.id);
     Sfx.bird();
     this.puff(p, 'smoke', 0.5);
@@ -674,7 +701,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       const archer = this.archers[seat];
       const avX = right ? x0 + 440 - 46 : x0 + 46;
       this.add.circle(avX, 68, 36, right ? COLORS.gem : COLORS.gold).setDepth(depth);
-      this.add.image(avX, 68, CHARACTERS[archer.character].avatar).setDisplaySize(64, 64).setDepth(depth);
+      archerAvatar(this, avX, 68, archer.character, 64).setDepth(depth);
       const name = right ? this.opponentLabel() : 'YOU';
       const nameX = right ? x0 + 440 - 96 : x0 + 96;
       this.add.text(nameX, 50, name, gameLabel(26)).setOrigin(right ? 1 : 0, 0.5).setDepth(depth);
@@ -683,7 +710,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       barBg.fillStyle(0x0f1421, 1).fillRoundedRect(barX, 76, 310, 22, 11);
       const fill = this.add.graphics().setDepth(depth);
       const text = this.add.text(right ? barX + 6 : barX + 310 - 6, 87, '100', bodyText(16, CSS.white, 800)).setOrigin(right ? 0 : 1, 0.5).setDepth(depth + 1);
-      this.hpBars[seat] = { fill, text, shown: MAX_HP, barX, right };
+      this.hpBars[seat] = { fill, text, shown: this.archers[seat].maxHp, barX, right };
     };
     card(this.mySeat, false);
     card(this.oppSeat, true);
@@ -765,7 +792,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
   private drawHp(seat: Seat) {
     const bar = this.hpBars[seat];
-    const pct = Math.max(0, bar.shown / MAX_HP);
+    const pct = Math.max(0, bar.shown / this.archers[seat].maxHp);
     bar.fill.clear();
     if (pct <= 0) return;
     const w = Math.max(22, 310 * pct);

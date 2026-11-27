@@ -1,4 +1,4 @@
-import { AI_TUNING, CHARGE, Difficulty } from '../config';
+import { AI_TUNING, Difficulty } from '../config';
 import { rand } from '../util/math';
 import type { Archer } from './archer';
 import { Env, HitZones, shotError, speedForCharge, velocityFor } from './ballistics';
@@ -58,7 +58,7 @@ export class AIController {
       return;
     }
     // Release once the bow has reached the planned power.
-    if (this.me.charging && this.me.chargeTime >= this.plan.charge * CHARGE.maxTime - 1e-3) {
+    if (this.me.charging && this.me.chargeTime >= this.plan.charge * this.me.drawTime - 1e-3) {
       this.me.aimDeg = this.plan.angle; // short charges can release before the bow finishes turning
       this.fire?.();
       this.plan = null;

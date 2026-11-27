@@ -2,9 +2,11 @@ import Phaser from 'phaser';
 import { CHARACTERS, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import type { MatchResultInfo, MatchView } from '../net/match';
-import { formatNumber, grantMatchRewards, MatchRewards, profile, recordAbandon, xpToAdvance } from '../state/save';
+import { economy, MatchReward } from '../economy';
+import { CHESTS, TOURS } from '../economy/data';
+import { formatNumber, profile, recordAbandon, xpToAdvance } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
-import { Button, makeButton, makeProfileBadge } from '../ui/widgets';
+import { archerAvatar, Button, makeButton, makeProfileBadge, toast } from '../ui/widgets';
 import type { GameSceneData, MatchResult } from './GameScene';
 
 /** Victory / defeat. In online play it also keeps the connection alive and runs the rematch vote. */
@@ -45,7 +47,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     g.lineStyle(4, r.won ? COLORS.gold : COLORS.danger, 0.7).strokeRoundedRect(GAME_W / 2 - 380, 320, 760, 220, 32);
     const side = (x: number, char: keyof typeof CHARACTERS, name: string, color: number) => {
       this.add.circle(x, 400, 62, color);
-      this.add.image(x, 400, CHARACTERS[char].avatar).setDisplaySize(110, 110);
+      archerAvatar(this, x, 400, char, 110);
       this.add.text(x, 490, name, gameLabel(name.length > 14 ? 24 : 30)).setOrigin(0.5);
     };
     side(GAME_W / 2 - 250, r.character, 'YOU', COLORS.gold);
@@ -62,22 +64,29 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     // Buttons
     const canRematch = r.mode !== 'online' || (r.online && r.reason === 'score');
     if (canRematch) {
-      this.rematchBtn = makeButton(this, GAME_W / 2 - 200, 930, 360, 110, 'REMATCH', () => this.onRematch(), { skin: 'lime', icon: 'retry' });
+      this.rematchBtn = makeButton(this, GAME_W / 2 - 200, 955, 360, 104, 'REMATCH', () => this.onRematch(), { skin: 'lime', icon: 'retry' });
     } else {
-      makeButton(this, GAME_W / 2 - 200, 930, 360, 110, 'FIND MATCH', () => this.go('Matchmaking'), { skin: 'lime', icon: 'globe' });
+      makeButton(this, GAME_W / 2 - 200, 955, 360, 104, 'FIND MATCH', () => this.go('Matchmaking'), { skin: 'lime', icon: 'globe' });
     }
-    makeButton(this, GAME_W / 2 + 200, 930, 360, 110, 'MENU', () => this.toMenu(), { skin: 'primary', icon: 'home' });
-    this.rematchNote = this.add.text(GAME_W / 2 - 200, 1010, '', bodyText(20, CSS.secondary, 800)).setOrigin(0.5);
+    makeButton(this, GAME_W / 2 + 200, 955, 360, 104, 'MENU', () => this.toMenu(), { skin: 'primary', icon: 'home' });
+    this.rematchNote = this.add.text(GAME_W / 2 - 200, 1030, '', bodyText(20, CSS.secondary, 800)).setOrigin(0.5);
 
     if (r.online) r.online.match.setView(this);
   }
 
-  private settle(r: MatchResult): MatchRewards | null {
+  private settle(r: MatchResult): MatchReward | null {
     if (r.reason === 'abandon') {
       if (r.matchId) recordAbandon(r.matchId);
       return null;
     }
-    return grantMatchRewards(r.won, r.matchId);
+    return economy.reportMatch({
+      mode: r.mode,
+      won: r.won,
+      matchId: r.matchId,
+      scores: r.scores,
+      headshots: r.headshots,
+      birds: r.birds,
+    });
   }
 
   private reasonText(r: MatchResult) {
@@ -86,7 +95,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     return '';
   }
 
-  private rewardsStrip(rewards: MatchRewards | null) {
+  private rewardsStrip(rewards: MatchReward | null) {
     const strip = this.add.container(GAME_W / 2, 680).setAlpha(this.r.won ? 1 : 0.8);
     const sg = this.add.graphics();
     sg.fillStyle(COLORS.ink, 0.85).fillRoundedRect(-330, -50, 660, 100, 50);
@@ -114,8 +123,9 @@ export class ResultScene extends Phaser.Scene implements MatchView {
         },
       });
       if (rewards.levelsGained > 0) {
+        const gems = rewards.gems ? `  +${rewards.gems} GEMS` : '';
         const lv = this.add
-          .text(GAME_W / 2, 330, `LEVEL UP!  LV ${profile.level}   +${formatNumber(rewards.levelUpCoins)}`, gameLabel(54, CSS.gold))
+          .text(GAME_W / 2, 330, `LEVEL UP!  LV ${profile.level}   +${formatNumber(rewards.levelUpCoins)} COINS${gems}`, gameLabel(50, CSS.gold))
           .setOrigin(0.5)
           .setDepth(10)
           .setAlpha(0);
@@ -130,6 +140,28 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     bar.fillStyle(COLORS.track, 1).fillRoundedRect(bx, 760, 600, 20, 10);
     bar.fillStyle(COLORS.gem, 1).fillRoundedRect(bx, 760, Math.max(20, (600 * profile.xp) / need), 20, 10);
     this.add.text(GAME_W / 2, 800, `LV ${profile.level}  ·  ${profile.xp} / ${need} XP`, bodyText(20, CSS.secondary, 800)).setOrigin(0.5, 0);
+    if (rewards) this.economyNotes(rewards);
+  }
+
+  /** Chest earned, daily cap, finished challenges, new tour (ECONOMY.md §7–9). */
+  private economyNotes(r: MatchReward) {
+    let line = '';
+    if (r.chest) {
+      line = `${CHESTS[r.chest].label} CHEST earned!`;
+      const icon = this.add.image(GAME_W / 2 - 250, 862, r.chest === 'epic' || r.chest === 'gold' ? 'chest_mega' : 'chest_hourly').setDisplaySize(64, 56);
+      icon.setTint(CHESTS[r.chest].color);
+      this.tweens.add({ targets: icon, scale: icon.scale * 1.15, duration: 500, yoyo: true, repeat: -1 });
+    } else if (r.chestSlotsFull) line = 'Chest slots full — open one to make room';
+    else if (r.capped) line = 'Daily reward limit reached — XP only today';
+    if (line) this.add.text(GAME_W / 2 + 20, 862, line, gameLabel(34, r.chest ? CSS.gold : CSS.secondary)).setOrigin(0.5);
+
+    r.completed.forEach((c, i) =>
+      this.time.delayedCall(900 + i * 1400, () => toast(this, `Challenge complete: ${c}`, CSS.gold)),
+    );
+    if (r.newTour !== null) {
+      const t = TOURS[r.newTour];
+      this.time.delayedCall(2600, () => toast(this, `New tour unlocked: ${t.name}  ×${t.mult.toFixed(2)} coins`, CSS.gold));
+    }
   }
 
   private onRematch() {
@@ -138,7 +170,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       r.online.match.requestRematch();
       return;
     }
-    const data: GameSceneData = { mode: r.mode, difficulty: r.difficulty, character: profile.character, opponent: r.mode === 'cpu' ? undefined : r.opponent };
+    const data: GameSceneData = { mode: r.mode, difficulty: r.difficulty, character: profile.character, opponent: r.mode === 'cpu' ? undefined : r.opponent, tour: economy.tourIndex };
     this.go('Game', data);
   }
 
@@ -196,6 +228,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       difficulty: r.difficulty,
       character: profile.character,
       opponent: r.opponent,
+      tour: economy.tourIndex,
       online: { match: r.online.match, net: r.online.net, firstRound: info },
     };
     this.scene.start('Game', data);

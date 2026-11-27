@@ -1,0 +1,643 @@
+import { makeRng } from '../util/math';
+import {
+  ACHIEVEMENTS,
+  AchievementDef,
+  ARCHER_IDS,
+  ARCHERS,
+  ArcherId,
+  archersOf,
+  CHEST_ODDS_FLAWLESS,
+  CHEST_ODDS_WIN,
+  CHEST_RARITY_SPLIT,
+  CHEST_SLOTS,
+  CHEST_TIERS,
+  ChestTier,
+  CHESTS,
+  ChallengeDef,
+  ChallengeMetric,
+  DAILY_CHALLENGES,
+  DEALS,
+  MATCH_REWARDS,
+  MAX_ARCHER_LEVEL,
+  OVERFLOW_COINS,
+  Rarity,
+  RARITIES,
+  SKIP_MINUTES_PER_GEM,
+  TOURS,
+  UNLOCK_CARDS,
+  upgradeCards,
+  upgradeCoins,
+  WEEKLY_CHALLENGES,
+} from './data';
+
+/**
+ * The economy rules (docs/ECONOMY.md), run on the device for now. Every public method is one
+ * future Cloud Function (ECONOMY.md §13.2): same inputs, same checks, same result — only where
+ * it runs changes. Methods never let a balance go negative and return a reason when they refuse.
+ */
+
+export interface ArcherState {
+  owned: boolean;
+  level: number;
+  cards: number;
+}
+
+export interface ChestSlot {
+  tier: ChestTier;
+  /** 0 = waiting to be started. */
+  startedAt: number;
+  /** Tour coin multiplier when it was earned. */
+  mult: number;
+}
+
+export interface ChallengeState {
+  id: string;
+  progress: number;
+  claimed: boolean;
+}
+
+export interface EcoState {
+  archers: Record<ArcherId, ArcherState>;
+  tour: number;
+  chests: (ChestSlot | null)[];
+  day: number;
+  deals: { sold: [boolean, boolean, boolean]; refreshes: number; gemArcher: ArcherId };
+  daily: { challenges: ChallengeState[]; rerolled: boolean; matches: number; practice: number };
+  week: number;
+  weekly: ChallengeState;
+  totals: { wins: number; headshots: number; flawless: number; birds: number; chestsOpened: number };
+  claimedAchievements: string[];
+}
+
+/** The slice of the player profile the economy reads and writes. */
+export interface EcoProfile {
+  coins: number;
+  gems: number;
+  level: number;
+  xp: number;
+  totalXp: number;
+  wins: number;
+  losses: number;
+  character: ArcherId;
+  rewardedMatchIds: string[];
+  activeMatchId: string | null;
+  localUid: string;
+  eco: EcoState;
+}
+
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; reason: string };
+
+export interface MatchEvent {
+  mode: 'online' | 'bot' | 'cpu';
+  won: boolean;
+  matchId?: string;
+  /** [me, opponent] */
+  scores: [number, number];
+  headshots: number;
+  birds: number;
+}
+
+export interface MatchReward {
+  coins: number;
+  xp: number;
+  gems: number;
+  levelsGained: number;
+  levelUpCoins: number;
+  chest: ChestTier | null;
+  chestSlotsFull: boolean;
+  capped: boolean;
+  completed: string[];
+  newTour: number | null;
+}
+
+export interface ChestContents {
+  coins: number;
+  gems: number;
+  cards: Partial<Record<ArcherId, number>>;
+  overflowCoins: number;
+}
+
+export const DAY_MS = 86_400_000;
+export const xpToAdvance = (level: number) => 100 + (level - 1) * 50;
+
+export function defaultEco(): EcoState {
+  const archers = {} as Record<ArcherId, ArcherState>;
+  for (const id of ARCHER_IDS) archers[id] = { owned: id === 'adventurer', level: 1, cards: 0 };
+  return {
+    archers,
+    tour: 0,
+    chests: Array(CHEST_SLOTS).fill(null),
+    day: -1,
+    deals: { sold: [false, false, false], refreshes: 0, gemArcher: 'ranger' },
+    daily: { challenges: [], rerolled: false, matches: 0, practice: 0 },
+    week: -1,
+    weekly: { id: WEEKLY_CHALLENGES[0].id, progress: 0, claimed: false },
+    totals: { wins: 0, headshots: 0, flawless: 0, birds: 0, chestsOpened: 0 },
+    claimedAchievements: [],
+  };
+}
+
+/** Fill in anything an older save is missing (additive migration). */
+export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boolean): EcoState {
+  const d = defaultEco();
+  const e = { ...d, ...(raw ?? {}) } as EcoState;
+  e.archers = { ...d.archers, ...(raw?.archers ?? {}) };
+  if (ownedSoldier) e.archers.soldier.owned = true;
+  e.archers.adventurer.owned = true;
+  e.totals = { ...d.totals, ...(raw?.totals ?? {}) };
+  e.daily = { ...d.daily, ...(raw?.daily ?? {}) };
+  e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
+  e.chests = Array.from({ length: CHEST_SLOTS }, (_, i) => e.chests?.[i] ?? null);
+  return e;
+}
+
+export class Economy {
+  constructor(
+    private readonly p: () => EcoProfile,
+    private readonly commit: () => void,
+    private readonly now: () => number = () => Date.now(),
+    private readonly rng: () => number = Math.random,
+  ) {}
+
+  private get prof() {
+    return this.p();
+  }
+  private get e() {
+    return this.prof.eco;
+  }
+
+  // ── archers ─────────────────────────────────────────────────────────────
+  archer(id: ArcherId) {
+    return this.e.archers[id];
+  }
+
+  selectArcher(id: ArcherId): Result {
+    if (!this.archer(id).owned) return { ok: false, reason: 'Not unlocked yet' };
+    this.prof.character = id;
+    this.commit();
+    return { ok: true };
+  }
+
+  /** Cards needed for the next step: the unlock if locked, else the next upgrade (null at max). */
+  nextCardGoal(id: ArcherId): number | null {
+    const a = this.archer(id);
+    const r = ARCHERS[id].rarity;
+    if (!a.owned) return UNLOCK_CARDS[r];
+    return a.level >= MAX_ARCHER_LEVEL ? null : upgradeCards(r, a.level);
+  }
+
+  unlock(id: ArcherId, route: 'coins' | 'gems' | 'cards'): Result {
+    const a = this.archer(id);
+    const def = ARCHERS[id];
+    if (a.owned) return { ok: false, reason: 'Already unlocked' };
+    if (route === 'coins') {
+      if (this.prof.coins < def.unlockCoins) return { ok: false, reason: 'Not enough coins' };
+      this.prof.coins -= def.unlockCoins;
+    } else if (route === 'gems') {
+      if (def.unlockGems === null) return { ok: false, reason: "Can't be bought with gems" };
+      if (this.prof.gems < def.unlockGems) return { ok: false, reason: 'Not enough gems' };
+      this.prof.gems -= def.unlockGems;
+    } else {
+      const need = UNLOCK_CARDS[def.rarity];
+      if (a.cards < need) return { ok: false, reason: 'Not enough cards' };
+      a.cards -= need;
+    }
+    a.owned = true;
+    a.cards += 1; // an unlock starts the archer's upgrade track
+    this.commit();
+    return { ok: true };
+  }
+
+  upgradeCost(id: ArcherId): { coins: number; cards: number } | null {
+    const a = this.archer(id);
+    if (!a.owned || a.level >= MAX_ARCHER_LEVEL) return null;
+    const r = ARCHERS[id].rarity;
+    return { coins: upgradeCoins(r, a.level), cards: upgradeCards(r, a.level) };
+  }
+
+  canUpgrade(id: ArcherId) {
+    const c = this.upgradeCost(id);
+    return !!c && this.archer(id).cards >= c.cards && this.prof.coins >= c.coins;
+  }
+
+  upgrade(id: ArcherId): Result<{ level: number }> {
+    const a = this.archer(id);
+    const c = this.upgradeCost(id);
+    if (!c) return { ok: false, reason: a.owned ? 'Already at max level' : 'Not unlocked yet' };
+    if (a.cards < c.cards) return { ok: false, reason: 'Not enough cards' };
+    if (this.prof.coins < c.coins) return { ok: false, reason: 'Not enough coins' };
+    a.cards -= c.cards;
+    this.prof.coins -= c.coins;
+    a.level++;
+    if (a.level === MAX_ARCHER_LEVEL) this.convertOverflow(id);
+    this.commit();
+    return { ok: true, level: a.level };
+  }
+
+  /** Cards go to an archer; on a maxed archer they become coins (ECONOMY.md §4.4). Returns overflow coins. */
+  private addCards(id: ArcherId, n: number): number {
+    const a = this.archer(id);
+    a.cards += n;
+    return a.owned && a.level >= MAX_ARCHER_LEVEL ? this.convertOverflow(id) : 0;
+  }
+
+  private convertOverflow(id: ArcherId): number {
+    const a = this.archer(id);
+    const coins = a.cards * OVERFLOW_COINS[ARCHERS[id].rarity];
+    this.prof.coins += coins;
+    a.cards = 0;
+    return coins;
+  }
+
+  // ── tours ───────────────────────────────────────────────────────────────
+  unlockedTours(level = this.prof.level) {
+    return TOURS.filter((t) => level >= t.level).length;
+  }
+
+  selectTour(i: number): Result {
+    if (i < 0 || i >= this.unlockedTours()) return { ok: false, reason: 'Tour locked' };
+    this.e.tour = i;
+    this.commit();
+    return { ok: true };
+  }
+
+  get tourIndex() {
+    return Math.max(0, Math.min(this.e.tour, this.unlockedTours() - 1));
+  }
+
+  get tour() {
+    return TOURS[this.tourIndex];
+  }
+
+  // ── matches ─────────────────────────────────────────────────────────────
+  reportMatch(ev: MatchEvent): MatchReward {
+    this.ensureDaily();
+    const p = this.prof;
+    const none: MatchReward = { coins: 0, xp: 0, gems: 0, levelsGained: 0, levelUpCoins: 0, chest: null, chestSlotsFull: false, capped: false, completed: [], newTour: null };
+    if (ev.matchId) {
+      if (p.rewardedMatchIds.includes(ev.matchId)) return none; // paid once (P1)
+      p.rewardedMatchIds = [...p.rewardedMatchIds, ev.matchId].slice(-30);
+      if (p.activeMatchId === ev.matchId) p.activeMatchId = null;
+    }
+    if (ev.won) p.wins++;
+    else p.losses++;
+
+    const practice = ev.mode === 'cpu';
+    const d = this.e.daily;
+    const capped = practice ? d.practice >= MATCH_REWARDS.dailyRewardedPractice : d.matches >= MATCH_REWARDS.dailyRewardedMatches;
+    if (practice) d.practice++;
+    else d.matches++;
+
+    const mult = this.tour.mult * (practice ? MATCH_REWARDS.practiceMult : 1);
+    const coins = capped ? 0 : Math.round((MATCH_REWARDS.coinsPerMatch + (ev.won ? MATCH_REWARDS.coinsPerWin : 0)) * mult);
+    const xp = Math.round((MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0)) * (practice ? MATCH_REWARDS.practiceMult : 1));
+    p.coins += coins;
+    const toursBefore = this.unlockedTours();
+    const lv = this.addXp(xp);
+    const newTour = this.unlockedTours() > toursBefore ? this.unlockedTours() - 1 : null;
+
+    // Chest on a win (not practice, not past the daily cap).
+    let chest: ChestTier | null = null;
+    let chestSlotsFull = false;
+    if (ev.won && !practice && !capped) {
+      const slot = this.e.chests.findIndex((c) => c === null);
+      if (slot < 0) chestSlotsFull = true;
+      else {
+        const flawless = ev.scores[1] === 0;
+        chest = this.rollTier(flawless ? CHEST_ODDS_FLAWLESS : CHEST_ODDS_WIN);
+        this.e.chests[slot] = { tier: chest, startedAt: 0, mult: this.tour.mult };
+      }
+    }
+
+    // Challenges and achievements: practice only counts for "play" challenges.
+    const completed: string[] = [];
+    const bump = (metric: ChallengeMetric, by: number) => completed.push(...this.progress(metric, by));
+    bump('plays', 1);
+    if (!practice) {
+      const flawless = ev.won && ev.scores[1] === 0;
+      if (ev.won) {
+        bump('wins', 1);
+        this.e.totals.wins++;
+        if (this.e.tour === this.unlockedTours() - 1) bump('winTopTour', 1);
+        if (ARCHERS[p.character].rarity !== 'common') bump('winRarePlus', 1);
+      }
+      if (flawless) {
+        bump('flawless', 1);
+        this.e.totals.flawless++;
+      }
+      bump('headshots', ev.headshots);
+      this.e.totals.headshots += ev.headshots;
+      if (ev.headshots >= 3) bump('headshotsOneMatch', 1);
+      bump('birds', ev.birds);
+      this.e.totals.birds += ev.birds;
+    }
+    this.commit();
+    return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
+  }
+
+  /** XP with the level-50 cap, 50 × level coins per level and gems every 5th (ECONOMY.md §6). */
+  addXp(xp: number) {
+    const p = this.prof;
+    let levels = 0;
+    let coins = 0;
+    let gems = 0;
+    p.totalXp += xp;
+    p.xp += xp;
+    while (p.level < MATCH_REWARDS.maxLevel && p.xp >= xpToAdvance(p.level)) {
+      p.xp -= xpToAdvance(p.level);
+      p.level++;
+      levels++;
+      coins += 50 * p.level;
+      if (p.level % MATCH_REWARDS.milestoneEvery === 0) gems += MATCH_REWARDS.milestoneGems;
+    }
+    if (p.level >= MATCH_REWARDS.maxLevel && p.xp > 0) {
+      coins += p.xp; // past the cap, XP pays 1 coin each
+      p.xp = 0;
+    }
+    p.coins += coins;
+    p.gems += gems;
+    return { levels, coins, gems };
+  }
+
+  private rollTier(odds: Record<ChestTier, number>): ChestTier {
+    let r = this.rng();
+    for (const t of CHEST_TIERS) {
+      if ((r -= odds[t]) < 0) return t;
+    }
+    return 'basic';
+  }
+
+  // ── chests ──────────────────────────────────────────────────────────────
+  chestRemainingMs(i: number): number {
+    const c = this.e.chests[i];
+    if (!c) return 0;
+    const total = CHESTS[c.tier].minutes * 60_000;
+    if (!c.startedAt) return total;
+    return Math.max(0, c.startedAt + total - this.now());
+  }
+
+  chestState(i: number): 'empty' | 'waiting' | 'unlocking' | 'ready' {
+    const c = this.e.chests[i];
+    if (!c) return 'empty';
+    if (!c.startedAt) return 'waiting';
+    return this.chestRemainingMs(i) > 0 ? 'unlocking' : 'ready';
+  }
+
+  /** Only one chest unlocks at a time. */
+  startChest(i: number): Result {
+    const c = this.e.chests[i];
+    if (!c) return { ok: false, reason: 'Empty slot' };
+    if (c.startedAt) return { ok: false, reason: 'Already started' };
+    if (this.e.chests.some((o, j) => j !== i && o && o.startedAt && this.chestRemainingMs(j) > 0)) return { ok: false, reason: 'Another chest is unlocking' };
+    c.startedAt = this.now();
+    this.commit();
+    return { ok: true };
+  }
+
+  skipCost(i: number): number {
+    return Math.ceil(this.chestRemainingMs(i) / 60_000 / SKIP_MINUTES_PER_GEM);
+  }
+
+  skipChest(i: number): Result<{ contents: ChestContents }> {
+    const c = this.e.chests[i];
+    if (!c) return { ok: false, reason: 'Empty slot' };
+    const cost = this.skipCost(i);
+    if (this.prof.gems < cost) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= cost;
+    return this.grantChest(i);
+  }
+
+  openChest(i: number): Result<{ contents: ChestContents }> {
+    if (this.chestState(i) !== 'ready') return { ok: false, reason: 'Not ready yet' };
+    return this.grantChest(i);
+  }
+
+  private grantChest(i: number): Result<{ contents: ChestContents }> {
+    const c = this.e.chests[i]!;
+    const def = CHESTS[c.tier];
+    const contents = this.rollChest(c.tier, c.mult);
+    this.prof.coins += contents.coins;
+    this.prof.gems += contents.gems;
+    for (const [id, n] of Object.entries(contents.cards)) contents.overflowCoins += this.addCards(id as ArcherId, n!);
+    this.e.chests[i] = null;
+    this.e.totals.chestsOpened++;
+    this.progress('chestsOpened', 1);
+    this.commit();
+    void def;
+    return { ok: true, contents };
+  }
+
+  /** Card rarity per card from the tier's split, archer uniform within the rarity (owned or not). */
+  rollChest(tier: ChestTier, mult: number): ChestContents {
+    const def = CHESTS[tier];
+    const cards: Partial<Record<ArcherId, number>> = {};
+    const split = CHEST_RARITY_SPLIT[tier];
+    for (let k = 0; k < def.cards; k++) {
+      let r = this.rng();
+      let rarity: Rarity = 'common';
+      for (const ra of RARITIES) {
+        const p = split[ra] ?? 0;
+        if (r < p) {
+          rarity = ra;
+          break;
+        }
+        r -= p;
+      }
+      const pool = archersOf(rarity);
+      const id = pool[Math.floor(this.rng() * pool.length)];
+      cards[id] = (cards[id] ?? 0) + 1;
+    }
+    return { coins: Math.round(def.coins * mult), gems: def.gems, cards, overflowCoins: 0 };
+  }
+
+  // ── daily deals ─────────────────────────────────────────────────────────
+  /** Rolls the day's deals and challenges at 00:00 UTC, and the weekly on Mondays. */
+  ensureDaily() {
+    const day = Math.floor(this.now() / DAY_MS);
+    const e = this.e;
+    if (e.day !== day) {
+      e.day = day;
+      e.deals = { sold: [false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0) };
+      e.daily = { challenges: this.rollDaily(day), rerolled: false, matches: 0, practice: 0 };
+    }
+    const week = Math.floor((day - 4) / 7); // weeks start Monday (epoch day 4 was a Monday)
+    if (e.week !== week) {
+      e.week = week;
+      const r = makeRng((week * 7919) ^ this.uidHash());
+      e.weekly = { id: WEEKLY_CHALLENGES[Math.floor(r() * WEEKLY_CHALLENGES.length)].id, progress: 0, claimed: false };
+    }
+  }
+
+  private uidHash() {
+    let h = 2166136261;
+    for (const ch of this.prof.localUid || 'x') h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+
+  private rollGemArcher(day: number, refresh: number): ArcherId {
+    const r = makeRng((day * 31 + refresh * 977) ^ this.uidHash());
+    const locked = ARCHER_IDS.filter((id) => id !== 'adventurer');
+    return locked[Math.floor(r() * locked.length)];
+  }
+
+  private rollDaily(day: number): ChallengeState[] {
+    const r = makeRng((day * 2654435761) ^ this.uidHash());
+    const pool = [...DAILY_CHALLENGES];
+    const out: ChallengeState[] = [];
+    while (out.length < 3 && pool.length) out.push({ id: pool.splice(Math.floor(r() * pool.length), 1)[0].id, progress: 0, claimed: false });
+    return out;
+  }
+
+  buyCoinBundle(): Result {
+    this.ensureDaily();
+    if (this.e.deals.sold[0]) return { ok: false, reason: 'Sold out today' };
+    if (this.prof.gems < DEALS.coinBundle.gems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= DEALS.coinBundle.gems;
+    this.prof.coins += DEALS.coinBundle.coins;
+    this.e.deals.sold[0] = true;
+    this.commit();
+    return { ok: true };
+  }
+
+  /** Slot 2: cards for an archer the player picks, priced in coins. */
+  buyPickCards(id: ArcherId): Result<{ cards: number }> {
+    this.ensureDaily();
+    if (this.e.deals.sold[1]) return { ok: false, reason: 'Sold out today' };
+    const [n, price] = DEALS.pickCards[ARCHERS[id].rarity];
+    if (this.prof.coins < price) return { ok: false, reason: 'Not enough coins' };
+    this.prof.coins -= price;
+    this.addCards(id, n);
+    this.e.deals.sold[1] = true;
+    this.commit();
+    return { ok: true, cards: n };
+  }
+
+  /** Slot 3: a gem card bundle for the day's rolled archer. */
+  gemDeal() {
+    this.ensureDaily();
+    const id = this.e.deals.gemArcher;
+    const [n, perCard] = DEALS.gemCards[ARCHERS[id].rarity];
+    return { id, cards: n, gems: n * perCard };
+  }
+
+  buyGemCards(): Result<{ cards: number }> {
+    const d = this.gemDeal();
+    if (this.e.deals.sold[2]) return { ok: false, reason: 'Sold out today' };
+    if (this.prof.gems < d.gems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= d.gems;
+    this.addCards(d.id, d.cards);
+    this.e.deals.sold[2] = true;
+    this.commit();
+    return { ok: true, cards: d.cards };
+  }
+
+  refreshDeals(): Result {
+    this.ensureDaily();
+    if (this.e.deals.refreshes >= 1) return { ok: false, reason: 'Already refreshed today' };
+    if (this.prof.gems < DEALS.refreshGems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= DEALS.refreshGems;
+    const n = this.e.deals.refreshes + 1;
+    this.e.deals = { sold: [false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n) };
+    this.commit();
+    return { ok: true };
+  }
+
+  // ── challenges ──────────────────────────────────────────────────────────
+  challengeDef(id: string): ChallengeDef {
+    return [...DAILY_CHALLENGES, ...WEEKLY_CHALLENGES].find((c) => c.id === id)!;
+  }
+
+  /** Advance every open challenge on `metric`; returns ids that just completed. */
+  private progress(metric: ChallengeMetric, by: number): string[] {
+    if (by <= 0) return [];
+    this.ensureDaily();
+    const done: string[] = [];
+    for (const c of [...this.e.daily.challenges, this.e.weekly]) {
+      const def = this.challengeDef(c.id);
+      if (def.metric !== metric || c.claimed || c.progress >= def.target) continue;
+      c.progress = Math.min(def.target, c.progress + by);
+      if (c.progress >= def.target) done.push(def.text);
+    }
+    return done;
+  }
+
+  claimChallenge(id: string): Result<{ coins: number; gems: number; cards: number }> {
+    this.ensureDaily();
+    const c = [...this.e.daily.challenges, this.e.weekly].find((x) => x.id === id);
+    if (!c) return { ok: false, reason: 'No such challenge' };
+    const def = this.challengeDef(id);
+    if (c.claimed) return { ok: false, reason: 'Already claimed' };
+    if (c.progress < def.target) return { ok: false, reason: 'Not finished yet' };
+    c.claimed = true;
+    this.prof.coins += def.coins;
+    this.prof.gems += def.gems ?? 0;
+    if (def.cards) this.addCards(this.prof.character, def.cards);
+    this.commit();
+    return { ok: true, coins: def.coins, gems: def.gems ?? 0, cards: def.cards ?? 0 };
+  }
+
+  /** One free swap of an unfinished daily challenge per day. */
+  rerollChallenge(id: string): Result {
+    this.ensureDaily();
+    const d = this.e.daily;
+    if (d.rerolled) return { ok: false, reason: 'Already used today' };
+    const i = d.challenges.findIndex((c) => c.id === id);
+    if (i < 0 || d.challenges[i].claimed) return { ok: false, reason: "Can't swap this one" };
+    const taken = new Set(d.challenges.map((c) => c.id));
+    const pool = DAILY_CHALLENGES.filter((c) => !taken.has(c.id));
+    if (!pool.length) return { ok: false, reason: 'Nothing to swap to' };
+    d.challenges[i] = { id: pool[Math.floor(this.rng() * pool.length)].id, progress: 0, claimed: false };
+    d.rerolled = true;
+    this.commit();
+    return { ok: true };
+  }
+
+  // ── achievements ────────────────────────────────────────────────────────
+  achievementValue(def: AchievementDef, linked = false): number {
+    const e = this.e;
+    switch (def.stat) {
+      case 'wins':
+        return e.totals.wins;
+      case 'headshots':
+        return e.totals.headshots;
+      case 'flawless':
+        return e.totals.flawless;
+      case 'chestsOpened':
+        return e.totals.chestsOpened;
+      case 'unlocked':
+        return ARCHER_IDS.filter((id) => e.archers[id].owned).length;
+      case 'rareUnlockedAll':
+        return archersOf('rare').every((id) => e.archers[id].owned) ? 1 : 0;
+      case 'maxed':
+        return ARCHER_IDS.filter((id) => e.archers[id].level >= MAX_ARCHER_LEVEL).length;
+      case 'tour':
+        return this.unlockedTours();
+      case 'level':
+        return this.prof.level;
+      case 'linked':
+        return linked ? 1 : 0;
+    }
+  }
+
+  claimAchievement(id: string, linked = false): Result<{ gems: number; cards: number }> {
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) return { ok: false, reason: 'No such achievement' };
+    if (this.e.claimedAchievements.includes(id)) return { ok: false, reason: 'Already claimed' };
+    if (this.achievementValue(def, linked) < def.target) return { ok: false, reason: 'Not finished yet' };
+    this.e.claimedAchievements.push(id);
+    this.prof.gems += def.gems ?? 0;
+    if (def.cards) this.addCards(this.prof.character, def.cards);
+    this.commit();
+    return { ok: true, gems: def.gems ?? 0, cards: def.cards ?? 0 };
+  }
+
+  /** Badge counts for the nav bar. */
+  pendingCounts(linked = false) {
+    this.ensureDaily();
+    const challenges = [...this.e.daily.challenges, this.e.weekly].filter((c) => !c.claimed && c.progress >= this.challengeDef(c.id).target).length;
+    const achievements = ACHIEVEMENTS.filter((a) => !this.e.claimedAchievements.includes(a.id) && this.achievementValue(a, linked) >= a.target).length;
+    const upgrades = ARCHER_IDS.filter((id) => this.canUpgrade(id) || (!this.archer(id).owned && this.archer(id).cards >= UNLOCK_CARDS[ARCHERS[id].rarity])).length;
+    const chests = this.e.chests.filter((_, i) => this.chestState(i) === 'ready').length;
+    return { goals: challenges + achievements, archers: upgrades, chests };
+  }
+}

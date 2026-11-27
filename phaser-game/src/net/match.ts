@@ -1,4 +1,5 @@
-import { DAMAGE, MATCH, MAX_HP } from '../config';
+import { DAMAGE, MATCH } from '../config';
+import { statsFor } from '../economy/stats';
 import type { ZoneName } from '../game/ballistics';
 import type { Vec } from '../util/math';
 import { generateArena } from '../game/arena';
@@ -78,7 +79,7 @@ export class OnlineMatch {
 
   constructor(
     private readonly net: NetClient,
-    me: PeerProfile,
+    private readonly me: PeerProfile,
     private view: MatchView,
     /** Bow position of a seat in the current round (FIRE validation). Defaults to the arena's. */
     private readonly bowOf: (seat: Seat) => Vec = (seat) => arenaBow(this.state.seed, seat),
@@ -93,7 +94,7 @@ export class OnlineMatch {
       seed: 0,
       startAt: 0,
       scores: [0, 0],
-      hp: [MAX_HP, MAX_HP],
+      hp: [100, 100], // replaced with each archer's health when a round starts
       winner: null,
       reason: null,
       seats: [net.isMaster() ? me.uid : opp?.userId ?? '', net.isMaster() ? opp?.userId ?? '' : me.uid],
@@ -111,6 +112,20 @@ export class OnlineMatch {
       net.on('joined', (info) => info.rejoin && this.resync()),
       net.on('tick', (dt) => this.update(dt)),
     );
+  }
+
+  /** The profile (archer + level) sitting in a seat. */
+  profileOf(seat: Seat): PeerProfile | null {
+    return seat === this.mySeat ? this.me : this.opponent;
+  }
+
+  statsOf(seat: Seat) {
+    const p = this.profileOf(seat);
+    return statsFor(p?.character ?? 'adventurer', p?.archerLevel ?? 1);
+  }
+
+  private fullHp(): [number, number] {
+    return [this.statsOf(0).maxHp, this.statsOf(1).maxHp];
   }
 
   /** Hand the match to another screen (game ↔ result screen for rematches). */
@@ -185,7 +200,8 @@ export class OnlineMatch {
     if (this.ending && shot.firedAt > this.ending.killTime) return;
     shot.resolved = true;
 
-    const dmg = zone === 'head' ? DAMAGE.head : zone === 'body' ? DAMAGE.body : DAMAGE.limb;
+    // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
+    const dmg = zone === 'head' ? this.state.hp[victim] : Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * this.statsOf(shot.seat).dmg);
     const hp: [number, number] = [...this.state.hp] as [number, number];
     hp[victim] = Math.max(0, hp[victim] - dmg);
     const killed = hp[victim] === 0;
@@ -253,7 +269,7 @@ export class OnlineMatch {
   private startRound(round: number) {
     const seed = (Math.random() * 2 ** 31) | 0;
     const startAt = this.net.serverTime() + ROUND_LEAD_MS;
-    this.state = { ...this.state, phase: 'countdown', round, seed, startAt, hp: [MAX_HP, MAX_HP] };
+    this.state = { ...this.state, phase: 'countdown', round, seed, startAt, hp: this.fullHp() };
     this.ending = null;
     this.shots.clear();
     this.lastShotAt = [undefined, undefined];
@@ -327,7 +343,7 @@ export class OnlineMatch {
           const pm = this.net.roomProps().match as RoomMatchState | undefined;
           if (pm?.matchId) this.state.matchId = pm.matchId;
         }
-        this.state = { ...this.state, phase: 'countdown', round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores, hp: [MAX_HP, MAX_HP] };
+        this.state = { ...this.state, phase: 'countdown', round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores, hp: this.fullHp() };
         this.view.roundStart({ round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores });
         return;
       case 'charge':
