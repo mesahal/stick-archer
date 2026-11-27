@@ -36,7 +36,7 @@ export class FriendsScene extends Phaser.Scene {
     this.page = data?.page ?? 0;
     this.add.text(GAME_W / 2, 92, 'FRIENDS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5);
     if (!social.enabled) {
-      this.add.text(GAME_W / 2, 480, 'Friends need accounts — not set up in this build', bodyText(30, CSS.secondary, 1200)).setOrigin(0.5);
+      this.add.text(GAME_W / 2, 480, 'Friends need accounts — not set up in this build', bodyText(30, CSS.secondary, 800)).setOrigin(0.5);
       return;
     }
     tabStrip(this, 150, 200, ['FRIENDS', 'REQUESTS', 'GIFTS'], this.tab, (i) => this.scene.restart({ tab: i }));
@@ -79,7 +79,7 @@ export class FriendsScene extends Phaser.Scene {
     const now = nowMs();
     const ids = Object.keys(v.friends).sort((a, b) => Number(social.isOnline(b, now)) - Number(social.isOnline(a, now)) || this.nameOf(a).localeCompare(this.nameOf(b)));
     if (!ids.length) {
-      this.add.text(GAME_W / 2, 480, 'No friends yet — share your code on REQUESTS', bodyText(30, CSS.secondary, 1200)).setOrigin(0.5);
+      this.add.text(GAME_W / 2, 480, 'No friends yet — share your code on REQUESTS', bodyText(30, CSS.secondary, 800)).setOrigin(0.5);
       return;
     }
     const today = Math.floor(now / DAY_MS);
@@ -182,7 +182,7 @@ export class FriendsScene extends Phaser.Scene {
     }, { skin: 'gold', size: 28, icon: 'coin' });
     if (!n) btn.setAlpha(0.5);
     if (!gifts.length) {
-      this.add.text(GAME_W / 2, 520, 'No gifts yet — friends can send you 20 coins a day', bodyText(28, CSS.secondary, 1200)).setOrigin(0.5);
+      this.add.text(GAME_W / 2, 520, 'No gifts yet — friends can send you 20 coins a day', bodyText(28, CSS.secondary, 800)).setOrigin(0.5);
       return;
     }
     const per = 4; // rows below the COLLECT bar
