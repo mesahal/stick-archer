@@ -9,7 +9,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "android:assets": "node scripts/make-native-assets.mjs && capacitor-assets generate --android --iconBackgroundColor '#1d4fb8' --iconBackgroundColorDark '#1d4fb8' --splashBackgroundColor '#1d4fb8' --splashBackgroundColorDark '#1d4fb8' && rm -rf android/app/src/main/res/drawable-port-*",
+    "android:sync": "npm run build && cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "android:aab": "npm run android:sync && cd android && ./gradlew bundleRelease",
+    "android:open": "cap open android"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

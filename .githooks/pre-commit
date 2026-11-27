@@ -6,7 +6,7 @@
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
 # Never commit local secrets: the Firebase web config or signing keys.
-bad=$(echo "$staged" | grep -E '(^|/)\.env(\..*)?\.local$|\.(keystore|jks)$')
+bad=$(echo "$staged" | grep -E '(^|/)\.env(\..*)?\.local$|\.(keystore|jks)$|(^|/)keystore\.properties$')
 if [ -n "$bad" ]; then
     echo "ERROR: secret file(s) staged — these must stay untracked:" >&2
     echo "$bad" >&2
