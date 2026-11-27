@@ -213,4 +213,8 @@ loss for the dropped player); bot fallback after 10 s searching alone.
    everything locally on the Firebase emulators (see `phaser-game/README.md`).
 2. **Photon**: create a new app of type **Realtime** in the Photon dashboard and copy its App ID.
    A separate app from the Unity one keeps web players from using up Unity's 20-player limit.
-3. Later, for Android Google sign-in: the app signing key's SHA-1 fingerprint, added in Firebase.
+3. For Google sign-in in the Android app (`com.mdsahal.stickarcher`): add an **Android app** in
+   the Firebase project with that package name and the SHA-1 of the debug and upload keys
+   (`keytool -list -v -keystore …`), download `google-services.json` into
+   `phaser-game/android/app/`; then the native Google plugin can be wired in (the app shows
+   "Coming soon on Android" until then).

@@ -1,7 +1,7 @@
 # Stick Archer — Phaser web build
 
 Stick Archer in TypeScript + [Phaser 3](https://phaser.io). It runs in any browser and can later
-be wrapped for Android/iOS. Rules and status: `Documentation/PROJECT_DOCUMENTATION.md` (status
+is wrapped for Android with Capacitor (see "Android app" below). Rules and status: `Documentation/PROJECT_DOCUMENTATION.md` (status
 matrix in §3).
 
 ## Run it
@@ -97,9 +97,34 @@ its emulator tests; `../firebase.json` configures deploy and the emulators.
 
 World units are metres, y up, with the camera 11 units tall (kept from the Unity version).
 
+## Android app (Capacitor)
+
+App ID `com.mdsahal.stickarcher`. The Android project lives in `android/` (committed). Needs the
+Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
+
+| Command | What it does |
+|---|---|
+| `npm run android:apk` | Web build + `cap sync` + debug APK → `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `npm run android:aab` | Release bundle for Google Play (signed only when `android/keystore.properties` exists) |
+| `npm run android:assets` | Regenerates icon + splash from `assets/icon.png` / `assets/splash.png` (made by `scripts/make-native-assets.mjs` from the game art — replace them with final art any time) |
+| `npm run android:open` | Opens the project in Android Studio |
+
+- Landscape only, immersive fullscreen; the Android back button closes a popup → pauses a match →
+  goes HOME → leaves the app (`src/native/`).
+- Firebase comes from `.env.local` at build time (none → local mode). Google sign-in isn't in the
+  app yet ("Coming soon on Android"): it needs `@capacitor-firebase/authentication`, the Firebase
+  project's `google-services.json` and the signing key's SHA-1.
+- Online duels in the app play the bot and friendly duels are disabled until the Photon adapter
+  exists (the Android WebView has no SharedWorker for the local room server).
+- **Release signing:** create your upload key once (keep it out of the repo):
+  `keytool -genkeypair -v -keystore ~/upload-keystores/stick-archer-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`,
+  then write `android/keystore.properties` (git-ignored, blocked by the pre-commit hook):
+  `storeFile=/Users/you/upload-keystores/stick-archer-upload.jks`, `storePassword=…`,
+  `keyAlias=upload`, `keyPassword=…`.
+
 ## Not built yet
 
 The Photon adapter (needs the App ID), a run against a real Firebase project (the server economy
-is verified on the emulators only), Android/iOS packaging (Capacitor; Google sign-in there needs
-the native plugin), gem purchases/ads, tours 5–8, and art for 5 archers.
-Not yet tested on a real phone.
+is verified on the emulators only), Google sign-in inside the Android app, iOS, gem
+purchases/ads, tours 5–8, and art for 5 archers. Not yet tested on a real phone (the Android
+build is checked on the Pixel 9 emulator).

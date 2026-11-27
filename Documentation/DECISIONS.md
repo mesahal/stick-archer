@@ -13,6 +13,26 @@
 
 ---
 
+## Android: Capacitor, com.mdsahal.stickarcher, landscape immersive
+
+**Date:** 2026-11-28. Owner decisions (app ID follows the owner's other Play apps, `com.mdsahal.*`).
+
+- **Capacitor 8**, not a Trusted Web Activity (needs hosting, no offline) or Cordova; the
+  `android/` project is committed, the web build inside it is not.
+- **Landscape only + immersive fullscreen** (`MainActivity`), matching the game's 16:9 layout;
+  wider phones get side bars from Phaser's FIT scaling.
+- **Back button:** popup → close, match → pause, HOME → leave the app, other screens → HOME
+  (`src/native/back.ts`, pure and tested).
+- **Splash is solid royal blue + the icon badge**, not the menu photo: photographic PNG splashes
+  added ~10 MB to the APK. Portrait splash drawables are deleted (landscape-locked app).
+- **Honest limits instead of broken buttons:** Google sign-in shows "Coming soon on Android"
+  (the popup flow can't run in a WebView); CHALLENGE is disabled without a cross-device
+  transport (no SharedWorker in the Android WebView, Photon not built).
+- No keystore is created by tooling; release signing reads the owner's git-ignored
+  `android/keystore.properties`, which the pre-commit hook also blocks.
+
+---
+
 ## Friends: Firestore presence, FRIENDS tab, no XP past the cap
 
 **Date:** 2026-11-28. Owner decisions (scope "all of ECONOMY.md §10"; FRIENDS as a 5th tab).
