@@ -3,6 +3,7 @@ import { GAME_H, GAME_W } from '../config';
 import { account } from '../account/account';
 import { ensureIdentity, settleAbandonedMatch } from '../state/save';
 import { COLORS } from '../ui/theme';
+import { PORTRAIT_IDS } from '../ui/portraits';
 
 const ICONS = [
   'avatar_p1', 'avatar_p2', 'back', 'bow', 'check', 'chest_hourly', 'chest_mega', 'close', 'coin', 'exit', 'gear',
@@ -37,6 +38,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('panel_modal', 'ui/panel_modal.png');
     this.load.image('panel_card', 'ui/panel_card.png');
     for (const k of ICONS) this.load.image(k, `icons/${k}.png`);
+    for (const id of PORTRAIT_IDS) this.load.image(`portrait_${id}`, `portraits/${id}.png`);
   }
 
   async create() {
