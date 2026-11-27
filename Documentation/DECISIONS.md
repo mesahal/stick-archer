@@ -924,3 +924,21 @@ also work; normalising costs one pass and survives a scene being re-authored.
 `UIOverlay.CreateCanvas(name, UIOverlay.Layer.X)` and add a named constant to
 `UIOverlay.Layer` rather than passing a raw sorting order — the ad-hoc numbers had
 already collided (Lobby and PauseMenu were both 500).
+
+## Archer feet offset is tied to the sprite framing; bird art faces right
+**Date:** 2026-11-27. Found in Play mode on the regenerated character and bird art.
+
+**Archers sank into the wood.** `ArcherSpriteController.feetOffsetFraction` lifts/lowers the sprite
+child so the painted boots sit on the platform. It was `-0.42`, tuned for the earlier art, but the
+current 1080×1440 frames have a bottom pivot and only ~6% empty space under the boots (measured
+from the PNG alpha), so the archers hung ~0.7 world units below the platform top. It is now `-0.06`.
+**The non-obvious part:** the value is *also serialized* in `Resources/ArcherLocal.prefab`, which
+overrides the code default — changing only the C# field does nothing for Practice mode. The online
+`Archer.prefab` doesn't serialize it, so it takes the code default. **How to apply:** if the
+character art is re-exported with different framing, re-measure the bottom padding and update both.
+
+**Birds flew tail-first.** The bird art faces right. `BirdController` flipped in `Awake`, but
+`BirdSpawner` assigns `direction` after `AddComponent` (so `Awake` always saw the default), and the
+wing-flap rewrote `localScale.x` every frame, erasing any flip. Facing is now applied in `Start`
+(`direction == -1` mirrors) and carried through the flap. Verified: Direction -1 → scale.x −0.0625,
+Direction 1 → +0.0625.

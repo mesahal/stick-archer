@@ -40,8 +40,11 @@ public class ArcherSpriteController : MonoBehaviour
              "fraction of targetWorldHeight (negative = down). Without it the archer hovers,\n" +
              "because the frame carries empty space below the boots and the sprite child's\n" +
              "origin does not coincide with the collider's base. Measured in Play mode —\n" +
-             "re-measure if the character art's framing changes.")]
-    public float feetOffsetFraction = -0.42f;
+             "re-measure if the character art's framing changes.\n" +
+             "Current 1080x1440 art has a bottom pivot and ~6% empty frame below the boots\n" +
+             "(measured from the PNG alpha), so -0.06. The old -0.42 belonged to earlier art and\n" +
+             "sank the archers ~0.7 units into the platform.")]
+    public float feetOffsetFraction = -0.06f;
 
     // Native (unscaled) height of the sprite currently applied. The root carries the
     // uniform scale, so the sprite child's localPosition is in native sprite units —

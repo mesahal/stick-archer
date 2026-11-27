@@ -49,11 +49,21 @@ public class BirdController : MonoBehaviour
 
         startY   = transform.position.y;
         bobPhase = Random.Range(0f, Mathf.PI * 2f);
+    }
 
-        // Flip sprite for rightward-flying birds
-        if (direction == 1)
-            transform.localScale = new Vector3(-Mathf.Abs(transform.localScale.x),
-                                               transform.localScale.y, 1f);
+    // Facing sign applied to the root's X scale. The bird art (and the fallback shape, whose
+    // head sits at +X) faces RIGHT, so a left-flying bird (direction == -1) is mirrored.
+    float _facing = 1f;
+
+    void Start()
+    {
+        // Not in Awake: BirdSpawner assigns `direction` right after AddComponent, i.e. AFTER
+        // Awake has run, so Awake always saw the default direction and every bird got the same
+        // flip. And the wing-flap in Update rewrites localScale.x every frame, so the facing has
+        // to be carried through there too (see _facing) or it is overwritten immediately.
+        _facing = direction >= 0 ? 1f : -1f;
+        var s = transform.localScale;
+        transform.localScale = new Vector3(Mathf.Abs(s.x) * _facing, s.y, s.z);
     }
 
     void Update()
@@ -76,7 +86,11 @@ public class BirdController : MonoBehaviour
             float yScale = (wingTransform == transform)
                 ? Mathf.Lerp(0.92f, 1.08f, flap)   // Subtle for whole-bird
                 : Mathf.Lerp(0.65f, 1.15f, flap);   // Dramatic for wing child
-            wingTransform.localScale = new Vector3(wingBaseScale.x,
+            // Whole-bird flap shares the root transform, so keep the facing sign on X.
+            float x = (wingTransform == transform)
+                ? Mathf.Abs(wingBaseScale.x) * _facing
+                : wingBaseScale.x;
+            wingTransform.localScale = new Vector3(x,
                                                     wingBaseScale.y * yScale,
                                                     wingBaseScale.z);
         }
