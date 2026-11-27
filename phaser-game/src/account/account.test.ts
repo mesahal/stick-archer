@@ -3,7 +3,8 @@ import { profile } from '../state/save';
 import { Account } from './account';
 import type { AccountBackend, AccountUser, LinkResult } from './backend';
 import type { CloudProfile } from './merge';
-import { EcoRequest, EcoResponse, runAction, transferredState } from '../economy/protocol';
+import { EcoRequest, EcoResponse, matchIdsNeeded, runAction, transferredState } from '../economy/protocol';
+import type { MatchDoc } from '../economy/anticheat';
 import { EcoSnapshot, freshSnapshot } from '../economy/snapshot';
 
 /** In-memory stand-in for Firebase Auth + Firestore. */
@@ -15,6 +16,7 @@ class FakeBackend implements AccountBackend {
   /** The server economy (economy/{uid}) and transfer tickets, run by the real server logic. */
   econ = new Map<string, EcoSnapshot>();
   tickets = new Map<string, string>();
+  matches = new Map<string, MatchDoc>();
   private listener: (u: AccountUser | null) => void = () => {};
   private seq = 0;
 
@@ -67,9 +69,12 @@ class FakeBackend implements AccountBackend {
           this.econ.delete(from);
           return { result: { ok: true }, state: this.econ.get(uid)! };
         }
-        const out = runAction(this.econ.get(uid) ?? null, uid, req, Date.now(), Math.random, false);
+        const prev = this.econ.get(uid) ?? null;
+        const matches = Object.fromEntries(matchIdsNeeded(prev, req).map((id) => [id, this.matches.get(id) ?? null]));
+        const out = runAction(prev, uid, req, Date.now(), Math.random, false, { matches });
         this.econ.set(uid, out.state);
-        return out;
+        Object.entries(out.matchWrites).forEach(([id, d]) => this.matches.set(id, d));
+        return { result: out.result, state: out.state };
       },
     };
   }

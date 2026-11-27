@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS, defaultEco, EcoProfile, MatchEvent } from './economy';
 import { OFFLINE, EconomyFacade, EcoTransport } from './remote';
-import { runAction, EcoRequest } from './protocol';
+import { runAction, EcoRequest, EcoResponse } from './protocol';
 import { EcoSnapshot } from './snapshot';
 
 const T = DAY_MS * 20_000 + 3_600_000;
@@ -19,7 +19,7 @@ function setup() {
   const transport = {
     offline: false,
     calls: [] as EcoRequest[],
-    async call(req: EcoRequest) {
+    async call(req: EcoRequest): Promise<EcoResponse> {
       this.calls.push(req);
       if (this.offline) throw new Error('unavailable');
       const out = runAction(server, 'uid-1', req, T, makeRng(1), false);
@@ -79,7 +79,7 @@ describe('EconomyFacade', () => {
     facade.setRemote(transport as EcoTransport, 'uid-1');
     await facade.load();
     const r = await facade.reportMatch({ mode: 'bot', won: true, matchId: 'm1', scores: [5, 0], headshots: 0, birds: 0 });
-    expect(r.coins).toBeGreaterThan(0);
+    expect(r.statsOnly).toBe(true); // no ticket: the server only records the win
     expect(transport.calls.at(-1)?.action).toBe('reportMatch');
   });
 

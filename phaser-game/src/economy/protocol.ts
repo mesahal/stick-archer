@@ -1,12 +1,16 @@
 import { MATCH } from '../config';
 import { ARCHER_IDS, ArcherId, CHEST_SLOTS, TOURS } from './data';
-import { Economy, EcoProfile, MatchEvent } from './economy';
+import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settlePending, takeTicket, Ticket } from './anticheat';
+import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
+import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
 
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
   | 'buyCoinBundle' | 'buyPickCards' | 'buyGemCards' | 'refreshDeals' | 'claimChallenge' | 'claimAchievement'
   | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge'
+  /** Anti-cheat: a match ticket / online registration, and a claim for a signed loadout. */
+  | 'startMatch' | 'issueLoadout'
   /** Account moves — handled in functions/src/index.ts (Firestore), never by runAction. */
   | 'transferOut' | 'transferIn';
 
@@ -17,6 +21,18 @@ export interface EcoResponse { result: unknown; state: EcoSnapshot }
 export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'skipChest', 'rerollChallenge']);
 
 export class ArgError extends Error {}
+
+export interface ActionContext {
+  /** matches/{id} docs this call needs (matchIdsNeeded); null = doesn't exist. */
+  matches?: Record<string, MatchDoc | null>;
+}
+export interface RunOutput extends EcoResponse {
+  /** matches/{id} docs to write in the same transaction. */
+  matchWrites: Record<string, MatchDoc>;
+}
+export type { LoadoutClaim };
+
+const NO_REWARD: MatchReward = { coins: 0, xp: 0, gems: 0, levelsGained: 0, levelUpCoins: 0, chest: null, chestSlotsFull: false, capped: false, completed: [], newTour: null };
 
 const MAX_SCORE = MATCH.scoreToWin;
 const rec = (a: unknown) => (a && typeof a === 'object' ? (a as Record<string, unknown>) : {});
@@ -58,16 +74,73 @@ export function parseMatch(a: unknown): MatchEvent {
   };
 }
 
+const onlineId = (e: unknown) => {
+  const r = rec(e);
+  return r.mode === 'online' && typeof r.matchId === 'string' ? [r.matchId] : [];
+};
+
+/** The matches/* docs the server must read before runAction. */
+export function matchIdsNeeded(prev: EcoSnapshot | null, req: EcoRequest): string[] {
+  const ids = (prev?.pendingWins ?? []).map((p) => p.matchId);
+  const a = rec(req.args);
+  if (req.action === 'startMatch' || req.action === 'reportMatch') ids.push(...onlineId(a));
+  if (req.action === 'reportMatches' && Array.isArray(a.events)) a.events.slice(0, 20).forEach((e) => ids.push(...onlineId(e)));
+  return [...new Set(ids)].slice(0, 30);
+}
+
 /**
- * The server's whole economy logic, pure: previous snapshot (null = new player) + request →
- * new snapshot + the engine's result. functions/src/index.ts wraps it in a Firestore transaction.
+ * The server's whole economy logic, pure: previous snapshot (null = new player) + request + the
+ * match docs it needs → new snapshot, the engine's result and match docs to write.
+ * functions/src/index.ts wraps it in a Firestore transaction.
  */
-export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest, now: number, rng: () => number, linked: boolean): EcoResponse {
+export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest, now: number, rng: () => number, linked: boolean, ctx: ActionContext = {}): RunOutput {
   const base = prev ?? freshSnapshot();
   const prof: EcoProfile = { ...freshSnapshot(), activeMatchId: null, localUid: uid } as EcoProfile;
   applySnapshot(prof, base);
   const eco = new Economy(() => prof, () => {}, () => now, rng);
   eco.ensureDaily();
+  const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
+  const matchWrites: Record<string, MatchDoc> = {};
+  const putMatch = (id: string, d: MatchDoc) => {
+    matches[id] = d;
+    matchWrites[id] = d;
+  };
+  let tickets: Ticket[] = base.tickets ?? [];
+  let pendingWins: PendingWin[] = base.pendingWins ?? [];
+
+  // Held online wins that can be decided now (anti-cheat spec §3).
+  const settled: Record<string, MatchReward> = {};
+  pendingWins = pendingWins.filter((p) => {
+    const v = settlePending(p, matches[p.matchId] ?? null, uid, now);
+    if (v === 'wait') return true;
+    settled[p.matchId] = v === 'drop' ? eco.recordResult(p.matchId, true) : eco.reportMatch({ ...p.event, won: v === 'payWin' });
+    return false;
+  });
+
+  const report = (ev: MatchEvent): MatchReward => {
+    const id = ev.matchId!;
+    if (settled[id]) return settled[id]!;
+    if (ev.mode !== 'online') {
+      const t = takeTicket(tickets, id, ev.mode, now);
+      tickets = t.tickets;
+      return t.verdict === 'pay' ? eco.reportMatch(ev) : eco.recordResult(id, ev.won);
+    }
+    const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now }, now);
+    if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);
+    switch (j.verdict) {
+      case 'stats':
+        return eco.recordResult(id, ev.won);
+      case 'payLoss':
+        return eco.reportMatch({ ...ev, won: false });
+      case 'payWin':
+        pendingWins = pendingWins.filter((p) => p.matchId !== id);
+        return eco.reportMatch({ ...ev, won: true });
+      case 'pending':
+        if (!pendingWins.some((p) => p.matchId === id)) pendingWins = [...pendingWins, { matchId: id, event: ev, at: now }];
+        return { ...NO_REWARD, pending: true };
+    }
+  };
+
   const a = rec(req.args);
   let result: unknown;
   switch (req.action) {
@@ -95,15 +168,36 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     case 'claimChallenge': result = eco.claimChallenge(str(a.id, 40, 'challenge')); break;
     case 'rerollChallenge': result = eco.rerollChallenge(str(a.id, 40, 'challenge')); break;
     case 'claimAchievement': result = eco.claimAchievement(str(a.id, 40, 'achievement'), linked); break;
-    case 'reportMatch': result = eco.reportMatch(parseMatch(a)); break;
+    case 'reportMatch': result = report(parseMatch(a)); break;
     case 'reportMatches': {
       const evs = Array.isArray(a.events) ? a.events : null;
       if (!evs || evs.length > 20) throw new ArgError('bad events');
-      result = evs.map((e) => eco.reportMatch(parseMatch(e)));
+      result = evs.map((e) => report(parseMatch(e)));
+      break;
+    }
+    case 'startMatch': {
+      if (a.mode === 'online') {
+        const id = str(a.matchId, 64, 'matchId');
+        const opp = str(a.opponentUid, 128, 'opponent');
+        if (opp === uid) throw new ArgError('bad opponent');
+        const d = registerOnline(matches[id] ?? null, uid, opp, now);
+        if (d) putMatch(id, d);
+        result = d ? { ok: true, matchId: id } : { ok: false, reason: 'Not your match' };
+      } else if (a.mode === 'cpu' || a.mode === 'bot') {
+        // Unique per player: the version changes on every write; the random part hides the pattern.
+        const id = `t${now.toString(36)}${base.version.toString(36)}${Math.floor(rng() * 2 ** 40).toString(36)}`;
+        tickets = issueTicket(tickets, a.mode, id, now);
+        result = { ok: true, matchId: id };
+      } else throw new ArgError('bad mode');
+      break;
+    }
+    case 'issueLoadout': {
+      const claim: LoadoutClaim = { uid, archer: prof.character, level: eco.archer(prof.character).level, exp: now + LOADOUT_TTL_MS };
+      result = { ok: true, claim };
       break;
     }
     default:
       throw new ArgError(`unknown action ${String(req.action)}`);
   }
-  return { result, state: snapshotOf(prof, base.version + 1) };
+  return { result, state: snapshotOf(prof, base.version + 1, { tickets, pendingWins }), matchWrites };
 }

@@ -113,6 +113,10 @@ export interface MatchReward {
   newTour: number | null;
   /** Offline: the report is queued and pays on reconnect. */
   queued?: boolean;
+  /** No valid ticket (offline, too fast, reused): only the win/loss record changed. */
+  statsOnly?: boolean;
+  /** Online win waiting for the opponent's report. */
+  pending?: boolean;
 }
 
 export interface ChestContents {
@@ -355,6 +359,20 @@ export class Economy {
     }
     this.commit();
     return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
+  }
+
+  /** Stats-only result: the win/loss record, nothing that pays (anti-cheat spec §2). */
+  recordResult(matchId: string | undefined, won: boolean): MatchReward {
+    const p = this.prof;
+    const none: MatchReward = { coins: 0, xp: 0, gems: 0, levelsGained: 0, levelUpCoins: 0, chest: null, chestSlotsFull: false, capped: false, completed: [], newTour: null, statsOnly: true };
+    if (matchId) {
+      if (p.rewardedMatchIds.includes(matchId)) return none;
+      p.rewardedMatchIds = [...p.rewardedMatchIds, matchId].slice(-30);
+    }
+    if (won) p.wins++;
+    else p.losses++;
+    this.commit();
+    return none;
   }
 
   /** XP with the level-50 cap, 50 × level coins per level and gems every 5th (ECONOMY.md §6). */

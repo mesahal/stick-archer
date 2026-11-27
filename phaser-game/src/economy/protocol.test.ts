@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
-import { ArgError, runAction, transferredState } from './protocol';
+import { MatchDoc, MIN_MATCH_MS } from './anticheat';
+import { ArgError, matchIdsNeeded, runAction, transferredState } from './protocol';
 import { freshSnapshot } from './snapshot';
 
 const T = DAY_MS * 20_000 + 3_600_000;
@@ -27,21 +28,23 @@ describe('runAction (server economy)', () => {
     expect(no.state.coins).toBe(150);
   });
 
-  it('a match pays once per matchId', () => {
+  it('a match without a ticket is stats only, once per matchId', () => {
     const s = run(null, 'load').state;
     const ev = { mode: 'bot', won: true, matchId: 'm-1', scores: [5, 2], headshots: 1, birds: 0 };
     const a = run(s, 'reportMatch', ev);
     const b = run(a.state, 'reportMatch', ev);
-    expect(a.state.coins).toBeGreaterThan(s.coins);
-    expect(b.state.coins).toBe(a.state.coins);
+    expect(a.state.coins).toBe(s.coins);
+    expect(a.state.wins).toBe(1);
+    expect(b.state.wins).toBe(1);
   });
 
-  it('reportMatches applies a queue in order and returns one reward each', () => {
+  it('reportMatches applies a queue in order and returns one result each', () => {
     const s = run(null, 'load').state;
     const evs = [1, 2, 3].map((n) => ({ mode: 'cpu', won: true, matchId: `q-${n}`, scores: [5, 0], headshots: 0, birds: 0 }));
     const r = run(s, 'reportMatches', { events: evs });
     expect((r.result as unknown[]).length).toBe(3);
     expect(r.state.rewardedMatchIds).toEqual(['q-1', 'q-2', 'q-3']);
+    expect(r.state.wins).toBe(3);
   });
 
   it('timed chests use the server clock', () => {
@@ -65,6 +68,64 @@ describe('runAction (server economy)', () => {
     const acct = { ...run(null, 'load').state, coins: 9000, version: 7 };
     expect(transferredState(guest, acct)).toMatchObject({ coins: 400, version: 8 });
     expect(transferredState(guest, null).version).toBe(3);
+  });
+
+  it('practice pays only with a ticket used after the minimum time', () => {
+    const s = run(null, 'load').state;
+    const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'cpu' } }, T, rng(), false);
+    const id = (t.result as { matchId: string }).matchId;
+    const ev = { mode: 'cpu', won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 };
+    const early = runAction(t.state, 'uid-1', { action: 'reportMatch', args: ev }, T + 1000, rng(), false);
+    expect(early.result).toMatchObject({ coins: 0, statsOnly: true });
+    expect(early.state.wins).toBe(1);
+    const t2 = runAction(early.state, 'uid-1', { action: 'startMatch', args: { mode: 'cpu' } }, T, rng(), false);
+    const id2 = (t2.result as { matchId: string }).matchId;
+    const paid = runAction(t2.state, 'uid-1', { action: 'reportMatch', args: { ...ev, matchId: id2 } }, T + MIN_MATCH_MS, rng(), false);
+    expect((paid.result as { coins: number }).coins).toBeGreaterThan(0);
+  });
+
+  it('online: registered by both, the loser is paid at once and the winner after agreement', () => {
+    const now = T + MIN_MATCH_MS;
+    const matches: Record<string, MatchDoc | null> = {};
+    const call = (uid: string, prev: ReturnType<typeof freshSnapshot> | null, action: string, args: unknown, at = T) => {
+      const out = runAction(prev, uid, { action: action as never, args }, at, rng(), false, { matches });
+      Object.assign(matches, out.matchWrites);
+      return out;
+    };
+    let A = call('A', null, 'load', undefined).state;
+    let B = call('B', null, 'load', undefined).state;
+    A = call('A', A, 'startMatch', { mode: 'online', matchId: 'm1', opponentUid: 'B' }).state;
+    B = call('B', B, 'startMatch', { mode: 'online', matchId: 'm1', opponentUid: 'A' }).state;
+    const win = { mode: 'online', won: true, matchId: 'm1', scores: [5, 2], headshots: 0, birds: 0 };
+    const a1 = call('A', A, 'reportMatch', win, now);
+    expect(a1.result).toMatchObject({ pending: true, coins: 0 });
+    expect(a1.state.pendingWins.length).toBe(1);
+    const b1 = call('B', B, 'reportMatch', { ...win, won: false, scores: [2, 5] }, now);
+    expect((b1.result as { coins: number }).coins).toBeGreaterThan(0);
+    const a2 = call('A', a1.state, 'reportMatch', win, now); // the device's retry
+    expect((a2.result as { coins: number; chest: unknown }).coins).toBeGreaterThan((b1.result as { coins: number }).coins);
+    expect(a2.state.pendingWins).toEqual([]);
+    expect(a2.state.wins).toBe(1);
+  });
+
+  it('online: an outsider cannot join a match', () => {
+    const matches = { m1: { players: ['A', 'B'], joined: { A: T }, reports: {} } as MatchDoc };
+    const out = runAction(null, 'C', { action: 'startMatch', args: { mode: 'online', matchId: 'm1', opponentUid: 'A' } }, T, rng(), false, { matches });
+    expect(out.result).toMatchObject({ ok: false });
+    expect(out.matchWrites).toEqual({});
+  });
+
+  it('issueLoadout claims the selected archer at its level', () => {
+    const s = run(null, 'load').state;
+    s.eco.archers.adventurer.level = 3;
+    expect(run(s, 'issueLoadout').result).toMatchObject({ ok: true, claim: { uid: 'uid-1', archer: 'adventurer', level: 3 } });
+  });
+
+  it('names the match docs a call needs', () => {
+    const s = { ...run(null, 'load').state, pendingWins: [{ matchId: 'p1', at: T, event: {} as never }] };
+    expect(matchIdsNeeded(s, { action: 'reportMatch', args: { mode: 'online', matchId: 'm2' } })).toEqual(['p1', 'm2']);
+    expect(matchIdsNeeded(s, { action: 'reportMatches', args: { events: [{ mode: 'cpu', matchId: 'x' }, { mode: 'online', matchId: 'm3' }] } })).toEqual(['p1', 'm3']);
+    expect(matchIdsNeeded(null, { action: 'startMatch', args: { mode: 'online', matchId: 'm4' } })).toEqual(['m4']);
   });
 
   it('every write bumps the version', () => {
