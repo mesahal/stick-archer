@@ -4,7 +4,7 @@ Status: **built 2026-11-27; Photon adapter + Photon login check built 2026-11-28
 live Photon run: `Documentation/PROJECT_DOCUMENTATION.md` §3). Live Firebase project
 **`stick-archer-ea654`** (asia-south1) deployed 2026-11-28. Owner choices:
 Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; disguised bot after
-10 s with no opponent.
+a random 10–15 s with no opponent.
 
 | Part | Code | Tests |
 |---|---|---|
@@ -27,7 +27,16 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
 2. Settings → **"Sign in with Google"** *links* Google to that same account, so guest progress
    carries over. On Android this uses the native Google sheet (Capacitor Firebase plugin); on web a
    popup.
-3. Same Google account on a second device → signs straight into the existing account.
+3. Same Google account on a second device → signs straight into the existing account, and that
+   device **takes the account over: one device per account, newest wins** (2026-11-28, owner
+   decision). Each install has a device id (`localUid`); signing in / launching sends
+   `claimDevice`, the `eco` function stores it in `economy/{uid}.device` and mirrors it to
+   `devices/{uid}`. The old device listens to that doc and switches to the **Kicked** screen
+   ("Playing on another device" + PLAY HERE, which claims it back). A match running there ends
+   as left: a loss with no rewards. The server refuses every other call from a replaced device
+   (`otherDevice: true`) and counts its match reports as abandons; a plain reconnect only
+   reloads, so two devices never steal it back and forth. Accounts no device has claimed yet
+   (older builds) play anywhere.
 4. Signed in with Google, the header's square profile tile shows the Google account photo
    (`AccountState.photoURL`, read from the Google provider entry when a linked guest has none at
    the top level). It is display-only: never saved to our database, and guests or a photo that
@@ -110,8 +119,42 @@ duplicate ones are ignored)
 **Matchmaking**
 - Join a random open room with the same protocol version, or create one (2 players).
 - One fixed Photon region at launch, so a small player base isn't split across regions.
-- After **10 s** with no opponent → the room is **closed first**, then a disguised bot match
-  starts, using the existing AI and a plausible name, level and character.
+- After a **random 10–15 s** with no opponent (`botFallbackMs`, drawn fresh per search so the wait
+  never gives the bot away) → the room is **closed first**, then a disguised bot match starts,
+  played by the existing AI. Signed in, the opponent is one of the **server bot accounts**
+  (§2.1); without accounts the device makes up a plausible name, level and character. If Photon
+  refuses the connection (full or login rejected), a public search still looks like a search for
+  that same random wait before the bot appears.
+- **A bot match reacts to losing the connection like a duel does:** the same "Connection lost —
+  reconnecting…" banner, nobody shoots (the bot waits), and after the same 15 s the match is lost
+  by leaving (`GameScene.watchBotConnection`). Starting one needs the server, so offline there is
+  only practice.
+- **Matchmaking screen:** your portrait vs a reel of random archer portraits scrolling through
+  the opponent's ring, no clock; the reel stops on the opponent's archer, human or bot alike.
+
+### 2.1 Server bot accounts
+
+Built 2026-11-28 (owner decision, DECISIONS.md) while there are too few real players: **60 bot
+players live on the server** and behave like real accounts (`economy/bots.ts`, pure; stored in
+`bots/{id}`, which only the `eco` function reads or writes).
+
+- **Identity:** fixed ids shaped like Firebase uids, names in the same styles real players use
+  (generated "SwiftHawk42" or self-picked handles), a country, a level with XP, a main archer and
+  its level, a win/loss record, a play style (casual / regular / grinder), a skill (win chance
+  0.42–0.62) and a daily play window (UTC hours).
+- **Handed out by matchmaking:** `startMatch` `{mode:'bot'}` picks at random among the 6 bots
+  nearest the player's Power, skipping the last 5 the player met (`recentBots`), and returns it
+  with the match ticket, which remembers the bot (`Ticket.botId`). The AI plays at the bot's level
+  (easy < 3, normal < 10, hard). The roster is created on first use (`ensureBots`, idempotent).
+- **Records move with every real match:** the player's report closes the ticket and the bot's
+  record takes the opposite result (a player leaving is the bot's win) — wins, losses, XP and
+  level on the real curve, its archer upgrading every 20 wins, `lastSeen`, and its weekly board
+  row — in the same transaction as the player's economy.
+- **They also live without players:** the scheduled `botsTick` function (every 60 min) gives each
+  bot in its play window a few matches at its skill (grinder 1–2 an hour, regular ~0.75, casual
+  ~0.3), so a busy grinder reaches roughly 20–45 wins a week: near the top, but beatable.
+- **Not built:** viewing a bot's (or anyone's) profile, friend requests to bots, bot presence in
+  FRIENDS. Bots never join private duels.
 
 ---
 
@@ -120,13 +163,16 @@ duplicate ones are ignored)
 ### Matchmaking
 | # | Situation | Behaviour |
 |---|---|---|
-| M1 | No opponent in 10 s | Close the room, then start the disguised bot match |
+| M1 | No opponent in 10–15 s (random per search) | Close the room, then start the disguised bot match (a server bot account when signed in, §2.1) |
+| M10 | Connection lost during a bot match | Same as a duel: reconnect banner, the bot waits, back within 15 s continues, otherwise lost by leaving |
 | M2 | A human joins at the same instant the bot timer fires | Room closing decides: if the human got in first, cancel the bot and play the human |
 | M3 | Player taps Cancel while searching | Leave the room; back to menu; no penalty |
 | M4 | Different game versions | Never matched (protocol version in Photon app version + room filter) |
 | M5 | Photon free plan full (20 players online) | Treat as "no opponent": bot match |
 | M6 | No internet | "You're offline" + **Play vs Computer** button |
-| M7 | Same account in two tabs/devices | Photon rejects the same user twice in a room; the second sees "Already in a match" |
+| M7 | Same account in two tabs/devices | Can't happen any more: one device per account (§1, step 3) — the older device is sent to the Kicked screen before it can search. Photon itself does *not* reject a duplicate user (never configured) |
+| M8 | Player taps back in the moment after "Opponent found" | Back to menu; the pending match start is dropped (it used to start anyway, leaving the menu and the match running together) |
+| M9 | Pause button in a disguised bot match | Same "LEAVE MATCH?" as online: the bot keeps playing, leaving is a loss with no rewards and offers FIND MATCH, not REMATCH |
 
 ### Connection during a match
 | # | Situation | Behaviour |
@@ -134,12 +180,12 @@ duplicate ones are ignored)
 | C1 | Opponent's connection drops | Game pauses with "Opponent reconnecting… 15"; they can rejoin within 15 s |
 | C2 | Opponent doesn't come back in 15 s | You win by forfeit; full win rewards |
 | C3 | **Your** connection drops | Auto-reconnect and rejoin; state restored from room properties |
-| C4 | You can't get back in 15 s | Counted as a loss, no rewards (recorded on your next launch if the app died) |
+| C4 | You can't get back in 15 s | Counted as a loss, no rewards (recorded on your next launch if the app died). Signed in, the loss is an `abandon` report to the server, which also concedes: the opponent's win pays at once instead of after 5 min (ECONOMY.md §13.2) |
 | C5 | App sent to background (call, app switch) | Same as a drop: 15 s to come back |
 | C6 | Player closes the app mid-match (rage quit) | Loss for the quitter, forfeit win for the other |
 | C7 | Host drops | Photon promotes the other player to host, who continues from room state |
 | C8 | Both drop | Each side sees its own connection lost → each gets a loss. Without a server nobody can tell who dropped first; "void" would let anyone dodge a loss by pulling the cable |
-| C9 | Very high ping (> 400 ms) | Small "weak connection" icon; play continues |
+| C9 | Very high ping (> 400 ms) | Small "weak connection" icon; play continues. **Icon not built yet** — play does continue (checked at 400 ms on the local hub, 2026-11-28) |
 
 ### Gameplay sync
 | # | Situation | Behaviour |
@@ -183,8 +229,11 @@ the next Monday, ranked by **verified online wins** this week. No rewards yet.
 
 - **What counts:** a public online duel (`mode: 'online'`) the server pays as a win — both
   players' reports agree, or the opponent never reported within 5 minutes (anti-cheat
-  `payWin`). Practice (`cpu`), disguised-bot matches (`bot`) and private friend duels (`friend`)
-  never count; neither do held, forged or offline-only wins. `runAction` returns `rankedWins`
+  `payWin`) — and a paid win against a **server bot** (§2.1), at most **10 a day**
+  (`BOT_BOARD_DAILY_CAP`; bot results are the device's word, so they're capped). Practice
+  (`cpu`), bot matches without a server bot and private friend duels (`friend`) never count;
+  neither do held, forged or offline-only wins. The server bots have rows of their own, written
+  when they win (§2.1). `runAction` returns `rankedWins`
   (`economy/protocol.ts`); the `eco` function adds them to the row in the same transaction.
 - **Storage:** `leaderboards/{weekKey}/players/{uid}` = `{ name, wins, level, archer, at }`
   (`economy/league.ts`; `weekKey` = `w` + weeks since 1970 counted from Mondays). Name is the

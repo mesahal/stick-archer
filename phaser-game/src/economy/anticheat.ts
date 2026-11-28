@@ -10,6 +10,8 @@ export interface Ticket {
   id: string;
   mode: 'cpu' | 'bot';
   issuedAt: number;
+  /** Bot matches against a server bot: which one (its record takes the result). */
+  botId?: string;
 }
 
 export interface MatchReport {
@@ -19,6 +21,8 @@ export interface MatchReport {
   headshots: number;
   birds: number;
   at: number;
+  /** The reporter left the match: they concede, so the scores they last saw don't have to match. */
+  conceded?: true;
 }
 
 /** `matches/{matchId}` — server-only. */
@@ -39,8 +43,8 @@ export type Verdict = 'stats' | 'payLoss' | 'payWin' | 'pending';
 
 const live = (t: Ticket, now: number) => now - t.issuedAt <= TICKET_TTL_MS;
 
-export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number): Ticket[] {
-  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now }].slice(-MAX_OPEN_TICKETS);
+export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number, botId?: string): Ticket[] {
+  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now, ...(botId ? { botId } : {}) }].slice(-MAX_OPEN_TICKETS);
 }
 
 /** Closes the ticket for this match; 'pay' only if it was open, the right mode, and the match was long enough. */
@@ -60,7 +64,7 @@ export function registerOnline(doc: MatchDoc | null, me: string, opponent: strin
 
 const other = (doc: MatchDoc, me: string) => (doc.players[0] === me ? doc.players[1] : doc.players[0]);
 const agree = (mine: MatchReport, theirs: MatchReport) =>
-  !theirs.won && mine.scores[0] === theirs.scores[1] && mine.scores[1] === theirs.scores[0];
+  !theirs.won && (theirs.conceded === true || (mine.scores[0] === theirs.scores[1] && mine.scores[1] === theirs.scores[0]));
 
 /** Records my report (the first one sticks) and decides what it pays. */
 export function judgeOnline(doc: MatchDoc | null, me: string, report: MatchReport, now: number): { doc: MatchDoc | null; verdict: Verdict } {

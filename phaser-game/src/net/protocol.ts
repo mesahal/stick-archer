@@ -11,8 +11,15 @@ export const PROTOCOL_VERSION = 'sa-2';
 
 /** Seconds a dropped player has to come back before forfeiting (C1–C5). */
 export const PLAYER_TTL_MS = 15_000;
-/** Seconds of searching before the (disguised) bot match starts (M1). */
-export const BOT_FALLBACK_MS = 10_000;
+/**
+ * Searching alone this long starts the (disguised) bot match (M1). Drawn fresh for every search
+ * between the two bounds, so the wait never gives the bot away by always being the same.
+ */
+export const BOT_FALLBACK_MIN_MS = 10_000;
+export const BOT_FALLBACK_MAX_MS = 15_000;
+export function botFallbackMs(rand: () => number = Math.random) {
+  return Math.round(BOT_FALLBACK_MIN_MS + rand() * (BOT_FALLBACK_MAX_MS - BOT_FALLBACK_MIN_MS));
+}
 /** Lead time between ROUND_START and the round going live, so both phones start together. */
 export const ROUND_LEAD_MS = 1_600;
 /** After the first kill, arrows already in flight may still land; a second kill in this window is a draw (G1). */

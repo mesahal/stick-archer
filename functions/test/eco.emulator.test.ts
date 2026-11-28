@@ -111,10 +111,11 @@ describe('eco callable (emulator)', () => {
     expect(fb.result.coins).toBe(b1.result.coins); // paid as a loss
     expect(fa2.result.coins).toBe(b1.result.coins);
 
-    // Weekly leaderboard: only the agreed online win counts (not the bot win, the loss or the forged duel).
+    // Weekly leaderboard: the agreed online win and the paid bot win count (bot wins are capped
+    // per day, economy/bots.ts) — not the reused ticket, the loss or the forged duel.
     const board = (uid: string) => getDoc(doc(db, 'leaderboards', weekKey(Date.now()), 'players', uid));
     const rowA = await board(uidA);
-    expect(rowA.get('wins')).toBe(1);
+    expect(rowA.get('wins')).toBe(2);
     expect(rowA.get('level')).toBe(a2.state.level);
     expect((await board(uidB)).exists()).toBe(false);
   }, 40_000);
@@ -123,7 +124,7 @@ describe('eco callable (emulator)', () => {
     const uidA = auth.currentUser!.uid;
     const week = weekKey(Date.now());
     const mine = doc(db, 'leaderboards', week, 'players', uidA);
-    expect((await getDoc(doc(dbC, 'leaderboards', week, 'players', uidA))).get('wins')).toBe(1);
+    expect((await getDoc(doc(dbC, 'leaderboards', week, 'players', uidA))).get('wins')).toBe(2);
     await expect(setDoc(mine, { wins: 99 }, { merge: true })).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(setDoc(doc(dbC, 'leaderboards', week, 'players', authC.currentUser!.uid), { name: 'x', wins: 5 })).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(deleteDoc(doc(dbC, 'leaderboards', week, 'players', uidA))).rejects.toMatchObject({ code: 'permission-denied' });
@@ -228,4 +229,20 @@ describe('eco callable (emulator)', () => {
     expect(seen.get('level')).toBeGreaterThanOrEqual(1); // written by the eco function
     await expect(setDoc(doc(dbB, 'presence', uidB), { level: 50 }, { merge: true })).rejects.toMatchObject({ code: 'permission-denied' });
   });
+
+  it('a bot match hands out a server bot whose record and board row move with the result', async () => {
+    const t = await call('startMatch', { mode: 'bot' });
+    expect(t.result.ok).toBe(true);
+    const bot = t.result.bot as { name: string; level: number; character: string; archerLevel: number };
+    expect(bot.name.length).toBeGreaterThan(3);
+    // Leaving straight away: a loss for the player, a win on the bot's own record.
+    await call('reportMatch', { mode: 'bot', won: false, abandon: true, matchId: t.result.matchId, scores: [0, 2], headshots: 0, birds: 0 });
+    const rows = await getDocs(query(collection(db, `leaderboards/${weekKey(Date.now())}/players`), where('name', '==', bot.name)));
+    expect(rows.size).toBe(1);
+    expect(rows.docs[0]!.data().wins).toBeGreaterThanOrEqual(1);
+    expect(rows.docs[0]!.id).toMatch(/^[A-Za-z0-9]{28}$/); // looks like any player's uid
+    // The bots themselves are server-only.
+    await expect(getDoc(doc(db, `bots/${rows.docs[0]!.id}`))).rejects.toThrow();
+  });
 });
+

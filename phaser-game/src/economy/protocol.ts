@@ -4,6 +4,8 @@ import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settleP
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
+import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS } from './bots';
+import { powerOf } from './stats';
 
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
@@ -14,9 +16,23 @@ export type EcoAction =
   /** Friends, gifts, private-duel invites — socialServer.ts (the function routes them). */
   | 'social' | 'friendRequest' | 'respondFriend' | 'removeFriend' | 'sendGift' | 'claimGifts' | 'invite' | 'respondInvite' | 'cancelInvite'
   /** Account moves — handled in functions/src/index.ts (Firestore), never by runAction. */
-  | 'transferOut' | 'transferIn';
+  | 'transferOut' | 'transferIn'
+  /** One device per account: this device takes the account over (newest wins). */
+  | 'claimDevice';
 
-export interface EcoRequest { action: EcoAction; args?: unknown }
+/** `deviceId`: this install's id; once a device has claimed the account, only it may play. */
+export interface EcoRequest { action: EcoAction; args?: unknown; deviceId?: string }
+
+/** What a replaced device is told; the client shows the "playing on another device" screen. */
+export const OTHER_DEVICE = 'Your account is playing on another device';
+
+/**
+ * Another device has taken this account over and this request isn't the one taking it back.
+ * Such a device may only report matches, and those count as abandons.
+ */
+export function isStaleDevice(prev: EcoSnapshot | null, req: EcoRequest) {
+  return req.action !== 'claimDevice' && !!prev?.device && req.deviceId !== prev.device;
+}
 export interface EcoResponse { result: unknown; state: EcoSnapshot }
 
 /** Actions whose outcome depends on a roll — the device never predicts these. */
@@ -27,12 +43,28 @@ export class ArgError extends Error {}
 export interface ActionContext {
   /** matches/{id} docs this call needs (matchIdsNeeded); null = doesn't exist. */
   matches?: Record<string, MatchDoc | null>;
+  /** The server bots, for startMatch mode 'bot' (botsNeeded); absent = no server bots. */
+  bots?: Bot[];
+}
+
+/** One bot match result for the bot's own record (the function writes bots/{id}). */
+export interface BotResult {
+  botId: string;
+  botWon: boolean;
+}
+
+/** Does this call need the server bots read first? */
+export function botsNeeded(req: EcoRequest): boolean {
+  return req.action === 'startMatch' && rec(req.args).mode === 'bot';
 }
 export interface RunOutput extends EcoResponse {
   /** matches/{id} docs to write in the same transaction. */
   matchWrites: Record<string, MatchDoc>;
-  /** Verified online wins paid by this call — the weekly leaderboard counts these (league.ts). */
+  /** Wins paid by this call that the weekly leaderboard counts (league.ts): verified online wins,
+   * and wins against server bots up to a daily cap. */
   rankedWins: number;
+  /** Finished matches against server bots, for the bots' own records. */
+  botResults: BotResult[];
 }
 export type { LoadoutClaim };
 
@@ -68,7 +100,9 @@ export function parseMatch(a: unknown): MatchEvent {
   if (typeof r.won !== 'boolean') throw new ArgError('bad won');
   const scores = Array.isArray(r.scores) ? r.scores : [];
   if (scores.length !== 2) throw new ArgError('bad scores');
+  if (r.abandon !== undefined && (r.abandon !== true || r.won)) throw new ArgError('bad abandon');
   return {
+    ...(r.abandon ? { abandon: true as const } : {}),
     mode: r.mode,
     won: r.won,
     matchId: str(r.matchId, 64, 'matchId'),
@@ -108,6 +142,17 @@ export function engineFor(prev: EcoSnapshot | null, uid: string, now: number, rn
 }
 
 export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest, now: number, rng: () => number, linked: boolean, ctx: ActionContext = {}): RunOutput {
+  const stale = isStaleDevice(prev, req);
+  if (stale && req.action !== 'reportMatch' && req.action !== 'reportMatches') {
+    // Replaced by a newer device: nothing changes; the answer carries the state so it can tell.
+    return { result: { ok: false, reason: OTHER_DEVICE, otherDevice: true }, state: prev!, matchWrites: {}, rankedWins: 0, botResults: [] };
+  }
+  // A replaced device's match ended when the account moved: a loss, no rewards, conceding.
+  const parse = (e: unknown): MatchEvent => {
+    const ev = parseMatch(e);
+    return stale ? { ...ev, won: false, abandon: true } : ev;
+  };
+  let device = prev?.device;
   const { base, prof, eco } = engineFor(prev, uid, now, rng);
   const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
   const matchWrites: Record<string, MatchDoc> = {};
@@ -117,8 +162,13 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   };
   let tickets: Ticket[] = base.tickets ?? [];
   let pendingWins: PendingWin[] = base.pendingWins ?? [];
-  // Only public online duels rank: never practice, disguised bots ('bot') or friend duels.
+  // The weekly board counts public online duels and (capped) wins against server bots — never
+  // practice or friend duels.
   let rankedWins = 0;
+  const botResults: BotResult[] = [];
+  let recentBots: string[] = base.recentBots ?? [];
+  const today = Math.floor(now / 86_400_000);
+  let boardBot = base.boardBot?.day === today ? base.boardBot : { day: today, n: 0 };
 
   // Held online wins that can be decided now (anti-cheat spec §3).
   const settled: Record<string, MatchReward> = {};
@@ -134,12 +184,23 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     const id = ev.matchId!;
     if (settled[id]) return settled[id]!;
     if (ev.mode !== 'online' && ev.mode !== 'friend') {
+      const botId = ev.mode === 'bot' ? tickets.find((x) => x.id === id && x.mode === 'bot')?.botId : undefined;
       const t = takeTicket(tickets, id, ev.mode, now);
       tickets = t.tickets;
-      return t.verdict === 'pay' ? eco.reportMatch(ev) : eco.recordResult(id, ev.won);
+      const pays = t.verdict === 'pay' && !ev.abandon;
+      // A server bot's record takes every real result, a player leaving included (the bot won).
+      if (botId && (pays || ev.abandon)) botResults.push({ botId, botWon: !ev.won });
+      if (botId && pays && ev.won && boardBot.n < BOT_BOARD_DAILY_CAP) {
+        rankedWins++;
+        boardBot = { day: today, n: boardBot.n + 1 };
+      }
+      // Leaving a bot match: a loss, never paid (C4/C6), but the ticket is used up.
+      return pays ? eco.reportMatch(ev) : eco.recordResult(id, ev.won);
     }
-    const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now }, now);
+    const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now, ...(ev.abandon ? { conceded: true as const } : {}) }, now);
     if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);
+    // Left or dropped: the report concedes (the opponent's win can pay now), the loss pays nothing.
+    if (ev.abandon) return eco.recordResult(id, false);
     switch (j.verdict) {
       case 'stats':
         return eco.recordResult(id, ev.won);
@@ -182,11 +243,11 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     case 'claimChallenge': result = eco.claimChallenge(str(a.id, 40, 'challenge')); break;
     case 'rerollChallenge': result = eco.rerollChallenge(str(a.id, 40, 'challenge')); break;
     case 'claimAchievement': result = eco.claimAchievement(str(a.id, 40, 'achievement'), linked); break;
-    case 'reportMatch': result = report(parseMatch(a)); break;
+    case 'reportMatch': result = report(parse(a)); break;
     case 'reportMatches': {
       const evs = Array.isArray(a.events) ? a.events : null;
       if (!evs || evs.length > 20) throw new ArgError('bad events');
-      result = evs.map((e) => report(parseMatch(e)));
+      result = evs.map((e) => report(parse(e)));
       break;
     }
     case 'startMatch': {
@@ -200,11 +261,20 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       } else if (a.mode === 'cpu' || a.mode === 'bot') {
         // Unique per player: the version changes on every write; the random part hides the pattern.
         const id = `t${now.toString(36)}${base.version.toString(36)}${Math.floor(rng() * 2 ** 40).toString(36)}`;
-        tickets = issueTicket(tickets, a.mode, id, now);
-        result = { ok: true, matchId: id };
+        // Matchmaking found nobody: hand out a server bot near the player's Power.
+        const bot = a.mode === 'bot' && ctx.bots?.length
+          ? pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level), recentBots, rng)
+          : null;
+        tickets = issueTicket(tickets, a.mode, id, now, bot?.id);
+        if (bot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
+        result = { ok: true, matchId: id, ...(bot ? { bot: botOpponent(bot.doc) } : {}) };
       } else throw new ArgError('bad mode');
       break;
     }
+    case 'claimDevice':
+      device = str(req.deviceId, 64, 'deviceId');
+      result = { ok: true };
+      break;
     case 'issueLoadout': {
       const claim: LoadoutClaim = { uid, archer: prof.character, level: eco.archer(prof.character).level, exp: now + LOADOUT_TTL_MS };
       result = { ok: true, claim };
@@ -213,5 +283,6 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     default:
       throw new ArgError(`unknown action ${String(req.action)}`);
   }
-  return { result, state: snapshotOf(prof, base.version + 1, { tickets, pendingWins }), matchWrites, rankedWins };
+  const boardOut = boardBot.n > 0 ? boardBot : undefined;
+  return { result, state: snapshotOf(prof, base.version + 1, { tickets, pendingWins, device, recentBots, boardBot: boardOut }), matchWrites, rankedWins, botResults };
 }

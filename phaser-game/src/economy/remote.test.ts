@@ -83,6 +83,64 @@ describe('EconomyFacade', () => {
     expect(transport.calls.at(-1)?.action).toBe('reportMatch');
   });
 
+  it('an abandon is a stats-only loss locally and on the server', async () => {
+    const local = setup();
+    const before = local.prof.coins;
+    const r = await local.facade.reportMatch({ mode: 'online', won: false, abandon: true, matchId: 'a1', scores: [0, 1], headshots: 0, birds: 0 });
+    expect(r).toMatchObject({ coins: 0, xp: 0 });
+    expect(local.prof.losses).toBe(1);
+    expect(local.prof.coins).toBe(before);
+    const { prof, facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    await facade.reportMatch({ mode: 'bot', won: false, abandon: true, matchId: 'a2', scores: [0, 2], headshots: 0, birds: 0 });
+    expect(transport.calls.at(-1)?.args).toMatchObject({ abandon: true });
+    expect(prof.losses).toBe(1);
+  });
+
+  it('an abandon queued at launch (app closed mid-match) reaches the server once it connects', async () => {
+    const { prof, facade, transport } = setup();
+    const ev = { mode: 'online' as const, won: false, abandon: true as const, matchId: 'gone', scores: [0, 0] as [number, number], headshots: 0, birds: 0 };
+    facade.queueAbandon(ev);
+    facade.queueAbandon(ev); // once per match
+    expect(prof.pendingMatches.length).toBe(1);
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    expect(prof.pendingMatches.length).toBe(0);
+    expect(prof.losses).toBe(1);
+  });
+
+  it('one device per account: the newest claim wins, the other device is told once', async () => {
+    // Two installs (different localUid) signed in to the same account, sharing one server.
+    let server: ReturnType<typeof runAction>['state'] | null = null;
+    const transport = {
+      async call(req: EcoRequest) {
+        const out = runAction(server, 'uid-1', req, T, makeRng(1), false);
+        server = out.state;
+        return { result: out.result, state: out.state };
+      },
+    };
+    const phone = setup();
+    const tablet = setup();
+    phone.prof.localUid = 'phone';
+    tablet.prof.localUid = 'tablet';
+    let kicks = 0;
+    phone.facade.onKicked(() => kicks++);
+    phone.facade.setRemote(transport as EcoTransport, 'uid-1');
+    tablet.facade.setRemote(transport as EcoTransport, 'uid-1');
+    expect(await phone.facade.claimDevice()).toBe(true);
+    expect(await tablet.facade.claimDevice()).toBe(true);
+    expect(phone.facade.kicked).toBe(false); // not told until it hears from the server
+    await phone.facade.load(); // e.g. reconnect: a plain load never takes the account back
+    expect(phone.facade.kicked).toBe(true);
+    expect(server!.device).toBe('tablet');
+    phone.facade.markReplaced(); // the devices/{uid} listener firing too: still one notice
+    expect(kicks).toBe(1);
+    expect(await phone.facade.claimDevice()).toBe(true); // PLAY HERE
+    expect(phone.facade.kicked).toBe(false);
+    expect(server!.device).toBe('phone');
+  });
+
   it('offline: matches queue, spending is refused, the queue flushes on reconnect', async () => {
     const { prof, facade, transport } = setup();
     facade.setRemote(transport as EcoTransport, 'uid-1');

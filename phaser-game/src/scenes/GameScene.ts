@@ -12,9 +12,9 @@ import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
 import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
-import { DRAW_WINDOW_MS, MatchEndReason, Seat } from '../net/protocol';
+import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
 import type { ConnectionState, NetClient } from '../net/types';
-import { markActiveMatch, settings } from '../state/save';
+import { markActiveMatch, recordAbandon, settings } from '../state/save';
 import { confirm } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
 import { coverBackground, pinToEdge, screenEdges } from '../ui/view';
@@ -48,6 +48,8 @@ export interface GameSceneData {
   online?: { match: OnlineMatch; net: NetClient; firstRound: RoundInfo };
   /** A private duel with a friend (an online match that pays XP only). */
   friendly?: boolean;
+  /** Bot match: the server ticket matchmaking already got along with the server bot. */
+  ticket?: string;
 }
 
 interface RoundInfo {
@@ -185,6 +187,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
     return this.cpuOpponent;
   }
+  /** Online duels and disguised bot matches can't be paused: the "other player" keeps playing. */
+  private get liveOpponent() {
+    return this.mode !== 'cpu';
+  }
+
   private get myLevel() {
     return economy.archer(this.d.character)?.level ?? 1;
   }
@@ -231,7 +238,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.buildHud();
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
-    if (this.mode !== 'online') void economy.startMatch(this.mode).then((id) => (this.ticket = id));
+    if (this.mode === 'bot') this.watchBotConnection();
+    if (this.d.ticket) this.ticket = this.d.ticket;
+    else if (this.mode !== 'online') void economy.startMatch(this.mode).then((id) => (this.ticket = id));
     // Friends see "in a match" (no challenges then).
     social.setPresence('match');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => social.setPresence('online'));
@@ -468,7 +477,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   // ── Main loop ─────────────────────────────────────────────────────────────
   update(_time: number, deltaMs: number) {
     this.lastFrameAt = performance.now();
-    if (this.paused && this.mode !== 'online') return;
+    if (this.paused && !this.liveOpponent) return;
     const dt = Math.min(deltaMs / 1000, 1 / 20);
     this.simulate(dt);
     this.renderArrows(dt);
@@ -490,7 +499,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.roundLive = true;
     }
     this.archers.forEach((a) => a.update(dt));
-    if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.mode === 'online') && !this.netBlocked) this.ai.update(dt);
+    if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.liveOpponent) && !this.netBlocked) this.ai.update(dt);
 
     this.accumulator += dt;
     while (this.accumulator >= SIM_DT) {
@@ -856,19 +865,22 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** Also the Android back button (src/native/back.ts). */
   openPause() {
     if (this.paused || this.matchOver) return;
+    // The winning point is already scored and the result screen is on its way.
+    if (!this.match && this.scores.some((s) => s >= MATCH.scoreToWin)) return;
     if (this.me.charging) {
       this.me.cancelCharge();
       Sfx.cancelDraw();
     }
-    if (this.mode === 'online') {
-      // An online match can't be paused — the opponent keeps playing. Offer to leave.
+    if (this.liveOpponent) {
+      // An online match can't be paused — the opponent keeps playing. Offer to leave. A disguised
+      // bot match behaves the same, or the pause screen would give the bot away.
       this.paused = true;
       confirm(
         this,
         'LEAVE MATCH?',
         'The match keeps running while this is open.\nLeaving counts as a loss.',
         'LEAVE',
-        () => this.leaveOnline(),
+        () => (this.mode === 'online' ? this.leaveOnline() : this.leaveBot()),
         () => (this.paused = false),
       );
       return;
@@ -888,6 +900,67 @@ export class GameScene extends Phaser.Scene implements MatchView {
         this.scene.start('Menu');
       }, { skin: 'danger', icon: 'exit' }),
     );
+  }
+
+  /**
+   * Another device took the account over (KickedScene): this match ends as left — a loss with no
+   * rewards (the server would count this device's report as an abandon anyway).
+   */
+  onKicked() {
+    if (this.matchOver) return;
+    this.matchOver = true;
+    this.roundLive = false;
+    const matchId = this.match?.matchId ?? this.ticket ?? undefined;
+    if (this.match) {
+      this.net!.leave();
+      this.net!.disconnect();
+      this.match.dispose();
+    }
+    if (!matchId) return;
+    recordAbandon(matchId);
+    void economy.reportMatch({
+      mode: this.d.friendly ? 'friend' : this.mode,
+      won: false,
+      abandon: true,
+      matchId,
+      scores: [this.scores[this.mySeat], this.scores[this.oppSeat]],
+      headshots: this.stats.headshots,
+      birds: this.stats.birds,
+    });
+  }
+
+  /**
+   * A bot match reacts to this device losing its connection exactly like an online duel does:
+   * the same "reconnecting" banner, nobody can shoot (the bot waits too), and after the same 15 s
+   * the match is lost by leaving. Without this the "opponent" would play on offline and give
+   * itself away.
+   */
+  private watchBotConnection() {
+    let drop: Phaser.Time.TimerEvent | null = null;
+    const lost = () => {
+      if (this.matchOver || drop) return;
+      this.selfConnection('reconnecting');
+      drop = this.time.delayedCall(PLAYER_TTL_MS, () => this.leaveBot());
+    };
+    const back = () => {
+      if (this.matchOver || !drop) return;
+      drop.remove();
+      drop = null;
+      this.selfConnection('online');
+    };
+    window.addEventListener('offline', lost);
+    window.addEventListener('online', back);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('offline', lost);
+      window.removeEventListener('online', back);
+    });
+    if (!navigator.onLine) lost();
+  }
+
+  /** Leaving a disguised bot match: a loss with no rewards, exactly like leaving an online duel. */
+  private leaveBot() {
+    if (this.matchOver) return;
+    this.finishMatch({ won: false, draw: false, reason: 'abandon', seatScores: this.scores });
   }
 
   private leaveOnline() {

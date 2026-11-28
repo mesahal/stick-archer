@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
-import { ARCHERS, ArcherId, CHEST_ODDS_FLAWLESS, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
+import { CHEST_ODDS_FLAWLESS, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
 import { buttonCase } from './textCase';
 import { addPanel } from './paint';
-import { archerAvatar, makeButton, makeModal, toast } from './widgets';
+import { makeButton, makeModal, toast } from './widgets';
+import { playChestReveal } from './chestReveal';
+import { addShine } from './shine';
 
 /** Chest art: two painted chests tinted per tier until tier art exists. */
 export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: ChestTier, w: number) {
@@ -163,41 +165,9 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
   c.add(q);
 }
 
-/** The opening moment: chest shakes, then the haul. */
+/** The opening moment — the full-screen staged reveal (ui/chestReveal.ts). */
 export function showChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: ChestContents, onDone: () => void) {
-  Sfx.coins();
-  const m = makeModal(scene, 1240, 820, `${CHESTS[tier].label} CHEST`, onDone, 150);
-  const c = m.content;
-  const chest = chestImage(scene, 0, -150, tier, 200);
-  c.add(chest);
-  scene.tweens.add({ targets: chest, angle: { from: -6, to: 6 }, duration: 90, yoyo: true, repeat: 4, onComplete: () => chest.setAngle(0) });
-
-  // Currency line
-  const parts: string[] = [`+${contents.coins.toLocaleString()} coins`];
-  if (contents.gems) parts.push(`+${contents.gems} gems`);
-  if (contents.overflowCoins) parts.push(`+${contents.overflowCoins} coins from cards on maxed archers`);
-  c.add(scene.add.text(0, -30, parts.join('     '), gameLabel(36, CSS.gold)).setOrigin(0.5));
-
-  // Cards, sorted by rarity
-  const entries = (Object.entries(contents.cards) as [ArcherId, number][]).sort(
-    (a, b) => RARITIES.indexOf(ARCHERS[b[0]].rarity) - RARITIES.indexOf(ARCHERS[a[0]].rarity),
-  );
-  const colW = 280;
-  const startX = -((Math.min(entries.length, 4) - 1) * colW) / 2;
-  entries.forEach(([id, n], k) => {
-    const x = startX + (k % 4) * colW;
-    const y = 90 + Math.floor(k / 4) * 150;
-    const rs = RARITY_STYLE[ARCHERS[id].rarity];
-    const ring = scene.add.circle(x - 70, y, 48, rs.color);
-    const av = archerAvatar(scene, x - 70, y, id, 84);
-    const name = scene.add.text(x - 10, y - 18, ARCHERS[id].name, gameLabel(26, rs.css)).setOrigin(0, 0.5);
-    const cnt = scene.add.text(x - 10, y + 20, `+${n} card${n === 1 ? '' : 's'}`, plainLabel(26)).setOrigin(0, 0.5);
-    const group = [ring, av, name, cnt];
-    group.forEach((o) => (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha(0));
-    c.add(group);
-    scene.tweens.add({ targets: group, alpha: 1, delay: 500 + k * 160, duration: 220 });
-  });
-  c.add(makeButton(scene, 0, 330, 360, 96, 'GREAT!', () => m.close(), { skin: 'lime', size: 36 }));
+  playChestReveal(scene, tier, contents, onDone);
 }
 
 /** Published odds (ECONOMY.md §8, §17). */
@@ -285,7 +255,10 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
       if (before !== 'ready' && economy.chestState(i) === 'ready') refresh();
     } });
     cont.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
-    if (state === 'ready') scene.tweens.add({ targets: img, scale: img.scale * 1.12, duration: 450, yoyo: true, repeat: -1 });
+    if (state === 'ready') {
+      scene.tweens.add({ targets: img, scale: img.scale * 1.12, duration: 450, yoyo: true, repeat: -1 });
+      addShine(scene, cont, w, h, { radius: PANEL.radius, index: 1 });
+    }
   }
   const hit = scene.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
   hit.on('pointerup', () => onChestSlot(scene, i, refresh));

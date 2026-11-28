@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_TTL_MS } from './protocol';
+import { BOT_FALLBACK_MAX_MS, BOT_FALLBACK_MIN_MS, botFallbackMs, PLAYER_TTL_MS } from './protocol';
 import { makeNet } from './testkit';
 
 async function pair(net: ReturnType<typeof makeNet>, version = 'v1') {
@@ -130,5 +130,14 @@ describe('hub connection loss', () => {
     b.conditions.latencyMs = 20;
     await net.step(3_000);
     expect(Math.abs(a.serverTime() - b.serverTime())).toBeLessThan(120);
+  });
+});
+
+describe('bot fallback wait', () => {
+  it('is drawn between 10 and 15 s', () => {
+    expect(botFallbackMs(() => 0)).toBe(BOT_FALLBACK_MIN_MS);
+    expect(botFallbackMs(() => 0.999999)).toBeLessThanOrEqual(BOT_FALLBACK_MAX_MS);
+    expect(botFallbackMs(() => 0.5)).toBe(12_500);
+    expect([BOT_FALLBACK_MIN_MS, BOT_FALLBACK_MAX_MS]).toEqual([10_000, 15_000]);
   });
 });

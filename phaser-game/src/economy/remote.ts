@@ -1,4 +1,5 @@
 import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
+import type { BotOpponent } from './bots';
 import type { ArcherId } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
 import { applySnapshot } from './snapshot';
@@ -49,11 +50,64 @@ export class EconomyFacade {
     this.uid = t ? uid : null;
     this.down = false;
     this.version = -1;
+    this.replaced = false;
   }
 
   onNotice(fn: (msg: string) => void) {
     this.notices.add(fn);
     return () => this.notices.delete(fn);
+  }
+
+  // ── one device per account (newest wins) ────────────────────────────────
+  private kickedFns = new Set<() => void>();
+  private replaced = false;
+  private claiming = false;
+
+  /** This install's id: the device the server lets play the account. */
+  get deviceId() {
+    return this.p().localUid;
+  }
+
+  /** True once another device has taken this account over (until claimDevice). */
+  get kicked() {
+    return this.replaced;
+  }
+
+  /** Called when another device takes this account over: show the "another device" screen. */
+  onKicked(fn: () => void) {
+    this.kickedFns.add(fn);
+    return () => this.kickedFns.delete(fn);
+  }
+
+  /** Another device holds the account (from a server answer or the devices/{uid} listener). */
+  markReplaced() {
+    if (this.replaced || !this.remote) return;
+    this.replaced = true;
+    this.kickedFns.forEach((fn) => fn());
+  }
+
+  /**
+   * Takes the account for this device (at sign-in / launch, and PLAY HERE). Like load it is a full
+   * resync, and then sends queued matches. false = no connection.
+   */
+  async claimDevice(): Promise<boolean> {
+    if (!this.remote) return false;
+    this.version = -1;
+    this.claiming = true;
+    const r = await this.send({ action: 'claimDevice' }).finally(() => (this.claiming = false));
+    if (!r) return false;
+    this.replaced = false;
+    await this.flushQueue();
+    return true;
+  }
+
+  /**
+   * The devices/{uid} listener saw another device: ask the server, which has the final word (a
+   * listener can deliver an old value before our own claim lands). Skipped while claiming.
+   */
+  async checkDevice() {
+    if (this.claiming || this.replaced || !this.remote) return;
+    await this.send({ action: 'load' });
   }
 
   async load() {
@@ -120,11 +174,33 @@ export class EconomyFacade {
     return r?.ok ? r.matchId ?? null : null;
   }
 
+  /**
+   * Matchmaking found nobody: a bot match ticket plus the server bot to play (economy/bots.ts).
+   * null = local economy or no connection (the caller makes up a local opponent instead).
+   */
+  async startBotMatch(): Promise<{ matchId: string; bot: BotOpponent | null } | null> {
+    if (!this.remote || this.down) return null;
+    const r = (await this.send({ action: 'startMatch', args: { mode: 'bot' } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent } | null;
+    return r?.ok && r.matchId ? { matchId: r.matchId, bot: r.bot ?? null } : null;
+  }
+
   /** A server-signed loadout for matchmaking; null = local economy or no connection. */
   async issueLoadout(): Promise<string | null> {
     if (!this.remote) return null;
     const r = (await this.send({ action: 'issueLoadout' })) as { token?: string } | null;
     return r?.token ?? null;
+  }
+
+  /**
+   * A match the app was closed in the middle of (C6), found at launch before sign-in finishes:
+   * queued like an offline match, sent with the next load / reconnect. Once per match.
+   */
+  queueAbandon(ev: MatchEvent) {
+    const p = this.p();
+    if (!ev.matchId || p.pendingMatches.some((m) => m.matchId === ev.matchId)) return;
+    p.pendingMatches = [...p.pendingMatches, ev].slice(-MAX_QUEUE);
+    this.commit();
+    if (this.remote) void this.flushQueue();
   }
 
   // ── random actions: the server decides ──────────────────────────────────
@@ -186,11 +262,13 @@ export class EconomyFacade {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const res = await Promise.race([
-        t.call(req),
+        t.call({ ...req, deviceId: this.deviceId }),
         new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))),
       ]);
       if (this.remote !== t) return null; // signed out meanwhile
       this.down = false;
+      // Another device took the account over (newest wins): this one stops playing.
+      if (res.state?.device && res.state.device !== this.deviceId && req.action !== 'claimDevice') this.markReplaced();
       if (res.state.version >= this.version) {
         this.version = res.state.version;
         applySnapshot(this.p(), res.state);

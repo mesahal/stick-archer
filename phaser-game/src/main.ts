@@ -11,6 +11,8 @@ import { GameScene } from './scenes/GameScene';
 import { MatchmakingScene } from './scenes/MatchmakingScene';
 import { MenuScene } from './scenes/MenuScene';
 import { ResultScene } from './scenes/ResultScene';
+import { KickedScene, showKicked } from './scenes/KickedScene';
+import { economy } from './economy';
 import { installInvitePopup } from './ui/invite';
 import './ui/fit';
 import { installViewFit } from './ui/view';
@@ -26,7 +28,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, ChallengesScene, FriendsScene, ToursScene, MatchmakingScene, GameScene, ResultScene],
+  scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, ChallengesScene, FriendsScene, ToursScene, MatchmakingScene, GameScene, ResultScene, KickedScene],
 });
 
 // Phones wider than 16:9: centre the layout and let backgrounds fill the sides (ui/view.ts).
@@ -35,6 +37,9 @@ installViewFit(game);
 installInvitePopup(game);
 // Android back button: close popup / pause / home / leave (src/native/back.ts).
 installBackButton(game);
+
+// One device per account, newest wins: another device took this account over (KickedScene).
+economy.onKicked(() => showKicked(game));
 
 // Exposed for debugging and automated checks (e.g. reading scene state from the console).
 (window as unknown as { __game: Phaser.Game }).__game = game;

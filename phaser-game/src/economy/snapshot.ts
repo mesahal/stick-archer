@@ -23,6 +23,12 @@ export interface EcoSnapshot {
   tickets: Ticket[];
   /** Online wins waiting for the opponent's report. */
   pendingWins: PendingWin[];
+  /** The one device allowed to play this account (newest claim wins); unset = any. */
+  device?: string;
+  /** Server bots met in the last few bot matches (matchmaking hands out others first). */
+  recentBots?: string[];
+  /** Wins against bots counted on the weekly board today (capped, bots.ts BOT_BOARD_DAILY_CAP). */
+  boardBot?: { day: number; n: number };
   version: number;
 }
 
@@ -33,12 +39,16 @@ export function freshSnapshot(): EcoSnapshot {
   };
 }
 
-type ServerOnly = Pick<EcoSnapshot, 'tickets' | 'pendingWins'>;
+type ServerOnly = Pick<EcoSnapshot, 'tickets' | 'pendingWins' | 'device' | 'recentBots' | 'boardBot'>;
 
 /** `extra` carries the server-only fields the live profile doesn't hold. */
 export function snapshotOf(p: EcoProfile, version: number, extra: ServerOnly = { tickets: [], pendingWins: [] }): EcoSnapshot {
+  const { device, recentBots, boardBot, ...rest } = extra;
   return {
-    ...extra,
+    ...rest,
+    ...(device ? { device } : {}),
+    ...(recentBots?.length ? { recentBots } : {}),
+    ...(boardBot ? { boardBot } : {}),
     coins: p.coins, gems: p.gems, level: p.level, xp: p.xp, totalXp: p.totalXp, wins: p.wins, losses: p.losses,
     character: p.character, rewardedMatchIds: [...p.rewardedMatchIds], lastHourlyClaim: p.lastHourlyClaim,
     last12hClaim: p.last12hClaim, eco: structuredClone(p.eco), version,

@@ -1,4 +1,5 @@
 import { CharacterId, Difficulty, ECONOMY } from '../config';
+import { NAME_ADJ, NAME_NOUN } from './names';
 import { defaultEco, EcoState, MatchEvent, migrateEco } from '../economy/economy';
 import { guessCountry } from './country';
 import { STARTING } from '../economy/snapshot';
@@ -224,16 +225,19 @@ export function recordAbandon(matchId: string) {
   commitProfile();
 }
 
-/** On launch: an online match still marked active means the app was closed mid-match (C6). */
-export function settleAbandonedMatch(): boolean {
+/**
+ * On launch: an online match still marked active means the app was closed mid-match (C6).
+ * Records the loss locally and returns its id (the caller queues it for the server), else null.
+ */
+export function settleAbandonedMatch(): string | null {
   const id = profile.activeMatchId;
-  if (!id) return false;
+  if (!id) return null;
   recordAbandon(id);
-  return true;
+  return id;
 }
 
-const ADJ = ['Swift', 'Silent', 'Iron', 'Golden', 'Shadow', 'Wild', 'Brave', 'Lucky', 'Storm', 'Red'];
-const NOUN = ['Archer', 'Hawk', 'Fox', 'Arrow', 'Wolf', 'Bolt', 'Ranger', 'Falcon', 'Hunter', 'Viper'];
+const ADJ = NAME_ADJ;
+const NOUN = NAME_NOUN;
 
 /** A stable id and display name for this install (replaced by the Firebase account later). */
 export function ensureIdentity() {

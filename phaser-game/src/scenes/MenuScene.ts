@@ -25,7 +25,7 @@ export class MenuScene extends Phaser.Scene {
     buildShell(this, 'Menu');
 
     const edge = screenEdges(this);
-    const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: coinStackTexture(this), iconScale: 1.45 });
+    const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: coinStackTexture(this), iconScale: 1.45, shine: true });
     pinToEdge(this, 'right', daily);
     pinToEdge(this, 'top', daily);
     if (hasClaimableChest()) {
@@ -74,7 +74,7 @@ export class MenuScene extends Phaser.Scene {
   /** One big PLAY in front of your archer (tours are picked on the next screen); Practice
    *  sits just below the profile tile, in the left column, with Challenges under it. */
   private drawPlayCard() {
-    makeButton(this, GAME_W / 2, 704, 520, 132, 'PLAY', () => this.playOnline(), { skin: 'lime', size: 64, icon: 'play' });
+    makeButton(this, GAME_W / 2, 704, 520, 132, 'PLAY', () => this.playOnline(), { skin: 'lime', size: 64, icon: 'play', shine: true });
     const practice = makeButton(this, screenEdges(this).left + 144, 196, 260, 80, 'PRACTICE', () => this.openPractice(), { skin: 'primary', size: 30, icon: 'target' }).setDepth(40);
     // Daily/weekly challenges, right under Practice; the badge counts rewards ready to claim.
     const challenges = makeButton(this, practice.x, 290, 260, 80, 'CHALLENGES', () => goTo(this, 'Challenges'), { skin: 'gold', size: 26, icon: 'star' }).setDepth(40);

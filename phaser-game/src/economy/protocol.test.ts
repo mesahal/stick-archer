@@ -111,6 +111,80 @@ describe('runAction (server economy)', () => {
     expect(b1.rankedWins).toBe(0);
   });
 
+  it('online abandon: a loss with no rewards that concedes the win, whatever the stale scores', () => {
+    const now = T + MIN_MATCH_MS;
+    const matches: Record<string, MatchDoc | null> = {};
+    const call = (uid: string, prev: ReturnType<typeof freshSnapshot> | null, action: string, args: unknown, at = T) => {
+      const out = runAction(prev, uid, { action: action as never, args }, at, rng(), false, { matches });
+      Object.assign(matches, out.matchWrites);
+      return out;
+    };
+    let A = call('A', null, 'load', undefined).state;
+    let B = call('B', null, 'load', undefined).state;
+    A = call('A', A, 'startMatch', { mode: 'online', matchId: 'm2', opponentUid: 'B' }).state;
+    B = call('B', B, 'startMatch', { mode: 'online', matchId: 'm2', opponentUid: 'A' }).state;
+    // A won by forfeit at 2–1; B dropped while it still showed 1–1.
+    const a1 = call('A', A, 'reportMatch', { mode: 'online', won: true, matchId: 'm2', scores: [2, 1], headshots: 0, birds: 0 }, now);
+    expect(a1.result).toMatchObject({ pending: true });
+    const b1 = call('B', B, 'reportMatch', { mode: 'online', won: false, abandon: true, matchId: 'm2', scores: [1, 1], headshots: 0, birds: 0 }, now);
+    expect(b1.result).toMatchObject({ coins: 0, xp: 0, statsOnly: true });
+    expect(b1.state.losses).toBe(1);
+    expect(b1.state.coins).toBe(B.coins);
+    const a2 = call('A', a1.state, 'reportMatch', { mode: 'online', won: true, matchId: 'm2', scores: [2, 1], headshots: 0, birds: 0 }, now);
+    expect((a2.result as { coins: number }).coins).toBeGreaterThan(0);
+    expect(a2.state.wins).toBe(1);
+    expect(a2.rankedWins).toBe(1);
+  });
+
+  it('an abandon claiming a win is refused; a bot abandon is a stats-only loss even with a valid ticket', () => {
+    const s = run(null, 'load').state;
+    expect(() => run(s, 'reportMatch', { mode: 'bot', won: true, abandon: true, matchId: 'x', scores: [0, 0], headshots: 0, birds: 0 })).toThrow(ArgError);
+    const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false);
+    const id = (t.result as { matchId: string }).matchId;
+    const r = runAction(t.state, 'uid-1', { action: 'reportMatch', args: { mode: 'bot', won: false, abandon: true, matchId: id, scores: [0, 3], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
+    expect(r.result).toMatchObject({ coins: 0, xp: 0, statsOnly: true });
+    expect(r.state.losses).toBe(1);
+    expect(r.state.tickets ?? []).toEqual([]);
+  });
+
+  describe('one device per account (newest wins)', () => {
+    const on = (prev: ReturnType<typeof freshSnapshot> | null, deviceId: string | undefined, action: string, args?: unknown, now = T) =>
+      runAction(prev, 'uid-1', { action: action as never, args, deviceId }, now, rng(), false);
+
+    it('before any claim every device may play (accounts from older builds)', () => {
+      const s = on(null, undefined, 'load').state;
+      expect(on(s, 'phone', 'claimTimedChest', { kind: 'hourly' }).result).toMatchObject({ ok: true });
+    });
+
+    it('a claim takes the account; the other device is refused and changes nothing', () => {
+      const s = on(on(null, 'phone', 'load').state, 'phone', 'claimDevice').state;
+      expect(s.device).toBe('phone');
+      const tablet = on(s, 'tablet', 'claimTimedChest', { kind: 'hourly' });
+      expect(tablet.result).toMatchObject({ ok: false, otherDevice: true });
+      expect(tablet.state.coins).toBe(s.coins);
+      expect(on(s, undefined, 'claimTimedChest', { kind: 'hourly' }).result).toMatchObject({ otherDevice: true });
+      expect(on(s, 'phone', 'claimTimedChest', { kind: 'hourly' }).result).toMatchObject({ ok: true });
+      // The newest device takes over by claiming; then the phone is the stale one.
+      const t = on(s, 'tablet', 'claimDevice').state;
+      expect(t.device).toBe('tablet');
+      expect(on(t, 'phone', 'load').state.device).toBe('tablet');
+    });
+
+    it("a replaced device's match reports count as abandons: a loss, never paid", () => {
+      const s = on(on(null, 'phone', 'load').state, 'tablet', 'claimDevice').state;
+      const win = { mode: 'cpu', won: true, matchId: 'old-1', scores: [5, 0], headshots: 0, birds: 0 };
+      const r = on(s, 'phone', 'reportMatch', win, T + MIN_MATCH_MS);
+      expect(r.result).toMatchObject({ coins: 0, xp: 0, statsOnly: true });
+      expect(r.state).toMatchObject({ wins: 0, losses: 1, coins: s.coins, device: 'tablet' });
+      const q = on(r.state, 'phone', 'reportMatches', { events: [{ ...win, matchId: 'old-2' }] });
+      expect(q.state.losses).toBe(2);
+    });
+
+    it('a claim needs a device id', () => {
+      expect(() => on(null, undefined, 'claimDevice')).toThrow(ArgError);
+    });
+  });
+
   it('a held online win that times out ranks when it pays', () => {
     const matches: Record<string, MatchDoc | null> = {};
     const call = (prev: ReturnType<typeof freshSnapshot> | null, action: string, args: unknown, at = T) => {

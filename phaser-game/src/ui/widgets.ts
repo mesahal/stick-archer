@@ -8,6 +8,7 @@ import { addFlag, addPanel, addRibbon, archerCardTexture, ButtonColors, buttonTe
 import { account } from '../account/account';
 import { BLEED_X, BLEED_Y, screenEdges } from './view';
 import { buttonCase } from './textCase';
+import { addShine, Shine } from './shine';
 
 export type ButtonSkin = 'lime' | 'gold' | 'primary' | 'success' | 'danger';
 
@@ -39,7 +40,8 @@ function buttonLabel(size: number, line: string): Phaser.Types.GameObjects.Text.
 /**
  * Cricket League-style button: a drawn plate (paint.buttonTexture) with a white rounded label and
  * optional icon. `price` makes it two lines — the label on top, an icon + amount underneath
- * ("Upgrade" / coin 150,000). Disabled buttons turn grey rather than fading.
+ * ("Upgrade" / coin 150,000). Disabled buttons turn grey rather than fading. `shine` adds the
+ * periodic light sweep (ui/shine.ts).
  */
 export function makeButton(
   scene: Phaser.Scene,
@@ -49,7 +51,7 @@ export function makeButton(
   h: number,
   label: string,
   onClick: () => void,
-  opts: { skin?: ButtonSkin; size?: number; icon?: string; iconScale?: number; price?: { text: string; icon?: string } } = {},
+  opts: { skin?: ButtonSkin; size?: number; icon?: string; iconScale?: number; price?: { text: string; icon?: string }; shine?: boolean } = {},
 ): Button {
   const skin = opts.skin ?? 'lime';
   const c = scene.add.container(x, y) as Button;
@@ -97,6 +99,8 @@ export function makeButton(
     t.setScale(t.scaleX * k, t.scaleY * k).setX(t.x * k);
   });
   c.setSize(w, h);
+  // A glint sweeps across the plate every few seconds (opt-in, for the main calls to action).
+  const shine: Shine | null = opts.shine ? addShine(scene, c, w, h, { radius: Math.min(h * 0.22, 22) }) : null;
   let enabled = true;
   plate.setInteractive({ useHandCursor: true });
   plate.on('pointerdown', () => {
@@ -113,6 +117,7 @@ export function makeButton(
   c.setLabel = (t: string) => text.setText(buttonCase(t));
   c.setEnabled = (on: boolean) => {
     enabled = on;
+    shine?.setActive(on);
     // Grey plate, like Cricket League's not-ready buttons; the label stays readable.
     const colors = BUTTON_COLORS[on ? skin : 'off'];
     plate.setTexture(buttonTexture(scene, w, h, colors));
@@ -135,6 +140,40 @@ export function makeIconButton(scene: Phaser.Scene, x: number, y: number, icon: 
   disc.on('pointerdown', () => scene.tweens.add({ targets: c, scale: 0.9, duration: 60 }));
   disc.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 80 }));
   disc.on('pointerup', () => {
+    scene.tweens.add({ targets: c, scale: 1, duration: 90 });
+    Sfx.click();
+    onClick();
+  });
+  return c;
+}
+
+/**
+ * Popup close button, Cricket League style: a chunky white ✕ with a soft dark outline and drop
+ * shadow, no plate. The tap target is larger than the glyph so it's easy to hit on a phone.
+ */
+export function closeButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void, size = 56) {
+  const c = scene.add.container(x, y);
+  const arm = size;
+  const thick = Math.round(size * 0.26);
+  // Draw a "+" and rotate the graphics 45° — a plus of rounded bars becomes a clean ✕.
+  const plus = (g: Phaser.GameObjects.Graphics, pad: number, color: number, alpha: number, dy = 0) => {
+    g.fillStyle(color, alpha);
+    const L = arm + pad * 2;
+    const T = thick + pad * 2;
+    g.fillRoundedRect(-L / 2, -T / 2 + dy, L, T, T / 2);
+    g.fillRoundedRect(-T / 2, -L / 2 + dy, T, L, T / 2);
+  };
+  const shadow = scene.add.graphics().setPosition(0, 5).setAngle(45);
+  plus(shadow, 4, 0x000000, 0.35);
+  const glyph = scene.add.graphics().setAngle(45);
+  plus(glyph, 4, 0x0b1d4a, 0.9);
+  plus(glyph, 0, 0xffffff, 1);
+  const hit = scene.add.rectangle(0, 0, size * 1.8, size * 1.8, 0x000000, 0.001);
+  c.add([shadow, glyph, hit]);
+  hit.setInteractive({ useHandCursor: true });
+  hit.on('pointerdown', () => scene.tweens.add({ targets: c, scale: 0.85, duration: 60 }));
+  hit.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 80 }));
+  hit.on('pointerup', () => {
     scene.tweens.add({ targets: c, scale: 1, duration: 90 });
     Sfx.click();
     onClick();
@@ -190,6 +229,15 @@ const forget = (close: () => void) => {
   if (i >= 0) openModals.splice(i, 1);
 };
 export const hasOpenModal = () => openModals.length > 0;
+/**
+ * Register a full-screen overlay that isn't built with makeModal/makeSheet so the Android back
+ * button closes it too. Returns the unregister function — call it when the overlay closes.
+ */
+export function trackOverlay(scene: Phaser.Scene, close: () => void) {
+  openModals.push(close);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => forget(close));
+  return () => forget(close);
+}
 /** Closes the most recent popup; false when none is open. */
 export function closeTopModal() {
   const close = openModals[openModals.length - 1];
@@ -232,7 +280,8 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
   };
   openModals.push(close);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => forget(close));
-  const closeBtn = makeIconButton(scene, w / 2 - 60, headerY, 'close', 64, close);
+  // Top-right corner, inside the panel — like Cricket League's popups.
+  const closeBtn = closeButton(scene, w / 2 - 54, -h / 2 + 54, close, bare ? 52 : 48);
   content.add(closeBtn);
   dim.on('pointerup', close);
 

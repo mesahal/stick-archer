@@ -70,7 +70,8 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     });
 
     // Buttons
-    const canRematch = r.mode !== 'online' || (r.online && r.reason === 'score');
+    // A left bot match ends like a left online duel: FIND MATCH, never an instant rematch.
+    const canRematch = r.mode === 'online' ? !!r.online && r.reason === 'score' : r.reason !== 'abandon';
     if (canRematch) {
       this.rematchBtn = makeButton(this, GAME_W / 2 - 200, 955, 360, 104, 'REMATCH', () => this.onRematch(), { skin: 'lime', icon: 'retry' });
     } else {
@@ -84,8 +85,14 @@ export class ResultScene extends Phaser.Scene implements MatchView {
 
   private settle(r: MatchResult): Promise<MatchReward | null> {
     if (r.reason === 'abandon') {
-      if (r.matchId) recordAbandon(r.matchId);
-      return Promise.resolve(null);
+      if (!r.matchId) return Promise.resolve(null);
+      // A loss with no rewards. Signed in, the server records it (a local count would be replaced
+      // by the server's on the next sync) and the report concedes the opponent's win.
+      recordAbandon(r.matchId);
+      const mode = r.friendly ? 'friend' : r.mode;
+      return economy
+        .reportMatch({ mode, won: false, abandon: true, matchId: r.matchId, scores: r.scores, headshots: r.headshots, birds: r.birds })
+        .then(() => null);
     }
     return economy.reportMatch({
       mode: r.friendly ? 'friend' : r.mode, // a friendly duel pays XP only (ECONOMY.md §7)
@@ -188,6 +195,15 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     }
     const data: GameSceneData = { mode: r.mode, difficulty: r.difficulty, character: profile.character, opponent: r.mode === 'cpu' ? undefined : r.opponent, tour: economy.tourIndex };
     this.go('Game', data);
+  }
+
+  /** Another device took the account over (KickedScene): drop the rematch room. */
+  onKicked() {
+    if (!this.r.online) return;
+    this.r.online.match.declineRematch();
+    this.r.online.match.dispose();
+    this.r.online.net.leave();
+    this.r.online.net.disconnect();
   }
 
   /** Also the Android back button (src/native/back.ts). */

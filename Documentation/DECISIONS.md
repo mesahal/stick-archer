@@ -230,7 +230,9 @@ Firebase gives guest accounts that link to Google and a cloud save; Photon (the 
 runs matches. Nothing to host, and both have free tiers. The cost is that there is **no
 authoritative server**: the room's host device referees hits, so a hacked host could cheat. That's
 accepted for launch and must be revisited before any real-money rewards. When no opponent is
-found within 10 s the player gets a **disguised bot** (as in Unity), by owner decision; such matches
+found within a random 10–15 s the player gets a **disguised bot** (as in Unity), by owner decision. The
+wait was a fixed 10 s until 2026-11-28; the owner had it randomised per search (and the search
+clock removed from the screen) so a bot never arrives at a tell-tale moment; such matches
 must never count toward a ranked leaderboard. Full design and edge cases:
 `phaser-game/docs/ONLINE_AND_ACCOUNTS.md`.
 
@@ -1373,6 +1375,53 @@ background}.png` and the web favicon; `scripts/make-native-assets.mjs` no longer
 `assets/icon.png` (it would have regenerated the old portrait icon over the new one). **How to
 apply:** change the icon in the Python script, run it with `--install`, then `npm run android:assets`.
 
+## Server bot accounts stand in for real players
+**Date:** 2026-11-28. Owner decision: "we don't have enough players yet" — bots should be served
+from the server and behave exactly like real accounts, including being on (and at the top of) the
+weekly leaderboard.
+
+60 bot accounts live in `bots/{id}` (`economy/bots.ts`); matchmaking hands one out when no human is
+found, its record takes every real result, an hourly `botsTick` gives it background matches, and
+it has weekly board rows. A player's wins against server bots now count on the board too (capped
+at 10 a day, since bot results are the device's word); before, only verified online wins counted,
+which left new players at 0 after winning "online" matches that were all bots. Bot matches also
+react to a lost connection exactly like a duel (before, the bot played on offline and gave itself
+away). **Open, owner to decide later:** leaderboard prizes. While bots are on the board, prizes
+must not go by overall rank (a bot taking 1st would cost a real player their prize): either
+targets ("win 25 this week") or rank among real players only. **How to apply:** keep bots
+indistinguishable in data shape (uid-like ids, real name styles); retire or thin them out as real
+players grow.
+
+## App icon is the owner's glowing-bow archer picture (v5)
+**Date:** 2026-11-28. Owner supplied their own image (the adventurer drawing a glowing golden bow in
+the arena at night) and asked for the dotted circle around his feet to be removed.
+
+The image is kept as given in `designs/app_icon_v5/source.webp`; `make_icon.py` there only removes
+the circle — inpaints the bright dots, then replaces the ring band (its gold glow) with stone floor
+copied from just outside it, protecting his boots — and installs it as one flat picture (adaptive
+background = the picture, empty foreground). Inpainting or recolouring the glow alone left a
+visible ring. The v4 match-scene icon below (and its variants sheet) are kept for reference.
+**How to apply:** to change the icon, replace `source.webp` (re-measure `RING_C`/`RING_R`/`BOOTS`
+if the circle moves, or drop the removal if the new image has none), run the script with
+`--install`, then `npm run android:assets`.
+
+## App icon is the 2D archer in the arena (v4)
+**Date:** 2026-11-28. Owner didn't like the v2 arena action shot (illustrated hero + opponent), tried
+a v3 shield-and-bow emblem the same day, then asked for "a 2D player archering, placed in our arena"
+— and, after a first try on the plain Duel background, for the *game* arena (what a match looks like).
+
+`designs/app_icon_v4/make_icon.py` builds a match moment from the in-match art only: the forest
+arena (`bg/arena_forest.jpg`), the adventurer sprite big on a floating `platform_top`, the
+`platform_pillar` small and far back near the horizon (owner asked for a wider view, the pillar
+farther than the character), the game's arrow in flight toward it. **One character only**
+(owner request: an opponent on a second platform was tried and dropped). White sticker outline on
+the sprites (an outline-free version, as they look in a match, was tried and the owner preferred
+the outline); no text. The outline skips thin lines (the bowstring): outlining it boxed
+the bright sky inside the bow into a white patch at icon size. Everything stays inside the central
+circle for Android's round mask. v2 and v3 scripts are kept for reference. **How to apply:** the
+same as before, with the v4 script; the home-screen title text is unchanged (owner chose "app icon
+only").
+
 ## Monetization follows halal guardrails
 **Date:** 2026-11-28. Owner request ("I want to be Islamic — how can I earn from this game?").
 
@@ -1397,3 +1446,53 @@ rewards**: the host-referee and two-accounts-colluding holes (ONLINE_AND_ACCOUNT
 exist, so the "competitive ranking" line in the save-tamper record is not crossed yet. Adding
 prizes to this board is the point where that has to be closed first.
 
+
+## A disguised bot match can't be paused either
+
+**Date:** 2026-11-28. Found in a QA run.
+
+The pause button used to freeze a bot match and show PAUSED / RESUME / QUIT, while a real online
+duel shows "LEAVE MATCH?" and keeps running. That told the player the opponent was a bot, and
+QUIT recorded nothing, so a losing bot match could be dropped without a loss. Bot matches now go
+through the online path (`GameScene.liveOpponent`): the bot keeps playing behind the dialog,
+leaving is an `abandon` loss with no rewards. Only practice (`cpu`) still pauses for real.
+
+## A leaver's report concedes the match without matching scores
+
+**Date:** 2026-11-28. Approved by the owner ("Yes, fix it") after a QA run found abandoned
+matches never reached the server.
+
+Online results normally pay a win only when both reports agree on mirrored scores. A player who
+dropped or left saw a stale score (the forfeit was decided while they were gone), so requiring the
+scores to match would have paid the real winner as a loss. An `abandon` report is therefore stored
+as **conceded**: it agrees with any winning report from the opponent. It can't be used to farm —
+it only ever gives the *other* player a win, which two colluding accounts could already arrange
+with matching scores inside the daily caps — and the leaver's own loss pays nothing. `abandon`
+with `won: true` is refused.
+
+## One device per account, newest wins
+
+**Date:** 2026-11-28. Owner decision ("let's don't allow the same account on multiple device";
+chose *newest device wins* and *the old device's match ends as a loss*).
+
+Opening the game (or signing in) on a device takes the account over; the previous device shows
+"Playing on another device" with PLAY HERE to take it back. Newest-wins rather than first-wins so
+a forgotten or lost phone can never lock the owner out. A match running on the replaced device
+counts as left (loss, no rewards) — the simplest rule that can't be gamed, and it reuses the
+abandon report. The server enforces it (`economy/{uid}.device`; every call carries `deviceId`),
+the `devices/{uid}` listener only makes the switch instant. Only an explicit claim (launch /
+sign-in / PLAY HERE) moves the account; a background reconnect never does, or two open devices
+would keep stealing it from each other. Side effect: matches a replaced device had queued
+offline are recorded as losses when they finally arrive.
+
+## Live ads are switched on by the server, never by the build
+
+**Date:** 2026-11-28. Owner requirement: in the previous game, real ads reached the 12 devices
+in a 14-day Play closed test, and the ad account was suspended for 30 days. Testing accounts
+must never get live ads.
+
+A build flag can't do this, because Play's closed testing track ships the same release build
+that is later promoted to production. So the client always defaults to Google's test ad units.
+Live ads need the server-owned `ads_live` switch (off until the production rollout), and tester
+uids get test mode regardless of it. AdMob test-device registration is a second net. Full rules
+are in ECONOMY.md §11.7. Ads aren't built yet; this is the contract the build must follow.

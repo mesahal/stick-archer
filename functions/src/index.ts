@@ -4,10 +4,12 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, makeBot, recordBotMatch, tickBot } from '../../phaser-game/src/economy/bots';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
 import { LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
-import { ArgError, EcoRequest, matchIdsNeeded, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
+import { ArgError, botsNeeded, EcoRequest, isStaleDevice, matchIdsNeeded, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
 import { powerOf } from '../../phaser-game/src/economy/stats';
@@ -35,11 +37,33 @@ async function publishCard(uid: string, s: EcoSnapshot) {
   await db.doc(`presence/${uid}`).set({ level: s.level, archer: s.character, power: powerOf(s.character, level) }, { merge: true });
 }
 
+/**
+ * Server bot accounts (economy/bots.ts): creates any of the 60 that don't exist yet (first deploy,
+ * or a roster grown later). Ids and starting records are fixed, so this is safe to repeat.
+ */
+async function ensureBots(now: number) {
+  const refs = BOT_IDS.map((id) => db.doc(`bots/${id}`));
+  const snaps = await db.getAll(...refs);
+  const missing = snaps.map((s, n) => (s.exists ? -1 : n)).filter((n) => n >= 0);
+  if (!missing.length) return;
+  const batch = db.batch();
+  for (const n of missing) batch.set(refs[n]!, makeBot(n, now).doc);
+  await batch.commit();
+}
+
+async function loadBots(tx: FirebaseFirestore.Transaction): Promise<Bot[]> {
+  const snaps = await tx.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
+  return snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: s.data() as BotDoc }));
+}
+
 /** Friends, gifts and invites: one transaction over both players' social docs (socialServer.ts). */
 async function socialCall(uid: string, req: EcoRequest) {
   const t = socialTarget(req);
   return db.runTransaction(async (tx) => {
     const ecoSnap = await tx.get(db.doc(`economy/${uid}`));
+    const ecoNow = ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null;
+    // One device per account: a replaced device can't befriend, gift or challenge either.
+    if (isStaleDevice(ecoNow, req)) return { result: { ok: false, reason: OTHER_DEVICE, otherDevice: true }, state: ecoNow! };
     const mineSnap = await tx.get(db.doc(`social/${uid}`));
     const presence = await tx.get(db.doc(`presence/${uid}`));
     let otherUid: string | null = t.uid ?? null;
@@ -121,6 +145,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       await publishCard(uid, s.state);
       return s;
     }
+    if (botsNeeded(req)) await ensureBots(Date.now());
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
@@ -128,8 +153,9 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const ids = matchIdsNeeded(prev, req);
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
       const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? (docs[i]!.data() as MatchDoc) : null]));
+      const bots = botsNeeded(req) ? await loadBots(tx) : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots });
       // Weekly leaderboard: verified online wins only (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
@@ -139,8 +165,25 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
         const wins = ((row.get('wins') as number | undefined) ?? 0) + r.rankedWins;
         board = { ref: bRef, row: { name, wins, level: r.state.level, archer: r.state.character, at: now } };
       }
+      // Server bots this call finished matches with: their records move exactly like a player's.
+      const botIds = [...new Set(r.botResults.map((b) => b.botId))].filter((id) => BOT_IDS.includes(id));
+      const botSnaps = botIds.length ? await tx.getAll(...botIds.map((id) => db.doc(`bots/${id}`))) : [];
+      const botWrites: { id: string; doc: BotDoc }[] = [];
+      botSnaps.forEach((s, i) => {
+        if (!s.exists) return;
+        let d = s.data() as BotDoc;
+        for (const b of r.botResults) if (b.botId === botIds[i]) d = recordBotMatch(d, b.botWon, now);
+        botWrites.push({ id: botIds[i]!, doc: d });
+      });
       tx.set(ref, { ...r.state, updatedAt: FieldValue.serverTimestamp() });
+      // The replaced device listens to this doc and leaves at once (even mid-match).
+      if (req.action === 'claimDevice' && r.state.device) tx.set(db.doc(`devices/${uid}`), { device: r.state.device, at: now });
       if (board) tx.set(board.ref, board.row);
+      for (const b of botWrites) {
+        tx.set(db.doc(`bots/${b.id}`), b.doc);
+        const row = botBoardRow(b.doc, now);
+        if (row) tx.set(db.doc(`leaderboards/${weekKey(now)}/players/${b.id}`), row);
+      }
       for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
       return { result: r.result, state: r.state };
     });
@@ -155,6 +198,29 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
     if (e instanceof ArgError) throw new HttpsError('invalid-argument', e.message);
     throw e;
   }
+});
+
+/**
+ * Every hour the server bots live a little (economy/bots.ts tickBot): in their daily play window
+ * they play a few matches against "other players", level up, and their weekly board rows grow.
+ */
+export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
+  const now = Date.now();
+  await ensureBots(now);
+  const snaps = await db.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
+  const batch = db.batch();
+  let writes = 0;
+  for (const s of snaps) {
+    if (!s.exists) continue;
+    const d = tickBot(s.data() as BotDoc, now, rng);
+    if (!d) continue;
+    batch.set(s.ref, d);
+    const row = botBoardRow(d, now);
+    if (row) batch.set(db.doc(`leaderboards/${weekKey(now)}/players/${s.id}`), row);
+    writes++;
+  }
+  if (writes) await batch.commit();
+  console.log(`botsTick: ${writes}/${BOT_COUNT} bots played`);
 });
 
 /**

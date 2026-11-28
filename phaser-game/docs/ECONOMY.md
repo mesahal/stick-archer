@@ -232,7 +232,9 @@ level** like cards do — the earlier linear table was paid off within days at t
   won match pays there (`matchCoins`, the same helper the engine pays with) and its level lock.
   Practice (HOME → Practice → Easy/Normal/Hard) uses the last picked tour's arena.
 - **Matchmaking:** same tour, **Power within ±15%**, widening by 10 points of percentage every
-  3 s. After 10 s, a disguised bot (owner decision) takes the seat.
+  3 s. After a random 10–15 s, a disguised bot (owner decision) takes the seat — signed in, one of
+  the 60 server bot accounts near your Power, whose own record takes the result
+  (ONLINE_AND_ACCOUNTS.md §2.1).
 - **The bot is generated at your Power ±5%** (rarity + level picked to land there) and plays at
   a difficulty matched to your recent win rate (aim noise from `AI_TUNING`), so a new player
   never meets a maxed roster and a maxed player never farms a weak bot.
@@ -283,6 +285,14 @@ their reports agree (§13.2). Spec: `docs/superpowers/specs/2026-11-28-anti-chea
 | Epic | 8 h | 1,200 | 15 | 100 |
 
 - **4 slots.** A win earns a chest if a slot is free. One chest unlocks at a time; the rest wait.
+- **Chest popup:** tapping a chest that isn't ready opens a popup (chest art, contents, the best
+  rarity it can hold, `?` → odds) with one action: **Unlock** when no other chest is unlocking,
+  otherwise **Open now** for the skip price. A ready chest opens straight away.
+- **Opening:** a full-screen reveal (`src/ui/chestReveal.ts`): "Tap to open!", a burst of light,
+  then one reward per tap — coins, gems, each archer's cards from lowest rarity to highest, then
+  bonus coins from maxed archers — each flipping out of the chest with its total or card bar
+  filling up, a rewards-left counter, and a "You got:" summary. The economy has already paid out
+  when it starts, so closing early (Android back) loses nothing.
 - **Skip:** `ceil(remaining minutes / 10)` gems, or **one free skip a day** by watching an ad.
 - **Tier odds on a win:** Basic 55% · Silver 30% · Gold 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
 - **Card rarities inside a chest:**
@@ -503,6 +513,34 @@ checked with a scholar the owner trusts.
 clear price (outfits, bow skins, arrow trails), a season pass whose rewards are all listed up
 front, and rewarded ads only with the filters above.
 
+### 11.7 Testers never see live ads
+
+The owner's previous game had its ad account suspended for 30 days after real ads reached
+the 12 devices in a 14-day Play closed test. Invalid-traffic checks flag a small group of
+devices that open the same app over and over. Only production players may ever be served
+**live** ads. Everyone else gets Google's **test** ads.
+
+**Trap:** Play's closed testing track ships the *same release build* that later goes to
+production. A build-time "release = live ads" switch would serve live ads to testers. So the
+switch is decided at **runtime by the server**, and it defaults to test ads.
+
+Rules (all of them, not one):
+
+1. **Test ads by default.** The client loads Google's official test ad unit IDs unless the
+   server explicitly says live. If config is missing, a call fails or the device is offline,
+   the client shows test ads (or no ads). It never shows live ones.
+2. **Global switch `ads_live`, off until production.** Server-owned (Remote Config, or a field
+   the `eco` function returns). It stays **off** for the whole closed and open test. Turn it on
+   only when the production release is rolled out.
+3. **Testers stay on test ads even after launch.** The server keeps an allow-list of tester
+   accounts (uids) and returns test mode for them whatever `ads_live` says. Debug builds,
+   emulators and `?profile=` sessions are always test mode, hard-coded in the client.
+4. **Register test devices in AdMob.** Add every tester phone's advertising ID under AdMob test
+   devices, and pass the IDs to the SDK, so AdMob itself serves test ads to them as a second net.
+5. **Never tap your own ads**, live or not. Don't ask friends to tap them either.
+6. **Check before turning on `ads_live`.** On a tester device, confirm that ads show the
+   "Test Ad" label, and that the AdMob dashboard shows no live impressions from the test period.
+
 ---
 
 ## 12. Pacing model
@@ -580,8 +618,12 @@ registration), `issueLoadout` (signed loadout, §13.4), the social actions (`soc
 `respondInvite`, `cancelInvite` — `src/economy/socialServer.ts`), plus `transferOut` /
 `transferIn` for the Google-conflict "keep this device" choice. Online duels: both players register the match id;
 a loss pays at once, a win waits for the opponent's report and pays when they agree (one winner,
-mirrored scores) or after 5 min of silence (a forfeit leaver never reports); two claimed wins pay
-both as a loss. Held wins live in `economy/{uid}.pendingWins` and settle on the player's next call. The action list and argument checks are in
+mirrored scores) or after 5 min of silence; two claimed wins pay
+both as a loss. A player who left or dropped sends an **abandon** report (`abandon: true`, never
+with `won`): a loss on the record with no coins or XP, stored as a *conceding* report, so the
+opponent's win agrees whatever scores the leaver last saw and pays at once. Leaving a bot match
+uses up its ticket without paying. A match the app was closed in is queued at the next launch
+and sent once signed in. Held wins live in `economy/{uid}.pendingWins` and settle on the player's next call. The action list and argument checks are in
 `src/economy/protocol.ts` (pure, unit-tested; the function wraps it in a Firestore transaction).
 Server clock and server randomness decide timers and rolls. Online matches are still accepted on
 both players' agreeing reports (above). Social, ads,
@@ -634,7 +676,8 @@ call per player per day:
 | `social/{uid}` (built) | code, friends, requests in/out, daily request/gift/collect counters, gift inbox, open challenge | server; owner reads |
 | `codes/{code}` (built) | uid | server only |
 | `invites/{id}` (built) | from, fromName, to, room, expiresAt (60 s), status | server; its two players read |
-| `leaderboards/{week}/players/{uid}` (built) | name, wins (verified online wins this week), level, archer, at | server; any signed-in player reads, owner may delete |
+| `leaderboards/{week}/players/{uid}` (built) | name, wins (verified online wins + up to 10 server-bot wins a day, this week), level, archer, at — server bots have rows too | server; any signed-in player reads, owner may delete |
+| `bots/{id}` (built) | a server bot account: name, country, level, xp, archer + level, wins, losses, style, skill, play window, weekly wins | server only |
 | `presence/{uid}` (built) | name, state (online / match), at — by the player; level, archer, power — by the server | any signed-in player reads |
 
 ### 14.2 Remote Config keys (defaults are the numbers in this document)
@@ -698,11 +741,11 @@ call per player per day:
 | Roster | all archers, owned/locked, card bars (`17 / 50`), Power |
 | Archer detail | stats, upgrade button with card + coin cost, next-level preview |
 | Chest bar (on the menu) | 4 slots, timers, skip / ad-skip / open |
-| Chest opening | card reveal |
+| Chest opening | full-screen, one reward per tap, then a summary (§8) |
 | Chest odds | the §8 tables |
 | Tour select | tours, lock levels, multipliers |
 | Challenges (from HOME) | 3 daily + weekly, progress, claim, re-roll |
-| Goals: leaderboard | this week's top 20 by verified online wins + my rank |
+| Goals: leaderboard | this week's top 20 by online wins (server bots included) + my rank |
 | Goals: achievements | list with progress |
 | Friends | list, presence, challenge, gift, add by code, requests |
 | Gift inbox | collect gifts |

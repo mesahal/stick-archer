@@ -13,6 +13,7 @@ export function backAction(sceneKey: string | null, modalOpen: boolean): BackAct
     case 'Matchmaking':
       return 'cancel';
     case 'Menu':
+    case 'Kicked':
       return 'minimize';
     default:
       return 'home';

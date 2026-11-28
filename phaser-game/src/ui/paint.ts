@@ -294,6 +294,26 @@ export function tourArtTexture(scene: Phaser.Scene, bg: string, w: number, h: nu
  * level, pointing straight right. Used for the FIRE button and the ARCHERS tab. 256×256, cached.
  */
 /**
+ * Any texture cropped to a circle (cover fit), for round portraits and the tour medallion.
+ * `focusY` (0–1) picks which part of a tall image stays in view (0.35 keeps a face near the top).
+ */
+export function roundTexture(scene: Phaser.Scene, key: string, size: number, focusY = 0.5) {
+  const S = Math.round(size);
+  return canvasTexture(scene, `round_${key}_${S}_${focusY}`, S, S, (ctx) => {
+    const img = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+    const k = Math.max(S / img.width, S / img.height);
+    const w = img.width * k;
+    const h = img.height * k;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(img, (S - w) / 2, (S - h) * focusY, w, h);
+    ctx.restore();
+  });
+}
+
+/**
  * A small pile of coins built from the `coin` icon: flat coins stacked behind, one standing in front.
  * Every coin gets a dark brown rim so the pile still reads on the gold FREE COINS button.
  */
@@ -412,5 +432,92 @@ export function bowArrowTexture(scene: Phaser.Scene) {
       out.drawImage(sil, Math.cos(a) * R, Math.sin(a) * R);
     }
     out.drawImage(off, 0, 0);
+  });
+}
+
+/**
+ * Chest-reveal reward card: light-blue face (coins, gems) or the deeper-blue back with the bow
+ * emblem, both with diagonal glass streaks. No baked shadow — the reveal adds its own glow.
+ */
+export function rewardCardTexture(scene: Phaser.Scene, w: number, h: number, back: boolean) {
+  const W = Math.round(w);
+  const H = Math.round(h);
+  const emblem = back ? bowArrowTexture(scene) : '';
+  return canvasTexture(scene, `rcard_${W}x${H}_${back ? 'b' : 'f'}`, W, H, (ctx) => {
+    const r = Math.round(Math.min(W, H) * 0.09);
+    const b = 5;
+    paintPanel(ctx, W, H, back
+      ? { top: '#4f9dff', bottom: '#1f4fc0', radius: r, border: b, borderColor: '#cfe7ff', shadow: false }
+      : { top: '#d6ecff', bottom: '#5aa4f2', radius: r, border: b, borderColor: '#ffffff', shadow: false });
+    ctx.save();
+    rr(ctx, b, b, W - 2 * b, H - 2 * b, r - b);
+    ctx.clip();
+    // Glass streaks running up-right.
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    const streak = (x0: number, width: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, H);
+      ctx.lineTo(x0 + width, H);
+      ctx.lineTo(x0 + width + H * 0.7, 0);
+      ctx.lineTo(x0 + H * 0.7, 0);
+      ctx.closePath();
+      ctx.fill();
+    };
+    streak(-H * 0.55, W * 0.22);
+    streak(-H * 0.55 + W * 0.34, W * 0.08);
+    if (back) {
+      const src = scene.textures.get(emblem).getSourceImage() as CanvasImageSource;
+      const s = W * 0.72;
+      ctx.globalAlpha = 0.95;
+      ctx.drawImage(src, (W - s) / 2, (H - s) / 2, s, s);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  });
+}
+
+/** Four-point twinkle star with a soft core — the sparkles around revealed cards. */
+export function twinkleTexture(scene: Phaser.Scene) {
+  const S = 64;
+  return canvasTexture(scene, 'twinkle_star', S, S, (ctx) => {
+    const c = S / 2;
+    const core = ctx.createRadialGradient(c, c, 0, c, c, c * 0.45);
+    core.addColorStop(0, 'rgba(255,255,255,1)');
+    core.addColorStop(1, 'rgba(160,210,255,0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, S, S);
+    ctx.fillStyle = '#ffffff';
+    const ray = (len: number, wid: number) => {
+      ctx.beginPath();
+      ctx.moveTo(c, c - len);
+      ctx.quadraticCurveTo(c, c, c + wid, c);
+      ctx.quadraticCurveTo(c, c, c, c + len);
+      ctx.quadraticCurveTo(c, c, c - wid, c);
+      ctx.quadraticCurveTo(c, c, c, c - len);
+      ctx.fill();
+    };
+    ray(c, c * 0.22);
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(Math.PI / 2);
+    ctx.translate(-c, -c);
+    ray(c * 0.8, c * 0.2);
+    ctx.restore();
+  });
+}
+
+/** Soft vertical light band (transparent → white → transparent across) for the button shine. */
+export function shineBandTexture(scene: Phaser.Scene) {
+  const W = 96;
+  const H = 8;
+  return canvasTexture(scene, 'shine_band', W, H, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.42, 'rgba(255,255,255,0.55)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.58, 'rgba(255,255,255,0.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
   });
 }

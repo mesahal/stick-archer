@@ -112,6 +112,7 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
     async deleteAccount(uid) {
       await deleteDoc(doc(db, 'profiles', uid));
       await deleteDoc(doc(db, 'economy', uid));
+      await deleteDoc(doc(db, 'devices', uid)).catch(() => undefined);
       await deleteDoc(doc(db, 'leaderboards', weekKey(Date.now()), 'players', uid)).catch(() => undefined);
       const user = auth.currentUser;
       if (!user) return;
@@ -200,6 +201,11 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
 
     watchInvite(id, fn) {
       return onSnapshot(doc(db, 'invites', id), (s) => fn(s.exists() ? (s.data() as Invite) : null), () => fn(null));
+    },
+
+    watchDevice(uid, fn) {
+      // An error (offline, rules) is ignored: the server still refuses a replaced device's calls.
+      return onSnapshot(doc(db, 'devices', uid), (s) => fn((s.get('device') as string | undefined) ?? null), () => undefined);
     },
   };
 }

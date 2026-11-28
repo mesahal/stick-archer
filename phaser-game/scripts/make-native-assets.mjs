@@ -1,6 +1,6 @@
 // Source images for `capacitor-assets generate` (npm run android:assets): the splash, made from
 // the game's own art. The app icon is NOT made here: assets/icon-{only,foreground,background}.png
-// come from designs/app_icon_v2/make_icon.py (the archer action-shot icon).
+// come from designs/app_icon_v5/make_icon.py (the owner's glowing-bow archer picture).
 import sharp from 'sharp';
 
 const BLUE = '#1d4fb8';

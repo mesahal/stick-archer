@@ -101,6 +101,8 @@ export interface MatchEvent {
   scores: [number, number];
   headshots: number;
   birds: number;
+  /** The player left or lost the connection (C4/C6): a loss with no rewards that concedes the win. */
+  abandon?: true;
 }
 
 export interface MatchReward {
@@ -304,6 +306,11 @@ export class Economy {
   reportMatch(ev: MatchEvent): MatchReward {
     this.ensureDaily();
     const p = this.prof;
+    if (ev.abandon) {
+      // Left or dropped (C4/C6): a loss on the record, no coins or XP.
+      if (p.activeMatchId === ev.matchId) p.activeMatchId = null;
+      return this.recordResult(ev.matchId, false);
+    }
     const none: MatchReward = { coins: 0, xp: 0, gems: 0, levelsGained: 0, levelUpCoins: 0, chest: null, chestSlotsFull: false, capped: false, completed: [], newTour: null };
     if (ev.matchId) {
       if (p.rewardedMatchIds.includes(ev.matchId)) return none; // paid once (P1)

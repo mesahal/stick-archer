@@ -84,12 +84,12 @@ src/
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
-  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Archers · Shop · Goals (leaderboard, achievements) · Friends · Matchmaking · Game · Result
-  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites)
+  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Archers · Shop · Goals (leaderboard, achievements) · Friends · Matchmaking · Game · Result · Kicked (account opened on another device)
+  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites), bots.ts (the 60 server bot accounts)
   social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
-  ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/reveal/odds
+  ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/odds (chests.ts), the full-screen chest reveal (chestReveal.ts), the periodic button glint (shine.ts — `makeButton(..., { shine: true })`)
   state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve
   audio/sfx.ts         Web Audio synth SFX + music (no audio files)
 public/assets/         game art (the source of truth; add new art here)
@@ -110,7 +110,7 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 |---|---|
 | `npm run android:apk` | Web build + `cap sync` + debug APK → `android/app/build/outputs/apk/debug/app-debug.apk` |
 | `npm run android:aab` | Release bundle for Google Play (signed only when `android/keystore.properties` exists) |
-| `npm run android:assets` | Regenerates the launcher icon from `assets/icon-{only,foreground,background}.png` (made by `python3 designs/app_icon_v2/make_icon.py --install`, which also writes the web favicon) and the splash from `assets/splash.png` (made by `scripts/make-native-assets.mjs`) |
+| `npm run android:assets` | Regenerates the launcher icon from `assets/icon-{only,foreground,background}.png` (made by `python3 designs/app_icon_v5/make_icon.py --install`, which also writes the web favicon) and the splash from `assets/splash.png` (made by `scripts/make-native-assets.mjs`) |
 | `npm run android:open` | Opens the project in Android Studio |
 
 - Fills any landscape screen from 4:3 to 2.6:1 (past that, thin bars; `index.html` caps the game

@@ -65,4 +65,6 @@ export interface AccountBackend {
   watchSocial(uid: string, fn: (d: SocialDoc | null) => void): () => void;
   /** One invite, live (the challenger waits on it). */
   watchInvite(id: string, fn: (inv: Invite | null) => void): () => void;
+  /** `devices/{uid}`, live: the device that holds the account (one device per account). */
+  watchDevice?(uid: string, fn: (device: string | null) => void): () => void;
 }

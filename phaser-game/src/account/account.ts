@@ -192,8 +192,12 @@ export class Account {
   }
 
   // ── internals ──────────────────────────────────────────────────────────
+  private offDevice: (() => void) | null = null;
+
   private onUser(u: AccountUser | null) {
     if (!u) {
+      this.offDevice?.();
+      this.offDevice = null;
       economy.setRemote(null, null);
       this.set({ uid: null, email: null, photoURL: null, status: 'starting' });
       return;
@@ -201,7 +205,14 @@ export class Account {
     if (u.uid !== this.state.uid) {
       // New player id: the server's economy replaces whatever the device had (fresh start).
       economy.setRemote(this.backend!.ecoTransport(), u.uid);
-      void economy.load();
+      // One device per account, newest wins: signing in / launching takes the account for this
+      // device (a full resync, like load). The old device hears it through devices/{uid}.
+      void economy.claimDevice();
+      this.offDevice?.();
+      this.offDevice =
+        this.backend!.watchDevice?.(u.uid, (device) => {
+          if (device && device !== economy.deviceId) void economy.checkDevice();
+        }) ?? null;
     }
     this.set({ uid: u.uid, email: u.email, photoURL: u.isAnonymous ? null : (u.photoURL ?? null), status: u.isAnonymous ? 'guest' : 'google', error: null });
     void this.sync();

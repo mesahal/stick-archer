@@ -192,7 +192,10 @@ export function runSocial(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   writes[uid] = me;
   return {
     result: { ...result, social: me },
-    state: snapshotOf(prof, base.version + 1, { tickets: base.tickets ?? [], pendingWins: base.pendingWins ?? [] }),
+    // carry every server-only field over (dropping `device` here would unlock the account to any device)
+    state: snapshotOf(prof, base.version + 1, {
+      tickets: base.tickets ?? [], pendingWins: base.pendingWins ?? [], device: base.device, recentBots: base.recentBots, boardBot: base.boardBot,
+    }),
     social: writes,
     invite,
     newCode,
