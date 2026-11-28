@@ -47,6 +47,8 @@ export interface AccountBackend {
    * clock at that moment.
    */
   transact(uid: string, fn: (cloud: CloudProfile | null) => CloudProfile): Promise<{ data: CloudProfile; serverTime: number }>;
+  /** The signed-in user's Firebase ID token (Photon verifies it through photonAuth); null if signed out. */
+  idToken(): Promise<string | null>;
   /** Calls the `eco` Cloud Function as the signed-in user. */
   ecoTransport(): EcoTransport;
   /** Heartbeat: my name and state, stamped with the server's time. */

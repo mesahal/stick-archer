@@ -4,7 +4,8 @@ import { Capacitor } from '@capacitor/core';
 export const isNative = () => Capacitor.isNativePlatform();
 
 /**
- * Can two devices meet in a room? Photon (not built yet) or, in development, the SharedWorker hub
- * that links browser tabs. The Android WebView has neither, so friendly duels can't happen there yet.
+ * Can two devices meet in a room? Photon (when its App ID is set) or, in development, the
+ * SharedWorker hub that links browser tabs. Without either (e.g. the Android WebView in a build
+ * with no Photon App ID) friendly duels are switched off.
  */
 export const crossDeviceOnline = () => !!import.meta.env.VITE_PHOTON_APP_ID || typeof SharedWorker !== 'undefined';

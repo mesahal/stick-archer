@@ -66,6 +66,9 @@ class FakeBackend implements AccountBackend {
   watchSocial() {
     return () => {};
   }
+  async idToken() {
+    return this.user ? `token-${this.user.uid}` : null;
+  }
   ecoTransport() {
     return {
       call: async (req: EcoRequest): Promise<EcoResponse> => {

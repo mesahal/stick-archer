@@ -156,6 +156,12 @@ export class Account {
     return this.backend.readPresence(uids).catch(() => ({}));
   }
 
+  /** Firebase ID token for Photon's login check; null without accounts or while signed out. */
+  async idToken(): Promise<string | null> {
+    if (!this.backend || !this.state.uid) return null;
+    return this.backend.idToken().catch(() => null);
+  }
+
   watchInvites(fn: (invites: (Invite & { id: string })[]) => void): () => void {
     if (!this.backend || !this.state.uid) return () => {};
     return this.backend.watchInvites(this.state.uid, fn);

@@ -6,6 +6,7 @@ import { verifyLoadout } from '../economy/loadout';
 import { loadoutNearPower, powerOf } from '../economy/stats';
 import { Sfx } from '../audio/sfx';
 import { createNetClient } from '../net/factory';
+import { NetRefused } from '../net/photonClient';
 import { MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { BOT_FALLBACK_MS, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION } from '../net/protocol';
 import type { NetClient } from '../net/types';
@@ -108,11 +109,22 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       if (s === 'lost' && this.state !== 'found') this.showOffline();
     });
     const connected = await Promise.race([
-      net.connect(this.me().uid).then(() => true),
-      new Promise<boolean>((r) => setTimeout(() => r(false), CONNECT_TIMEOUT_MS)),
+      net.connect(this.me().uid).then(
+        () => 'ok' as const,
+        (e) => (e instanceof NetRefused ? ('refused' as const) : ('failed' as const)),
+      ),
+      new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), CONNECT_TIMEOUT_MS)),
     ]);
     if (!this.scene.isActive() || this.state === 'leaving') return;
-    if (!connected) return this.showOffline();
+    if (connected === 'refused') {
+      // Photon is full (plan's player limit) or didn't accept the login: a public duel plays the
+      // disguised bot, as when nobody is found; a friendly duel can't happen.
+      net.disconnect();
+      this.net = null;
+      if (this.privateRoom) return this.showOffline('Online play is busy right now. Try again soon');
+      return this.startBot();
+    }
+    if (connected !== 'ok') return this.showOffline();
     this.loadout = await loadout;
     // The player may have cancelled while we waited (TS narrowed state before the await).
     if (!this.scene.isActive() || (this.state as string) === 'leaving') return;
@@ -217,12 +229,12 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.time.delayedCall(1200, () => this.go('Game', data));
   }
 
-  private showOffline() {
+  private showOffline(message = "You're offline — online duels need an internet connection") {
     if (this.state === 'offline' || this.state === 'found') return;
     this.state = 'offline';
     this.net?.disconnect();
     this.net = null;
-    this.status.setText("You're offline — online duels need an internet connection");
+    this.status.setText(message);
     this.spinner.setVisible(false);
     this.ui.forEach((o) => o.destroy());
     makeButton(this, GAME_W / 2 - 220, 930, 400, 100, 'VS COMPUTER', () => {

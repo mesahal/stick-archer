@@ -117,6 +117,10 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
       return { data, serverTime: ts ? ts.toMillis() : Date.now() };
     },
 
+    async idToken() {
+      return (await auth.currentUser?.getIdToken()) ?? null;
+    },
+
     ecoTransport() {
       return { call: async (req) => (await ecoFn(req)).data };
     },
