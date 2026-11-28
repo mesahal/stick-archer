@@ -21,7 +21,8 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "firebase": "^11.0.2",
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "photon-realtime": "^4.4.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
