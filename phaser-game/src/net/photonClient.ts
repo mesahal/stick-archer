@@ -247,7 +247,8 @@ export class PhotonClient implements NetClient {
     this.props = { ...room.getCustomProperties() };
     const list = lbc.myRoomActorsArray();
     if (!list.some((a) => a.actorNr === this.actorId)) list.push(lbc.myActor());
-    this.known = new Map(list.map((a) => [a.actorNr, info(a)]));
+    // Photon leaves the local actor's userId empty; ours is what photonAuth assigned.
+    this.known = new Map(list.map((a) => [a.actorNr, a.actorNr === this.actorId ? { ...info(a), userId: a.userId || lbc.getUserId() } : info(a)]));
     this.master = lbc.myRoomMasterActorNr();
     const rejoin = this.rejoining;
     this.rejoining = false;

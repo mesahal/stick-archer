@@ -36,6 +36,8 @@ export interface CreateRoomOptions {
 export interface Lbc {
   state(): number;
   setUserId(id: string): void;
+  /** After login: the id Photon's auth (photonAuth) assigned — the Firebase uid. */
+  getUserId(): string;
   setCustomAuthentication(params: string, type: number): void;
   connectToRegionMaster(region: string): boolean;
   joinRandomOrCreateRoom(

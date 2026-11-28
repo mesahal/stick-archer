@@ -47,6 +47,9 @@ class FakeLbc implements Lbc {
   setUserId(id: string) {
     this.log('setUserId', id);
   }
+  getUserId() {
+    return 'uid-from-auth';
+  }
   setCustomAuthentication(params: string, type: number) {
     this.log('auth', params, type);
   }
@@ -275,6 +278,7 @@ describe('PhotonClient', () => {
     expect(await j).toEqual({ created: false });
     expect(client.isMaster()).toBe(false);
     expect(client.actors().find((a) => a.actorId === 1)?.userId).toBe('uid-host');
+    expect(client.actors().find((a) => a.actorId === 2)?.userId).toBe('uid-from-auth');
   });
 
   it('messages go to the other player on event code 1; room props and master changes surface', async () => {
