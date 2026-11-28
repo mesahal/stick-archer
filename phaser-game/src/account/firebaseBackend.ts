@@ -13,12 +13,13 @@ import {
   signInAnonymously,
   signInWithCredential,
   signOut,
+  type User,
 } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
 import type { Invite, SocialDoc } from '../economy/social';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import type { EcoRequest, EcoResponse } from '../economy/protocol';
-import type { AccountBackend, LinkResult, Presence } from './backend';
+import type { AccountBackend, AccountUser, LinkResult, Presence } from './backend';
 import type { CloudProfile } from './merge';
 import { isNative } from '../native/platform';
 import { nativeGoogleCredential, nativeGoogleSignOut } from './nativeGoogle';
@@ -52,11 +53,14 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
     connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   }
+  let userFn: ((u: AccountUser | null) => void) | null = null;
+  const toUser = (u: User | null): AccountUser | null => (u ? { uid: u.uid, isAnonymous: u.isAnonymous, email: u.email } : null);
   const ecoFn = httpsCallable<EcoRequest, EcoResponse>(functions, 'eco', { timeout: 8_000 });
 
   return {
     onUser(fn) {
-      onAuthStateChanged(auth, (u) => fn(u ? { uid: u.uid, isAnonymous: u.isAnonymous, email: u.email } : null));
+      userFn = fn;
+      onAuthStateChanged(auth, (u) => fn(toUser(u)));
     },
 
     async ensureSignedIn() {
@@ -78,9 +82,12 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
           await linkWithPopup(user, google);
         }
         await user.reload();
+        // Linking keeps the same user, so onAuthStateChanged stays silent: report the change.
+        userFn?.(toUser(auth.currentUser));
         return { kind: 'linked' };
       } catch (e) {
         const err = e as { code?: string; message?: string };
+        console.warn('[account] Google link failed:', err.code ?? '', err.message ?? String(e));
         if (err.code === 'auth/credential-already-in-use' || err.code === 'auth/email-already-in-use') {
           const cred = GoogleAuthProvider.credentialFromError(e as never) ?? picked;
           if (cred) return { kind: 'conflict', pending: cred };
