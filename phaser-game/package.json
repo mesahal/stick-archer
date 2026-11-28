@@ -17,10 +17,11 @@
     "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^8.6.0",
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
-    "firebase": "^11.0.2",
+    "firebase": "^12.19.0",
     "phaser": "3.90.0",
     "photon-realtime": "^4.4.0"
   },

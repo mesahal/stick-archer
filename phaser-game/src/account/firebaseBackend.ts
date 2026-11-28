@@ -5,8 +5,10 @@ import {
   deleteUser,
   getAuth,
   GoogleAuthProvider,
+  linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   reauthenticateWithPopup,
   signInAnonymously,
   signInWithCredential,
@@ -18,6 +20,8 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import type { EcoRequest, EcoResponse } from '../economy/protocol';
 import type { AccountBackend, LinkResult, Presence } from './backend';
 import type { CloudProfile } from './merge';
+import { isNative } from '../native/platform';
+import { nativeGoogleCredential, nativeGoogleSignOut } from './nativeGoogle';
 
 export interface FirebaseWebConfig {
   apiKey: string;
@@ -63,14 +67,22 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
     async linkGoogle(): Promise<LinkResult> {
       const user = auth.currentUser;
       if (!user) return { kind: 'error', message: 'Not signed in' };
+      let picked: AuthCredential | null = null;
       try {
-        await linkWithPopup(user, google);
+        if (isNative()) {
+          // Android app: the native account picker instead of the web popup.
+          picked = await nativeGoogleCredential();
+          if (!picked) return { kind: 'cancelled' };
+          await linkWithCredential(user, picked);
+        } else {
+          await linkWithPopup(user, google);
+        }
         await user.reload();
         return { kind: 'linked' };
       } catch (e) {
         const err = e as { code?: string; message?: string };
         if (err.code === 'auth/credential-already-in-use' || err.code === 'auth/email-already-in-use') {
-          const cred = GoogleAuthProvider.credentialFromError(e as never);
+          const cred = GoogleAuthProvider.credentialFromError(e as never) ?? picked;
           if (cred) return { kind: 'conflict', pending: cred };
         }
         if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return { kind: 'cancelled' };
@@ -84,6 +96,7 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
 
     async signOut() {
       await signOut(auth);
+      if (isNative()) await nativeGoogleSignOut();
     },
 
     async deleteAccount(uid) {
@@ -96,7 +109,13 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
       } catch (e) {
         // Google accounts must have signed in recently to be deleted.
         if ((e as { code?: string }).code === 'auth/requires-recent-login') {
-          await reauthenticateWithPopup(user, google);
+          if (isNative()) {
+            const cred = await nativeGoogleCredential();
+            if (!cred) throw e;
+            await reauthenticateWithCredential(user, cred);
+          } else {
+            await reauthenticateWithPopup(user, google);
+          }
           await deleteUser(user);
         } else throw e;
       }

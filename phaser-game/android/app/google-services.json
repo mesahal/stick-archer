@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "157425847782",
+    "project_id": "stick-archer-ea654",
+    "storage_bucket": "stick-archer-ea654.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:157425847782:android:d658423cd122a976071a27",
+        "android_client_info": {
+          "package_name": "com.mdsahal.stickarcher"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "157425847782-a0pbjbpos542ppulov0d3nh9e9rmhord.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mdsahal.stickarcher",
+            "certificate_hash": "80189a2e79ed2ceaae0846aca0f4a555f0a4f309"
+          }
+        },
+        {
+          "client_id": "157425847782-gajnb0pp4mv3bdmc303gls22e7slkrn3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIJQqkaS9Sf8Ak9UXvjCigMH_viKJeNZc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "157425847782-gajnb0pp4mv3bdmc303gls22e7slkrn3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
