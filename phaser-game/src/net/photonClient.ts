@@ -196,7 +196,14 @@ export class PhotonClient implements NetClient {
 
   private onDropped() {
     if (this.deliberate) return;
-    if (this.pendingConnect) return this.failConnect(new Error('Photon connection failed'));
+    if (this.pendingConnect) {
+      // Photon reports the Error state before onError explains it: give onError the first say.
+      const pending = this.pendingConnect;
+      setTimeout(() => {
+        if (this.pendingConnect === pending) this.failConnect(new Error('Photon connection failed'));
+      }, 0);
+      return;
+    }
     if (this.connection === 'reconnecting') return; // a rejoin attempt failed; update() retries
     if (this.roomId) {
       this.droppedAt = this.now();
@@ -210,8 +217,11 @@ export class PhotonClient implements NetClient {
   private onFailure(code: number, msg: string) {
     const C = this.C!;
     if (this.pendingConnect) {
-      if (code === C.Err.MaxCcuReached || code === C.Err.ServerFull) return this.failConnect(new NetRefused('full'));
-      if (code === C.Err.CustomAuthenticationFailed || code === C.Err.InvalidAuthentication) return this.failConnect(new NetRefused('auth'));
+      // Name-server failures arrive as a client error (e.g. 3101) with the server's code in the text.
+      const codes = [code, ...(msg?.match(/\b\d{5}\b/g) ?? []).map(Number)];
+      const has = (...c: number[]) => codes.some((x) => c.includes(x));
+      if (has(C.Err.MaxCcuReached, C.Err.ServerFull)) return this.failConnect(new NetRefused('full'));
+      if (has(C.Err.CustomAuthenticationFailed, C.Err.InvalidAuthentication)) return this.failConnect(new NetRefused('auth'));
       return this.failConnect(new Error(msg || `Photon error ${code}`));
     }
     if (this.rejoining) return this.lose(); // our seat expired or the room is gone

@@ -188,6 +188,29 @@ describe('PhotonClient', () => {
     }
   });
 
+  it('a name-server login failure (error state first, code inside the message) is NetRefused auth', async () => {
+    const s = setup();
+    const p = s.client.connect('u');
+    await Promise.resolve();
+    await Promise.resolve();
+    s.lbc.setState(C.State.Error);
+    s.lbc.onError(3101, 'NameServer authentication failed: 32755 Authentication type not supported (none configured)');
+    const err = await p.catch((e) => e);
+    expect(err).toBeInstanceOf(NetRefused);
+    expect(err.reason).toBe('auth');
+    expect(s.client.connection).toBe('offline');
+  });
+
+  it('a connection that just fails is a plain error (offline screen)', async () => {
+    const s = setup();
+    const p = s.client.connect('u');
+    await Promise.resolve();
+    await Promise.resolve();
+    s.lbc.setState(C.State.Error);
+    const err = await p.catch((e) => e);
+    expect(err).not.toBeInstanceOf(NetRefused);
+  });
+
   it('public queue: join-random filtered on the queue string, 2 players, player TTL', async () => {
     const { lbc, client, events } = await connected();
     const j = client.joinRandomOrCreate({ version: 'sa-1:t0', ttlMs: 15_000, props: { name: 'Me' } });
