@@ -1,8 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
 import { ArgError, EcoRequest, matchIdsNeeded, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
@@ -10,6 +11,7 @@ import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
 import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
+import { photonAuthResult } from './photonAuth';
 
 initializeApp();
 const db = getFirestore();
@@ -17,6 +19,8 @@ const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 const TICKET_MS = 5 * 60_000;
 /** ECDSA P-256 private JWK for signed loadouts. Emulator: functions/.secret.local (dev key). */
 const LOADOUT_KEY = defineSecret('LOADOUT_PRIVATE_JWK');
+/** Shared with the Photon dashboard (Custom Authentication key `secret`), so only Photon can ask. */
+const PHOTON_SECRET = defineSecret('PHOTON_AUTH_SECRET');
 
 /** The stored doc carries a Firestore `updatedAt`; clients get the plain snapshot. */
 function stripTs(s: EcoSnapshot & { updatedAt?: unknown }): EcoSnapshot {
@@ -139,4 +143,14 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
     if (e instanceof ArgError) throw new HttpsError('invalid-argument', e.message);
     throw e;
   }
+});
+
+/**
+ * Photon Custom Authentication: Photon calls this for every connect with the player's Firebase ID
+ * token; only verified players get in, under their Firebase uid (src/photonAuth.ts).
+ */
+export const photonAuth = onRequest({ region: 'asia-south1', maxInstances: 10, secrets: [PHOTON_SECRET] }, async (req, res) => {
+  const q = { ...(req.query as Record<string, unknown>), ...(req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {}) };
+  const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  res.json(await photonAuthResult({ token: str(q.token), secret: str(q.secret) }, PHOTON_SECRET.value(), (t) => getAuth().verifyIdToken(t)));
 });
