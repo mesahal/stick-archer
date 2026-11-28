@@ -154,6 +154,8 @@ function setup(token: string | null = 'tok') {
   return { lbc, client, events, advance };
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
 async function connected(token?: string) {
   const s = setup(token);
   const p = s.client.connect('uid-me');
@@ -259,6 +261,7 @@ describe('PhotonClient', () => {
     opp.suspend(true);
     lbc.onActorSuspend(opp);
     lbc.onActorLeave(opp, false); // Photon may report both: one event only
+    await tick();
     expect(events.filter((e) => e[0] === 'actorLeft')).toEqual([['actorLeft', 2, true]]);
     expect(client.actors().find((a) => a.actorId === 2)?.active).toBe(false);
 
@@ -267,6 +270,7 @@ describe('PhotonClient', () => {
     expect(events.filter((e) => e[0] === 'actorRejoined')).toEqual([['actorRejoined', 2]]);
 
     lbc.onActorLeave(opp, true);
+    await tick();
     expect(events.filter((e) => e[0] === 'actorLeft').at(-1)).toEqual(['actorLeft', 2, false]);
     expect(client.actors().map((a) => a.actorId)).toEqual([1]);
   });
@@ -301,11 +305,28 @@ describe('PhotonClient', () => {
 
     lbc.masterNr = 2;
     lbc.onActorLeave(lbc.others[0], true);
+    await tick();
     expect(events.filter((e) => e[0] === 'masterChanged')).toEqual([['masterChanged', 2]]);
     expect(client.isMaster()).toBe(true);
 
     client.closeRoom();
     expect(lbc.last('setIsOpen')?.args).toEqual([false]);
+  });
+
+  it('our own drop is not the opponent leaving: Photon clears the room before reporting Disconnected', async () => {
+    const { lbc, client, events } = await connected();
+    void client.joinRandomOrCreate({ version: 'v', ttlMs: 1, props: {} });
+    const opp = actor(1, 'uid-host');
+    lbc.enterRoom('r', 2, false, [opp], 1);
+    // What the SDK does when our socket dies: everyone "leaves" (cleanup), then Disconnected.
+    lbc.onActorLeave(opp, true);
+    lbc.onActorLeave(lbc.me, true);
+    lbc.joined = false;
+    lbc.setState(C.State.Disconnected);
+    await tick();
+    expect(events.filter((e) => e[0] === 'actorLeft')).toEqual([]);
+    expect(client.connection).toBe('reconnecting');
+    expect(client.actors().map((a) => a.actorId).sort()).toEqual([1, 2]);
   });
 
   it('a drop in a room retries rejoin every 2 s and comes back online', async () => {

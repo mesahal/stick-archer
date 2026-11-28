@@ -181,8 +181,11 @@ export class PhotonClient implements NetClient {
     };
     lbc.onJoinRoom = (createdByMe) => this.onJoined(createdByMe);
     lbc.onActorJoin = (a) => this.onActorJoin(a);
-    lbc.onActorSuspend = (a) => this.onActorGone(a, true);
-    lbc.onActorLeave = (a, cleanup) => this.onActorGone(a, !cleanup);
+    // When *our* socket dies the SDK first reports every actor as leaving (it clears the room),
+    // then Disconnected. Hold departures for a tick and keep them only if we're still in the room,
+    // or our own drop would look like the opponent forfeiting.
+    lbc.onActorSuspend = (a) => this.whileInRoom(() => this.onActorGone(a, true));
+    lbc.onActorLeave = (a, cleanup) => this.whileInRoom(() => this.onActorGone(a, !cleanup));
     lbc.onMyRoomPropertiesChange = () => {
       const p = { ...this.lbc!.myRoom().getCustomProperties() };
       Object.assign(this.props, p);
@@ -192,6 +195,13 @@ export class PhotonClient implements NetClient {
     lbc.onEvent = (code, content, from) => {
       if (code === MSG) this.emit('message', from, content as NetMsg);
     };
+  }
+
+  private whileInRoom(fn: () => void) {
+    const lbc = this.lbc;
+    setTimeout(() => {
+      if (lbc === this.lbc && lbc?.isJoinedToRoom() && this.connection === 'online') fn();
+    }, 0);
   }
 
   private onDropped() {
