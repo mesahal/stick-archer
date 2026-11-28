@@ -7,7 +7,7 @@ import { CHESTS, TOURS } from '../economy/data';
 import { formatNumber, profile, recordAbandon, xpToAdvance } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL } from '../ui/theme';
 import { addPanel } from '../ui/paint';
-import { BLEED_X, BLEED_Y, coverBackground, screenEdges } from '../ui/view';
+import { BLEED_X, BLEED_Y, coverBackground, pinToEdge, screenEdges } from '../ui/view';
 import { archerAvatar, Button, makeButton, currencyBar, toast } from '../ui/widgets';
 import type { GameSceneData, MatchResult } from './GameScene';
 
@@ -28,7 +28,9 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     coverBackground(this, this.add.image(GAME_W / 2, GAME_H / 2, r.won ? 'bg_victory' : 'bg_defeat'));
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x000000, 0.25);
     this.cameras.main.fadeIn(350, 10, 14, 28);
-    currencyBar(this, screenEdges(this).right - 40, 66);
+    const wallet = currencyBar(this, screenEdges(this).right - 40, 66);
+    pinToEdge(this, 'right', wallet);
+    pinToEdge(this, 'top', wallet);
     if (r.won) Sfx.victory();
     else Sfx.defeat();
 
@@ -117,10 +119,10 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     if (msg || !rewards) {
       strip.add(this.add.text(0, -2, msg ?? 'No rewards', gameLabel(!msg || msg === 'No rewards' ? 40 : 30, CSS.tertiary)).setOrigin(0.5));
     } else {
-      strip.add(this.add.image(-230, 0, 'coin').setDisplaySize(56, 56));
+      strip.add(this.add.image(-230, 0, 'coin').fitSize(56));
       const coinText = this.add.text(-190, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
       strip.add(coinText);
-      strip.add(this.add.image(90, 0, 'xp').setDisplaySize(60, 60));
+      strip.add(this.add.image(90, 0, 'xp').fitSize(60));
       const xpText = this.add.text(132, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
       strip.add(xpText);
       const counter = { c: 0, x: 0 };

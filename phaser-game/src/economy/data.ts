@@ -93,6 +93,9 @@ export const MATCH_REWARDS = {
   milestoneGems: 10,
 };
 
+/** Coins a rewarded match pays at a coin multiplier (tour × practice). Shown on the tour cards. */
+export const matchCoins = (mult: number, won: boolean) => Math.round((MATCH_REWARDS.coinsPerMatch + (won ? MATCH_REWARDS.coinsPerWin : 0)) * mult);
+
 // ── Chests (ECONOMY.md §8) ───────────────────────────────────────────────────
 export type ChestTier = 'basic' | 'silver' | 'gold' | 'epic';
 export const CHEST_TIERS: ChestTier[] = ['basic', 'silver', 'gold', 'epic'];

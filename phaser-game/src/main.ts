@@ -5,11 +5,13 @@ import { BootScene } from './scenes/BootScene';
 import { FriendsScene } from './scenes/FriendsScene';
 import { GoalsScene } from './scenes/GoalsScene';
 import { ShopScene } from './scenes/ShopScene';
+import { ToursScene } from './scenes/ToursScene';
 import { GameScene } from './scenes/GameScene';
 import { MatchmakingScene } from './scenes/MatchmakingScene';
 import { MenuScene } from './scenes/MenuScene';
 import { ResultScene } from './scenes/ResultScene';
 import { installInvitePopup } from './ui/invite';
+import './ui/fit';
 import { installViewFit } from './ui/view';
 import { installBackButton } from './native/backButton';
 
@@ -23,7 +25,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, FriendsScene, MatchmakingScene, GameScene, ResultScene],
+  scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, FriendsScene, ToursScene, MatchmakingScene, GameScene, ResultScene],
 });
 
 // Phones wider than 16:9: centre the layout and let backgrounds fill the sides (ui/view.ts).

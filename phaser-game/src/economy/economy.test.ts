@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHESTS, MAX_ARCHER_LEVEL, UNLOCK_CARDS, upgradeCards, upgradeCoins } from './data';
+import { ARCHERS, CHESTS, matchCoins, MAX_ARCHER_LEVEL, UNLOCK_CARDS, upgradeCards, upgradeCoins } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile } from './economy';
 import { loadoutNearPower, powerOf, statsFor } from './stats';
 
@@ -236,5 +236,15 @@ describe('friendly duels and friend goals', () => {
       eco.ensureDaily();
       expect(prof.eco.daily.challenges.some((c) => ['friend1', 'gift3'].includes(c.id))).toBe(false);
     }
+  });
+});
+
+describe('matchCoins (shown on the tour cards)', () => {
+  it('pays 10 per match + 25 per win, times the multiplier, rounded', () => {
+    expect(matchCoins(1, true)).toBe(35);
+    expect(matchCoins(1, false)).toBe(10);
+    expect(matchCoins(1.2, true)).toBe(42);
+    expect(matchCoins(1.75, true)).toBe(61);
+    expect(matchCoins(1.45 * 0.5, false)).toBe(7);
   });
 });

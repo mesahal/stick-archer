@@ -22,7 +22,8 @@
 
 Two archers face off on a generated arena. The bow **sways on its own**; the player **holds to
 draw** and **releases to fire** at the current angle and power. Arrows feel **wind and gravity**,
-which change every round. First to **5 kills** wins.
+which change every round and are **not shown** on screen — players read them from the arrows'
+flight. First to **5 kills** wins.
 
 Modes:
 - **Online duel** — matchmaking by tour; if no human is found in **10 s**, a computer opponent
@@ -69,7 +70,10 @@ What stands between today and a store release, roughly in order. Status per item
 | Accounts + cloud save (guest, Google link, conflict choice, sign out, delete account, offline retry) | 🟡 | Built; 12 tests with a fake backend. Cloud save now holds preferences only (the economy is server-owned); "keep this device's progress" moves the guest economy with a one-time ticket. Guest sign-in verified on the emulator and on the live project (2026-11-28). Google link in the **Android app** (native picker, `@capacitor-firebase/authentication`) verified live on the Pixel 9 emulator: guest → picker → linked, panel shows the Google email at once (fixed: linking never refreshed the "guest" state, web too). Web popup link not yet tried live |
 | Analytics, crash reporting, Remote Config | ⬜ | Event list designed in ECONOMY.md §15 |
 | Monetization (gem IAP, rewarded ads) | ⬜ | Designed in ECONOMY.md §11 |
-| Android packaging (Capacitor) | 🟡 | Built 2026-11-28: `com.mdsahal.stickarcher`, debug APK (13 MB) built here and run on the Pixel 9 emulator — HOME in landscape fullscreen, a practice match, back button (closes a popup, pauses / resumes a match, goes HOME, leaves the app from HOME), FRIENDS explains accounts are needed. Icon/splash generated from game art (placeholder until final art). Installed on a real phone 2026-11-28 (Xiaomi 24129RT7CC, 2712×1220): HOME and a practice match fill the whole screen (see the wide-screen row in DECISIONS). **Not** release-signed (needs the owner's upload key), Google sign-in works in the app (emulator, 2026-11-28; store installs need the upload/Play SHA-1s added); online duels go through Photon (app vs browser played on the emulator, 2026-11-28). iOS not started |
+| Android packaging (Capacitor) | 🟡 | Built 2026-11-28: `com.mdsahal.stickarcher`, debug APK (13 MB) built here and run on the Pixel 9 emulator — HOME in landscape fullscreen, a practice match, back button (closes a popup, pauses / resumes a match, goes HOME, leaves the app from HOME), FRIENDS explains accounts are needed. App icon (2026-11-28): a duel in the Duel arena — hero drawing in front, opponent across the ring, arrow in flight — made by `designs/app_icon_v2/make_icon.py` from game art and installed via `npm run android:assets`; checked as round and square launcher shapes, not yet seen on a phone's home screen. Splash is still the portrait badge. Installed on a real phone 2026-11-28 (Xiaomi 24129RT7CC, 2712×1220): HOME and a practice match fill the whole screen (see the wide-screen row in DECISIONS). **Not** release-signed (needs the owner's upload key), Google sign-in works in the app (emulator, 2026-11-28; store installs need the upload/Play SHA-1s added); online duels go through Photon (app vs browser played on the emulator, 2026-11-28). iOS not started |
+| HOME + tour picker, Cricket League-style (square profile tile then settings; archer large on the arena floor behind PLAY, Practice under the profile tile, no captions; chest slots in a column under FREE COINS; PLAY → swipeable tour cards; blue square back button; ARCHERS tab and the in-match FIRE button (no caption) use a painted bow-with-nocked-arrow image (`bowArrowTexture`, drawn in code around the arena's arrow art); no wind or gravity readout in the match HUD) | 🟡 | Built 2026-11-28 and checked in the browser at 20:9: header tile with portrait + level star, PLAY → tour cards (swipe and tap-to-centre snap, locked card says the level it opens at), Forest PLAY → Matchmaking, Practice → Normal started a cpu match; the photo swap was checked with a stand-in image. Not yet seen: a real Google photo (needs a Google sign-in), and the cards on a phone |
+| Settings page, Profile popup, Free coins popup (Cricket League-style) | 🟡 | Built 2026-11-28, checked in the browser at 20:9: Settings is a full-screen page of rows (Account: Google sign-in / sign-out, cloud-save status; Controls; Sound with Mute all greying the volume rows; Info: tap-to-copy player ID, version, name; Reset progress; Delete account) closed by the back button; Profile (tap the photo tile) shows photo, name, level + XP, "Playing for" country with Change (A–Z + paged picker of all 249 countries; first guess from the browser language; picking Bangladesh saved `BD`; synced to the cloud save — rules deployed 2026-11-28, emulator test for the rule, and a live guest save came back with `country: IN`), 4 archer cards and 6 recorded stats; Free coins has "Collect now" for everything ready plus a row per timed reward with a countdown, and paid +700 coins +5 gems on a fresh save. No policy / terms / support rows yet (no URLs exist). Not checked on a phone |
+| Screen shapes (phone / tablet / desktop browser) | 🟡 | 2026-11-28, browser only: landscape 4:3 tablet, 20:9 and 21.6:9 phone shapes fill the screen; wider than 2.6:1 gets thin side bars, near-square windows thin top/bottom bars; any upright screen shows "turn sideways". Header, wallet, tab bar and match HUD hug all four screen edges and follow a resize mid-screen (checked 20:9 → 4:3 during a practice match; at 1.56:1 the tab bar sits on the bottom edge and the header on the top, on HOME and in a match). Rotation fix (`ResizeObserver`) confirmed to refit on its own in the browser, but not yet on a real phone or tablet being turned |
 | Tested on a real phone | 🟡 | 2026-11-28, Xiaomi 24129RT7CC: debug APK installs and runs; HOME and a practice match checked from device screenshots. Touch wasn't driven from the computer (Xiaomi blocks `adb` taps), so tapping, aiming and online play on the phone still need a hand check |
 | Automated tests | 🟡 | `npm test` (Vitest, 146 tests): paint helpers, arena, ballistics, AI, economy engine (rewards, caps, chests, unlocks, upgrades, deals, challenges, achievements), server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites, networking (local hub + Photon client), match referee, cloud-save merge, account flow. `npm --prefix functions run test:emulator`: 18 tests (the `eco` function and rules on the Firebase emulator, `photonAuth` logic; `test:unit` runs the latter alone). No UI tests, no CI |
 
@@ -78,7 +82,7 @@ What stands between today and a store release, roughly in order. Status per item
 ## 4. Game Rules
 
 ### Match flow
-1. HOME → **PLAY ONLINE** (matchmaking in the selected tour) or a **Practice** difficulty.
+1. HOME → **PLAY** → pick a tour → matchmaking there, or HOME → **Practice** → a difficulty.
 2. The arena is generated from a seed (online: the host's seed, so both sides match).
 3. Each kill scores a point for the shooter; after **2 s** both archers respawn and a new round
    rolls fresh wind and gravity.
@@ -111,6 +115,8 @@ speed      = lerp(6, 18, power) m/s
 arrow      gravity × 1.2, lifetime 4 s
 round env  gravity = 9.81 × random(0.5, 1.5); wind = random(−8, +8) × 0.12 m/s²
 power      = round(1000 × hp/100 × damage × 1.5/drawTime)
+archer     2.4 units tall (geometry.ts FIGURE_UNITS; 2.0 before 2026-11-28); hit zones and bow
+           point scale with it (K = 2.4/1.8): head r 0.25K at 1.6K, body 0.5K×0.8K, legs 0.45K×0.66K
 ```
 
 **AI** (`src/game/ai.ts`): simulates the real arrow for each launch angle under this round's

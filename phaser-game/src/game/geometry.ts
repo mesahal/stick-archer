@@ -5,10 +5,12 @@ import type { HitZones } from './ballistics';
  * Character geometry in world units, relative to the feet (facing right). Pure data so the
  * physics/AI tests can use it without Phaser.
  *
- * The figure is drawn 2.0 units tall; Unity's hit zones (head r=0.25, body 0.4×0.6) were authored
- * for ~1.8, so they scale by K.
+ * The figure is drawn 2.4 units tall (2.0 until 2026-11-28 — owner asked for bigger archers; the
+ * hit zones and bow point grow with it, so hits stay where the art is). Unity's hit zones (head
+ * r=0.25, body 0.4×0.6) were authored for ~1.8, so they scale by K. Changing this changes the
+ * online referee too: bump PROTOCOL_VERSION (src/net/protocol.ts) with it.
  */
-export const FIGURE_UNITS = 2.0;
+export const FIGURE_UNITS = 2.4;
 export const K = FIGURE_UNITS / 1.8;
 
 /** Bow grip in the charge pose. */

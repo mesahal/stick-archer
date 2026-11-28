@@ -7,6 +7,7 @@ import { ACHIEVEMENTS } from '../economy/data';
 import type { ChallengeState } from '../economy/economy';
 import { profile } from '../state/save';
 import { buildShell, untilUtcMidnight } from '../ui/shell';
+import { pinToEdge } from '../ui/view';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
 import { makeButton, progressPill, restartWithToast, tabStrip, toast } from '../ui/widgets';
@@ -21,7 +22,8 @@ export class GoalsScene extends Phaser.Scene {
     economy.ensureDaily();
     buildShell(this, 'Goals');
     const tab = data?.tab ?? 0;
-    this.add.text(GAME_W / 2, 92, 'GOALS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5);
+    // Header-row title: moves up with the header on screens narrower than 16:9.
+    pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'GOALS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
     tabStrip(this, 150, 200, ['CHALLENGES', 'ACHIEVEMENTS'], tab, (i) => this.scene.restart({ tab: i }));
     if (tab === 0) {
       this.add.text(GAME_W - 150, 202, `New in ${untilUtcMidnight()}`, bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
@@ -46,7 +48,7 @@ export class GoalsScene extends Phaser.Scene {
       const done = v >= a.target;
       const claimed = profile.eco.claimedAchievements.includes(a.id);
       addPanel(this, x, y, w, h, claimed ? INSET : { ...PANEL, radius: 20, border: done ? 4 : 3, borderColor: done ? '#5bd980' : 'rgba(255,255,255,0.6)' });
-      this.add.image(x - w / 2 + 46, y, a.gems ? 'gem' : 'star').setDisplaySize(52, 52).setAlpha(claimed ? 0.5 : 1);
+      this.add.image(x - w / 2 + 46, y, a.gems ? 'gem' : 'star').fitSize(52).setAlpha(claimed ? 0.5 : 1);
       this.add.text(x - w / 2 + 84, y - 20, a.text, plainLabel(22, claimed ? CSS.tertiary : CSS.white)).setOrigin(0, 0.5);
       const reward = a.gems ? `${a.gems} gems` : `${a.cards} cards`;
       this.add.text(x - w / 2 + 84, y + 18, claimed ? 'Claimed' : `${Math.min(v, a.target)} / ${a.target}  ·  ${reward}`, bodyText(18, CSS.secondary, 800)).setOrigin(0, 0.5);
@@ -67,7 +69,7 @@ export class GoalsScene extends Phaser.Scene {
     const h = 140;
     const done = c.progress >= def.target;
     addPanel(this, x + w / 2, y + h / 2, w, h, c.claimed ? INSET : { ...PANEL, borderColor: done ? '#5bd980' : 'rgba(255,255,255,0.6)' });
-    this.add.image(x + 70, y + h / 2, def.gems ? 'gem' : def.cards ? 'star' : 'coin').setDisplaySize(84, 84).setAlpha(c.claimed ? 0.5 : 1);
+    this.add.image(x + 70, y + h / 2, def.gems ? 'gem' : def.cards ? 'star' : 'coin').fitSize(84).setAlpha(c.claimed ? 0.5 : 1);
     x += 120;
     this.add.text(x + 28, y + 38, def.text, gameLabel(30, c.claimed ? CSS.tertiary : CSS.white)).setOrigin(0, 0.5);
     const reward = [def.coins ? `${def.coins} coins` : '', def.gems ? `${def.gems} gems` : '', def.cards ? `${def.cards} cards` : ''].filter(Boolean).join(' + ');

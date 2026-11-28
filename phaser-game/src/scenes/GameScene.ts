@@ -16,8 +16,9 @@ import { DRAW_WINDOW_MS, MatchEndReason, Seat } from '../net/protocol';
 import type { ConnectionState, NetClient } from '../net/types';
 import { markActiveMatch, settings } from '../state/save';
 import { confirm } from '../ui/modals';
-import { bodyText, COLORS, CSS, gameLabel, hpColor, plainLabel } from '../ui/theme';
-import { coverBackground, screenEdges } from '../ui/view';
+import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
+import { coverBackground, pinToEdge, screenEdges } from '../ui/view';
+import { bowArrowTexture } from '../ui/paint';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
 import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
 
@@ -129,8 +130,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private hpBars: { fill: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; shown: number; barX: number; right: boolean }[] = [];
   private chargeAt = { x: 0, y: 0 };
   private scoreText!: Phaser.GameObjects.Text;
-  private windIcon!: Phaser.GameObjects.Image;
-  private windText!: Phaser.GameObjects.Text;
   private chargeFill!: Phaser.GameObjects.Graphics;
   private chargeLabel!: Phaser.GameObjects.Text;
   private preview!: Phaser.GameObjects.Graphics;
@@ -293,7 +292,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.updateHp(i as Seat, true);
     });
     this.ai?.reset();
-    this.updateWind();
     this.roundLive = false;
     this.roundPending = true;
     this.roundStartAt = info.startAt;
@@ -723,9 +721,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
   // ── HUD ───────────────────────────────────────────────────────────────────
   private buildHud() {
     const depth = 50;
-    // Edge HUD hugs the real screen edges on wide phones (ui/view.ts).
+    // Edge HUD hugs the real screen edges on wide phones and follows them on resize (ui/view.ts).
     const edge = screenEdges(this);
-    makeIconButton(this, edge.left + 70, 66, 'pause', 80, () => this.openPause()).setDepth(depth);
+    const pause = makeIconButton(this, edge.left + 70, 66, 'pause', 80, () => this.openPause()).setDepth(depth);
+    pinToEdge(this, 'left', pause);
+    pinToEdge(this, 'top', pause);
 
     // Left card = me, right card = opponent, whatever the seats.
     const card = (seat: Seat, right: boolean) => {
@@ -736,16 +736,19 @@ export class GameScene extends Phaser.Scene implements MatchView {
       g.lineStyle(3, right ? COLORS.gem : COLORS.gold, 0.6).strokeRoundedRect(x0, 26, 440, 84, 42);
       const archer = this.archers[seat];
       const avX = right ? x0 + 440 - 46 : x0 + 46;
-      this.add.circle(avX, 68, 36, right ? COLORS.gem : COLORS.gold).setDepth(depth);
-      archerAvatar(this, avX, 68, archer.character, 64).setDepth(depth);
+      const disc = this.add.circle(avX, 68, 36, right ? COLORS.gem : COLORS.gold).setDepth(depth);
+      const avatar = archerAvatar(this, avX, 68, archer.character, 64).setDepth(depth);
       const name = right ? this.opponentLabel() : 'YOU';
       const nameX = right ? x0 + 440 - 96 : x0 + 96;
-      this.add.text(nameX, 50, name, gameLabel(26)).setOrigin(right ? 1 : 0, 0.5).setDepth(depth);
+      const nameText = this.add.text(nameX, 50, name, gameLabel(26)).setOrigin(right ? 1 : 0, 0.5).setDepth(depth);
       const barX = right ? x0 + 34 : x0 + 96;
       const barBg = this.add.graphics().setDepth(depth);
       barBg.fillStyle(0x0f1421, 1).fillRoundedRect(barX, 76, 310, 22, 11);
       const fill = this.add.graphics().setDepth(depth);
       const text = this.add.text(right ? barX + 6 : barX + 310 - 6, 87, '100', bodyText(16, CSS.white, 800)).setOrigin(right ? 0 : 1, 0.5).setDepth(depth + 1);
+      // The fill is redrawn at barX in its own local space, so moving the object moves the bar.
+      pinToEdge(this, right ? 'right' : 'left', g, disc, avatar, nameText, barBg, fill, text);
+      pinToEdge(this, 'top', g, disc, avatar, nameText, barBg, fill, text);
       this.hpBars[seat] = { fill, text, shown: this.archers[seat].maxHp, barX, right };
     };
     card(this.mySeat, false);
@@ -756,10 +759,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
     g.fillStyle(COLORS.ink, 0.9).fillRoundedRect(GAME_W / 2 - 130, 22, 260, 92, 46);
     g.lineStyle(3, COLORS.gold, 0.7).strokeRoundedRect(GAME_W / 2 - 130, 22, 260, 92, 46);
     this.scoreText = this.add.text(GAME_W / 2, 64, '0  :  0', gameLabel(58)).setOrigin(0.5).setDepth(depth);
-    this.add.text(GAME_W / 2, 132, `FIRST TO ${MATCH.scoreToWin}`, bodyText(18, CSS.tertiary, 800)).setOrigin(0.5).setDepth(depth);
+    const firstTo = this.add.text(GAME_W / 2, 132, `FIRST TO ${MATCH.scoreToWin}`, bodyText(18, CSS.tertiary, 800)).setOrigin(0.5).setDepth(depth);
 
-    this.windIcon = this.add.image(GAME_W / 2 - 60, 172, 'wind_arrow').setDepth(depth).setDisplaySize(52, 36);
-    this.windText = this.add.text(GAME_W / 2 - 24, 172, '', plainLabel(26)).setOrigin(0, 0.5).setDepth(depth);
+    // No wind or gravity readout: players read the wind from the arrows' flight (owner request).
+    pinToEdge(this, 'top', g, this.scoreText, firstTo);
 
     const mx = edge.right - 80 - 380;
     const my = GAME_H - 86;
@@ -770,13 +773,16 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.chargeFill = this.add.graphics().setDepth(depth);
     this.chargeAt = { x: mx, y: my };
     this.chargeLabel = this.add.text(mx + 190, my - 1, 'HOLD TO DRAW', gameLabel(26)).setOrigin(0.5).setDepth(depth + 1);
+    // chargeFill is redrawn at chargeAt in its own local space, so moving the object is enough.
+    pinToEdge(this, 'right', m, this.chargeFill, this.chargeLabel);
+    pinToEdge(this, 'bottom', m, this.chargeFill, this.chargeLabel);
 
     this.fireBtn = this.add.container(edge.left + 150, GAME_H - 150).setDepth(depth);
     const ring = this.add.circle(0, 6, 92, 0x000000, 0.35);
     const disc = this.add.circle(0, 0, 92, COLORS.ink, 0.85).setStrokeStyle(5, COLORS.gold, 0.8);
-    const icon = this.add.image(0, -10, 'bow').setDisplaySize(84, 84);
-    const lbl = this.add.text(0, 50, 'FIRE', gameLabel(26)).setOrigin(0.5);
-    this.fireBtn.add([ring, disc, icon, lbl]);
+    // Painted bow with a nocked arrow, no caption.
+    const icon = this.add.image(0, 0, bowArrowTexture(this)).setDisplaySize(150, 150);
+    this.fireBtn.add([ring, disc, icon]);
     disc.setInteractive();
     disc.on('pointerdown', () => {
       this.fireBtn.setScale(0.92);
@@ -784,6 +790,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     });
     disc.on('pointerup', () => this.fireBtn.setScale(1));
     disc.on('pointerout', () => this.fireBtn.setScale(1));
+    pinToEdge(this, 'left', this.fireBtn);
+    pinToEdge(this, 'bottom', this.fireBtn);
 
     // Connection banner (opponent reconnecting / we are reconnecting).
     this.statusBg = this.add.rectangle(GAME_W / 2, GAME_H * 0.62, 880, 96, COLORS.ink, 0.9).setDepth(70).setStrokeStyle(3, COLORS.gold, 0.6).setVisible(false);
@@ -798,16 +806,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private updateScore(pop = false) {
     this.scoreText.setText(`${this.scores[this.mySeat]}  :  ${this.scores[this.oppSeat]}`);
     if (pop) this.tweens.add({ targets: this.scoreText, scale: 1.35, duration: 120, yoyo: true });
-  }
-
-  private updateWind() {
-    const w = this.layout.wind;
-    const strength = Math.abs(w);
-    this.windIcon.setFlipX(w * viewSign() < 0);
-    this.windIcon.setAlpha(strength < 0.5 ? 0.35 : 1);
-    this.windText.setText(strength < 0.5 ? 'CALM' : `WIND ${strength.toFixed(1)}`);
-    const grav = this.layout.gravityMultiplier;
-    if (grav < 0.75 || grav > 1.25) this.windText.setText(`${this.windText.text}  ·  ${grav < 1 ? 'LOW' : 'HIGH'} GRAVITY`);
   }
 
   private updateHp(seat: Seat, instant = false) {

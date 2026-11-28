@@ -1,5 +1,6 @@
 import { CharacterId, Difficulty, ECONOMY } from '../config';
 import { defaultEco, EcoState, MatchEvent, migrateEco } from '../economy/economy';
+import { guessCountry } from './country';
 import { STARTING } from '../economy/snapshot';
 
 /**
@@ -28,6 +29,8 @@ export interface Profile {
   /** Stable player id until Firebase sign-in provides one. */
   localUid: string;
   displayName: string;
+  /** ISO country code for "Playing for" on the Profile popup ('' = not set). Device-only for now. */
+  country: string;
   /** Roster, chests, deals, challenges, achievements (src/economy). */
   eco: EcoState;
   /** Offline match reports waiting for the server (max 20). */
@@ -75,6 +78,7 @@ const DEFAULT_PROFILE: Profile = {
   rewardedMatchIds: [],
   localUid: '',
   displayName: '',
+  country: '',
   eco: defaultEco(),
   pendingMatches: [],
   recentOpponents: [],
@@ -109,6 +113,8 @@ profile.eco = migrateEco(profile.eco, profile.character === 'soldier');
 // Saves from before totalXp existed: rebuild it from level + xp.
 if (!profile.totalXp && (profile.level > 1 || profile.xp > 0)) profile.totalXp = totalXpFor(profile.level, profile.xp);
 export const settings: Settings = load(SETTINGS_KEY, DEFAULT_SETTINGS);
+// First guess at the player's country from the browser language ("en-BD"); they can change it.
+if (!profile.country && typeof navigator !== 'undefined') profile.country = guessCountry(navigator.languages ?? [navigator.language]);
 
 export function onProfileChanged(fn: Listener): () => void {
   listeners.add(fn);

@@ -5,24 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0a0e1c" />
     <title>Stick Archer</title>
-    <link rel="icon" href="./assets/icons/bow.png" />
+    <link rel="icon" href="./assets/icons/app_icon.png" />
+    <link rel="apple-touch-icon" href="./assets/icons/app_icon.png" />
     <style>
+      @font-face { font-family: 'Fredoka'; font-weight: 300 700; src: url('./assets/fonts/Fredoka-Variable.ttf') format('truetype'); font-display: block; }
       @font-face { font-family: 'Lilita One'; src: url('./assets/fonts/LilitaOne-Regular.ttf') format('truetype'); font-display: block; }
       @font-face { font-family: 'Inter'; font-weight: 700; src: url('./assets/fonts/Inter-Bold.ttf') format('truetype'); font-display: block; }
       @font-face { font-family: 'Inter'; font-weight: 800; src: url('./assets/fonts/Inter-ExtraBold.ttf') format('truetype'); font-display: block; }
       @font-face { font-family: 'Inter'; font-weight: 900; src: url('./assets/fonts/Inter-Black.ttf') format('truetype'); font-display: block; }
       html, body { margin: 0; height: 100%; background: #0a0e1c; overflow: hidden; touch-action: none; }
-      #game { width: 100vw; height: 100vh; height: 100dvh; }
+      /* The game box fills the screen but never gets wider than 2.6:1 or taller than 4:3 — the
+         extra room ui/view.ts paints around the 1920×1080 layout (BLEED_X/BLEED_Y) covers exactly
+         that range. Past it the body colour shows as thin bars instead of an unpainted gap. */
+      #game { position: fixed; inset: 0; margin: auto;
+        width: min(100vw, 260vh); height: min(100vh, 75vw);
+        width: min(100vw, 260dvh); height: min(100dvh, 75vw); }
       canvas { display: block; }
       #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #0a0e1c; color: #ffd933;
-        font: 28px 'Lilita One', sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; }
-      /* The game is landscape-only; on a phone held upright, ask to rotate instead of letterboxing. */
-      @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+        font: 700 28px 'Fredoka', sans-serif; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+      /* The game is landscape-only; on any upright screen (phone, tablet or a tall browser window)
+         ask to rotate instead of letterboxing. */
+      @media (orientation: portrait) { #rotate { display: flex; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
-    <div id="rotate">Rotate your phone to landscape to play</div>
+    <div id="rotate">Turn your device sideways (or widen the window) to play</div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

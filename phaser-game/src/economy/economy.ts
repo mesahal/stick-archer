@@ -26,6 +26,7 @@ import {
   RARITIES,
   SKIP_MINUTES_PER_GEM,
   TOURS,
+  matchCoins,
   UNLOCK_CARDS,
   upgradeCards,
   upgradeCoins,
@@ -321,7 +322,7 @@ export class Economy {
 
     const mult = this.tour.mult * (practice ? MATCH_REWARDS.practiceMult : 1);
     // Friendly duels pay XP only, and nothing past the daily cap (stops friends farming level-ups).
-    const coins = capped || friendly ? 0 : Math.round((MATCH_REWARDS.coinsPerMatch + (ev.won ? MATCH_REWARDS.coinsPerWin : 0)) * mult);
+    const coins = capped || friendly ? 0 : matchCoins(mult, ev.won);
     const xp = friendly && capped ? 0 : Math.round((MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0)) * (practice ? MATCH_REWARDS.practiceMult : 1));
     p.coins += coins;
     const toursBefore = this.unlockedTours();

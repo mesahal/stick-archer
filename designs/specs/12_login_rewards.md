@@ -1,3 +1,5 @@
+> **Superseded 2026-11-28** — see `Documentation/DECISIONS.md` ("Settings is a full-screen page").
+
 # 12 — Login Rewards (build spec)
 
 Blueprint: [`designs/12_login_rewards.svg`](../12_login_rewards.svg).  

@@ -46,8 +46,10 @@ service cloud.firestore {
     }
 
     function validPrefs(d) {
-      return d.keys().hasOnly(['difficulty', 'displayName', 'prefsAt', 'updatedAt'])
+      return d.keys().hasOnly(['difficulty', 'displayName', 'country', 'prefsAt', 'updatedAt'])
         && d.difficulty in ['easy', 'normal', 'hard']
+        // "Playing for": optional, '' or a two-letter ISO code (added 2026-11-28).
+        && (!('country' in d) || (d.country is string && d.country.matches('^([A-Z]{2})?$')))
         && d.displayName is string && d.displayName.size() <= 24
         && d.prefsAt is number
         && d.updatedAt == request.time;

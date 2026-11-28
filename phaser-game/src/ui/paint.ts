@@ -62,6 +62,49 @@ export function addPanel(scene: Phaser.Scene, x: number, y: number, w: number, h
   return scene.add.image(x, y, key).setOrigin(0.5, H / 2 / (H + pad));
 }
 
+/** Colours of a drawn button: lighter top half, body, darker bottom lip, outline. */
+export interface ButtonColors {
+  top: string;
+  body: string;
+  lip: string;
+  line: string;
+}
+
+/**
+ * Cricket League-style button plate: a rounded rectangle (small corners, not a pill), flat colour
+ * with a lighter top half, a darker "lip" along the bottom that reads as thickness, a thin dark
+ * outline and a faint highlight under the top edge. The lip is part of `h`.
+ */
+export function buttonTexture(scene: Phaser.Scene, w: number, h: number, c: ButtonColors) {
+  const W = Math.round(w);
+  const H = Math.round(h);
+  const key = `btnv_${W}x${H}_${c.body}`;
+  return canvasTexture(scene, key, W, H, (ctx) => {
+    const r = Math.min(H * 0.22, 22);
+    const lip = Math.max(4, Math.round(H * 0.1));
+    const o = 3;
+    // outline + lip (the whole shape in the dark colours)
+    ctx.fillStyle = c.line;
+    rr(ctx, 0, 0, W, H, r);
+    ctx.fill();
+    ctx.fillStyle = c.lip;
+    rr(ctx, o, o, W - 2 * o, H - 2 * o, r - o);
+    ctx.fill();
+    // body sits on the lip
+    const bodyH = H - 2 * o - lip;
+    ctx.save();
+    rr(ctx, o, o, W - 2 * o, bodyH, r - o);
+    ctx.clip();
+    ctx.fillStyle = c.body;
+    ctx.fillRect(o, o, W - 2 * o, bodyH);
+    ctx.fillStyle = c.top;
+    ctx.fillRect(o, o, W - 2 * o, bodyH * 0.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(o, o + 2, W - 2 * o, 3);
+    ctx.restore();
+  });
+}
+
 /** Corner ribbon ("+60%", "NEW"). */
 export function addRibbon(scene: Phaser.Scene, x: number, y: number, text: string, color = '#ff8a1a') {
   const c = scene.add.container(x, y);
@@ -169,5 +212,170 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
     ctx.fillStyle = 'rgba(14,26,61,0.88)';
     ctx.fillRect(0, H - CARD_STRIP, W, CARD_STRIP);
     ctx.restore();
+  });
+}
+
+/**
+ * Square profile tile (rounded, white border): the player's photo when given, else their archer's
+ * portrait. Cached per archer / per photo URL.
+ */
+export function profileTileTexture(scene: Phaser.Scene, size: number, id: ArcherId, photo: { url: string; img: HTMLImageElement } | null) {
+  const S = Math.round(size);
+  const key = photo ? `ptile_photo_${S}_${photo.url}` : `ptile_${id}_${S}`;
+  return canvasTexture(scene, key, S, S + SHADOW, (ctx) => {
+    const r = Math.round(S * 0.2);
+    const b = 4;
+    paintPanel(ctx, S, S, { top: '#2b5fd9', bottom: '#173a8f', radius: r, border: b, borderColor: '#ffffff' });
+    ctx.save();
+    rr(ctx, b, b, S - 2 * b, S - 2 * b, r - b);
+    ctx.clip();
+    const inner = S - 2 * b;
+    if (photo) {
+      // Cover-crop the photo into the square.
+      const { width: w, height: h } = photo.img;
+      const k = Math.max(inner / w, inner / h);
+      ctx.drawImage(photo.img, b + (inner - w * k) / 2, b + (inner - h * k) / 2, w * k, h * k);
+    } else {
+      const src = portraitSource(scene, id);
+      // Painted portraits are square busts with their own background: they fill the tile.
+      drawTinted(ctx, src, b, b, inner);
+    }
+    ctx.restore();
+  });
+}
+
+const photoLoads = new Map<string, Promise<HTMLImageElement | null>>();
+
+/**
+ * Loads a remote profile photo once per URL. Needs CORS (Google's photo host sends it); without
+ * it the load fails and this resolves null, so callers keep the archer portrait.
+ */
+export function loadPhoto(url: string): Promise<HTMLImageElement | null> {
+  let p = photoLoads.get(url);
+  if (!p) {
+    p = new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      // Google serves 96 px by default; ask for a sharper square.
+      img.src = url.replace(/=s\d+-c$/, '=s192-c');
+    });
+    photoLoads.set(url, p);
+  }
+  return p;
+}
+
+/** Arena picture for a tour card: cover-cropped into a rounded rectangle; greyed when locked. */
+export function tourArtTexture(scene: Phaser.Scene, bg: string, w: number, h: number, locked: boolean) {
+  const W = Math.round(w);
+  const H = Math.round(h);
+  return canvasTexture(scene, `tourart_${bg}_${W}x${H}_${locked ? 'L' : 'O'}`, W, H, (ctx) => {
+    const img = scene.textures.get(bg).getSourceImage() as HTMLImageElement;
+    rr(ctx, 0, 0, W, H, 18);
+    ctx.clip();
+    const k = Math.max(W / img.width, H / img.height);
+    if (locked) ctx.filter = 'grayscale(1) brightness(0.5)';
+    ctx.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
+    ctx.filter = 'none';
+    // Darken the bottom so the name banner over it reads.
+    const g = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  });
+}
+
+/**
+ * Bow with a nocked arrow, in the game's painted style: a dark-wood recurve bow with gold tips and
+ * a leather grip, the string drawn back, and the arena's own painted arrow (`arrow`) on it, drawn
+ * level, pointing straight right. Used for the FIRE button and the ARCHERS tab. 256×256, cached.
+ */
+export function bowArrowTexture(scene: Phaser.Scene) {
+  const S = 256;
+  return canvasTexture(scene, 'bow_arrow_art', S, S, (out) => {
+    // Paint the art off-screen, then stamp a white silhouette round it (a sticker outline, so dark
+    // wood still reads on the navy tab bar and the dark FIRE disc), then the art on top.
+    const off = document.createElement('canvas');
+    off.width = S;
+    off.height = S;
+    const ctx = off.getContext('2d')!;
+    ctx.translate(S / 2, S / 2);
+    ctx.scale(0.92, 0.92);
+    // Level, arrow pointing straight right (owner request); shifted so the whole arrow (x −64…152
+    // below) sits centred in the square.
+    ctx.translate(-44, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Bow limbs: belly faces the arrow tip (+x), tips recurve back.
+    const limb = () => {
+      ctx.beginPath();
+      ctx.moveTo(-6, -112);
+      ctx.bezierCurveTo(14, -104, 46, -70, 40, -20);
+      ctx.quadraticCurveTo(38, 0, 40, 20);
+      ctx.bezierCurveTo(46, 70, 14, 104, -6, 112);
+    };
+    const nockX = -58;
+    // String, drawn back to the nock.
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-6, -112);
+    ctx.lineTo(nockX, 0);
+    ctx.lineTo(-6, 112);
+    ctx.stroke();
+    // Limbs: dark outline, wood body, light edge.
+    limb();
+    ctx.strokeStyle = '#2a170a';
+    ctx.lineWidth = 20;
+    ctx.stroke();
+    limb();
+    ctx.strokeStyle = '#7a4a22';
+    ctx.lineWidth = 13;
+    ctx.stroke();
+    limb();
+    ctx.strokeStyle = '#c08a4a';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    // Gold tips and leather grip.
+    for (const y of [-112, 112]) {
+      ctx.fillStyle = '#2a170a';
+      ctx.beginPath();
+      ctx.arc(-6, y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f0c24a';
+      ctx.beginPath();
+      ctx.arc(-6, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#2a170a';
+    ctx.fillRect(30, -22, 22, 44);
+    ctx.fillStyle = '#5b3418';
+    ctx.fillRect(33, -19, 16, 38);
+    ctx.fillStyle = '#f0c24a';
+    ctx.fillRect(33, -21, 16, 4);
+    ctx.fillRect(33, 17, 16, 4);
+    // The painted arrow, nock on the string, head past the bow.
+    const arrow = scene.textures.get('arrow').getSourceImage() as HTMLImageElement;
+    const len = 216;
+    const h = (arrow.height / arrow.width) * len;
+    ctx.drawImage(arrow, nockX - 6, -h / 2, len, h);
+
+    const sil = document.createElement('canvas');
+    sil.width = S;
+    sil.height = S;
+    const sctx = sil.getContext('2d')!;
+    sctx.drawImage(off, 0, 0);
+    sctx.globalCompositeOperation = 'source-in';
+    sctx.fillStyle = '#ffffff';
+    sctx.fillRect(0, 0, S, S);
+    const R = 5;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      out.drawImage(sil, Math.cos(a) * R, Math.sin(a) * R);
+    }
+    out.drawImage(off, 0, 0);
   });
 }

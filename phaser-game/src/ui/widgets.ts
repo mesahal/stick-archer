@@ -3,9 +3,11 @@ import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { formatNumber, onProfileChanged, profile } from '../state/save';
 import { ARCHERS, ArcherId, Rarity, RARITY_STYLE } from '../economy/data';
-import { bodyText, COLORS, CSS, gameLabel, PANEL, RARITY_FRAME, ROYAL, TILE } from './theme';
-import { addFlag, addPanel, addRibbon, archerCardTexture, CARD_STRIP } from './paint';
-import { BLEED_X, BLEED_Y } from './view';
+import { bodyText, COLORS, CSS, gameLabel, PANEL, plainLabel, RARITY_FRAME, ROYAL, TILE } from './theme';
+import { addFlag, addPanel, addRibbon, archerCardTexture, ButtonColors, buttonTexture, CARD_STRIP, loadPhoto, profileTileTexture } from './paint';
+import { account } from '../account/account';
+import { BLEED_X, BLEED_Y, screenEdges } from './view';
+import { buttonCase } from './textCase';
 
 export type ButtonSkin = 'lime' | 'gold' | 'primary' | 'success' | 'danger';
 
@@ -14,9 +16,30 @@ export interface Button extends Phaser.GameObjects.Container {
   setEnabled(on: boolean): void;
 }
 
+/** Button colours per skin (Cricket League-style flat plates), plus the grey "can't use" state. */
+const BUTTON_COLORS: Record<ButtonSkin | 'off', ButtonColors> = {
+  lime: { top: '#8fd94d', body: '#6cc02f', lip: '#3f8a1c', line: '#25560f' },
+  success: { top: '#62d47f', body: '#36b45a', lip: '#1f7a3a', line: '#124d24' },
+  gold: { top: '#ffd45c', body: '#f5ad1f', lip: '#c2760c', line: '#7a4a06' },
+  primary: { top: '#57a8ff', body: '#2f80e6', lip: '#1b52a8', line: '#0f3270' },
+  danger: { top: '#ff7b6b', body: '#e6432f', lip: '#a82a1b', line: '#6a160c' },
+  off: { top: '#c3c8d1', body: '#a6acb7', lip: '#757c89', line: '#4a505b' },
+};
+
+/** White, rounded label with a soft outline in the button's own dark colour. */
+function buttonLabel(size: number, line: string): Phaser.Types.GameObjects.Text.TextStyle {
+  return {
+    ...gameLabel(size),
+    stroke: line,
+    strokeThickness: Math.max(2, Math.round(size * 0.08)),
+    shadow: { offsetX: 0, offsetY: Math.max(2, Math.round(size * 0.06)), color: line, blur: 0, fill: true, stroke: true },
+  };
+}
+
 /**
- * Painted enamel button. The shell is 3-sliced horizontally (caps kept, middle stretched) and
- * scaled vertically, so the bevel never gets crushed on short buttons.
+ * Cricket League-style button: a drawn plate (paint.buttonTexture) with a white rounded label and
+ * optional icon. `price` makes it two lines — the label on top, an icon + amount underneath
+ * ("Upgrade" / coin 150,000). Disabled buttons turn grey rather than fading.
  */
 export function makeButton(
   scene: Phaser.Scene,
@@ -26,29 +49,59 @@ export function makeButton(
   h: number,
   label: string,
   onClick: () => void,
-  opts: { skin?: ButtonSkin; size?: number; icon?: string } = {},
+  opts: { skin?: ButtonSkin; size?: number; icon?: string; price?: { text: string; icon?: string } } = {},
 ): Button {
   const skin = opts.skin ?? 'lime';
   const c = scene.add.container(x, y) as Button;
-  const srcH = 128;
-  const k = h / srcH;
-  const plate = scene.add.nineslice(0, 0, `btn_${skin}`, undefined, w / k, srcH, 56, 56, 0, 0).setScale(k);
-  const size = opts.size ?? Math.round(h * 0.46);
-  const text = scene.add.text(0, -h * 0.04, label, gameLabel(size)).setOrigin(0.5);
+  const lipH = Math.max(4, Math.round(h * 0.1));
+  // The label centres on the face, i.e. above the lip.
+  const faceY = -lipH / 2;
+  const plate = scene.add.image(0, 0, buttonTexture(scene, w, h, BUTTON_COLORS[skin]));
+  // Sentence-case labels have short lowercase letters, so they run ~20% larger than the old CAPS.
+  const size = Math.min(Math.round((opts.size ?? h * 0.4) * 1.2), Math.round(h * 0.5));
+  const text = scene.add.text(0, faceY, buttonCase(label), buttonLabel(opts.price ? Math.round(size * 0.8) : size, BUTTON_COLORS[skin].line)).setOrigin(0.5);
   c.add([plate, text]);
-  if (opts.icon) {
-    const icon = scene.add.image(0, -h * 0.03, opts.icon).setDisplaySize(h * 0.5, h * 0.5);
+  const extras: Phaser.GameObjects.GameObject[] = [];
+  const layoutRow = (icon: Phaser.GameObjects.Image, t: Phaser.GameObjects.Text, rowY: number, iconSize: number) => {
+    const total = iconSize + 10 + t.width;
+    icon.setPosition(-total / 2 + iconSize / 2, rowY);
+    t.setPosition(icon.x + iconSize / 2 + 10 + t.width / 2, rowY);
+  };
+  if (opts.price) {
+    // Two lines: label on top, icon + amount below.
+    const lineH = (h - lipH) * 0.26;
+    text.setY(faceY - lineH);
+    const amount = scene.add.text(0, faceY + lineH, opts.price.text, buttonLabel(size, BUTTON_COLORS[skin].line)).setOrigin(0.5);
+    c.add(amount);
+    extras.push(amount);
+    if (opts.price.icon) {
+      const iconSize = size * 1.05;
+      const icon = scene.add.image(0, 0, opts.price.icon).fitSize(iconSize);
+      c.add(icon);
+      extras.push(icon);
+      layoutRow(icon, amount, faceY + lineH, iconSize);
+    }
+  } else if (opts.icon) {
+    const iconSize = h * 0.48;
+    const icon = scene.add.image(0, 0, opts.icon).fitSize(iconSize);
     c.add(icon);
-    const total = h * 0.5 + 12 + text.width;
-    icon.x = -total / 2 + h * 0.25;
-    text.x = icon.x + h * 0.25 + 12 + text.width / 2;
+    extras.push(icon);
+    layoutRow(icon, text, faceY, iconSize);
   }
+  // Never spill past the plate: shrink a long label (and its icon) to fit.
+  const content = extras.length && !opts.price ? text.width + h * 0.48 + 10 : text.width;
+  const room = w - 32;
+  if (content > room) [text, ...(opts.price ? [] : extras)].forEach((o) => {
+    const k = room / content;
+    const t = o as Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+    t.setScale(t.scaleX * k, t.scaleY * k).setX(t.x * k);
+  });
   c.setSize(w, h);
   let enabled = true;
   plate.setInteractive({ useHandCursor: true });
   plate.on('pointerdown', () => {
     if (!enabled) return;
-    scene.tweens.add({ targets: c, scale: 0.94, duration: 60 });
+    scene.tweens.add({ targets: c, scale: 0.95, duration: 60 });
   });
   plate.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 80 }));
   plate.on('pointerup', () => {
@@ -57,10 +110,16 @@ export function makeButton(
     Sfx.click();
     onClick();
   });
-  c.setLabel = (t: string) => text.setText(t);
+  c.setLabel = (t: string) => text.setText(buttonCase(t));
   c.setEnabled = (on: boolean) => {
     enabled = on;
-    c.setAlpha(on ? 1 : 0.4);
+    // Grey plate, like Cricket League's not-ready buttons; the label stays readable.
+    const colors = BUTTON_COLORS[on ? skin : 'off'];
+    plate.setTexture(buttonTexture(scene, w, h, colors));
+    [text, ...extras].forEach((o) => {
+      if (o instanceof Phaser.GameObjects.Text) o.setStroke(colors.line, o.style.strokeThickness).setShadowColor(colors.line);
+      else (o as Phaser.GameObjects.Image).setAlpha(on ? 1 : 0.6);
+    });
   };
   return c;
 }
@@ -70,12 +129,41 @@ export function makeIconButton(scene: Phaser.Scene, x: number, y: number, icon: 
   const c = scene.add.container(x, y);
   const shadow = scene.add.circle(0, 4, size / 2, 0x000000, 0.35);
   const disc = scene.add.circle(0, 0, size / 2, COLORS.ink, 0.85).setStrokeStyle(3, 0xffffff, 0.12);
-  const img = scene.add.image(0, 0, icon).setDisplaySize(size * 0.5, size * 0.5);
+  const img = scene.add.image(0, 0, icon).fitSize(size * 0.5);
   c.add([shadow, disc, img]);
   disc.setInteractive({ useHandCursor: true });
   disc.on('pointerdown', () => scene.tweens.add({ targets: c, scale: 0.9, duration: 60 }));
   disc.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 80 }));
   disc.on('pointerup', () => {
+    scene.tweens.add({ targets: c, scale: 1, duration: 90 });
+    Sfx.click();
+    onClick();
+  });
+  return c;
+}
+
+/**
+ * Back button, Cricket League style: a blue rounded-square plate (same plate as the buttons)
+ * with a white left-pointing triangle. Bottom-left on full-screen pages.
+ */
+export function backButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void, size = 104) {
+  const c = scene.add.container(x, y);
+  const h = Math.round(size * 0.94);
+  const plate = scene.add.image(0, 0, buttonTexture(scene, size, h, BUTTON_COLORS.primary));
+  const lip = Math.max(4, Math.round(h * 0.1));
+  const r = size * 0.22;
+  const cy = -lip / 2;
+  const tri = scene.add.graphics();
+  // Soft dark outline under the white triangle, like the plate's own outline.
+  tri.fillStyle(Phaser.Display.Color.HexStringToColor(BUTTON_COLORS.primary.line).color, 0.6);
+  tri.fillTriangle(-r - 4, cy + 3, r + 2, cy - r - 4 + 3, r + 2, cy + r + 4 + 3);
+  tri.fillStyle(0xffffff, 1);
+  tri.fillTriangle(-r, cy, r, cy - r, r, cy + r);
+  c.add([plate, tri]);
+  plate.setInteractive({ useHandCursor: true });
+  plate.on('pointerdown', () => scene.tweens.add({ targets: c, scale: 0.92, duration: 60 }));
+  plate.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 80 }));
+  plate.on('pointerup', () => {
     scene.tweens.add({ targets: c, scale: 1, duration: 90 });
     Sfx.click();
     onClick();
@@ -148,6 +236,49 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
   scene.tweens.add({ targets: content, scale: 1, alpha: 1, duration: 200, ease: 'Back.Out' });
   scene.tweens.add({ targets: dim, alpha: 1, duration: 160 });
   return { root, content, headerY, close };
+}
+
+/**
+ * Full-screen page over the current scene (Settings): royal-blue backdrop to the real screen
+ * edges, gold title at the top, back button bottom-left. Android back / the back button close it.
+ * Content is laid out in the 1920×1080 safe area (`content` is at the world origin).
+ */
+export function makeSheet(scene: Phaser.Scene, title: string, onClosed?: () => void, depth = 100): Modal {
+  const root = scene.add.container(0, 0).setDepth(depth);
+  const bg = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x173a8f, 1).setInteractive();
+  const glow = scene.add.image(GAME_W / 2, -40, 'glow').setDisplaySize(1800, 700).setAlpha(0.25).setTint(0x6fb0ff);
+  const content = scene.add.container(0, 0);
+  const edge = screenEdges(scene);
+  const headerY = edge.top + 80;
+  content.add(scene.add.text(GAME_W / 2, headerY, title, gameLabel(60, CSS.goldTitle)).setOrigin(0.5));
+  content.add(scene.add.rectangle(GAME_W / 2, headerY + 46, 520, 3, 0xffffff, 0.25));
+  root.add([bg, glow, content]);
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    forget(close);
+    scene.tweens.add({ targets: root, alpha: 0, duration: 140, onComplete: () => {
+      root.destroy();
+      onClosed?.();
+    } });
+  };
+  openModals.push(close);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => forget(close));
+  root.add(backButton(scene, edge.left + 80, edge.bottom - 80, close));
+  root.setAlpha(0);
+  scene.tweens.add({ targets: root, alpha: 1, duration: 160 });
+  return { root, content, headerY, close };
+}
+
+/** A settings-style row: dark rounded bar with a label on the left; put the control on the right. */
+export function listRow(scene: Phaser.Scene, x: number, y: number, w: number, label: string, h = 72) {
+  const c = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  g.fillStyle(0x0e1f4f, 0.75).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+  c.add([g, scene.add.text(-w / 2 + 24, 0, label, plainLabel(28)).setOrigin(0, 0.5)]);
+  return c;
 }
 
 export function makeToggle(scene: Phaser.Scene, x: number, y: number, value: boolean, onChange: (v: boolean) => void) {
@@ -262,6 +393,42 @@ export function archerAvatar(scene: Phaser.Scene, x: number, y: number, id: Arch
   return img;
 }
 
+/**
+ * Square profile tile for the header: the Google account photo when signed in with Google, else
+ * the current archer's portrait, with the level star on its corner. Swaps to the photo when it
+ * arrives (sign-in finishes after HOME is drawn).
+ */
+export function profileTile(scene: Phaser.Scene, x: number, y: number, size: number, onClick: () => void) {
+  const c = scene.add.container(x, y);
+  const archerKey = profileTileTexture(scene, size, profile.character, null);
+  const img = scene.add.image(0, 0, archerKey);
+  img.setOrigin(0.5, size / 2 / img.height);
+  const star = scene.add.image(size * 0.38, size * 0.36, 'star').fitSize(50);
+  const lv = scene.add.text(size * 0.38, size * 0.36 + 1, String(profile.level), gameLabel(profile.level >= 10 ? 20 : 24)).setOrigin(0.5);
+  c.add([img, star, lv]);
+  const off = account.on((s) => {
+    const url = s.photoURL;
+    if (!url) {
+      if (img.scene) img.setTexture(archerKey);
+      return;
+    }
+    void loadPhoto(url).then((photo) => {
+      // Ignore a late load after the scene left or the account changed.
+      if (photo && img.scene && account.state.photoURL === url) img.setTexture(profileTileTexture(scene, size, profile.character, { url, img: photo }));
+    });
+  });
+  c.once(Phaser.GameObjects.Events.DESTROY, off);
+  img.setInteractive({ useHandCursor: true });
+  img.on('pointerdown', () => scene.tweens.add({ targets: c, scale: 0.92, duration: 60 }));
+  img.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 80 }));
+  img.on('pointerup', () => {
+    scene.tweens.add({ targets: c, scale: 1, duration: 90 });
+    Sfx.click();
+    onClick();
+  });
+  return c;
+}
+
 /** Rounded progress pill with "value / goal" (or MAX) centred on it. */
 export function progressPill(
   scene: Phaser.Scene,
@@ -330,7 +497,7 @@ export function archerCard(
     t.setPosition(-w / 2 + 19, -h / 2 + 23);
     c.add([tab, t]);
   }
-  if (locked) c.add(scene.add.image(0, -h / 2 + (h - CARD_STRIP) / 2, 'lock').setDisplaySize(80, 80));
+  if (locked) c.add(scene.add.image(0, -h / 2 + (h - CARD_STRIP) / 2, 'lock').fitSize(80));
   const stripY = h / 2 - CARD_STRIP;
   c.add(scene.add.text(0, stripY + 28, def.name, gameLabel(30)).setOrigin(0.5));
   if (o.state === 'upgradable') {
@@ -418,7 +585,10 @@ export function tabStrip(scene: Phaser.Scene, x: number, y: number, labels: stri
 /** Gems (+) · coins (+) — separate dark pills, top-right of meta screens. Level lives on the avatar (shell). */
 export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPlus?: () => void) {
   const c = scene.add.container(0, y);
+  let width = 0;
   const build = () => {
+    // Keep the bar's current right edge, which pinToEdge may have moved since it was first built.
+    const right = width ? c.x + width : rightX;
     c.removeAll(true);
     let x = 0;
     const pill = (icon: string, text: string, color: string, plus: boolean) => {
@@ -428,7 +598,7 @@ export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPl
       g.fillStyle(0x000000, 0.3).fillRoundedRect(x, -28 + 4, w, 56, 28);
       g.fillStyle(ROYAL.navBgHex, 0.92).fillRoundedRect(x, -28, w, 56, 28);
       g.lineStyle(2, 0xffffff, 0.18).strokeRoundedRect(x, -28, w, 56, 28);
-      const img = scene.add.image(x + 28, 0, icon).setDisplaySize(48, 48);
+      const img = scene.add.image(x + 28, 0, icon).fitSize(48);
       t.setPosition(x + w - (plus ? 58 : 22), -2);
       c.add([g, img, t]);
       if (plus) {
@@ -447,7 +617,8 @@ export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPl
     };
     pill('gem', formatNumber(profile.gems), CSS.white, !!onPlus);
     pill('coin', formatNumber(profile.coins), CSS.white, !!onPlus);
-    c.x = rightX - (x - 16);
+    width = x - 16;
+    c.x = right - width;
   };
   build();
   const off = onProfileChanged(build);

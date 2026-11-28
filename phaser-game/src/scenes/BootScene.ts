@@ -9,7 +9,7 @@ import { PORTRAIT_IDS } from '../ui/portraits';
 const ICONS = [
   'avatar_p1', 'avatar_p2', 'back', 'bow', 'check', 'chest_hourly', 'chest_mega', 'close', 'coin', 'exit', 'gear',
   'gem', 'globe', 'heart', 'home', 'lock', 'pause', 'play', 'retry', 'robot', 'sound', 'sparkle', 'star', 'target',
-  'trophy', 'warning', 'wind_arrow', 'xp',
+  'trophy', 'warning', 'xp',
 ];
 
 /** Loads every asset, waits for the web fonts (text drawn before they load bakes in a fallback). */
@@ -35,7 +35,6 @@ export class BootScene extends Phaser.Scene {
     for (const k of ['menu_bg', 'bg_victory', 'bg_defeat', 'arena_canyon', 'arena_duel', 'arena_forest', 'arena_fortress'])
       this.load.image(k, `bg/${k}.jpg`);
     for (const k of ['hit_burst', 'impact_ring', 'spark', 'dust', 'smoke', 'glow']) this.load.image(k, `fx/${k}.png`);
-    for (const k of ['lime', 'gold', 'primary', 'success', 'danger']) this.load.image(`btn_${k}`, `ui/btn_${k}.png`);
     this.load.image('panel_modal', 'ui/panel_modal.png');
     this.load.image('panel_card', 'ui/panel_card.png');
     for (const k of ICONS) this.load.image(k, `icons/${k}.png`);
@@ -45,7 +44,8 @@ export class BootScene extends Phaser.Scene {
   async create() {
     try {
       await Promise.all([
-        document.fonts.load('64px "Lilita One"'),
+        document.fonts.load('700 64px Fredoka'),
+        document.fonts.load('600 32px Fredoka'),
         document.fonts.load('700 24px Inter'),
         document.fonts.load('800 24px Inter'),
         document.fonts.load('900 24px Inter'),

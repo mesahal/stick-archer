@@ -187,6 +187,19 @@ describe('eco callable (emulator)', () => {
     await expect(getDoc(doc(dbC, 'invites', inv.id))).rejects.toMatchObject({ code: 'permission-denied' });
   });
 
+  it('profiles: country is optional and must be empty or a two-capital-letter code', async () => {
+    const uid = auth.currentUser!.uid;
+    const ref = doc(db, 'profiles', uid);
+    const prefs = { difficulty: 'normal', displayName: 'Ann', prefsAt: 1, updatedAt: serverTimestamp() };
+    await setDoc(ref, prefs); // saves from before the country field still work
+    await setDoc(ref, { ...prefs, country: '' });
+    await setDoc(ref, { ...prefs, country: 'BD' });
+    expect((await getDoc(ref)).get('country')).toBe('BD');
+    await expect(setDoc(ref, { ...prefs, country: 'bd' })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(setDoc(ref, { ...prefs, country: 'BDX' })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(setDoc(ref, { ...prefs, country: 7 })).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
   it('presence: the owner writes name/state, anyone signed in reads it, level is server-written', async () => {
     const uidB = authB.currentUser!.uid;
     await setDoc(doc(dbB, 'presence', uidB), { name: 'Bee', state: 'online', at: serverTimestamp() }, { merge: true });

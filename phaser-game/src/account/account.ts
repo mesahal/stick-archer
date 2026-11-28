@@ -19,6 +19,8 @@ export interface AccountState {
   status: AccountStatus;
   uid: string | null;
   email: string | null;
+  /** Google profile photo URL when signed in with Google; null otherwise. */
+  photoURL: string | null;
   syncing: boolean;
   /** Epoch ms of the last successful sync, 0 = never. */
   lastSync: number;
@@ -34,7 +36,7 @@ const RETRY_MS = 30_000;
 const baseKey = (uid: string) => `stickarcher.syncbase.${uid}`;
 
 export class Account {
-  state: AccountState = { status: 'disabled', uid: null, email: null, syncing: false, lastSync: 0, pending: false, error: null };
+  state: AccountState = { status: 'disabled', uid: null, email: null, photoURL: null, syncing: false, lastSync: 0, pending: false, error: null };
   private backend: AccountBackend | null = null;
   private listeners = new Set<Listener>();
   private applying = false;
@@ -186,7 +188,7 @@ export class Account {
   private onUser(u: AccountUser | null) {
     if (!u) {
       economy.setRemote(null, null);
-      this.set({ uid: null, email: null, status: 'starting' });
+      this.set({ uid: null, email: null, photoURL: null, status: 'starting' });
       return;
     }
     if (u.uid !== this.state.uid) {
@@ -194,7 +196,7 @@ export class Account {
       economy.setRemote(this.backend!.ecoTransport(), u.uid);
       void economy.load();
     }
-    this.set({ uid: u.uid, email: u.email, status: u.isAnonymous ? 'guest' : 'google', error: null });
+    this.set({ uid: u.uid, email: u.email, photoURL: u.isAnonymous ? null : (u.photoURL ?? null), status: u.isAnonymous ? 'guest' : 'google', error: null });
     void this.sync();
   }
 
@@ -264,7 +266,7 @@ export class Account {
   }
 
   private prefs() {
-    return `${profile.difficulty}|${profile.displayName}`;
+    return `${profile.difficulty}|${profile.displayName}|${profile.country}`;
   }
 
   private set(patch: Partial<AccountState>) {

@@ -6,7 +6,8 @@ import type { ZoneName } from '../game/ballistics';
  * Online duel wire protocol (docs/ONLINE_AND_ACCOUNTS.md §2). Bump PROTOCOL_VERSION on any
  * incompatible change — players on different versions are never matched (edge case M4).
  */
-export const PROTOCOL_VERSION = 'sa-1';
+// sa-2 (2026-11-28): archers 20% bigger (geometry.ts FIGURE_UNITS) — hit zones differ from sa-1.
+export const PROTOCOL_VERSION = 'sa-2';
 
 /** Seconds a dropped player has to come back before forfeiting (C1–C5). */
 export const PLAYER_TTL_MS = 15_000;

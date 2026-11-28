@@ -10,6 +10,7 @@ import { confirm } from '../ui/modals';
 import { challengeFriend } from '../ui/invite';
 import { crossDeviceOnline } from '../native/platform';
 import { buildShell } from '../ui/shell';
+import { pinToEdge } from '../ui/view';
 import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
 import { archerAvatar, makeButton, makeIconButton, tabStrip, toast } from '../ui/widgets';
@@ -34,7 +35,8 @@ export class FriendsScene extends Phaser.Scene {
     buildShell(this, 'Friends');
     this.tab = data?.tab ?? 0;
     this.page = data?.page ?? 0;
-    this.add.text(GAME_W / 2, 92, 'FRIENDS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5);
+    // Header-row title: moves up with the header on screens narrower than 16:9.
+    pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'FRIENDS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
     if (!social.enabled) {
       this.add.text(GAME_W / 2, 480, 'Friends need accounts — not set up in this build', bodyText(30, CSS.secondary, 800)).setOrigin(0.5);
       return;
@@ -189,7 +191,7 @@ export class FriendsScene extends Phaser.Scene {
     gifts.slice(this.page * per, this.page * per + per).forEach((g, i) => {
       const y = 420 + i * ROW_H;
       this.row(y);
-      this.add.image(LEFT + 60, y, 'coin').setDisplaySize(64, 64);
+      this.add.image(LEFT + 60, y, 'coin').fitSize(64);
       this.add.text(LEFT + 120, y - 18, `${this.nameOf(g.from)} sent you ${g.amount} coins`, gameLabel(30)).setOrigin(0, 0.5);
       const days = Math.max(1, Math.ceil((g.expiresAt - now) / DAY_MS));
       this.add.text(LEFT + 120, y + 22, `Expires in ${days} d`, bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);

@@ -1,3 +1,5 @@
+> **Superseded 2026-11-28** — see `Documentation/DECISIONS.md` ("Settings is a full-screen page").
+
 # 03 — Settings Modal (build spec)
 
 Blueprint: [`designs/03_settings_modal.svg`](../03_settings_modal.svg). Script: [`SettingsPanel.cs`](../../Assets/Scripts/SettingsPanel.cs) (already exists, drives `AudioManager`). Read [`00_foundations.md`](00_foundations.md).

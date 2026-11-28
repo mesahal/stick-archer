@@ -7,6 +7,8 @@ export interface AccountUser {
   uid: string;
   isAnonymous: boolean;
   email: string | null;
+  /** Profile photo from the linked Google account (null for guests or when Google has none). */
+  photoURL?: string | null;
 }
 
 /** presence/{uid}: name/state/at from the player, level/archer/power from the server. */

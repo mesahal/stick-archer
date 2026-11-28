@@ -84,7 +84,7 @@ src/
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
-  scenes/              Boot · Menu (HOME) · Archers · Shop · Goals · Friends · Matchmaking · Game · Result
+  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Archers · Shop · Goals · Friends · Matchmaking · Game · Result
   economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites)
   social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client
@@ -110,11 +110,13 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 |---|---|
 | `npm run android:apk` | Web build + `cap sync` + debug APK → `android/app/build/outputs/apk/debug/app-debug.apk` |
 | `npm run android:aab` | Release bundle for Google Play (signed only when `android/keystore.properties` exists) |
-| `npm run android:assets` | Regenerates icon + splash from `assets/icon.png` / `assets/splash.png` (made by `scripts/make-native-assets.mjs` from the game art — replace them with final art any time) |
+| `npm run android:assets` | Regenerates the launcher icon from `assets/icon-{only,foreground,background}.png` (made by `python3 designs/app_icon_v2/make_icon.py --install`, which also writes the web favicon) and the splash from `assets/splash.png` (made by `scripts/make-native-assets.mjs`) |
 | `npm run android:open` | Opens the project in Android Studio |
 
-- Fills any screen shape: the 1920×1080 layout stays centred, backgrounds and the tab bar run to
-  the real edges, and the header and match HUD hug them (`src/ui/view.ts`).
+- Fills any landscape screen from 4:3 to 2.6:1 (past that, thin bars; `index.html` caps the game
+  box): the 1920×1080 layout stays centred, backgrounds and the tab bar run to the real edges, and
+  the header, tab bar and match HUD hug all four edges and follow a resize (`pinToEdge` / `onEdgesChange` in
+  `src/ui/view.ts`). Upright screens of any size get a "turn sideways" message.
 - Landscape only, immersive fullscreen; the Android back button closes a popup → pauses a match →
   goes HOME → leaves the app (`src/native/`).
 - Firebase comes from `.env.local` at build time (none → local mode). Google sign-in uses the

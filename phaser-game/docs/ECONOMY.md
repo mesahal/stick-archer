@@ -228,6 +228,9 @@ level** like cards do — the earlier linear table was paid off within days at t
 | 8 | TBD | 45 | 3.60 | needs art |
 
 - The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
+  HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
+  won match pays there (`matchCoins`, the same helper the engine pays with) and its level lock.
+  Practice (HOME → Practice → Easy/Normal/Hard) uses the last picked tour's arena.
 - **Matchmaking:** same tour, **Power within ±15%**, widening by 10 points of percentage every
   3 s. After 10 s, a disguised bot (owner decision) takes the seat.
 - **The bot is generated at your Power ±5%** (rarity + level picked to land there) and plays at

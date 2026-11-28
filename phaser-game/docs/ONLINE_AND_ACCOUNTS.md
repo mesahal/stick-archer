@@ -28,11 +28,15 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
    carries over. On Android this uses the native Google sheet (Capacitor Firebase plugin); on web a
    popup.
 3. Same Google account on a second device → signs straight into the existing account.
+4. Signed in with Google, the header's square profile tile shows the Google account photo
+   (`AccountState.photoURL`, read from the Google provider entry when a linked guest has none at
+   the top level). It is display-only: never saved to our database, and guests or a photo that
+   fails to load (no CORS) show the archer's portrait instead.
 
 **Save data** (built 2026-11-28, verified on the Firebase emulator):
 
-- **Cloud save** — `profiles/{uid}` holds **preferences only**: `difficulty, displayName, prefsAt,
-  updatedAt`. Synced after a preference changes; the newer change wins (`src/account/merge.ts`).
+- **Cloud save** — `profiles/{uid}` holds **preferences only**: `difficulty, displayName, country
+  (optional, '' or an ISO code), prefsAt, updatedAt`. Synced after a preference changes; the newer change wins (`src/account/merge.ts`).
 - **Economy** — `economy/{uid}` holds every balance and all progress (coins, gems, XP, archers,
   chests, deals, challenges, achievements). Only the `eco` Cloud Function writes it
   (`functions/src/index.ts`, rules in `firestore.rules`); clients can read and delete their own.
@@ -179,8 +183,9 @@ duplicate ones are ignored)
 
 **Photon** is used whenever `VITE_PHOTON_APP_ID` is set (`.env.local`). Every player connects to
 region **`in` (Chennai)** with app version = `PROTOCOL_VERSION`; public queues are join-random
-rooms filtered on the room property `v` (`sa-1:t<tour>`), a friend challenge is a hidden room
-named after its queue string (`sa-1:p:<invite>`); player TTL 15 s with `reconnectAndRejoin`.
+rooms filtered on the room property `v` (`sa-2:t<tour>`), a friend challenge is a hidden room
+named after its queue string (`sa-2:p:<invite>`); `sa-2` since 2026-11-28 (bigger archers =
+different hit zones, so sa-1 builds are never matched with it); player TTL 15 s with `reconnectAndRejoin`.
 Photon admits only players with a valid Firebase ID token: the client sends `token=<ID token>`,
 Photon adds the dashboard's `secret` and calls `photonAuth`, which answers with the Firebase uid
 as Photon's UserId. A refusal (player limit, login) sends a public duel to the bot.

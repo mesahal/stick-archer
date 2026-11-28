@@ -5,6 +5,7 @@ import { economy } from '../economy';
 import { ARCHER_IDS, ARCHERS, DEALS, RARITY_STYLE } from '../economy/data';
 import { formatNumber, profile } from '../state/save';
 import { buildShell, untilUtcMidnight } from '../ui/shell';
+import { pinToEdge } from '../ui/view';
 import { bodyText, CSS, gameLabel, RARITY_FRAME } from '../ui/theme';
 import { archerAvatar, makeButton, makeModal, restartWithToast, shopTile, tabStrip, toast } from '../ui/widgets';
 
@@ -35,7 +36,8 @@ export class ShopScene extends Phaser.Scene {
     economy.ensureDaily();
     buildShell(this, 'Shop');
     const tab = data?.tab ?? 0;
-    this.add.text(GAME_W / 2, 92, 'SHOP', gameLabel(80, CSS.goldTitle)).setOrigin(0.5);
+    // Header-row title: moves up with the header on screens narrower than 16:9.
+    pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'SHOP', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
     tabStrip(this, 150, 200, ['DAILY DEALS', 'GEMS'], tab, (i) => this.scene.restart({ tab: i }));
     if (tab === 0) this.dailyDeals();
     else this.gems();
@@ -69,7 +71,7 @@ export class ShopScene extends Phaser.Scene {
     shopTile(this, xs[0], y, W, H, {
       title: 'COIN BUNDLE',
       amount: `${formatNumber(DEALS.coinBundle.coins)}`,
-      art: (c) => c.add(this.add.image(0, 10, 'coin').setDisplaySize(180, 180)),
+      art: (c) => c.add(this.add.image(0, 10, 'coin').fitSize(180)),
       price: `${DEALS.coinBundle.gems}`,
       priceIcon: 'gem',
       onBuy: buy(() => economy.buyCoinBundle()),
@@ -79,7 +81,7 @@ export class ShopScene extends Phaser.Scene {
     shopTile(this, xs[1], y, W, H, {
       title: 'CARDS — YOU CHOOSE',
       art: (c) => {
-        c.add(this.add.image(0, -40, 'star').setDisplaySize(150, 150));
+        c.add(this.add.image(0, -40, 'star').fitSize(150));
         c.add(this.add.text(0, 70, 'Cards for any archer', gameLabel(30)).setOrigin(0.5));
         c.add(this.add.text(0, 110, 'Common 20 · Rare 6 · Epic 3 · Legendary 1', bodyText(18, CSS.white, 800)).setOrigin(0.5));
       },
@@ -117,7 +119,7 @@ export class ShopScene extends Phaser.Scene {
       shopTile(this, x, y, 480, 300, {
         title: name,
         amount: formatNumber(gems),
-        art: (c) => c.add(this.add.image(0, 10, 'gem').setDisplaySize(70 + i * 10, 70 + i * 10)),
+        art: (c) => c.add(this.add.image(0, 10, 'gem').fitSize(70 + i * 10)),
         price,
         onBuy: () => toast(this, 'Gem purchases come with the Google Play release'),
         bonus: gemBonus(gems, price) ?? undefined,

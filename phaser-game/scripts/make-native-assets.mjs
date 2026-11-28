@@ -1,6 +1,6 @@
-// Source images for `capacitor-assets generate` (npm run android:assets): the app icon and the
-// splash, made from the game's own art. Replace assets/icon.png or assets/splash.png with real
-// artwork any time and re-run the npm script.
+// Source images for `capacitor-assets generate` (npm run android:assets): the splash, made from
+// the game's own art. The app icon is NOT made here: assets/icon-{only,foreground,background}.png
+// come from designs/app_icon_v2/make_icon.py (the archer action-shot icon).
 import sharp from 'sharp';
 
 const BLUE = '#1d4fb8';
@@ -17,11 +17,6 @@ async function badge(size) {
   return sharp(ring).composite([{ input: face, gravity: 'center' }]).png().toBuffer();
 }
 
-const icon = await sharp({ create: { width: 1024, height: 1024, channels: 4, background: BLUE } })
-  .composite([{ input: await badge(760), gravity: 'center' }])
-  .png()
-  .toFile('assets/icon.png');
-
 // Solid blue, not the menu photo: photographic PNG splashes add ~10 MB to the APK.
 for (const name of ['splash.png', 'splash-dark.png']) {
   await sharp({ create: { width: 2732, height: 2732, channels: 4, background: BLUE } })
@@ -29,4 +24,4 @@ for (const name of ['splash.png', 'splash-dark.png']) {
     .png()
     .toFile(`assets/${name}`);
 }
-console.log('assets/icon.png', icon.width, '×', icon.height, '+ assets/splash.png, assets/splash-dark.png');
+console.log('assets/splash.png, assets/splash-dark.png');

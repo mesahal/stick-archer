@@ -95,27 +95,30 @@ export const RARITY_FRAME: Record<Rarity, string> = {
   legendary: '#ffb02e',
 };
 
-export const FONT_DISPLAY ='"Lilita One", "Arial Black", sans-serif';
+/** Rounded display font (Fredoka, OFL) for titles, labels and buttons — Cricket League-style softness. */
+export const FONT_DISPLAY = '"Fredoka", "Arial Rounded MT Bold", "Arial Black", sans-serif';
 export const FONT_BODY = 'Inter, "Helvetica Neue", Arial, sans-serif';
 
 type Style = Phaser.Types.GameObjects.Text.TextStyle;
 
-/** White Lilita One with a thick dark outline and hard drop shadow — the casual-game label. */
+/** White display text with a dark outline and hard drop shadow — the casual-game label. */
 export function gameLabel(size: number, color = CSS.white): Style {
   return {
     fontFamily: FONT_DISPLAY,
+    fontStyle: '700',
     fontSize: `${size}px`,
     color,
+    // A thinner outline than the old Lilita One style: Fredoka is already heavy and rounded.
     stroke: CSS.ink,
-    strokeThickness: Math.max(3, Math.round(size * 0.16)),
-    shadow: { offsetX: 0, offsetY: Math.max(2, Math.round(size * 0.07)), color: CSS.ink, blur: 0, fill: true, stroke: true },
+    strokeThickness: Math.max(3, Math.round(size * 0.11)),
+    shadow: { offsetX: 0, offsetY: Math.max(2, Math.round(size * 0.06)), color: CSS.ink, blur: 0, fill: true, stroke: true },
     padding: { x: 4, y: 4 },
   };
 }
 
-/** Lilita One without outline — secondary copy on the same card. */
+/** The display font without outline — secondary copy on the same card. */
 export function plainLabel(size: number, color = CSS.white): Style {
-  return { fontFamily: FONT_DISPLAY, fontSize: `${size}px`, color, padding: { x: 2, y: 2 } };
+  return { fontFamily: FONT_DISPLAY, fontStyle: '600', fontSize: `${size}px`, color, padding: { x: 2, y: 2 } };
 }
 
 /** Inter for small body copy, subtitles and timers. */

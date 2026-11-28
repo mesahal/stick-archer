@@ -180,11 +180,17 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
   if (!slot) {
     cont.add(scene.add.text(0, 0, 'FREE SLOT', gameLabel(30, CSS.tertiary)).setOrigin(0.5));
   } else {
-    const img = chestImage(scene, -78, 0, slot.tier, 110);
+    const img = chestImage(scene, -82, 0, slot.tier, 104);
     cont.add(img);
-    cont.add(scene.add.text(18, -38, CHESTS[slot.tier].label, gameLabel(26)).setOrigin(0, 0.5));
-    const status = scene.add.text(18, 8, '', plainLabel(24)).setOrigin(0, 0.5);
-    const sub = scene.add.text(18, 44, '', bodyText(18, CSS.secondary, 800)).setOrigin(0, 0.5);
+    // Text column right of the chest; anything wider than the column shrinks to fit the card.
+    const textX = -18;
+    const room = w / 2 - textX - 14;
+    const fit = (t: Phaser.GameObjects.Text) => t.setScale(Math.min(1, room / Math.max(1, t.width)));
+    const label = scene.add.text(textX, -38, CHESTS[slot.tier].label, gameLabel(26)).setOrigin(0, 0.5);
+    fit(label);
+    cont.add(label);
+    const status = scene.add.text(textX, 8, '', plainLabel(24)).setOrigin(0, 0.5);
+    const sub = scene.add.text(textX, 44, '', bodyText(18, CSS.secondary, 800)).setOrigin(0, 0.5);
     cont.add([status, sub]);
     const tick = () => {
       const st = economy.chestState(i);
@@ -198,6 +204,8 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
         status.setText('TAP TO START').setColor(CSS.gold);
         sub.setText(`${CHESTS[slot.tier].minutes >= 60 ? CHESTS[slot.tier].minutes / 60 + 'h' : CHESTS[slot.tier].minutes + 'm'} to unlock`);
       }
+      fit(status);
+      fit(sub);
     };
     tick();
     const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: () => {

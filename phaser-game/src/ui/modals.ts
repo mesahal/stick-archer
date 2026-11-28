@@ -5,103 +5,169 @@ import { applyVolumes, Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import {
   canClaim,
+  commitProfile,
   ChestKind,
   chestRemainingMs,
   commitSettings,
   formatCountdown,
+  formatNumber,
   profile,
   resetProgress,
   settings,
+  xpToAdvance,
 } from '../state/save';
-import { bodyText, COLORS, CSS, gameLabel, plainLabel, TILE } from './theme';
-import { addPanel } from './paint';
-import { archerAvatar, Button, makeButton, makeModal, makeSlider, makeToggle, toast } from './widgets';
+import { ARCHER_IDS } from '../economy/data';
+import { countriesByName, flagEmoji } from '../state/country';
+import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
+import { goTo } from './shell';
+import { archerCard, Button, CardState, listRow, makeButton, makeModal, makeSheet, makeSlider, makeToggle, profileTile, progressPill, toast } from './widgets';
 
-// ── Settings — layout follows designs/specs/03_settings_modal.md (one 620-wide column) ──────
+// ── Settings — full-screen page, Cricket League-style rows (label left, control right) ────────
 export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
-  const W = 800;
-  const H = 760;
-  const m = makeModal(scene, W, H, 'SETTINGS', onClosed);
+  const m = makeSheet(scene, 'SETTINGS', onClosed);
   const c = m.content;
-  const L = -310;
-  const R = 310;
-  let y = m.headerY + 68;
-
-  const section = (title: string) => {
-    c.add(scene.add.text(L, y, title, gameLabel(28, CSS.gold)).setOrigin(0, 0.5));
-    c.add(scene.add.rectangle(0, y + 24, R - L, 2, 0xffffff, 0.14));
-    y += 58;
+  const COL_W = 800;
+  const column = (cx: number) => {
+    let y = m.headerY + 120;
+    return {
+      section(title: string) {
+        c.add(scene.add.text(cx - COL_W / 2 + 6, y, title, gameLabel(34)).setOrigin(0, 0.5));
+        y += 58;
+      },
+      row(label: string) {
+        const r = listRow(scene, cx, y, COL_W, label);
+        c.add(r);
+        y += 84;
+        return r;
+      },
+    };
   };
-  // Return the Text, not c.add()'s result — that is the whole modal, and Mute All greyed and
-  // disabled every control through it.
-  const rowLabel = (text: string, yy: number) => {
-    const t = scene.add.text(L, yy, text, plainLabel(28)).setOrigin(0, 0.5);
-    c.add(t);
+  /** x of a control's centre at the right end of a row, given its width. */
+  const right = (w: number) => COL_W / 2 - 24 - w / 2;
+  const valueText = (row: Phaser.GameObjects.Container, text: string, color: string = CSS.secondary) => {
+    const t = scene.add.text(COL_W / 2 - 24, 0, text, plainLabel(24, color)).setOrigin(1, 0.5);
+    row.add(t);
     return t;
   };
+  const toggle = (row: Phaser.GameObjects.Container, get: () => boolean, set: (v: boolean) => void) =>
+    row.add(makeToggle(scene, right(96), 0, get(), (v) => {
+      set(v);
+      commitSettings();
+    }));
 
-  // Archers are chosen on the ARCHERS screen now (roster, docs/ECONOMY.md §4).
-  section('AUDIO');
-  const volumeRows: Phaser.GameObjects.GameObject[] = [];
+  // ── left column: account, controls, sound
+  const L = column(540);
+  L.section('Account');
+  const googleRow = L.row('Google account');
+  const saveRow = L.row('Cloud save');
+  const googleCtl = scene.add.container(0, 0);
+  const saveCtl = scene.add.container(0, 0);
+  googleRow.add(googleCtl);
+  saveRow.add(saveCtl);
+
+  L.section('Controls');
+  toggle(L.row('Aim assist (trajectory preview)'), () => settings.aimAssist, (v) => (settings.aimAssist = v));
+
+  L.section('Sound');
+  const volumeRows: Phaser.GameObjects.Container[] = [];
   const volumeRow = (label: string, get: () => number, set: (v: number) => void) => {
-    const l = rowLabel(label, y);
-    const val = scene.add.text(R, y, `${Math.round(get() * 100)}%`, plainLabel(28, CSS.secondary)).setOrigin(1, 0.5);
-    c.add(val);
-    const s = makeSlider(scene, 0, y + 40, R - L, get(), (v) => {
+    const row = L.row(label);
+    const val = valueText(row, `${Math.round(get() * 100)}%`);
+    const s = makeSlider(scene, right(300) - 90, 0, 300, get(), (v) => {
       set(v);
       val.setText(`${Math.round(v * 100)}%`);
       applyVolumes();
       commitSettings();
     });
-    c.add(s);
-    volumeRows.push(l, val, s);
-    y += 88;
+    row.add(s);
+    volumeRows.push(row);
   };
-  volumeRow('Sound FX', () => settings.sfx, (v) => (settings.sfx = v));
+  volumeRow('Sound effects', () => settings.sfx, (v) => (settings.sfx = v));
   volumeRow('Music', () => settings.music, (v) => (settings.music = v));
-
   // Mute All greys out and locks the volume rows so "100%" doesn't contradict it.
   const setVolumeRowsEnabled = (on: boolean) =>
-    volumeRows.forEach((o) => {
-      (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha(on ? 1 : 0.4);
-      if (o instanceof Phaser.GameObjects.Container)
-        o.list.forEach((ch) => {
-          if (ch.input) ch.input.enabled = on;
-        });
+    volumeRows.forEach((row) => {
+      row.setAlpha(on ? 1 : 0.45);
+      row.list.forEach((ch) => {
+        if (ch instanceof Phaser.GameObjects.Container) ch.list.forEach((g) => g.input && (g.input.enabled = on));
+      });
     });
-
-  const toggleRow = (label: string, get: () => boolean, set: (v: boolean) => void) => {
-    rowLabel(label, y);
-    c.add(makeToggle(scene, R - 48, y, get(), (v) => {
-      set(v);
-      commitSettings();
-    }));
-    y += 56;
-  };
-  toggleRow('Vibration', () => settings.vibration, (v) => (settings.vibration = v));
-  toggleRow('Mute All', () => settings.muted, (v) => {
+  toggle(L.row('Vibration'), () => settings.vibration, (v) => (settings.vibration = v));
+  toggle(L.row('Mute all'), () => settings.muted, (v) => {
     settings.muted = v;
     applyVolumes();
     setVolumeRowsEnabled(!v);
   });
   setVolumeRowsEnabled(!settings.muted);
-  y += 14;
 
-  section('CONTROLS');
-  toggleRow('Aim Assist (trajectory preview)', () => settings.aimAssist, (v) => (settings.aimAssist = v));
+  // ── right column: info, progress
+  const R = column(1380);
+  R.section('Info');
+  const idRow = R.row('Player ID');
+  const idText = valueText(idRow, '');
+  idRow.list[0].setInteractive(new Phaser.Geom.Rectangle(-COL_W / 2, -36, COL_W, 72), Phaser.Geom.Rectangle.Contains).on('pointerup', () => {
+    const id = account.playerId();
+    void navigator.clipboard?.writeText(id).then(() => toast(scene, 'Player ID copied'), () => toast(scene, id));
+  });
+  valueText(R.row('Version'), __APP_VERSION__);
+  valueText(R.row('Name'), profile.displayName, CSS.white);
 
-  const reset = scene.add.text(0, H / 2 - 72 - 26, 'RESET PROGRESS', plainLabel(26, CSS.danger)).setOrigin(0.5);
-  const underline = scene.add.rectangle(0, reset.y + 18, reset.width - 8, 2, 0xff7070);
-  reset.setInteractive({ useHandCursor: true }).on('pointerup', () => {
-    Sfx.click();
+  R.section('Progress');
+  const resetRow = R.row('Reset progress on this device');
+  resetRow.add(makeButton(scene, right(200), 0, 200, 60, 'RESET', () =>
     confirm(scene, 'RESET PROGRESS?', 'This erases your coins, gems, level and stats.\nThis cannot be undone.', 'RESET', () => {
       resetProgress();
       toast(scene, 'Progress reset');
-    });
-  });
-  c.add([reset, underline]);
+    }),
+  { skin: 'danger', size: 26 }));
+  const deleteRow = R.row('Delete account');
+  const deleteCtl = scene.add.container(0, 0);
+  deleteRow.add(deleteCtl);
+
+  const render = (s: AccountState) => {
+    googleCtl.removeAll(true);
+    saveCtl.removeAll(true);
+    deleteCtl.removeAll(true);
+    idText.setText(shortId(account.playerId()));
+    const note = (ctl: Phaser.GameObjects.Container, text: string, color: string = CSS.secondary) =>
+      ctl.add(scene.add.text(COL_W / 2 - 24, 0, text, plainLabel(24, color)).setOrigin(1, 0.5));
+    switch (s.status) {
+      case 'disabled':
+        note(googleCtl, 'Not in this build');
+        break;
+      case 'starting':
+        note(googleCtl, 'Connecting…');
+        break;
+      case 'error':
+        note(googleCtl, "Can't reach the service", CSS.danger);
+        break;
+      case 'guest':
+        googleCtl.add(makeButton(scene, right(380), 0, 380, 60, 'SIGN IN WITH GOOGLE', () => void linkGoogle(scene), { skin: 'lime', size: 24, icon: 'globe' }));
+        break;
+      case 'google':
+        googleCtl.add(makeButton(scene, right(200), 0, 200, 60, 'SIGN OUT', () =>
+          confirm(scene, 'SIGN OUT?', 'Your progress stays in your Google account.\nThis device starts over as a new guest.', 'SIGN OUT', () => void account.signOut()),
+        { skin: 'danger', size: 26 }));
+        if (s.email) googleCtl.add(scene.add.text(right(200) - 124, 0, s.email, plainLabel(22, CSS.secondary)).setOrigin(1, 0.5));
+        break;
+    }
+    const online = s.status === 'guest' || s.status === 'google';
+    note(saveCtl, !online ? 'Saved on this device' : s.syncing ? 'Saving…' : s.pending ? 'Waiting to save (offline?)' : s.lastSync ? 'All progress saved' : 'On');
+    if (online)
+      deleteCtl.add(makeButton(scene, right(200), 0, 200, 60, 'DELETE', () =>
+        confirm(scene, 'DELETE ACCOUNT?', 'This permanently deletes your progress, coins, gems\nand sign-in. This cannot be undone.', 'DELETE', () =>
+          void account.deleteAccount().then(() => toast(scene, 'Account deleted')).catch(() => toast(scene, "Couldn't delete — try again", CSS.danger)),
+        ),
+      { skin: 'danger', size: 26 }));
+    else note(deleteCtl, 'No account on this device');
+  };
+  const off = account.on(render);
+  m.root.once(Phaser.GameObjects.Events.DESTROY, () => off());
   return m;
 }
+
+/** "88a31a65-043b-4b56…" — long ids shortened for a row; the full id is copied on tap. */
+const shortId = (id: string) => (id.length > 22 ? `${id.slice(0, 20)}…` : id);
 
 export function confirm(scene: Phaser.Scene, title: string, body: string, okLabel: string, onOk: () => void, onClosed?: () => void) {
   const m = makeModal(scene, 760, 460, title, onClosed, 200);
@@ -112,166 +178,256 @@ export function confirm(scene: Phaser.Scene, title: string, body: string, okLabe
   return m;
 }
 
-// ── Daily Rewards — designs/specs/12_login_rewards.md ────────────────────────────────────
+// ── Free coins — a big "collect all" on top, one row per timed reward ────────────────────
 export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
-  const W = 800;
-  const H = 640;
-  const m = makeModal(scene, W, H, 'DAILY REWARDS', onClosed);
+  const W = 900;
+  const H = 560;
+  const m = makeModal(scene, W, H, 'FREE COINS', onClosed);
   const c = m.content;
-  c.add(scene.add.text(0, m.headerY + 46, 'Claim free coins and gems', bodyText(24, 'rgba(255,255,255,0.8)')).setOrigin(0.5));
+  const KINDS: ChestKind[] = ['hourly', 'twelve'];
+  const reward = (k: ChestKind) => (k === 'hourly' ? { coins: ECONOMY.hourlyCoins, gems: 0 } : { coins: ECONOMY.twelveCoins, gems: ECONOMY.twelveGems });
 
-  const refreshers: (() => void)[] = [];
-  const card = (kind: ChestKind, x: number) => {
-    const y = 60; // card centre (spec 12: −60 in Unity's y-up space)
-    const accent = kind === 'hourly' ? COLORS.gold : COLORS.gem;
-    c.add(addPanel(scene, x, y, 300, 360, TILE));
-    const g = scene.add.graphics();
-    g.fillStyle(accent, 1).fillRoundedRect(x - 124, y - 161, 248, 42, 21);
-    c.add(g);
-    c.add(scene.add.text(x, y - 142, kind === 'hourly' ? 'HOURLY' : '12 HOUR', gameLabel(26)).setOrigin(0.5));
-    const chest = scene.add.image(x, y - 40, kind === 'hourly' ? 'chest_hourly' : 'chest_mega').setDisplaySize(130, 112);
-    c.add(chest);
-    scene.tweens.add({ targets: chest, y: chest.y - 6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-
-    // reward row
-    const row = scene.add.container(x, y + 40);
-    const items: Phaser.GameObjects.GameObject[] = [];
-    const add = (icon: string, amount: number) => {
-      items.push(scene.add.image(0, 0, icon).setDisplaySize(40, 40));
-      items.push(scene.add.text(0, -2, `+${amount}`, gameLabel(34)).setOrigin(0, 0.5));
-    };
-    add('coin', kind === 'hourly' ? ECONOMY.hourlyCoins : ECONOMY.twelveCoins);
-    if (kind === 'twelve') add('gem', ECONOMY.twelveGems);
-    let px = 0;
-    items.forEach((o, i) => {
-      const isIcon = o instanceof Phaser.GameObjects.Image;
-      if (isIcon && i > 0) px += 20;
-      if (isIcon) {
-        (o as Phaser.GameObjects.Image).setX(px + 20);
-        px += 48;
-      } else {
-        (o as Phaser.GameObjects.Text).setX(px);
-        px += (o as Phaser.GameObjects.Text).width;
-      }
-    });
-    items.forEach((o) => ((o as Phaser.GameObjects.Image).x -= px / 2));
-    row.add(items);
-    c.add(row);
-
-    const timer = scene.add.text(x, y + 158, '', bodyText(16, 'rgba(255,255,255,0.55)')).setOrigin(0.5);
-    c.add(timer);
-    const btn: Button = makeButton(scene, x, y + 106, 248, 70, 'CLAIM', () => {
-      if (!economy.claimTimedChest(kind).ok) return;
-      Sfx.coins();
-      Sfx.vibrate(40);
-      const burst = scene.add.image(x, y - 40, 'sparkle').setDisplaySize(60, 60);
-      c.add(burst);
-      scene.tweens.add({ targets: burst, scale: 3, alpha: 0, duration: 500, onComplete: () => burst.destroy() });
-      toast(scene, kind === 'hourly' ? `+${ECONOMY.hourlyCoins} coins` : `+${ECONOMY.twelveCoins} coins  +${ECONOMY.twelveGems} gems`, CSS.gold);
-      refresh();
-    }, { skin: 'lime', size: 36 });
-    c.add(btn);
-    const refresh = () => {
-      const ok = canClaim(kind);
-      btn.setEnabled(ok);
-      timer.setText(ok ? '' : `Available in ${formatCountdown(chestRemainingMs(kind))}`);
-    };
-    refresh();
-    refreshers.push(refresh);
+  /** Claims the given rewards and shows one toast for all of them. */
+  const claim = (kinds: ChestKind[]) => {
+    const got = kinds.filter((k) => economy.claimTimedChest(k).ok).map(reward);
+    if (!got.length) return false;
+    const coins = got.reduce((n, r) => n + r.coins, 0);
+    const gems = got.reduce((n, r) => n + r.gems, 0);
+    Sfx.coins();
+    Sfx.vibrate(40);
+    toast(scene, gems ? `+${coins} coins  +${gems} gems` : `+${coins} coins`, CSS.gold);
+    return true;
   };
-  card('hourly', -170);
-  card('twelve', 170);
 
-  const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: () => refreshers.forEach((r) => r()) });
+  // Collect all — rebuilt when what's ready changes (its amount line can't be relabelled).
+  const allY = m.headerY + 150;
+  let allBtn: Button | null = null;
+  let allKey = '';
+  const buildAll = () => {
+    const ready = KINDS.filter((k) => canClaim(k));
+    const key = ready.join(',');
+    if (key === allKey && allBtn) return;
+    allKey = key;
+    allBtn?.destroy();
+    const coins = ready.reduce((n, k) => n + reward(k).coins, 0);
+    allBtn = ready.length
+      ? makeButton(scene, 0, allY, 440, 120, 'COLLECT NOW', () => {
+        claim(ready);
+        refresh();
+      }, { skin: 'lime', size: 30, price: { text: `${coins}`, icon: 'coin' } })
+      : makeButton(scene, 0, allY, 440, 120, 'COME BACK SOON', () => {}, { skin: 'lime', size: 30 });
+    if (!ready.length) allBtn.setEnabled(false);
+    c.add(allBtn);
+  };
+
+  const rows: (() => void)[] = [];
+  KINDS.forEach((k, i) => {
+    const y = allY + 160 + i * 116;
+    const rw = W - 100;
+    const row = scene.add.container(0, y);
+    const g = scene.add.graphics();
+    g.fillStyle(0x0e1f4f, 0.75).fillRoundedRect(-rw / 2, -50, rw, 100, 16);
+    row.add(g);
+    row.add(scene.add.image(-rw / 2 + 64, 0, k === 'hourly' ? 'chest_hourly' : 'chest_mega').setDisplaySize(84, 72));
+    row.add(scene.add.text(-rw / 2 + 124, -20, k === 'hourly' ? 'Every hour' : 'Every 12 hours', plainLabel(22, CSS.secondary)).setOrigin(0, 0.5));
+    // reward: coin amount (+ gems)
+    let x = -rw / 2 + 124;
+    const r = reward(k);
+    const item = (icon: string, n: number) => {
+      row.add(scene.add.image(x + 18, 18, icon).fitSize(36));
+      const t = scene.add.text(x + 44, 16, `${n}`, gameLabel(32)).setOrigin(0, 0.5);
+      row.add(t);
+      x += 44 + t.width + 28;
+    };
+    item('coin', r.coins);
+    if (r.gems) item('gem', r.gems);
+    const btn = makeButton(scene, rw / 2 - 140, 0, 240, 76, 'COLLECT', () => {
+      if (claim([k])) refresh();
+    }, { skin: 'lime', size: 30 });
+    row.add(btn);
+    c.add(row);
+    rows.push(() => {
+      const ok = canClaim(k);
+      btn.setEnabled(ok);
+      btn.setLabel(ok ? 'COLLECT' : formatCountdown(chestRemainingMs(k)));
+    });
+  });
+
+  const refresh = () => {
+    buildAll();
+    rows.forEach((r) => r());
+  };
+  refresh();
+  const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: refresh });
   m.root.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
   return m;
 }
 
-// ── Account — docs/ONLINE_AND_ACCOUNTS.md §1 ─────────────────────────────────────────────
-export function openAccount(scene: Phaser.Scene) {
-  const W = 800;
-  const H = 720;
-  const m = makeModal(scene, W, H, 'ACCOUNT');
+// ── Country picker — A–Z jump strip and a paged grid of every country ───────────────────
+export function openCountryPicker(scene: Phaser.Scene, onPicked?: () => void) {
+  const W = 1500;
+  const H = 900;
+  const m = makeModal(scene, W, H, 'PLAYING FOR', undefined, 150);
   const c = m.content;
-  const top = m.headerY + 90;
+  const all = countriesByName();
+  const COLS = 4;
+  const ROWS = 6;
+  const PER = COLS * ROWS;
+  const pages = Math.ceil(all.length / PER);
+  const current = all.findIndex((k) => k.code === profile.country);
+  let page = Math.max(0, Math.floor(current / PER));
 
-  c.add(scene.add.circle(-250, top + 40, 66, COLORS.gold));
-  c.add(archerAvatar(scene, -250, top + 40, profile.character, 118));
-  const name = scene.add.text(-150, top + 10, profile.displayName, gameLabel(40)).setOrigin(0, 0.5);
-  const stats = scene.add.text(-150, top + 62, `LV ${profile.level}   ·   ${profile.wins} wins   ·   ${profile.losses} losses`, bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
-  c.add([name, stats]);
+  // A–Z: jump to the page with the first country starting with that letter.
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const stripY = m.headerY + 96;
+  letters.forEach((L, i) => {
+    const first = all.findIndex((k) => k.name.toUpperCase().startsWith(L));
+    const t = scene.add.text(-W / 2 + 110 + i * ((W - 220) / 25), stripY, L, gameLabel(30, first < 0 ? 'rgba(255,255,255,0.25)' : CSS.white)).setOrigin(0.5);
+    if (first >= 0) t.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      Sfx.click();
+      page = Math.floor(first / PER);
+      draw();
+    });
+    c.add(t);
+  });
 
-  const statusText = scene.add.text(0, top + 170, '', { ...bodyText(24, CSS.white, 700), align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5);
-  c.add(statusText);
-  const buttons = scene.add.container(0, 0);
-  c.add(buttons);
+  const grid = scene.add.container(0, 0);
+  c.add(grid);
+  const pageText = scene.add.text(0, H / 2 - 60, '', plainLabel(26, CSS.secondary)).setOrigin(0.5);
+  c.add(pageText);
+  const prev = makeButton(scene, -200, H / 2 - 60, 120, 70, '◀', () => { page = Math.max(0, page - 1); draw(); }, { skin: 'primary', size: 30 });
+  const next = makeButton(scene, 200, H / 2 - 60, 120, 70, '▶', () => { page = Math.min(pages - 1, page + 1); draw(); }, { skin: 'primary', size: 30 });
+  c.add([prev, next]);
 
-  const render = (s: AccountState) => {
-    name.setText(profile.displayName);
-    stats.setText(`LV ${profile.level}   ·   ${profile.wins} wins   ·   ${profile.losses} losses`);
-    buttons.removeAll(true);
-    let text = '';
-    switch (s.status) {
-      case 'disabled':
-        text = 'Cloud save is not set up in this build.\nYour progress is saved on this device.';
-        break;
-      case 'starting':
-        text = 'Connecting to your account…';
-        break;
-      case 'error':
-        text = "Couldn't reach the account service.\nYou can keep playing — progress is saved on this device.";
-        break;
-      case 'guest':
-        text = 'Playing as a guest. Sign in with Google to keep your progress\nif you lose this device or play on another one.';
-        buttons.add(makeButton(scene, 0, top + 300, 520, 96, 'SIGN IN WITH GOOGLE', () => void link(), { skin: 'lime', size: 32, icon: 'globe' }));
-        break;
-      case 'google':
-        text = `Signed in with Google${s.email ? `\n${s.email}` : ''}`;
-        buttons.add(makeButton(scene, 0, top + 300, 360, 90, 'SIGN OUT', () =>
-          confirm(scene, 'SIGN OUT?', 'Your progress stays in your Google account.\nThis device starts over as a new guest.', 'SIGN OUT', () => void account.signOut()),
-        { skin: 'primary', size: 32, icon: 'exit' }));
-        break;
-    }
-    if (s.status === 'guest' || s.status === 'google') {
-      const sync = s.syncing ? 'Saving…' : s.pending ? 'Waiting to save (offline?)' : s.lastSync ? 'All progress saved to the cloud' : '';
-      if (sync) text += `\n\n${sync}`;
-      const del = scene.add.text(0, H / 2 - 72 - 26, 'Delete account', plainLabel(24, CSS.danger)).setOrigin(0.5);
-      del.setInteractive({ useHandCursor: true }).on('pointerup', () =>
-        confirm(scene, 'DELETE ACCOUNT?', 'This permanently deletes your progress, coins, gems\nand sign-in. This cannot be undone.', 'DELETE', () =>
-          void account.deleteAccount().then(() => toast(scene, 'Account deleted')).catch(() => toast(scene, "Couldn't delete — try again", CSS.danger)),
-        ),
-      );
-      buttons.add([del, scene.add.rectangle(0, del.y + 17, del.width - 6, 2, 0xff7070)]);
-    }
-    statusText.setText(text);
+  const cellW = 330;
+  const cellH = 82;
+  const draw = () => {
+    grid.removeAll(true);
+    all.slice(page * PER, page * PER + PER).forEach((k, i) => {
+      const x = (i % COLS - (COLS - 1) / 2) * (cellW + 20);
+      const y = stripY + 100 + Math.floor(i / COLS) * (cellH + 14);
+      const on = k.code === profile.country;
+      const g = scene.add.graphics();
+      g.fillStyle(on ? 0x2f9e44 : 0x0e1f4f, on ? 1 : 0.75).fillRoundedRect(x - cellW / 2, y - cellH / 2, cellW, cellH, 14);
+      if (on) g.lineStyle(3, 0xffffff, 0.9).strokeRoundedRect(x - cellW / 2, y - cellH / 2, cellW, cellH, 14);
+      const flagT = scene.add.text(x - cellW / 2 + 22, y, flagEmoji(k.code), gameLabel(36)).setOrigin(0, 0.5);
+      const name = scene.add.text(x - cellW / 2 + 82, y, k.name, plainLabel(24)).setOrigin(0, 0.5);
+      name.setScale(Math.min(1, (cellW - 100) / Math.max(1, name.width)));
+      const hit = scene.add.rectangle(x, y, cellW, cellH, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => {
+        Sfx.click();
+        profile.country = k.code;
+        commitProfile();
+        m.close();
+        onPicked?.();
+      });
+      grid.add([g, flagT, name, hit]);
+    });
+    pageText.setText(`${page + 1} / ${pages}`);
+    prev.setEnabled(page > 0);
+    next.setEnabled(page < pages - 1);
   };
-
-  const link = async () => {
-    const r = await account.linkGoogle();
-    if (r.kind === 'linked') toast(scene, 'Signed in — progress saved', CSS.gold);
-    else if (r.kind === 'error') toast(scene, "Couldn't sign in", CSS.danger);
-    else if (r.kind === 'conflict') {
-      // A1: that Google account already has progress somewhere else.
-      const q = makeModal(scene, 860, 520, 'ALREADY USED', undefined, 200);
-      q.content.add(
-        scene.add
-          .text(0, -50, 'This Google account already has saved progress.\nWhich progress do you want to keep?', { ...bodyText(26, CSS.secondary), align: 'center' })
-          .setOrigin(0.5),
-      );
-      q.content.add(makeButton(scene, -200, 120, 360, 90, "ACCOUNT'S", () => {
-        q.close();
-        void account.resolveConflict(r.pending, 'account');
-      }, { skin: 'lime', size: 30 }));
-      q.content.add(makeButton(scene, 200, 120, 360, 90, "THIS DEVICE'S", () =>
-        confirm(scene, 'OVERWRITE?', "The Google account's saved progress will be\nreplaced by this device's. This cannot be undone.", 'OVERWRITE', () => {
-          q.close();
-          void account.resolveConflict(r.pending, 'device');
-        }),
-      { skin: 'danger', size: 30 }));
-    }
-  };
-
-  const off = account.on(render);
-  m.root.once(Phaser.GameObjects.Events.DESTROY, () => off());
+  draw();
   return m;
+}
+
+// ── Profile — tap the header tile: who you are, your best archers, your stats ─────────────
+export function openProfile(scene: Phaser.Scene) {
+  const W = 1480;
+  const H = 900;
+  const m = makeModal(scene, W, H, 'PROFILE');
+  const c = m.content;
+
+  // Identity: photo tile, name, level + XP, account
+  const y0 = m.headerY + 150;
+  c.add(profileTile(scene, -W / 2 + 140, y0, 150, () => {}));
+  const nx = -W / 2 + 250;
+  c.add(scene.add.text(nx, y0 - 40, profile.displayName, gameLabel(48)).setOrigin(0, 0.5));
+  c.add(scene.add.image(nx + 26, y0 + 34, 'star').fitSize(60));
+  c.add(scene.add.text(nx + 26, y0 + 35, String(profile.level), gameLabel(profile.level >= 10 ? 22 : 26)).setOrigin(0.5));
+  c.add(progressPill(scene, nx + 70 + 190, y0 + 34, 380, 34, profile.xp, xpToAdvance(profile.level), undefined, COLORS.gold));
+  const acct = scene.add.text(nx, y0 + 84, '', bodyText(20, CSS.secondary, 800)).setOrigin(0, 0.5);
+  c.add(acct);
+  const off = account.on((s) => acct.setText(s.status === 'google' ? `Google · ${s.email ?? 'signed in'}` : s.status === 'guest' ? 'Guest — sign in from Settings' : 'Saved on this device'));
+
+  // Playing for: flag + code, and Change (the country picker).
+  const cx = W / 2 - 230;
+  c.add(scene.add.text(cx, y0 - 58, 'Playing for', plainLabel(26)).setOrigin(0.5));
+  const flag = scene.add.text(cx, y0 - 6, '', gameLabel(44)).setOrigin(0.5);
+  c.add(flag);
+  const showCountry = () => flag.setText(profile.country ? `${flagEmoji(profile.country)} ${profile.country}` : 'Not set');
+  showCountry();
+  c.add(makeButton(scene, cx, y0 + 62, 220, 66, 'CHANGE', () => openCountryPicker(scene, showCountry), { skin: 'lime', size: 28 }));
+  m.root.once(Phaser.GameObjects.Events.DESTROY, () => off());
+
+  // Archers: the one in use, then owned by level, then the next to unlock.
+  const ids = [...ARCHER_IDS]
+    .sort((a, b) => {
+      const A = economy.archer(a);
+      const B = economy.archer(b);
+      const rank = (id: string, s: { owned: boolean; level: number; cards: number }) => (id === profile.character ? 1e6 : 0) + (s.owned ? 1e3 + s.level : s.cards);
+      return rank(b, B) - rank(a, A);
+    })
+    .slice(0, 4);
+  const cardY = 20;
+  ids.forEach((id, i) => {
+    const a = economy.archer(id);
+    const state: CardState = !a.owned ? 'locked' : economy.canUpgrade(id) ? 'upgradable' : 'owned';
+    const card = archerCard(scene, -390 + i * 260, cardY, 230, 250, id, { state, level: a.level, cards: a.cards, goal: economy.nextCardGoal(id), inUse: profile.character === id });
+    c.add(card);
+    card.hit.on('pointerup', () => {
+      Sfx.click();
+      m.close();
+      goTo(scene, 'Archers');
+    });
+  });
+
+  // Stats — only what the game records (profile + economy totals).
+  const t = profile.eco.totals;
+  const played = profile.wins + profile.losses;
+  const stats: [string, string][] = [
+    ['MATCHES PLAYED', formatNumber(played)],
+    ['WINS', formatNumber(profile.wins)],
+    ['WIN RATE', played ? `${Math.round((profile.wins / played) * 100)}%` : '—'],
+    ['HEADSHOTS', formatNumber(t.headshots)],
+    ['FLAWLESS WINS', formatNumber(t.flawless)],
+    ['CHESTS OPENED', formatNumber(t.chestsOpened)],
+  ];
+  stats.forEach(([label, value], i) => {
+    const x = -460 + (i % 3) * 460;
+    const y = 240 + Math.floor(i / 3) * 104;
+    const g = scene.add.graphics();
+    g.fillStyle(0x3d7be0, 1).fillRoundedRect(x - 210, y - 44, 420, 88, 12);
+    g.fillStyle(0x10265a, 1).fillRoundedRect(x - 210, y - 44, 420, 38, { tl: 12, tr: 12, bl: 0, br: 0 });
+    c.add(g);
+    c.add(scene.add.text(x, y - 25, label, bodyText(20, CSS.white, 800)).setOrigin(0.5));
+    c.add(scene.add.text(x, y + 19, value, gameLabel(34)).setOrigin(0.5));
+  });
+  return m;
+}
+
+/** Sign in with Google from Settings, with the A1 "already used" choice (ONLINE_AND_ACCOUNTS.md). */
+async function linkGoogle(scene: Phaser.Scene) {
+  const r = await account.linkGoogle();
+  if (r.kind === 'linked') toast(scene, 'Signed in — progress saved', CSS.gold);
+  else if (r.kind === 'error') toast(scene, "Couldn't sign in", CSS.danger);
+  else if (r.kind === 'conflict') {
+    // A1: that Google account already has progress somewhere else.
+    const q = makeModal(scene, 860, 520, 'ALREADY USED', undefined, 200);
+    q.content.add(
+      scene.add
+        .text(0, -50, 'This Google account already has saved progress.\nWhich progress do you want to keep?', { ...bodyText(26, CSS.secondary), align: 'center' })
+        .setOrigin(0.5),
+    );
+    q.content.add(makeButton(scene, -200, 120, 360, 90, "ACCOUNT'S", () => {
+      q.close();
+      void account.resolveConflict(r.pending, 'account');
+    }, { skin: 'lime', size: 30 }));
+    q.content.add(makeButton(scene, 200, 120, 360, 90, "THIS DEVICE'S", () =>
+      confirm(scene, 'OVERWRITE?', "The Google account's saved progress will be\nreplaced by this device's. This cannot be undone.", 'OVERWRITE', () => {
+        q.close();
+        void account.resolveConflict(r.pending, 'device');
+      }),
+    { skin: 'danger', size: 30 }));
+  }
 }

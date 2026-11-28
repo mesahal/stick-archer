@@ -1251,8 +1251,71 @@ it. **Why not ENVELOP (crop):** on 20:9 it cuts ~150 px off the top and bottom, 
 header and tab bar live. **How to apply:** new screens lay out in the 1920×1080 safe area as
 before; anything that should reach the screen edge uses `coverBackground` / `screenEdges` /
 the bleed constants, and pointer code uses `worldX`/`worldY`, not `x`/`y` (the camera is scrolled).
-Edge positions are read when a scene is built, so a browser resize mid-scene keeps the old spots
-until the scene restarts.
+Edge-hugging UI registers with `pinToEdge` / `onEdgesChange`, so it follows a resize mid-scene
+(browser window, phone URL bar) — a plain `screenEdges()` read without one stays where it was.
+
+**Update 2026-11-28 — limits and rotation.** `index.html` caps the game box between 4:3 and 2.6:1
+(`BLEED_X` 460 / `BLEED_Y` 200 cover exactly that); past it the body colour shows as thin bars
+rather than an unpainted gap. The "turn sideways" message now shows on *any* upright screen — it
+was limited to ≤900 px wide, so an upright iPad Pro got a tiny game with empty bands. **Phaser
+bug worked around:** its orientation-change handler refits using the parent size from before the
+rotation and then stores the new size, so its own resize check never fires again and the canvas
+keeps the old shape (reproduced: upright → landscape stayed 1920×1440). `installViewFit` adds a
+`ResizeObserver` on the game box that refits whenever its size really changes — don't remove it
+because Phaser "already handles resize".
+
+**Top and bottom edges too.** On screens narrower than 16:9 (tablets, most desktop windows) the
+extra room is above and below, and only left/right were tracked, so the tab bar floated above a
+thick empty strip and the header sat below the real top (owner screenshot, 1.56:1 window).
+`screenEdges()` now has `top`/`bottom`; the tab bar is laid out from `bottom`, and the header row
+(buttons, wallet, screen titles) and the match HUD are pinned with `pinToEdge(…, 'top'|'bottom')`.
+Content between them stays in the 1920×1080 safe area, so the gaps around it grow instead.
+
+## Settings is a full-screen page; the account controls moved into it
+**Date:** 2026-11-28. Owner request, after Cricket League's Options / Profile / Free Rewards screens.
+
+`designs/specs/03_settings_modal.md` (one-column modal) and `12_login_rewards.md` (two chest cards)
+are superseded. Settings is now a full-screen page (`makeSheet` + `listRow` in `ui/widgets.ts`): a
+row per item with its control on the right, in **two columns** because the game is landscape (a
+single phone-style column would need scrolling). Google sign-in / sign-out and Delete account moved
+from the old Account popup into Settings → Account; tapping the header tile opens a **Profile**
+popup instead (photo, level, top archers, stats). Free coins is a "Collect now" button plus one row
+per timed reward. **Left out on purpose:** rows for things the game doesn't have (Facebook, clubs,
+country, ads, help/privacy/terms links). Add the policy rows once real URLs exist — Google Play will
+want a privacy policy link. Stats show only what the save records; streaks and coins-earned would
+need new tracking in the economy (and the server) first.
+
+## Player country is in the cloud save; the rules went live first
+**Date:** 2026-11-28. Owner request ("Playing for" + Change on the Profile popup, then cloud sync).
+
+`profile.country` (ISO code, `src/state/country.ts`) syncs with the other preferences in
+`profiles/{uid}` (`CloudProfile.country`, newer change wins). The live rules reject any profile
+write with an unknown key, so `validPrefs` in `firestore.rules` was widened (country optional,
+`''` or `^[A-Z]{2}$`) and **deployed to `stick-archer-ea654` before any client sent the field**.
+The field stays optional so saves from older builds keep working; `merge3` always writes a string
+because Firestore refuses `undefined`, and an account that never chose a country keeps the
+device's. The first value is a guess from the browser's languages (`en-BD` → BD); flags are
+emoji, so a system without flag glyphs (Windows) shows the two letters instead. **How to apply:**
+any new cloud-save field needs the same order — rules first, deployed, then the client.
+
+## Archers 20% bigger (2.4 units); protocol sa-2
+**Date:** 2026-11-28. Owner request ("increase the characters size").
+
+`FIGURE_UNITS` in `src/game/geometry.ts` went 2.0 → 2.4. Sprite scale, hit zones and the bow point
+all derive from it, in the local referee and the online one, so hits still land where the art is;
+the trade-off is slightly bigger targets (easier hits). 2.4 keeps a head on the highest platform
+(surface 1.4) below the score box. Because hit zones changed, `PROTOCOL_VERSION` went `sa-1` →
+`sa-2`, so an older build (e.g. an installed debug APK) is never matched with a new one.
+**How to apply:** any future change to `FIGURE_UNITS` or the zones needs the same version bump.
+
+## No wind or gravity readout in a match
+**Date:** 2026-11-28. Owner request after playing.
+
+The HUD used to show a wind arrow and "WIND 6.8 · HIGH GRAVITY" under the score. Both are gone
+(the `wind_arrow` icon is no longer loaded). Wind and gravity still roll every round and still
+act on every arrow, in both referees — only the readout was removed, so players learn the round's
+conditions from the first shots. **How to apply:** don't re-add a wind indicator as a "missing
+feature"; if one comes back, it's an owner decision (a difficulty option is a natural place).
 
 ## Sway aim arrow removed; platform art lifted so boots land on the wood
 **Date:** 2026-11-28. Owner request after playing on a phone.
@@ -1270,3 +1333,42 @@ like they floated. The art (and its shadow) is now drawn ~0.1 world units higher
 the face is on the platform's top line (`GameScene.buildArena`). Only the art moved: collisions,
 feet and hit zones still use the logical rect, so aiming and online play are unchanged.
 **How to apply:** if the platform art is redrawn, re-measure its top face and update `21.5 / 110`.
+
+## Fredoka and drawn buttons (Cricket League-style), replacing Lilita One and PNG button shells
+**Date:** 2026-11-28. Owner request after a side-by-side of our buttons and Cricket League's.
+
+**Font.** The display face (`gameLabel`, `plainLabel` in `src/ui/theme.ts`) is **Fredoka** (SIL
+Open Font License, variable weight, `public/assets/fonts/Fredoka-Variable.ttf` + `Fredoka-OFL.txt`,
+from github.com/google/fonts), at weight 700 / 600 with a thinner outline than before. Lilita One
+stays in the repo as a fallback only. Inter (`bodyText`) is unchanged. We use a free rounded font,
+not Cricket League's own.
+
+**Buttons.** `makeButton` no longer stretches the `btn_*.png` enamel shells (they are no longer
+loaded). It draws a plate in code (`paint.buttonTexture`): a rounded rectangle with small corners,
+flat colour with a lighter top half, a darker bottom lip, a thin dark outline. Labels are put into
+sentence case by `buttonCase` (`src/ui/textCase.ts`: "PLAY ONLINE" → "Play online"; numbers and
+words like Google/XP stay), run ~20 % larger than the old CAPS, and shrink to fit the plate. A
+disabled button turns **grey** instead of fading. `price: { text, icon }` gives a two-line button
+(label above, icon + amount below), used for Upgrade and Unlock on archer detail.
+
+**How to apply:** keep passing labels in CAPS — the widget handles case; add proper nouns to
+`KEEP_WORD`. Titles and other labels stay in CAPS (only buttons are sentence case). If a label is
+too long it shrinks rather than wraps — shorten the text instead of relying on that.
+
+## Icons are sized with `fitSize`, not `setDisplaySize(n, n)`
+**Date:** 2026-11-28. Owner noticed the gem looked squashed.
+
+Most icon PNGs are not square (gem 110×128, back 70×128, heart 82×69), and the UI forced them
+into square boxes, so the gem was ~14% too short and back/pause/lock/heart were visibly distorted.
+`src/ui/fit.ts` adds `image.fitSize(n)` (longer side = `n`, shape kept), imported once from
+`main.ts`; every square icon call now uses it. **How to apply:** use `.fitSize(n)` for any icon;
+keep `setDisplaySize(w, h)` only where the box is deliberately non-square (chests, arena sprites).
+
+## App icon shows a match in the arena
+**Date:** 2026-11-28. Owner request, pointing at Cricket League / Smash Karts store icons.
+
+The launcher icon was the archer portrait in a ring. It is now a gameplay moment in the Duel arena
+(`designs/app_icon_v2/make_icon.py`). That script writes `phaser-game/assets/icon-{only,foreground,
+background}.png` and the web favicon; `scripts/make-native-assets.mjs` no longer writes
+`assets/icon.png` (it would have regenerated the old portrait icon over the new one). **How to
+apply:** change the icon in the Python script, run it with `--install`, then `npm run android:assets`.

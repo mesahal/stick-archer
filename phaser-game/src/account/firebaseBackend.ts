@@ -54,7 +54,9 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
     connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   }
   let userFn: ((u: AccountUser | null) => void) | null = null;
-  const toUser = (u: User | null): AccountUser | null => (u ? { uid: u.uid, isAnonymous: u.isAnonymous, email: u.email } : null);
+  // A guest that links Google may keep an empty top-level photoURL; the Google provider entry has it.
+  const photoOf = (u: User) => u.photoURL ?? u.providerData.find((p) => p.providerId === 'google.com')?.photoURL ?? null;
+  const toUser = (u: User | null): AccountUser | null => (u ? { uid: u.uid, isAnonymous: u.isAnonymous, email: u.email, photoURL: photoOf(u) } : null);
   const ecoFn = httpsCallable<EcoRequest, EcoResponse>(functions, 'eco', { timeout: 8_000 });
 
   return {

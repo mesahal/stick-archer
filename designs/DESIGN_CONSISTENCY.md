@@ -372,6 +372,9 @@ the same line. Use it for every modal that wears the shell (Settings and Daily R
 
 ## Game-label type — Lilita One display face (2026-11-27)
 
+> **Phaser build, 2026-11-28:** the display face is now Fredoka and buttons are drawn in code —
+> see `Documentation/DECISIONS.md` "Fredoka and drawn buttons". The Unity notes below are history.
+
 Casual-game screens (reference: Cricket League shop) use a rounded display face with a
 sticker edge. Runtime type now has **two faces**:
 

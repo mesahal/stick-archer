@@ -50,8 +50,12 @@ gradient, light at the top:
 | Epic | `#b878ff` → `#6a2fc4` |
 | Legendary | `#ffc04a` → `#e0701a` |
 
-Gold, the green CTA, danger red and gem blue stay as they are. The Lilita One `gameLabel`
-and Inter `bodyText` stay as they are.
+Gold, the green CTA, danger red and gem blue stay as they are. Inter `bodyText` stays as it is.
+
+*Revised 2026-11-28:* the display face (`gameLabel`, `plainLabel`) is now **Fredoka** (OFL,
+`public/assets/fonts/Fredoka-Variable.ttf`) instead of Lilita One, and buttons are drawn in code
+(Cricket League-style rounded rectangles, sentence-case labels, grey when disabled, optional
+two-line price) — see DECISIONS "Fredoka and drawn buttons".
 
 ## 3. Widgets (`src/ui/`)
 
