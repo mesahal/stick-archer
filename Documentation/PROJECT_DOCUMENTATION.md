@@ -92,8 +92,9 @@ What stands between today and a store release, roughly in order. Status per item
 
 ### Controls
 - **Hold** anywhere below the top bar (or the FIRE button, or Space) to draw; **release** to fire.
-- The bow sways automatically — timing the release is the skill. The dotted arc (Settings → Aim
-  Assist) previews the first part of the flight.
+- The bow sways automatically — timing the release is the skill. The sway shows in the archer's
+  drawing pose; no separate aim arrow is drawn (removed 2026-11-28, see DECISIONS). The dotted arc
+  (Settings → Aim Assist) previews the first part of the flight while drawing.
 
 ---
 

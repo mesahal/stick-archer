@@ -43,7 +43,7 @@ export class ArchersScene extends Phaser.Scene {
       footer: !a.owned && unlockReady ? 'UNLOCK!' : undefined,
     });
     if (state === 'upgradable' || unlockReady) {
-      const dot = this.add.circle(x + 170 - 8, y - 180 + 8, 16, COLORS.danger).setStrokeStyle(3, 0xffffff);
+      const dot = this.add.circle(x + 170 + 2, y - 180 - 2, 16, COLORS.danger).setStrokeStyle(3, 0xffffff);
       this.tweens.add({ targets: dot, scale: 1.2, duration: 500, yoyo: true, repeat: -1 });
     }
     card.hit.on('pointerup', () => {

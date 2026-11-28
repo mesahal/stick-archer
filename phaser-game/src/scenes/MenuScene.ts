@@ -56,16 +56,16 @@ export class MenuScene extends Phaser.Scene {
     const def = ARCHERS[id];
     const a = economy.archer(id);
     const x = 470;
-    const glow = this.add.image(x, 520, 'glow').setDisplaySize(520, 520).setAlpha(0.35).setTint(0x9fd0ff);
+    const glow = this.add.image(x, 490, 'glow').setDisplaySize(520, 520).setAlpha(0.35).setTint(0x9fd0ff);
     this.tweens.add({ targets: glow, alpha: 0.5, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    this.add.ellipse(x, 712, 280, 36, 0x000000, 0.35);
-    const hero = this.add.image(x, 716, `${def.art}_idle`).setOrigin(0.52, 0.9375).setScale(1.12);
+    this.add.ellipse(x, 682, 280, 36, 0x000000, 0.35);
+    const hero = this.add.image(x, 686, `${def.art}_idle`).setOrigin(0.52, 0.9375).setScale(1.12);
     if (def.tint !== null) hero.setTint(def.tint);
     this.tweens.add({ targets: hero, scaleY: 1.135, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     const rs = RARITY_STYLE[def.rarity];
-    this.add.text(x, 750, def.name, gameLabel(40)).setOrigin(0.5);
-    this.add.text(x, 792, `${rs.label}  ·  LV ${a.level}  ·  POWER ${formatPower(powerOf(id, a.level))}`, bodyText(22, rs.css, 800)).setOrigin(0.5);
-    const hit = this.add.rectangle(x, 520, 300, 420, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+    this.add.text(x, 718, def.name, gameLabel(40)).setOrigin(0.5);
+    this.add.text(x, 758, `${rs.label}  ·  LV ${a.level}  ·  POWER ${formatPower(powerOf(id, a.level))}`, bodyText(22, rs.css, 800)).setOrigin(0.5);
+    const hit = this.add.rectangle(x, 490, 300, 420, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
     hit.on('pointerup', () => goTo(this, 'Archers'));
   }
 

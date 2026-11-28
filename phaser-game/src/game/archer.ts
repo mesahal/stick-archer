@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CharacterId, PPU, SWAY } from '../config';
 import { ARCHERS } from '../economy/data';
 import { ArcherStats, statsFor } from '../economy/stats';
-import { DEG, lerp, sx, sy, Vec, viewSign } from '../util/math';
+import { lerp, sx, sy, Vec, viewSign } from '../util/math';
 import { HitZones, speedForCharge, velocityFor } from './ballistics';
 import { bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
@@ -22,8 +22,6 @@ export type Pose = 'idle' | 'charge' | 'fire';
 export class Archer {
   /** World-space facing: seat 0 (left) faces +x. */
   readonly facing: 1 | -1;
-  /** Hide the sway arrow (an online opponent's aim isn't synced, so it would lie). */
-  showAim = true;
   feet: Vec = { x: 0, y: 0 };
   /** Health, damage multiplier and draw time for this archer's level (docs/ECONOMY.md §4.2). */
   readonly stats: ArcherStats;
@@ -43,7 +41,6 @@ export class Archer {
   private hitFlashT = 0;
 
   readonly sprite: Phaser.GameObjects.Image;
-  private readonly ghost: Phaser.GameObjects.Image;
   private corpse?: Phaser.GameObjects.Image;
 
   constructor(
@@ -62,9 +59,6 @@ export class Archer {
       .setFlipX(this.screenFacing === -1)
       .setDepth(20);
     this.applyBaseTint(this.sprite);
-    // Ghost arrow showing the current sway angle — the timing read the whole game is about.
-    this.ghost = scene.add.image(0, 0, 'arrow').setOrigin(0.15, 0.5).setAlpha(0.55).setDepth(21);
-    this.ghost.setDisplaySize(0.95 * PPU * 0.9, (0.95 * PPU * 0.9 * 224) / 1530);
   }
 
   /** Facing on screen (flips when the view is mirrored). */
@@ -101,10 +95,7 @@ export class Archer {
   }
 
   update(dt: number) {
-    if (this.dead) {
-      this.ghost.setVisible(false);
-      return;
-    }
+    if (this.dead) return;
     this.phase += dt * SWAY.hz * Math.PI * 2;
     if (this.aimOverride !== null) {
       // AI steers its bow toward the solved angle instead of riding the sway.
@@ -131,13 +122,6 @@ export class Archer {
       if (this.hitFlashT <= 0) this.applyBaseTint(this.sprite);
     }
 
-    const bow = this.bowPoint();
-    const ang = this.screenFacing === 1 ? -this.aimDeg * DEG : Math.PI + this.aimDeg * DEG;
-    this.ghost
-      .setVisible(this.showAim)
-      .setPosition(sx(bow.x), sy(bow.y))
-      .setRotation(ang)
-      .setAlpha(this.charging ? 0.9 : 0.5);
   }
 
   setPose(pose: Pose) {
@@ -204,7 +188,6 @@ export class Archer {
     this.dead = true;
     this.charging = false;
     this.sprite.setVisible(false);
-    this.ghost.setVisible(false);
     const c = this.scene.add
       .image(this.sprite.x, this.sprite.y - 0.6 * PPU, `${ARCHERS[this.character].art}_ragdoll`)
       .setScale(SPRITE_SCALE)
@@ -241,7 +224,6 @@ export class Archer {
 
   destroy() {
     this.sprite.destroy();
-    this.ghost.destroy();
     this.corpse?.destroy();
   }
 }

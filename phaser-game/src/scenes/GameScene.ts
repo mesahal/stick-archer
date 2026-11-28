@@ -212,7 +212,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.archers = [new Archer(this, 0, chars[0], levels[0]), new Archer(this, 1, chars[1], levels[1])];
 
     if (this.mode === 'online') {
-      this.archers[this.oppSeat].showAim = false; // their sway isn't synced
       this.match!.setView(this);
       markActiveMatch(this.match!.matchId);
       // If rendering stalls (hidden or throttled tab), keep the match running on the network clock.
@@ -308,8 +307,14 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.add.image(sx(r.x), sy(r.y), key).setDisplaySize(r.w * PPU, r.h * PPU);
     this.arenaLayer.add(rectImage('platform_pillar', L.pillar));
     L.platforms.forEach((p) => {
-      this.arenaLayer.add(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25));
-      this.arenaLayer.add(rectImage('platform_top', { ...p, h: p.h * 1.08 }));
+      // platform_top.png paints a top face (rows 2–41 of 110) above its front edge. Lift the art so
+      // the middle of that face sits on the platform's top line, where the archers' boots are —
+      // otherwise they stand on the back rim and look like they float. Art only: collisions and
+      // hit zones keep the logical rect.
+      const artH = p.h * 1.08;
+      const lift = p.h / 2 - (artH / 2 - artH * (21.5 / 110));
+      this.arenaLayer.add(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2 + lift) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25));
+      this.arenaLayer.add(rectImage('platform_top', { ...p, y: p.y + lift, h: artH }));
     });
     L.crates.forEach((cr) => this.arenaLayer.add(rectImage('crate', cr)));
   }

@@ -1253,3 +1253,20 @@ before; anything that should reach the screen edge uses `coverBackground` / `scr
 the bleed constants, and pointer code uses `worldX`/`worldY`, not `x`/`y` (the camera is scrolled).
 Edge positions are read when a scene is built, so a browser resize mid-scene keeps the old spots
 until the scene restarts.
+
+## Sway aim arrow removed; platform art lifted so boots land on the wood
+**Date:** 2026-11-28. Owner request after playing on a phone.
+
+**Aim arrow.** A semi-transparent arrow at each archer's bow swung with the sway angle (and was
+hidden for an online opponent). The owner found it distracting ("an arrow moving near the
+character's hand"), so it is gone. While drawing, the dotted arc still shows the aim when
+Settings → Aim Assist is on; with Aim Assist off there is now no angle cue before release — that is
+deliberate, it makes timing the skill. **How to apply:** don't bring back an always-on aim
+indicator without the owner; tune the dotted arc instead.
+
+**Feet.** `platform_top.png` paints a top face (rows 2–41 of 110) above the front edge, but the
+art was centred on the logical platform rect, so the archers' boots sat on the back rim and looked
+like they floated. The art (and its shadow) is now drawn ~0.1 world units higher so the middle of
+the face is on the platform's top line (`GameScene.buildArena`). Only the art moved: collisions,
+feet and hit zones still use the logical rect, so aiming and online play are unchanged.
+**How to apply:** if the platform art is redrawn, re-measure its top face and update `21.5 / 110`.

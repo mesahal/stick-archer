@@ -359,18 +359,28 @@ export interface ShopTileSpec {
   bonus?: string;
   flag?: string;
   sold?: boolean;
-  titleColor?: string;
+  /** Background colour of a tab behind the title (hex), e.g. the rarity colour. */
+  titleTag?: string;
 }
 
 /** Bright shop tile: title, optional amount, art, green price button; ribbon/flag/sold states. */
 export function shopTile(scene: Phaser.Scene, x: number, y: number, w: number, h: number, s: ShopTileSpec) {
   const c = scene.add.container(x, y);
   c.add(addPanel(scene, 0, 0, w, h, TILE));
-  c.add(scene.add.text(0, -h / 2 + 32, s.title, gameLabel(26, s.titleColor ?? CSS.white)).setOrigin(0.5));
+  const title = scene.add.text(0, -h / 2 + 32, s.title, gameLabel(26)).setOrigin(0.5);
+  if (s.titleTag) {
+    // Coloured tab behind the title (e.g. rarity), so the word stays white and readable.
+    const tw = title.width + 36;
+    const tag = scene.add.graphics();
+    tag.fillStyle(Phaser.Display.Color.HexStringToColor(s.titleTag).color, 1).fillRoundedRect(-tw / 2, -h / 2 + 14, tw, 38, 19);
+    c.add(tag);
+  }
+  c.add(title);
   if (s.amount) c.add(scene.add.text(0, -h / 2 + 72, s.amount, gameLabel(36)).setOrigin(0.5));
   s.art(c);
   if (s.bonus) c.add(addRibbon(scene, w / 2 - 44, -h / 2 + 22, s.bonus));
-  if (s.flag) c.add(addFlag(scene, -w / 2 + 70, h / 2 - 104, s.flag));
+  // Centred between the art and the price button, so it covers neither.
+  if (s.flag) c.add(addFlag(scene, 0, h / 2 - 140, s.flag));
   if (s.sold) {
     c.add(scene.add.rectangle(0, 0, w, h, 0x000000, 0.5));
     c.add(scene.add.text(0, 0, 'SOLD', gameLabel(60, CSS.secondary)).setOrigin(0.5).setAngle(-10));

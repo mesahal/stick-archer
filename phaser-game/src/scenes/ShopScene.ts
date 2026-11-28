@@ -5,7 +5,7 @@ import { economy } from '../economy';
 import { ARCHER_IDS, ARCHERS, DEALS, RARITY_STYLE } from '../economy/data';
 import { formatNumber, profile } from '../state/save';
 import { buildShell, untilUtcMidnight } from '../ui/shell';
-import { bodyText, CSS, gameLabel } from '../ui/theme';
+import { bodyText, CSS, gameLabel, RARITY_FRAME } from '../ui/theme';
 import { archerAvatar, makeButton, makeModal, restartWithToast, shopTile, tabStrip, toast } from '../ui/widgets';
 
 /** Gem packs (ECONOMY.md §11.2) — real purchases need Google Play, so they're shown, not sold. */
@@ -93,7 +93,7 @@ export class ShopScene extends Phaser.Scene {
     const rs = RARITY_STYLE[ARCHERS[g.id].rarity];
     shopTile(this, xs[2], y, W, H, {
       title: `${rs.label} CARDS`,
-      titleColor: rs.css,
+      titleTag: RARITY_FRAME[ARCHERS[g.id].rarity],
       amount: `+${g.cards} ${ARCHERS[g.id].name}`,
       art: (c) => {
         c.add(this.add.circle(0, 20, 96, rs.color));
