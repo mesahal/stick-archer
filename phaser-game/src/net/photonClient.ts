@@ -165,7 +165,9 @@ export class PhotonClient implements NetClient {
   // ── Photon callbacks ─────────────────────────────────────────────────────────
   private wire(lbc: Lbc, C: PhotonConsts) {
     lbc.onStateChange = (s) => {
-      if (s === C.State.JoinedLobby || s === C.State.ConnectedToMaster) {
+      // Ready only once in the lobby: Photon refuses join requests between ConnectedToMaster and
+      // JoinedLobby, and matchmaking asks for a room as soon as connect() resolves.
+      if (s === C.State.JoinedLobby) {
         if (this.pendingConnect) {
           this.pendingConnect.resolve();
           this.pendingConnect = null;

@@ -175,6 +175,20 @@ describe('PhotonClient', () => {
     expect(client.connection).toBe('online');
   });
 
+  it('is not ready until Photon has joined the lobby (joins are refused before that)', async () => {
+    const s = setup();
+    let done = false;
+    const p = s.client.connect('u').then(() => (done = true));
+    await Promise.resolve();
+    await Promise.resolve();
+    s.lbc.setState(C.State.ConnectedToMaster);
+    await tick();
+    expect(done).toBe(false);
+    s.lbc.setState(C.State.JoinedLobby);
+    await p;
+    expect(done).toBe(true);
+  });
+
   it('refuses without a token, and reports a full server or a failed login as NetRefused', async () => {
     await expect(setup(null).client.connect('u')).rejects.toMatchObject({ reason: 'auth' });
 
