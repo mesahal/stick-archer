@@ -3,7 +3,7 @@
 > **Status: approved 2026-11-27; built** (`src/economy/`, status in
 > `Documentation/PROJECT_DOCUMENTATION.md` §3): roster of 7 (5 with placeholder art), power stats,
 > the first 4 tours, chests, daily deals, challenges, achievements, match rewards, server authority
-> through the `eco` Cloud Function (§13, emulator-verified, not deployed), anti-cheat, friends,
+> through the `eco` Cloud Function (§13, deployed to `stick-archer-ea654` in asia-south1), anti-cheat, friends,
 > private duels and gifts (§10). Not built: Remote Config (§14.2; the tables are constants in
 > `src/economy/data.ts`), tours 5–8, IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
@@ -543,8 +543,8 @@ both as a loss. Held wins live in `economy/{uid}.pendingWins` and settle on the 
 `src/economy/protocol.ts` (pure, unit-tested; the function wraps it in a Firestore transaction).
 Server clock and server randomness decide timers and rolls. Online matches are still accepted on
 both players' agreeing reports (above). Social, ads,
-purchases and signed loadouts are not built. Verified on the Firebase emulator only — not
-deployed.
+purchases are not built. Verified on the Firebase emulator (14 tests) and deployed 2026-11-28 to
+`stick-archer-ea654` (function `eco` in asia-south1, `maxInstances: 10`), with a live spot check.
 
 ### 13.3 Offline play and refunds
 

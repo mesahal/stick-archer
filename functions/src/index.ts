@@ -74,7 +74,9 @@ async function socialCall(uid: string, req: EcoRequest) {
   });
 }
 
-export const eco = onCall({ region: 'us-central1', enforceAppCheck: false, secrets: [LOADOUT_KEY] }, async (request) => {
+// Same region as the Firestore database (asia-south1, Mumbai). maxInstances caps the bill if traffic
+// or a bug ever spikes: extra calls queue or fail instead of scaling without limit.
+export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppCheck: false, secrets: [LOADOUT_KEY] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
   const linked = request.auth?.token.firebase?.sign_in_provider === 'google.com';

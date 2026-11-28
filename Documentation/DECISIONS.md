@@ -13,6 +13,23 @@
 
 ---
 
+## Live Firebase project: `stick-archer-ea654`, everything in asia-south1
+**Date:** 2026-11-28.
+
+- **Region: asia-south1 (Mumbai)** for both Firestore and the `eco` function — the closest Google
+  region to the first players (Bangladesh). The function was `us-central1` before; a function in a
+  different region from its database adds a cross-continent hop to every call. The Firestore
+  location can never change, so moving later means a new project.
+- **`maxInstances: 10`** on `eco`: a bug or abuse spike queues/fails instead of scaling the bill
+  without limit. Raise it when real traffic needs more.
+- **`.firebaserc`: `default` stays `demo-stick-archer`** (emulator only, can't reach a real
+  project); the live project is the `prod` alias, so every live command says `--project prod` on
+  purpose.
+- Container images older than 1 day are deleted (Artifact Registry cleanup policy) so storage
+  stays inside the free tier.
+- The production loadout private key exists only as the `LOADOUT_PRIVATE_JWK` secret (no copy on
+  disk). To rotate: `gen-loadout-key`, set the secret, update `VITE_LOADOUT_PUBLIC_JWK`, redeploy.
+
 ## Android: Capacitor, com.mdsahal.stickarcher, landscape immersive
 
 **Date:** 2026-11-28. Owner decisions (app ID follows the owner's other Play apps, `com.mdsahal.*`).

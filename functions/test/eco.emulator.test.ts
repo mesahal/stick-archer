@@ -8,7 +8,7 @@ import { verifyLoadout } from '../../phaser-game/src/economy/loadout';
 
 const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app', authDomain: 'demo-stick-archer.firebaseapp.com' });
 const auth = getAuth(app);
-const fns = getFunctions(app, 'us-central1');
+const fns = getFunctions(app, 'asia-south1');
 const db = getFirestore(app);
 connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 connectFunctionsEmulator(fns, '127.0.0.1', 5001);
@@ -19,7 +19,7 @@ const call = async (action: string, args?: unknown) => (await eco({ action, args
 // A second player for online duels.
 const appB = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app-b', authDomain: 'demo-stick-archer.firebaseapp.com' }, 'b');
 const authB = getAuth(appB);
-const fnsB = getFunctions(appB, 'us-central1');
+const fnsB = getFunctions(appB, 'asia-south1');
 connectAuthEmulator(authB, 'http://127.0.0.1:9099', { disableWarnings: true });
 connectFunctionsEmulator(fnsB, '127.0.0.1', 5001);
 const ecoB = httpsCallable(fnsB, 'eco');

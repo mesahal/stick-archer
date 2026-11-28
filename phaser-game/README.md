@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (127 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking, match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (130 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking, match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -33,7 +33,7 @@ their art exists.
 
 ### Server economy on the Firebase emulators
 
-Needs the Firebase CLI and **Java 21+** (`JAVA_HOME` pointing at it).
+Needs the Firebase CLI and **Java 21+** on `PATH` (`export PATH="$(/usr/libexec/java_home -v 21)/bin:$PATH"` on macOS; `JAVA_HOME` alone isn't enough).
 
 ```bash
 npm --prefix functions install                 # once, from the repo root
@@ -56,8 +56,10 @@ Design and edge cases: [`docs/ONLINE_AND_ACCOUNTS.md`](docs/ONLINE_AND_ACCOUNTS.
   machine. Open `http://localhost:5173/?profile=a` and `?profile=b` in two tabs and pick
   **ONLINE DUEL** in both (`&autoplay=1` lets the computer play a side). Accounts show
   "Cloud save is not set up".
-- **Firebase** (accounts + cloud save): copy `.env.example` to `.env.local` and fill in the web
-  config; deploy `firestore.rules`.
+- **Firebase** (accounts, cloud save, server economy): the live project is `stick-archer-ea654`
+  (asia-south1; `.firebaserc` alias `prod`). `.env.local` holds its web config and loadout public
+  key (`firebase apps:sdkconfig WEB --project prod` prints the config again). Redeploy from the
+  repo root with `firebase deploy --only functions,firestore:rules --project prod`.
 - **Photon** (real internet play): the adapter is the remaining piece — it implements
   `src/net/types.ts` `NetClient` with the Photon JS SDK.
 
@@ -124,7 +126,6 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 
 ## Not built yet
 
-The Photon adapter (needs the App ID), a run against a real Firebase project (the server economy
-is verified on the emulators only), Google sign-in inside the Android app, iOS, gem
+The Photon adapter (needs the App ID), Google sign-in inside the Android app, iOS, gem
 purchases/ads, tours 5–8, and art for 5 archers. Not yet tested on a real phone (the Android
 build is checked on the Pixel 9 emulator).

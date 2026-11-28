@@ -1,7 +1,8 @@
 # Accounts, cloud save and online duels — design
 
 Status: **built 2026-11-27, except the Photon adapter** (online play runs on the local hub until
-the Photon App ID arrives) and **not yet run against a real Firebase project**. Owner choices:
+the Photon App ID arrives). Live Firebase project **`stick-archer-ea654`** (asia-south1) deployed
+2026-11-28. Owner choices:
 Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; disguised bot after
 10 s with no opponent.
 
@@ -12,7 +13,7 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
 | Online game screen, matchmaking, result/rematch | `src/scenes/GameScene.ts`, `MatchmakingScene.ts`, `ResultScene.ts` | two-tab runs (below) |
 | Cloud save merge | `src/account/merge.ts` | `merge.test.ts` (8) |
 | Account flow (guest, Google link, conflict, sign out, delete, retry) | `src/account/account.ts`, `firebaseBackend.ts` | `account.test.ts` (8, fake backend) |
-| Firestore rules | `firestore.rules` | not deployed yet |
+| Firestore rules | `firestore.rules` | emulator tests; deployed to `stick-archer-ea654` and spot-checked live 2026-11-28 |
 
 ---
 
@@ -203,14 +204,15 @@ loss for the dropped player); bot fallback after 10 s searching alone.
 3. **Edge cases** M/C/G/P/A, each with a reproduction test.
 
 ## 6. What the owner needs to set up
-1. **Firebase project** on the pay-as-you-go **Blaze** plan (Cloud Functions need it): add a *Web
-   app* and copy its config; enable Authentication → *Anonymous* and *Google*; create a Firestore
-   database; generate the loadout key pair (`npm --prefix functions run gen-loadout-key`), set
-   the private half with `firebase functions:secrets:set LOADOUT_PRIVATE_JWK` and put the public
-   half in `.env.local` as `VITE_LOADOUT_PUBLIC_JWK`; then `firebase deploy --only
-   functions,firestore:rules` from the repo root. (The web
-   config is a public identifier, not a password.) Until then, `npm run dev:emulator` runs
-   everything locally on the Firebase emulators (see `phaser-game/README.md`).
+1. ✅ **Firebase project** — done 2026-11-28: `stick-archer-ea654` (account mdsahal.info@gmail.com)
+   on **Blaze**; Anonymous + Google sign-in; Firestore (Standard, **asia-south1**); web app
+   "Stick Archer Web" (config in `.env.local`); loadout key pair made, private half in the
+   `LOADOUT_PRIVATE_JWK` secret; `eco` + rules deployed; image cleanup policy 1 day.
+   **Redeploy** after changing `functions/` or `firestore.rules` (repo root):
+   `firebase deploy --only functions,firestore:rules --project prod`. Logs:
+   `firebase functions:log --only eco --project prod`. Still to do by the owner: a **budget
+   alert** (Google Cloud → Billing → Budgets & alerts) and, before release, the authorised domain
+   of wherever the web build is hosted (Authentication → Settings).
 2. **Photon**: create a new app of type **Realtime** in the Photon dashboard and copy its App ID.
    A separate app from the Unity one keeps web players from using up Unity's 20-player limit.
 3. For Google sign-in in the Android app (`com.mdsahal.stickarcher`): add an **Android app** in

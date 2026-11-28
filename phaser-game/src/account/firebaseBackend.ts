@@ -42,7 +42,7 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const google = new GoogleAuthProvider();
-  const functions = getFunctions(app, 'us-central1');
+  const functions = getFunctions(app, 'asia-south1'); // the eco function's region (functions/src/index.ts)
   if (cfg.emulator) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
