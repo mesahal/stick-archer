@@ -400,8 +400,15 @@ export function makeSlider(scene: Phaser.Scene, x: number, y: number, w: number,
   return c;
 }
 
+/** A short message near the bottom, on a dark pill so it stays readable over cards and buttons. */
 export function toast(scene: Phaser.Scene, text: string, color = CSS.white) {
-  const t = scene.add.text(GAME_W / 2, GAME_H * 0.82, text, gameLabel(40, color)).setOrigin(0.5).setDepth(500).setAlpha(0);
+  const label = scene.add.text(0, 0, text, gameLabel(40, color)).setOrigin(0.5);
+  const w = label.width + 72;
+  const h = label.height + 28;
+  const pill = scene.add.graphics();
+  pill.fillStyle(COLORS.ink, 0.88).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  pill.lineStyle(3, 0xffffff, 0.22).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  const t = scene.add.container(GAME_W / 2, GAME_H * 0.82, [pill, label]).setDepth(500).setAlpha(0);
   scene.tweens.add({
     targets: t,
     alpha: 1,

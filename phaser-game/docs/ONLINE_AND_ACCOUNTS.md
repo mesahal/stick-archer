@@ -198,7 +198,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 |---|---|---|
 | C1 | Opponent's connection drops | Game pauses with "Opponent reconnecting… 15"; they can rejoin within 15 s |
 | C2 | Opponent doesn't come back in 15 s | You win by forfeit; full win rewards |
-| C3 | **Your** connection drops | Auto-reconnect and rejoin; state restored from room properties |
+| C3 | **Your** connection drops | Auto-reconnect and rejoin; state restored from room properties. Over Photon only a server refusal of the rejoin (seat expired, room gone) or a failed login ends it early; a transport error while the phone has no network keeps retrying until the 15 s window ends (before 2026-11-29 it counted as "seat gone" and a few seconds with Wi-Fi/data off lost the match at once — seen on Android) |
 | C4 | You can't get back in 15 s | Counted as a loss, no rewards (recorded on your next launch if the app died). Signed in, the loss is an `abandon` report to the server, which also concedes: the opponent's win pays at once instead of after 5 min (ECONOMY.md §13.2) |
 | C5 | App sent to background (call, app switch) | Same as a drop: 15 s to come back |
 | C6 | Player closes the app mid-match (rage quit) | Loss for the quitter, forfeit win for the other |

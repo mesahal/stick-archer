@@ -361,6 +361,34 @@ describe('PhotonClient', () => {
     expect(events.filter((e) => e[0] === 'joined').at(-1)?.[1]).toMatchObject({ rejoin: true });
   });
 
+  it('no network during a rejoin attempt (transport error) keeps trying within the window', async () => {
+    // Seen on Android: with Wi-Fi and data off, the rejoin attempt fails to open a socket. That
+    // used to count as "seat gone" and ended the match at once instead of waiting up to 15 s.
+    const { lbc, client, advance } = await connected();
+    void client.joinRandomOrCreate({ version: 'v', ttlMs: 1, props: {} });
+    lbc.enterRoom('r', 1, true);
+    lbc.setState(C.State.Disconnected);
+    advance(50);
+    expect(lbc.calls.filter((c) => c.op === 'rejoin')).toHaveLength(1);
+    lbc.onError(2002, 'Game peer connect failed');
+    lbc.setState(C.State.Error);
+    expect(client.connection).toBe('reconnecting');
+    advance(2100);
+    expect(lbc.calls.filter((c) => c.op === 'rejoin')).toHaveLength(2);
+    lbc.enterRoom('r', 1, false); // network back: the seat was still held
+    expect(client.connection).toBe('online');
+  });
+
+  it('a rejoin the server refuses (seat expired, room gone) is lost at once', async () => {
+    const { lbc, client, advance } = await connected();
+    void client.joinRandomOrCreate({ version: 'v', ttlMs: 1, props: {} });
+    lbc.enterRoom('r', 1, true);
+    lbc.setState(C.State.Disconnected);
+    advance(50);
+    lbc.onOperationResponse(32758, 'Game does not exist', 226, null);
+    expect(client.connection).toBe('lost');
+  });
+
   it('gives up after the rejoin window; a drop outside a room is lost at once', async () => {
     const a = await connected();
     void a.client.joinRandomOrCreate({ version: 'v', ttlMs: 1, props: {} });

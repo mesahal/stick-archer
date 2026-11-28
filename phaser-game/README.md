@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (196 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (198 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -52,6 +52,8 @@ makes the production pair.
 
 Design and edge cases: [`docs/ONLINE_AND_ACCOUNTS.md`](docs/ONLINE_AND_ACCOUNTS.md).
 
+- **Canvas renderer:** `?canvas` forces Phaser's Canvas renderer instead of WebGL (the fallback
+  some phones get), for checking screens in that mode.
 - **Local room server** (no Photon App ID, or `?net=local`): online duels run on a server shared
   by browser tabs on this machine. Open `http://localhost:5173/?profile=a&net=local` and
   `?profile=b&net=local` in two tabs and pick **ONLINE DUEL** in both (`&autoplay=1` lets the

@@ -20,7 +20,8 @@ import { installBackButton } from './native/backButton';
 import { installTelemetry } from './native/telemetry';
 
 const game = new Phaser.Game({
-  type: Phaser.AUTO,
+  // WebGL when available; `?canvas` forces the Canvas renderer (testing the fallback some phones get).
+  type: new URLSearchParams(location.search).has('canvas') ? Phaser.CANVAS : Phaser.AUTO,
   parent: 'game',
   width: GAME_W,
   height: GAME_H,

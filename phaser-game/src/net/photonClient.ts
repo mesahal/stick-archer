@@ -155,7 +155,9 @@ export class PhotonClient implements NetClient {
         if (this.retryIn <= 0 && (st === this.C.State.Disconnected || st === this.C.State.Error)) {
           this.retryIn = RETRY_MS;
           this.rejoining = true;
-          if (!this.lbc.reconnectAndRejoin()) this.lose();
+          // false = the SDK can't try right now; the next interval tries again, and the window
+          // above still ends it.
+          this.lbc.reconnectAndRejoin();
         }
       }
     }
@@ -177,9 +179,11 @@ export class PhotonClient implements NetClient {
         this.onDropped();
       }
     };
-    lbc.onError = (code, msg) => this.onFailure(code, msg);
+    // onError: the SDK's own transport errors (no socket, timeout, auth); onOperationResponse: a
+    // server's answer. During a rejoin only the second (or a failed login) is final.
+    lbc.onError = (code, msg) => this.onFailure(code, msg, false);
     lbc.onOperationResponse = (code, msg) => {
-      if (code) this.onFailure(code, msg);
+      if (code) this.onFailure(code, msg, true);
     };
     lbc.onJoinRoom = (createdByMe) => this.onJoined(createdByMe);
     lbc.onActorJoin = (a) => this.onActorJoin(a);
@@ -226,7 +230,7 @@ export class PhotonClient implements NetClient {
     }
   }
 
-  private onFailure(code: number, msg: string) {
+  private onFailure(code: number, msg: string, fromServer: boolean) {
     const C = this.C!;
     if (this.pendingConnect) {
       // Name-server failures arrive as a client error (e.g. 3101) with the server's code in the text.
@@ -236,7 +240,15 @@ export class PhotonClient implements NetClient {
       if (has(C.Err.CustomAuthenticationFailed, C.Err.InvalidAuthentication)) return this.failConnect(new NetRefused('auth'));
       return this.failConnect(new Error(msg || `Photon error ${code}`));
     }
-    if (this.rejoining) return this.lose(); // our seat expired or the room is gone
+    if (this.rejoining) {
+      // The server refused (our seat expired, the room is gone) or our login no longer works: final.
+      // A transport error (no network yet — a phone turning Wi-Fi/data back on) is not: update()
+      // keeps retrying until the rejoin window ends.
+      // 1101 / 2101 / 3101: the SDK's master / game / name-server authentication failed.
+      const authFailed = code === C.Err.CustomAuthenticationFailed || code === C.Err.InvalidAuthentication || [1101, 2101, 3101].includes(code);
+      if (fromServer || authFailed) return this.lose();
+      return;
+    }
     if (this.pendingJoin) {
       this.pendingJoin.reject(new Error(msg || `Photon join failed (${code})`));
       this.pendingJoin = null;
