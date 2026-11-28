@@ -1372,3 +1372,13 @@ The launcher icon was the archer portrait in a ring. It is now a gameplay moment
 background}.png` and the web favicon; `scripts/make-native-assets.mjs` no longer writes
 `assets/icon.png` (it would have regenerated the old portrait icon over the new one). **How to
 apply:** change the icon in the Python script, run it with `--install`, then `npm run android:assets`.
+
+## Monetization follows halal guardrails
+**Date:** 2026-11-28. Owner request ("I want to be Islamic — how can I earn from this game?").
+
+Income must avoid gambling, selling the unknown, and promoting haram goods. ECONOMY.md §11.6 lists
+the rules: known contents for every paid item, no money or gems for random rewards (chests stay
+play-only), no entry fees or stakes, honest prices, and filtered ads. **How to apply:** check any
+new monetization idea (loot boxes, paid tournaments, gacha, unfiltered ad networks) against §11.6
+before building it; the open items there (paid chest skips, a remove-ads purchase, music) are the
+owner's call.

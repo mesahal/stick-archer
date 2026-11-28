@@ -464,6 +464,43 @@ acceptable because:
    payers are ~2.5× faster, not unreachable).
 4. **Cards can't be bought with money directly**, and chests can't be bought at all.
 
+### 11.6 Halal guardrails
+
+The owner wants the game's income to be halal. These rules apply on top of everything above, and
+any new way of earning must pass them. They follow common scholarly positions on gambling
+(*maysir*), selling the unknown (*gharar*) and promoting haram goods. The final plan should still be
+checked with a scholar the owner trusts.
+
+**Firm rules**
+
+1. **Every paid item has known contents.** Gem packs, bundles, deals and any future pass list
+   exactly what the buyer gets before they pay.
+2. **No money for chance.** Real money, and gems, never buy a chest or any other random reward.
+   Chests come only from play (§8). This already holds; keep it that way.
+3. **No stakes, no prize pools.** No entry fees for tournaments or duels, and no betting coins or
+   gems on a result. Match rewards come from the game, never from the other player.
+4. **Honest prices.** "Save n%" is computed from real gem prices (§11.2); no invented "was"
+   prices, fake timers or false scarcity.
+5. **Ads are filtered.** Before ads go live, block these AdMob sensitive categories: gambling and
+   betting, alcohol, dating, sexual or suggestive content, and interest-based lending or loans.
+   Also block crypto/trading ads. Check the Ad review center regularly and block anything that
+   slips through. If filtering can't keep them out reliably, drop interstitials first, then
+   rewarded ads.
+
+**Owner decisions still open**
+
+- **Paid chest skips.** Gems bought with money can skip the timer on a chest earned by play
+  (§8). That's paying for time, which many accept. To remove the doubt, either show the chest's
+  contents before a paid skip, or allow skips only with gems earned in play.
+- **"Remove ads" purchase.** §11.2 says no; reconsider it if interstitials stay, since it's a clean,
+  known-content sale.
+- **Music.** Scholars differ on instruments. Music is synthesized and can be muted; options are
+  percussion or vocal-only (nasheed-style) tracks, or music off by default.
+
+**Halal-friendly income to favour:** gem packs and fixed bundles (§11.2), cosmetic items sold at a
+clear price (outfits, bow skins, arrow trails), a season pass whose rewards are all listed up
+front, and rewarded ads only with the filters above.
+
 ---
 
 ## 12. Pacing model
