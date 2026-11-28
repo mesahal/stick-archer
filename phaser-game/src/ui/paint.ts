@@ -293,6 +293,41 @@ export function tourArtTexture(scene: Phaser.Scene, bg: string, w: number, h: nu
  * a leather grip, the string drawn back, and the arena's own painted arrow (`arrow`) on it, drawn
  * level, pointing straight right. Used for the FIRE button and the ARCHERS tab. 256×256, cached.
  */
+/**
+ * A small pile of coins built from the `coin` icon: flat coins stacked behind, one standing in front.
+ * Every coin gets a dark brown rim so the pile still reads on the gold FREE COINS button.
+ */
+export function coinStackTexture(scene: Phaser.Scene) {
+  const W = 220;
+  const H = 200;
+  const src = scene.textures.get('coin').getSourceImage() as CanvasImageSource;
+  const RIM = '#4a2600';
+  const R = 6;
+  // One coin with its own rim: a dark silhouette stamped round it, then the coin on top.
+  const sil = document.createElement('canvas');
+  const coin = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
+    sil.width = Math.ceil(w);
+    sil.height = Math.ceil(h);
+    const sctx = sil.getContext('2d')!;
+    sctx.drawImage(src, 0, 0, w, h);
+    sctx.globalCompositeOperation = 'source-in';
+    sctx.fillStyle = RIM;
+    sctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      ctx.drawImage(sil, x + Math.cos(a) * R, y + Math.sin(a) * R);
+    }
+    ctx.drawImage(src, x, y, w, h);
+  };
+  return canvasTexture(scene, 'coin_stack_art_v2', W, H, (ctx) => {
+    const d = 120;
+    // Back pile, bottom first: squashed coins, alternately nudged sideways.
+    for (let i = 0; i < 4; i++) coin(ctx, 8 + (i % 2) * 8, 120 - i * 30, d, d * 0.6);
+    // Front: one full coin leaning on the pile.
+    coin(ctx, 92, 72, d, d);
+  });
+}
+
 export function bowArrowTexture(scene: Phaser.Scene) {
   const S = 256;
   return canvasTexture(scene, 'bow_arrow_art', S, S, (out) => {

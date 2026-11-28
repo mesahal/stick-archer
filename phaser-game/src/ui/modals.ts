@@ -228,10 +228,9 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
     const g = scene.add.graphics();
     g.fillStyle(0x0e1f4f, 0.75).fillRoundedRect(-rw / 2, -50, rw, 100, 16);
     row.add(g);
-    row.add(scene.add.image(-rw / 2 + 64, 0, k === 'hourly' ? 'chest_hourly' : 'chest_mega').setDisplaySize(84, 72));
-    row.add(scene.add.text(-rw / 2 + 124, -20, k === 'hourly' ? 'Every hour' : 'Every 12 hours', plainLabel(22, CSS.secondary)).setOrigin(0, 0.5));
+    row.add(scene.add.text(-rw / 2 + 40, -20, k === 'hourly' ? 'Every hour' : 'Every 12 hours', plainLabel(22, CSS.secondary)).setOrigin(0, 0.5));
     // reward: coin amount (+ gems)
-    let x = -rw / 2 + 124;
+    let x = -rw / 2 + 40;
     const r = reward(k);
     const item = (icon: string, n: number) => {
       row.add(scene.add.image(x + 18, 18, icon).fitSize(36));

@@ -4,6 +4,7 @@ import { economy, ChestContents } from '../economy';
 import { ARCHERS, ArcherId, CHEST_ODDS_FLAWLESS, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
+import { buttonCase } from './textCase';
 import { addPanel } from './paint';
 import { archerAvatar, makeButton, makeModal, toast } from './widgets';
 
@@ -18,7 +19,7 @@ export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: Ches
 /** A chest open waiting on the server — a second tap mustn't send another. */
 let opening = false;
 
-/** Tapping a chest slot: start it, show the timer + skip, or open it. */
+/** Tapping a chest slot: open it when ready, otherwise the chest info popup (Unlock / Open now). */
 export function onChestSlot(scene: Phaser.Scene, i: number, refresh: () => void) {
   const state = economy.chestState(i);
   if (state === 'empty') {
@@ -37,46 +38,102 @@ export function onChestSlot(scene: Phaser.Scene, i: number, refresh: () => void)
     });
     return;
   }
-  if (state === 'waiting') {
-    const r = economy.startChest(i);
-    if (r.ok) {
-      Sfx.click();
-      refresh();
-      return;
-    }
-  }
+  Sfx.click();
   chestInfo(scene, i, refresh);
 }
 
+/** "15m" / "3h" — a chest's full unlock time. */
+const unlockTime = (minutes: number) => (minutes >= 60 ? `${Math.round((minutes / 60) * 10) / 10}h` : `${minutes}m`);
+
+/** A small fanned pair of cards, for "x8 Cards". */
+function cardsIcon(scene: Phaser.Scene, x: number, y: number, h: number) {
+  const g = scene.add.graphics({ x, y });
+  const w = h * 0.7;
+  const card = (angle: number, dx: number, fill: number) => {
+    const c = Math.cos(angle);
+    const sn = Math.sin(angle);
+    const pts = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([px, py]) => new Phaser.Math.Vector2(dx + px * c - py * sn, px * sn + py * c));
+    g.fillStyle(fill, 1).fillPoints(pts, true);
+    g.lineStyle(3, 0xffffff, 1).strokePoints(pts, true);
+  };
+  card(-0.22, -w * 0.18, 0x7fb6e8);
+  card(0.12, w * 0.18, 0xa9d4ff);
+  return g;
+}
+
+/**
+ * Chest info popup (tap a chest that isn't ready): the chest sits over the top edge, then what's
+ * inside, the best rarity it can hold, and one big action — Unlock, or Open now for gems.
+ */
 function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
   const slot = profile.eco.chests[i]!;
   const def = CHESTS[slot.tier];
+  const W = 900;
+  const H = 680;
   // Refresh the home screen on close — unless we're handing over to the reveal, which refreshes
   // when it closes (a refresh now would wipe the reveal that just opened).
   let revealing = false;
-  const m = makeModal(scene, 900, 640, `${def.label} CHEST`, () => !revealing && refresh());
+  const m = makeModal(scene, W, H, '', () => !revealing && refresh(), 100, true);
   const c = m.content;
-  c.add(chestImage(scene, -250, -40, slot.tier, 220));
-  const lines = [
-    `${Math.round(def.coins * slot.mult).toLocaleString()} coins`,
-    def.gems ? `${def.gems} gems` : null,
-    `${def.cards} archer cards`,
-  ].filter(Boolean) as string[];
-  lines.forEach((l, k) => c.add(scene.add.text(-60, -120 + k * 48, `•  ${l}`, plainLabel(32)).setOrigin(0, 0.5)));
-  const state = economy.chestState(i);
-  const timer = scene.add.text(-60, 40, '', bodyText(26, CSS.secondary, 800)).setOrigin(0, 0.5);
-  c.add(timer);
-  const tick = () =>
-    timer.setText(
-      state === 'waiting' ? `Unlocks in ${formatCountdown(economy.chestRemainingMs(i))} once started — another chest is unlocking` : `Opens in ${formatCountdown(economy.chestRemainingMs(i))}`,
-    );
-  tick();
-  const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: tick });
-  m.root.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  const top = -H / 2;
 
-  const cost = economy.skipCost(i);
-  c.add(
-    makeButton(scene, -170, 200, 400, 96, `OPEN NOW  ${cost}`, () => {
+  // Chest over the top edge, bobbing gently.
+  const chest = chestImage(scene, 0, top - 10, slot.tier, 300);
+  c.addAt(chest, 1);
+  scene.tweens.add({ targets: chest, y: chest.y - 10, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+
+  c.add(scene.add.text(0, top + 170, `${buttonCase(def.label)} chest`, gameLabel(52)).setOrigin(0.5));
+
+  // Contains: cards · coins · gems
+  const rowW = W - 100;
+  const row1Y = top + 280;
+  c.add(addPanel(scene, 0, row1Y, rowW, 100, INSET));
+  c.add(scene.add.text(-rowW / 2 + 32, row1Y, 'Contains:', plainLabel(30)).setOrigin(0, 0.5));
+  const items: { icon: (x: number) => Phaser.GameObjects.GameObject; n: string }[] = [
+    { icon: (x) => cardsIcon(scene, x, row1Y, 46), n: `x${def.cards} Cards` },
+    { icon: (x) => scene.add.image(x, row1Y, 'coin').fitSize(44), n: `x${Math.round(def.coins * slot.mult).toLocaleString()}` },
+  ];
+  if (def.gems) items.push({ icon: (x) => scene.add.image(x, row1Y, 'gem').fitSize(44), n: `x${def.gems}` });
+  let x = -rowW / 2 + 260;
+  items.forEach((it) => {
+    c.add(it.icon(x));
+    const t = scene.add.text(x + 32, row1Y, it.n, plainLabel(30)).setOrigin(0, 0.5);
+    c.add(t);
+    x += 32 + t.width + 56;
+  });
+
+  // Best rarity it can hold, in that rarity's colour.
+  const row2Y = row1Y + 116;
+  c.add(addPanel(scene, 0, row2Y, rowW, 92, INSET));
+  const split = CHEST_RARITY_SPLIT[slot.tier];
+  const held = RARITIES.filter((r) => split[r]);
+  const best = held[held.length - 1];
+  const parts: [string, string][] =
+    held.length > 1 ? [['Chance to find ', CSS.white], [buttonCase(RARITY_STYLE[best].label), RARITY_STYLE[best].css], [' cards!', CSS.white]] : [['All ', CSS.white], [buttonCase(RARITY_STYLE[best].label), RARITY_STYLE[best].css], [' cards', CSS.white]];
+  let px = -rowW / 2 + 32;
+  parts.forEach(([txt, col]) => {
+    const t = scene.add.text(px, row2Y, txt, plainLabel(30, col)).setOrigin(0, 0.5);
+    c.add(t);
+    px += t.width;
+  });
+
+  // The action, and the line under it.
+  const btnY = row2Y + 140;
+  const noteY = btnY + 88;
+  const state = economy.chestState(i);
+  const canStart = state === 'waiting' && profile.eco.chests.every((_, j) => j === i || economy.chestState(j) !== 'unlocking');
+  const note = scene.add.text(0, noteY, '', plainLabel(26, CSS.secondary)).setOrigin(0.5);
+  c.add(note);
+  if (canStart) {
+    c.add(makeButton(scene, 0, btnY, 380, 110, 'UNLOCK', () => {
+      const r = economy.startChest(i);
+      if (!r.ok) return toast(scene, r.reason, CSS.danger);
+      Sfx.click();
+      m.close();
+    }, { skin: 'lime', size: 40 }));
+    note.setText(`Unlocking takes: ${unlockTime(def.minutes)}`);
+  } else {
+    c.add(makeButton(scene, 0, btnY, 380, 110, 'OPEN NOW', () => {
       if (opening) return;
       opening = true;
       void economy.skipChest(i).then((r) => {
@@ -87,9 +144,23 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
         m.close();
         showChestReveal(scene, slot.tier, r.contents, refresh);
       });
-    }, { skin: 'lime', size: 32, icon: 'gem' }),
-  );
-  c.add(makeButton(scene, 230, 200, 300, 96, 'ODDS', () => showOdds(scene), { skin: 'primary', size: 32 }));
+    }, { skin: 'lime', size: 34, price: { text: `${economy.skipCost(i)}`, icon: 'gem' } }));
+    const tick = () =>
+      note.setText(state === 'waiting' ? 'Another chest is unlocking — this one waits its turn' : `Opens in ${formatCountdown(economy.chestRemainingMs(i))}`);
+    tick();
+    const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: tick });
+    m.root.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  }
+
+  // "?" → published odds.
+  const q = scene.add.container(rowW / 2 - 24, noteY);
+  q.add(scene.add.circle(0, 0, 24).setStrokeStyle(4, 0xffffff));
+  q.add(scene.add.text(0, 1, '?', gameLabel(30)).setOrigin(0.5));
+  q.setSize(56, 56).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+    Sfx.click();
+    showOdds(scene);
+  });
+  c.add(q);
 }
 
 /** The opening moment: chest shakes, then the haul. */
@@ -201,7 +272,7 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
         status.setText(formatCountdown(economy.chestRemainingMs(i))).setColor(CSS.white);
         sub.setText(`Open now: ${economy.skipCost(i)} gems`);
       } else {
-        status.setText('TAP TO START').setColor(CSS.gold);
+        status.setText('TAP TO UNLOCK').setColor(CSS.gold);
         sub.setText(`${CHESTS[slot.tier].minutes >= 60 ? CHESTS[slot.tier].minutes / 60 + 'h' : CHESTS[slot.tier].minutes + 'm'} to unlock`);
       }
       fit(status);

@@ -49,7 +49,7 @@ export function makeButton(
   h: number,
   label: string,
   onClick: () => void,
-  opts: { skin?: ButtonSkin; size?: number; icon?: string; price?: { text: string; icon?: string } } = {},
+  opts: { skin?: ButtonSkin; size?: number; icon?: string; iconScale?: number; price?: { text: string; icon?: string } } = {},
 ): Button {
   const skin = opts.skin ?? 'lime';
   const c = scene.add.container(x, y) as Button;
@@ -82,14 +82,14 @@ export function makeButton(
       layoutRow(icon, amount, faceY + lineH, iconSize);
     }
   } else if (opts.icon) {
-    const iconSize = h * 0.48;
+    const iconSize = h * 0.48 * (opts.iconScale ?? 1);
     const icon = scene.add.image(0, 0, opts.icon).fitSize(iconSize);
     c.add(icon);
     extras.push(icon);
     layoutRow(icon, text, faceY, iconSize);
   }
   // Never spill past the plate: shrink a long label (and its icon) to fit.
-  const content = extras.length && !opts.price ? text.width + h * 0.48 + 10 : text.width;
+  const content = extras.length && !opts.price ? text.width + h * 0.48 * (opts.iconScale ?? 1) + 10 : text.width;
   const room = w - 32;
   if (content > room) [text, ...(opts.price ? [] : extras)].forEach((o) => {
     const k = room / content;
@@ -197,7 +197,8 @@ export function closeTopModal() {
   return !!close;
 }
 
-export function makeModal(scene: Phaser.Scene, w: number, h: number, title: string, onClosed?: () => void, depth = 100): Modal {
+/** `bare` drops the title band, for popups that put their own art and title at the top (chest info). */
+export function makeModal(scene: Phaser.Scene, w: number, h: number, title: string, onClosed?: () => void, depth = 100, bare = false): Modal {
   const root = scene.add.container(0, 0).setDepth(depth);
   const dim = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x000000, 0.7).setInteractive();
   const content = scene.add.container(GAME_W / 2, GAME_H / 2);
@@ -205,7 +206,11 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
   const headerY = -h / 2 + 64;
   const band = addPanel(scene, 0, headerY - 4, w - 10, 84, { top: '#1b3f8f', bottom: '#16306b', radius: 30, border: 0, borderColor: 'rgba(0,0,0,0)', shadow: false });
   const titleText = scene.add.text(0, headerY, title, gameLabel(52, CSS.goldTitle)).setOrigin(0.5);
-  content.add([panel, band, titleText]);
+  content.add(bare ? [panel] : [panel, band, titleText]);
+  if (bare) {
+    band.destroy();
+    titleText.destroy();
+  }
   root.add([dim, content]);
 
   let closed = false;
