@@ -1,18 +1,20 @@
 # Accounts, cloud save and online duels — design
 
-Status: **built 2026-11-27, except the Photon adapter** (online play runs on the local hub until
-the Photon App ID arrives). Live Firebase project **`stick-archer-ea654`** (asia-south1) deployed
-2026-11-28. Owner choices:
+Status: **built 2026-11-27; Photon adapter + Photon login check built 2026-11-28** (status of the
+live Photon run: `Documentation/PROJECT_DOCUMENTATION.md` §3). Live Firebase project
+**`stick-archer-ea654`** (asia-south1) deployed 2026-11-28. Owner choices:
 Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; disguised bot after
 10 s with no opponent.
 
 | Part | Code | Tests |
 |---|---|---|
 | Room server stand-in (Photon semantics) | `src/net/hub.ts`, `hubClient.ts`, `hubWorker.ts` | `net.test.ts` (9) |
+| Photon Realtime client (region `in`, Chennai) | `src/net/photonClient.ts`, `photonSdk.ts`, `factory.ts` | `photonClient.test.ts` (14, fake SDK) |
+| Photon login check (Custom Authentication) | `functions/src/photonAuth.ts` (`photonAuth` HTTPS function) | `functions/test/photonAuth.test.ts` (4) |
 | Match referee + edge cases | `src/net/match.ts`, `protocol.ts` | `match.test.ts` (15) |
 | Online game screen, matchmaking, result/rematch | `src/scenes/GameScene.ts`, `MatchmakingScene.ts`, `ResultScene.ts` | two-tab runs (below) |
 | Cloud save merge | `src/account/merge.ts` | `merge.test.ts` (8) |
-| Account flow (guest, Google link, conflict, sign out, delete, retry) | `src/account/account.ts`, `firebaseBackend.ts` | `account.test.ts` (8, fake backend) |
+| Account flow (guest, Google link, conflict, sign out, delete, retry) | `src/account/account.ts`, `firebaseBackend.ts`, `nativeGoogle.ts` (Android picker) | `account.test.ts` (8, fake backend) |
 | Firestore rules | `firestore.rules` | emulator tests; deployed to `stick-archer-ea654` and spot-checked live 2026-11-28 |
 
 ---
@@ -175,15 +177,24 @@ duplicate ones are ignored)
 
 **Automated** (`npm test`): the tables above, all on the in-memory hub with a fake clock.
 
-**Two tabs, no Photon** — the dev server runs a shared local hub in a SharedWorker:
+**Photon** is used whenever `VITE_PHOTON_APP_ID` is set (`.env.local`). Every player connects to
+region **`in` (Chennai)** with app version = `PROTOCOL_VERSION`; public queues are join-random
+rooms filtered on the room property `v` (`sa-1:t<tour>`), a friend challenge is a hidden room
+named after its queue string (`sa-1:p:<invite>`); player TTL 15 s with `reconnectAndRejoin`.
+Photon admits only players with a valid Firebase ID token: the client sends `token=<ID token>`,
+Photon adds the dashboard's `secret` and calls `photonAuth`, which answers with the Firebase uid
+as Photon's UserId. A refusal (player limit, login) sends a public duel to the bot.
+
+**Two tabs, no Photon** — add `net=local` and the dev server runs a shared local hub in a
+SharedWorker:
 
 ```
-http://localhost:5173/?profile=a            # player A (its own save)
-http://localhost:5173/?profile=b            # player B
+http://localhost:5173/?profile=a&net=local  # player A (its own save)
+http://localhost:5173/?profile=b&net=local  # player B
 add &autoplay=1 to let the computer play that side
 ```
 
-In the browser console, `__net.conditions.blackout = true` simulates a dead connection
+On the local hub, `__net.conditions.blackout = true` in the browser console simulates a dead connection
 (`= false` to restore); `__net.conditions.latencyMs = 150` adds lag.
 
 Verified this way on 2026-11-27: pairing; a full match to 5–2 with identical results and match id
@@ -213,10 +224,15 @@ loss for the dropped player); bot fallback after 10 s searching alone.
    `firebase functions:log --only eco --project prod`. Still to do by the owner: a **budget
    alert** (Google Cloud → Billing → Budgets & alerts) and, before release, the authorised domain
    of wherever the web build is hosted (Authentication → Settings).
-2. **Photon**: create a new app of type **Realtime** in the Photon dashboard and copy its App ID.
-   A separate app from the Unity one keeps web players from using up Unity's 20-player limit.
-3. For Google sign-in in the Android app (`com.mdsahal.stickarcher`): add an **Android app** in
-   the Firebase project with that package name and the SHA-1 of the debug and upload keys
-   (`keytool -list -v -keystore …`), download `google-services.json` into
-   `phaser-game/android/app/`; then the native Google plugin can be wired in (the app shows
-   "Coming soon on Android" until then).
+2. ✅ **Photon** — app "Stick Archer Web" (Realtime, separate from the Unity app), App ID in
+   `.env.local` as `VITE_PHOTON_APP_ID`. **Custom Authentication** (dashboard → the app → MANAGE →
+   Authentication → Custom Server): URL
+   `https://asia-south1-stick-archer-ea654.cloudfunctions.net/photonAuth`, key/value `secret` =
+   the `PHOTON_AUTH_SECRET` Functions secret (`firebase functions:secrets:access
+   PHOTON_AUTH_SECRET --project prod` shows it), **"Allow anonymous clients" off**.
+3. ✅ **Google sign-in in the Android app** — Firebase Android app `com.mdsahal.stickarcher` with
+   the debug key's SHA-1/SHA-256; `phaser-game/android/app/google-services.json` committed.
+   **Before a Play release:** add the upload key's SHA-1 and Play App Signing's SHA-1 (Play
+   Console → App integrity) to that Firebase Android app
+   (`firebase apps:android:sha:create <app id> <sha> --project prod`), or Google sign-in fails for
+   store installs.

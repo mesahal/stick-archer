@@ -13,6 +13,22 @@
 
 ---
 
+## Photon: Chennai, Firebase-verified players, native Google picker on Android
+**Date:** 2026-11-28.
+
+- **One Photon region, `in` (Chennai)**, for every player: closest to the first players
+  (Bangladesh) and a small player base isn't split across regions. Far-away players get more ping,
+  acceptable for a turn-paced duel.
+- **Photon Custom Authentication through `photonAuth`** (owner choice over "trust the client"):
+  the Photon UserId is the Firebase uid Firebase vouches for, so nobody can sit in a room as
+  someone else and players without the game can't use the 20-player plan. Anonymous Photon
+  clients are off, so a build without Firebase can't play online over Photon (it gets the bot).
+- **`photon-realtime` from npm** (Exit Games). Its npm build forces Node's `ws`; Vite aliases `ws`
+  to the browser WebSocket and `photonSdk.ts` resets the SDK to the native socket.
+- **Android Google sign-in = native picker + JS SDK link** (`skipNativeAuth`): one Firebase user
+  model for web and app (conflict handling, delete re-auth). Firebase JS moved 11 → 12 for the
+  plugin. Never resolve a promise with a Capacitor plugin object (`await` calls `.then()` on it).
+
 ## Live Firebase project: `stick-archer-ea654`, everything in asia-south1
 **Date:** 2026-11-28.
 

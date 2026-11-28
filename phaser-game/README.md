@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (130 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking, match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (144 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -37,7 +37,7 @@ Needs the Firebase CLI and **Java 21+** on `PATH` (`export PATH="$(/usr/libexec/
 
 ```bash
 npm --prefix functions install                 # once, from the repo root
-npm --prefix functions run test:emulator       # 14 tests against Auth + Firestore + Functions emulators (one waits 21 s)
+npm --prefix functions run test:emulator       # 18 tests: eco + rules on the emulators (one waits 21 s), photonAuth logic
 npm --prefix functions run build && firebase emulators:start --only auth,firestore,functions --project demo-stick-archer
 npm --prefix phaser-game run dev:emulator      # second terminal; the game signs in as a guest on the emulator
 ```
@@ -52,16 +52,18 @@ makes the production pair.
 
 Design and edge cases: [`docs/ONLINE_AND_ACCOUNTS.md`](docs/ONLINE_AND_ACCOUNTS.md).
 
-- **Without any keys** (today): online duels run on a local server shared by browser tabs on this
-  machine. Open `http://localhost:5173/?profile=a` and `?profile=b` in two tabs and pick
-  **ONLINE DUEL** in both (`&autoplay=1` lets the computer play a side). Accounts show
-  "Cloud save is not set up".
+- **Local room server** (no Photon App ID, or `?net=local`): online duels run on a server shared
+  by browser tabs on this machine. Open `http://localhost:5173/?profile=a&net=local` and
+  `?profile=b&net=local` in two tabs and pick **ONLINE DUEL** in both (`&autoplay=1` lets the
+  computer play a side). Without Firebase, accounts show "Cloud save is not set up".
 - **Firebase** (accounts, cloud save, server economy): the live project is `stick-archer-ea654`
   (asia-south1; `.firebaserc` alias `prod`). `.env.local` holds its web config and loadout public
   key (`firebase apps:sdkconfig WEB --project prod` prints the config again). Redeploy from the
   repo root with `firebase deploy --only functions,firestore:rules --project prod`.
-- **Photon** (real internet play): the adapter is the remaining piece — it implements
-  `src/net/types.ts` `NetClient` with the Photon JS SDK.
+- **Photon** (real internet play): `VITE_PHOTON_APP_ID` in `.env.local` switches online duels to
+  Photon (`src/net/photonClient.ts`, region Chennai). Photon admits only signed-in players: it
+  checks their Firebase token through the `photonAuth` function (dashboard setup in
+  `docs/ONLINE_AND_ACCOUNTS.md` §6).
 
 ## Controls
 
@@ -113,11 +115,12 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 
 - Landscape only, immersive fullscreen; the Android back button closes a popup → pauses a match →
   goes HOME → leaves the app (`src/native/`).
-- Firebase comes from `.env.local` at build time (none → local mode). Google sign-in isn't in the
-  app yet ("Coming soon on Android"): it needs `@capacitor-firebase/authentication`, the Firebase
-  project's `google-services.json` and the signing key's SHA-1.
-- Online duels in the app play the bot and friendly duels are disabled until the Photon adapter
-  exists (the Android WebView has no SharedWorker for the local room server).
+- Firebase comes from `.env.local` at build time (none → local mode). Google sign-in uses the
+  native account picker (`@capacitor-firebase/authentication`, `android/app/google-services.json`);
+  a Play release also needs the upload and Play App Signing SHA-1s registered (see
+  `docs/ONLINE_AND_ACCOUNTS.md` §6).
+- Online and friendly duels go through Photon when `VITE_PHOTON_APP_ID` is set at build time
+  (without it they play the bot / are disabled: the WebView has no SharedWorker for the local hub).
 - **Release signing:** create your upload key once (keep it out of the repo):
   `keytool -genkeypair -v -keystore ~/upload-keystores/stick-archer-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`,
   then write `android/keystore.properties` (git-ignored, blocked by the pre-commit hook):
@@ -126,6 +129,6 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 
 ## Not built yet
 
-The Photon adapter (needs the App ID), Google sign-in inside the Android app, iOS, gem
-purchases/ads, tours 5–8, and art for 5 archers. Not yet tested on a real phone (the Android
+iOS, gem purchases/ads, tours 5–8, and art for 5 archers. A duel over Photon still has to be
+played (needs Custom Authentication switched on in the Photon dashboard). Not yet tested on a real phone (the Android
 build is checked on the Pixel 9 emulator).
