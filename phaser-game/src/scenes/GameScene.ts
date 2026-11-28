@@ -50,6 +50,8 @@ export interface GameSceneData {
   friendly?: boolean;
   /** Bot match: the server ticket matchmaking already got along with the server bot. */
   ticket?: string;
+  /** Bot match from REMATCH: the ticket must be for the same server bot as the last match. */
+  rematch?: boolean;
 }
 
 interface RoundInfo {
@@ -208,6 +210,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     view.mirror = this.mySeat === 1;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       view.mirror = false;
+      Sfx.cancelDraw();
     });
 
     this.bg = this.add.image(GAME_W / 2, GAME_H / 2, 'arena_duel').setDepth(0);
@@ -240,7 +243,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.cameras.main.fadeIn(300, 10, 14, 28);
     if (this.mode === 'bot') this.watchBotConnection();
     if (this.d.ticket) this.ticket = this.d.ticket;
-    else if (this.mode !== 'online') void economy.startMatch(this.mode).then((id) => (this.ticket = id));
+    else if (this.mode !== 'online') void economy.startMatch(this.mode, undefined, this.d.rematch).then((id) => (this.ticket = id));
     // Friends see "in a match" (no challenges then).
     social.setPresence('match');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => social.setPresence('online'));
@@ -352,7 +355,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private playerPress() {
     if (!this.canAct()) return;
     if (this.me.beginCharge()) {
-      Sfx.startDraw();
+      Sfx.startDraw(this.me.drawTime);
       this.match?.localCharge(true);
     }
   }
@@ -483,6 +486,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.renderArrows(dt);
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
+    // The draw sound follows my charge, whatever ended it (hit, round reset, rejected shot).
+    if (!this.me.charging) Sfx.cancelDraw();
     this.drawPreview();
     this.hpBars.forEach((_, i) => this.animateHp(i as Seat, dt));
   }
@@ -773,7 +778,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     // No wind or gravity readout: players read the wind from the arrows' flight (owner request).
     pinToEdge(this, 'top', g, this.scoreText, firstTo);
 
-    const mx = edge.right - 80 - 380;
+    // Charge meter bottom-left, bow button bottom-right (owner request 2026-11-28: swapped sides).
+    const mx = edge.left + 80;
     const my = GAME_H - 86;
     const m = this.add.graphics().setDepth(depth);
     m.fillStyle(0x000000, 0.35).fillRoundedRect(mx, my - 30 + 5, 380, 60, 30);
@@ -783,10 +789,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.chargeAt = { x: mx, y: my };
     this.chargeLabel = this.add.text(mx + 190, my - 1, 'HOLD TO DRAW', gameLabel(26)).setOrigin(0.5).setDepth(depth + 1);
     // chargeFill is redrawn at chargeAt in its own local space, so moving the object is enough.
-    pinToEdge(this, 'right', m, this.chargeFill, this.chargeLabel);
+    pinToEdge(this, 'left', m, this.chargeFill, this.chargeLabel);
     pinToEdge(this, 'bottom', m, this.chargeFill, this.chargeLabel);
 
-    this.fireBtn = this.add.container(edge.left + 150, GAME_H - 150).setDepth(depth);
+    this.fireBtn = this.add.container(edge.right - 150, GAME_H - 150).setDepth(depth);
     const ring = this.add.circle(0, 6, 92, 0x000000, 0.35);
     const disc = this.add.circle(0, 0, 92, COLORS.ink, 0.85).setStrokeStyle(5, COLORS.gold, 0.8);
     // Painted bow with a nocked arrow, no caption.
@@ -799,7 +805,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     });
     disc.on('pointerup', () => this.fireBtn.setScale(1));
     disc.on('pointerout', () => this.fireBtn.setScale(1));
-    pinToEdge(this, 'left', this.fireBtn);
+    pinToEdge(this, 'right', this.fireBtn);
     pinToEdge(this, 'bottom', this.fireBtn);
 
     // Connection banner (opponent reconnecting / we are reconnecting).

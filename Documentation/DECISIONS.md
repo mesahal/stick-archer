@@ -1446,6 +1446,18 @@ rewards**: the host-referee and two-accounts-colluding holes (ONLINE_AND_ACCOUNT
 exist, so the "competitive ranking" line in the save-tamper record is not crossed yet. Adding
 prizes to this board is the point where that has to be closed first.
 
+## Leaderboard shows Google profile photos to everyone
+
+**Date:** 2026-11-28. Owner decision, made after the trade-offs were raised: a Google-linked
+player's Google photo is shown on their weekly board row to every player; guests and bots show
+their archer. Known costs, accepted: server bots have no photo, so archer-only rows read as
+"guest or bot" once real players show faces (against the bots-indistinguishable rule above);
+players' Google photos (often real faces) become visible to strangers without a separate opt-in;
+the images can't be moderated. Mitigation: the function stores only https `googleusercontent.com`
+URLs (`league.ts boardPhoto`), so a row can't point devices at an arbitrary host. **How to apply:**
+if this needs walking back (Play Families review, complaints), add a "show my photo" setting that
+defaults to off rather than removing the field.
+
 
 ## A disguised bot match can't be paused either
 
@@ -1496,3 +1508,69 @@ that is later promoted to production. So the client always defaults to Google's 
 Live ads need the server-owned `ads_live` switch (off until the production rollout), and tester
 uids get test mode regardless of it. AdMob test-device registration is a second net. Full rules
 are in ECONOMY.md §11.7. Ads aren't built yet; this is the contract the build must follow.
+
+## No music in the game
+
+**Date:** 2026-11-28. Owner decision ("remove the music from the game and its options"). This
+settles the music question that was left open under the halal guardrails (ECONOMY.md §11.6).
+
+The synthesized chord loop (`startMusic` in `audio/sfx.ts`), the Music volume slider in Settings
+and the `music` setting are gone. Sound effects, Vibration and Mute all stay. Old saves still
+have a `music` key in localStorage, which nothing reads now. Don't add music back, and that
+includes nasheed-style tracks, without asking the owner.
+
+## Chest tiers are shown one step up from their keys
+
+**Date:** 2026-11-28. Owner request: "change the name of basic to silver, silver to gold and gold to
+platinum".
+
+Only the shown names changed (`CHESTS[tier].label` in `economy/data.ts`): `basic` → SILVER,
+`silver` → GOLD, `gold` → PLATINUM, `epic` stays EPIC. The keys stay, because saved profiles, the
+`eco` Cloud Function and the odds tables all use them; renaming them would need a data migration
+for no visible gain. **How to apply:** in code and server data, keep using the keys; anywhere a
+player reads a tier name, use `.label`. ECONOMY.md §8 lists both.
+
+## The bow-draw sound is a one-shot, not a loop
+
+**Date:** 2026-11-28. The draw sound used to be a sawtooth drone that ran until something called
+`Sfx.cancelDraw()`. Several paths never did (shot while dying, round reset, a rejected online shot,
+leaving the screen mid-draw), so it kept droning after the match. `Sfx.startDraw()` is now a
+synthesized wood creak (`audio/creak.ts`: stick-slip clicks through wood resonances) as long as
+the archer's draw time, and it ends by itself; `GameScene` also cuts it whenever the player isn't
+charging and on SHUTDOWN. Don't bring back a sustained draw sound unless its lifetime is tied to
+the charge state in one place.
+
+## Analytics and crash reports from the Android app only; deleted accounts keep match records
+
+**Date:** 2026-11-28 (production setup).
+
+- **Telemetry is native-only.** Crashlytics and Analytics run through `@capacitor-firebase/*` in the
+  Android app; the web build sends nothing. The web version is a test and share-link surface,
+  and leaving it out avoids a cookie-consent banner and a second Analytics setup. Crash reports
+  carry the player ID so a support email can be matched to crashes; analytics events use only
+  Firebase's app-instance ID (no `setUserId`), as the privacy policy says.
+- **Version comes from `package.json`.** Gradle computes `versionCode` from it
+  (MAJOR×10000 + MINOR×100 + PATCH), so one bump changes the app, the Play bundle and the Settings
+  row together. This replaces the hand-set `versionCode 1`; minor and patch must stay ≤ 99.
+- **Account deletion cleans up on the server, from an Auth trigger.** The work isn't done in the
+  client, because a client can't write other players' social docs, and it isn't done as an `eco`
+  action, because a deletion from the Firebase console (web deletion requests) must clean up too.
+  Finished-match records (`matches/`: two uids and a score, no names) are kept, because the
+  opponent's pending win may still need them and they hold nothing that identifies the player.
+
+## Navigating to a screen always starts it fresh
+
+**Date:** 2026-11-28 (QA fix).
+
+Phaser keeps a scene's previous start data when `scene.start(key)` is called without any, so
+after a friend duel PLAY → tour reopened Matchmaking with the old `{ privateRoom }` ("FRIENDLY
+DUEL · Waiting for your friend…", then back to FRIENDS). `goTo` and the `go()` helpers in
+Matchmaking and Result now pass `{}` when no data is given. One side effect: FRIENDS, GOALS and
+SHOP opened from the bottom bar start on their first tab instead of the last one used. In-scene
+`scene.restart()` calls still keep their data on purpose (Matchmaking's "opponent left — search
+again" must stay in the same private room). Don't call `scene.start` without data for a scene whose
+`create` reads it.
+
+Related: the FRIENDS screen redraws itself on every friends-data change, which used to destroy the
+CHALLENGE "Waiting for…" popup about a second after it opened (the invite's own write is such a
+change). The redraw now waits while any popup is open (`hasOpenModal`).

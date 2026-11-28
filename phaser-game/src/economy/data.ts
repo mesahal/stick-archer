@@ -100,10 +100,19 @@ export const matchCoins = (mult: number, won: boolean) => Math.round((MATCH_REWA
 export type ChestTier = 'basic' | 'silver' | 'gold' | 'epic';
 export const CHEST_TIERS: ChestTier[] = ['basic', 'silver', 'gold', 'epic'];
 export const CHEST_SLOTS = 4;
+/** Slot-card gradient per tier (top, bottom) so each chest reads by colour at a glance. */
+export const CHEST_PLATE: Record<ChestTier, [string, string]> = {
+  basic: ['#dfe6f2', '#7f8ca6'],
+  silver: ['#ffdb6e', '#c27a0c'],
+  gold: ['#c8f6f8', '#3e98ad'],
+  epic: ['#c98cff', '#5e22a8'],
+};
 export const CHESTS: Record<ChestTier, { label: string; minutes: number; coins: number; gems: number; cards: number; color: number }> = {
-  basic: { label: 'BASIC', minutes: 15, coins: 150, gems: 0, cards: 8, color: 0xa47148 },
-  silver: { label: 'SILVER', minutes: 60, coins: 350, gems: 0, cards: 20, color: 0xc0c8d8 },
-  gold: { label: 'GOLD', minutes: 180, coins: 700, gems: 3, cards: 45, color: 0xffcc33 },
+  // Shown names are one step up from the keys (owner request 2026-11-28): basic → SILVER,
+  // silver → GOLD, gold → PLATINUM. Keys stay as they are — saves and the server use them.
+  basic: { label: 'SILVER', minutes: 15, coins: 150, gems: 0, cards: 8, color: 0xc9d3e3 },
+  silver: { label: 'GOLD', minutes: 60, coins: 350, gems: 0, cards: 20, color: 0xffc933 },
+  gold: { label: 'PLATINUM', minutes: 180, coins: 700, gems: 3, cards: 45, color: 0x8fe6ee },
   epic: { label: 'EPIC', minutes: 480, coins: 1200, gems: 15, cards: 100, color: 0xb35cff },
 };
 export const CHEST_ODDS_WIN: Record<ChestTier, number> = { basic: 0.55, silver: 0.3, gold: 0.13, epic: 0.02 };

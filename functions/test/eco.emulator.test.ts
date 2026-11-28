@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
+import { connectAuthEmulator, deleteUser, getAuth, signInAnonymously } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { DEV_LOADOUT_PUBLIC_JWK } from '../../phaser-game/src/economy/dev-loadout-key';
@@ -117,6 +117,7 @@ describe('eco callable (emulator)', () => {
     const rowA = await board(uidA);
     expect(rowA.get('wins')).toBe(2);
     expect(rowA.get('level')).toBe(a2.state.level);
+    expect(rowA.get('photo')).toBeNull(); // a guest has no Google photo: the archer is shown
     expect((await board(uidB)).exists()).toBe(false);
   }, 40_000);
 
@@ -244,5 +245,42 @@ describe('eco callable (emulator)', () => {
     // The bots themselves are server-only.
     await expect(getDoc(doc(db, `bots/${rows.docs[0]!.id}`))).rejects.toThrow();
   });
-});
 
+  it('deleting an account removes its friend links, presence, invites and board rows', async () => {
+    const appD = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app-d', authDomain: 'demo-stick-archer.firebaseapp.com' }, 'd');
+    const authD = getAuth(appD);
+    connectAuthEmulator(authD, 'http://127.0.0.1:9099', { disableWarnings: true });
+    const fnsD = getFunctions(appD, 'asia-south1');
+    connectFunctionsEmulator(fnsD, '127.0.0.1', 5001);
+    const dbD = getFirestore(appD);
+    connectFirestoreEmulator(dbD, '127.0.0.1', 8080);
+    const ecoD = httpsCallable(fnsD, 'eco');
+    const callD = async (action: string, args?: unknown) => (await ecoD({ action, args })).data as { result: any; state: any };
+    try {
+      const uidD = (await signInAnonymously(authD)).user.uid;
+      const uidB = authB.currentUser!.uid;
+      await setDoc(doc(dbD, 'presence', uidD), { name: 'Dee', state: 'online', at: serverTimestamp() });
+      const codeB = (await callB('social')).result.social.code as string;
+      expect((await callD('friendRequest', { code: codeB })).result).toMatchObject({ ok: true });
+      expect((await callB('respondFriend', { uid: uidD, accept: true })).result).toMatchObject({ ok: true, friends: true });
+      expect((await callD('sendGift', { uid: uidB })).result).toMatchObject({ ok: true });
+      const inv = (await callD('invite', { uid: uidB })).result;
+      expect(inv).toMatchObject({ ok: true });
+
+      await deleteUser(authD.currentUser!);
+      // The auth trigger runs in the background; wait for it.
+      let social: any = null;
+      for (let i = 0; i < 40; i++) {
+        social = (await callB('social')).result.social;
+        if (!social.friends[uidD]) break;
+        await sleep(250);
+      }
+      expect(social.friends[uidD]).toBeUndefined();
+      expect(social.inbox.some((g: { from: string }) => g.from === uidD)).toBe(false);
+      expect((await getDoc(doc(dbB, 'presence', uidD))).exists()).toBe(false);
+      expect((await getDoc(doc(dbB, 'invites', inv.id)).catch(() => null))?.exists() ?? false).toBe(false);
+    } finally {
+      await deleteApp(appD);
+    }
+  });
+});

@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
-import { GAME_W } from '../config';
+import { GAME_H, GAME_W } from '../config';
 import { account } from '../account/account';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ACHIEVEMENTS } from '../economy/data';
 import { LEADERBOARD_SIZE, untilWeekEnd, type Leaderboard, type LeaderRow } from '../economy/league';
+import type { ArcherId } from '../economy/data';
 import { profile } from '../state/save';
-import { buildShell } from '../ui/shell';
+import { buildShell, NAV_H } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
-import { addPanel } from '../ui/paint';
-import { archerAvatar, makeButton, restartWithToast, tabStrip, toast } from '../ui/widgets';
+import { addPanel, loadPhoto, profileTileTexture } from '../ui/paint';
+import { makeButton, restartWithToast, tabStrip, toast } from '../ui/widgets';
 
 /** GOALS: the weekly world leaderboard and achievements (docs/ECONOMY.md §9.4). Challenges live on HOME. */
 export class GoalsScene extends Phaser.Scene {
@@ -48,22 +49,28 @@ export class GoalsScene extends Phaser.Scene {
 
   private drawBoard(board: Leaderboard) {
     const myUid = account.state.uid;
-    const rowH = 56;
-    const colW = 690;
+    const rowH = 52;
+    const gap = 4;
     const perCol = LEADERBOARD_SIZE / 2;
     const top = 300;
+    // Up to 10 rows: one centred column; more: two columns side by side.
+    const twoCols = board.top.length > perCol;
+    const colW = 690;
     // Ties share a rank (1 + players with more wins).
     let rank = 0;
     board.top.forEach((r, i) => {
       if (i === 0 || r.wins !== board.top[i - 1]!.wins) rank = i + 1;
-      const x = GAME_W / 2 - 355 + Math.floor(i / perCol) * 710;
-      const y = top + (i % perCol) * (rowH + 4) + rowH / 2;
+      const x = twoCols ? GAME_W / 2 - 355 + Math.floor(i / perCol) * 710 : GAME_W / 2;
+      const y = top + (i % perCol) * (rowH + gap) + rowH / 2;
       this.boardRow(x, y, colW, rowH, rank, r, r.uid === myUid);
     });
-    // My own row, pinned under the board (or a nudge when I'm not on it yet).
-    const y = top + perCol * (rowH + 4) + 40;
-    if (board.me) this.boardRow(GAME_W / 2, y, 1400, rowH + 10, board.me.rank, { ...board.me, name: `${board.me.name} (you)` }, true);
-    else if (board.top.length) this.add.text(GAME_W / 2, y, 'Win an online match to get on this week’s board', bodyText(24, CSS.secondary, 800)).setOrigin(0.5);
+    // My own row, pinned under the board — only when I'm not already in the top 20 (or a nudge
+    // when I have no row yet). Kept clear of the nav bar (GAME_H is the shortest the screen gets).
+    const pinH = rowH + 10;
+    const y = Math.min(top + perCol * (rowH + gap) + 18 + pinH / 2, GAME_H - NAV_H - 16 - pinH / 2);
+    const onBoard = board.top.some((r) => r.uid === myUid);
+    if (board.me && !onBoard) this.boardRow(GAME_W / 2, y, twoCols ? 1400 : colW, pinH, board.me.rank, { ...board.me, name: `${board.me.name} (you)` }, true);
+    else if (!board.me && board.top.length) this.add.text(GAME_W / 2, y, 'Win an online match to get on this week’s board', bodyText(24, CSS.secondary, 800)).setOrigin(0.5);
   }
 
   private boardRow(x: number, y: number, w: number, h: number, rank: number, r: LeaderRow, mine: boolean) {
@@ -71,10 +78,22 @@ export class GoalsScene extends Phaser.Scene {
     addPanel(this, x, y, w, h, mine ? { ...PANEL, radius: 16, border: 4, borderColor: '#ffd933' } : { ...INSET, radius: 16 });
     const l = x - w / 2;
     this.add.text(l + 44, y, String(rank), gameLabel(rank > 99 ? 22 : 28, medal ?? CSS.white)).setOrigin(0.5);
-    archerAvatar(this, l + 112, y, r.archer, h - 12);
+    // My row follows my profile tile (live Google photo / current archer); others show what the
+    // server stored at their latest win.
+    this.rowAvatar(l + 112, y, h - 10, mine ? profile.character : r.archer, mine ? account.state.photoURL : (r.photo ?? null));
     this.add.text(l + 154, y, r.name, plainLabel(24, CSS.white)).setOrigin(0, 0.5).setCrop(0, 0, w - 380, 60);
     this.add.text(x + w / 2 - 150, y, `Lv ${r.level}`, bodyText(20, CSS.tertiary, 800)).setOrigin(1, 0.5);
     this.add.text(x + w / 2 - 24, y, `${r.wins} ${r.wins === 1 ? 'win' : 'wins'}`, gameLabel(26, CSS.gold)).setOrigin(1, 0.5);
+  }
+
+  /** Same tile as the header: the Google photo when there is one (swapped in once loaded), else the archer. */
+  private rowAvatar(x: number, y: number, size: number, archer: ArcherId, url: string | null) {
+    const img = this.add.image(x, y, profileTileTexture(this, size, archer, null));
+    img.setOrigin(0.5, size / 2 / img.height);
+    if (!url) return;
+    void loadPhoto(url).then((photo) => {
+      if (photo && img.scene) img.setTexture(profileTileTexture(this, size, archer, { url, img: photo }));
+    });
   }
 
   private achievements() {

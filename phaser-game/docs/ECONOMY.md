@@ -277,14 +277,25 @@ their reports agree (§13.2). Spec: `docs/superpowers/specs/2026-11-28-anti-chea
 
 ## 8. Chests
 
-| Tier | Unlock time | Coins (× tour) | Gems | Cards |
+Players see the tiers as **Silver · Gold · Platinum · Epic** (owner request, 2026-11-28). The code
+and saved data keep the original keys `basic · silver · gold · epic`, so the tables below name both.
+
+| Tier (shown / key) | Unlock time | Coins (× tour) | Gems | Cards |
 |---|---|---|---|---|
-| Basic | 15 min | 150 | — | 8 |
-| Silver | 1 h | 350 | — | 20 |
-| Gold | 3 h | 700 | 3 | 45 |
-| Epic | 8 h | 1,200 | 15 | 100 |
+| Silver / `basic` | 15 min | 150 | — | 8 |
+| Gold / `silver` | 1 h | 350 | — | 20 |
+| Platinum / `gold` | 3 h | 700 | 3 | 45 |
+| Epic / `epic` | 8 h | 1,200 | 15 | 100 |
 
 - **4 slots.** A win earns a chest if a slot is free. One chest unlocks at a time; the rest wait.
+  Each filled slot is painted in its tier's colour (silver, gold, platinum, purple) with a matching
+  recoloured chest, and every filled slot glints every few seconds.
+- **Slot cards (HOME):** a 2×2 grid of portrait cards under FREE COINS. Each card shows the timer
+  on a band across the top (full unlock time while waiting, the countdown while unlocking,
+  "Ready!"), the chest large in the middle with its tier name, and the action on a bar at the
+  bottom: **Unlock**, **Open N 💎** (the current skip price), or a green **Open!**. The unlocking
+  chest wears a **"Speed up! ▶"** bubble for the ad skip (§11.3); until rewarded ads exist, tapping
+  it only says "Video ads are coming soon".
 - **Chest popup:** tapping a chest that isn't ready opens a popup (chest art, contents, the best
   rarity it can hold, `?` → odds) with one action: **Unlock** when no other chest is unlocking,
   otherwise **Open now** for the skip price. A ready chest opens straight away.
@@ -294,14 +305,14 @@ their reports agree (§13.2). Spec: `docs/superpowers/specs/2026-11-28-anti-chea
   filling up, a rewards-left counter, and a "You got:" summary. The economy has already paid out
   when it starts, so closing early (Android back) loses nothing.
 - **Skip:** `ceil(remaining minutes / 10)` gems, or **one free skip a day** by watching an ad.
-- **Tier odds on a win:** Basic 55% · Silver 30% · Gold 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
+- **Tier odds on a win:** Silver 55% · Gold 30% · Platinum 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
 - **Card rarities inside a chest:**
 
   | Tier | Common | Rare | Epic | Legendary |
   |---|---|---|---|---|
-  | Basic | 100% | — | — | — |
-  | Silver | 85% | 15% | — | — |
-  | Gold | 70% | 24% | 5% | 1% |
+  | Silver | 100% | — | — | — |
+  | Gold | 85% | 15% | — | — |
+  | Platinum | 70% | 24% | 5% | 1% |
   | Epic | 55% | 30% | 12% | 3% |
 
   Within a rarity, the archer is drawn evenly across **all** archers of that rarity, owned or not.
@@ -498,6 +509,8 @@ checked with a scholar the owner trusts.
    Also block crypto/trading ads. Check the Ad review center regularly and block anything that
    slips through. If filtering can't keep them out reliably, drop interstitials first, then
    rewarded ads.
+6. **No music.** Decided 2026-11-28: the game has sound effects only, with no music track and no
+   music setting (DECISIONS "No music in the game").
 
 **Owner decisions still open**
 
@@ -506,8 +519,6 @@ checked with a scholar the owner trusts.
   contents before a paid skip, or allow skips only with gems earned in play.
 - **"Remove ads" purchase.** §11.2 says no; reconsider it if interstitials stay, since it's a clean,
   known-content sale.
-- **Music.** Scholars differ on instruments. Music is synthesized and can be muted; options are
-  percussion or vocal-only (nasheed-style) tracks, or music off by default.
 
 **Halal-friendly income to favour:** gem packs and fixed bundles (§11.2), cosmetic items sold at a
 clear price (outfits, bow skins, arrow trails), a season pass whose rewards are all listed up
@@ -676,7 +687,7 @@ call per player per day:
 | `social/{uid}` (built) | code, friends, requests in/out, daily request/gift/collect counters, gift inbox, open challenge | server; owner reads |
 | `codes/{code}` (built) | uid | server only |
 | `invites/{id}` (built) | from, fromName, to, room, expiresAt (60 s), status | server; its two players read |
-| `leaderboards/{week}/players/{uid}` (built) | name, wins (verified online wins + up to 10 server-bot wins a day, this week), level, archer, at — server bots have rows too | server; any signed-in player reads, owner may delete |
+| `leaderboards/{week}/players/{uid}` (built) | name, wins (verified online wins + up to 10 server-bot wins a day, this week), level, archer, at, photo (Google photo URL of a Google-linked winner, else null) — server bots have rows too | server; any signed-in player reads, owner may delete |
 | `bots/{id}` (built) | a server bot account: name, country, level, xp, archer + level, wins, losses, style, skill, play window, weekly wins | server only |
 | `presence/{uid}` (built) | name, state (online / match), at — by the player; level, archer, power — by the server | any signed-in player reads |
 
@@ -718,6 +729,13 @@ call per player per day:
 `challenge_completed` / `challenge_rerolled` · `achievement_claimed` · `friend_added` ·
 `private_duel` · `gift_sent` / `gift_claimed` · `ad_watched` (`placement`) ·
 `iap_purchased` (`sku`, `first_purchase`) · `tour_unlocked` · `level_up`.
+
+**Wired (2026-11-28, Android app only — `src/native/events.ts`):** `match_end` (`mode`, `won`,
+`opponent_is_bot`, `score`, `opponent_score`, `headshots`, `abandon`, `paid`), `currency_earned`
+from matches, `chest_earned`, `level_up`, `tour_unlocked`, `archer_unlocked`, `archer_upgraded`,
+`chest_opened`, `chest_skipped`, `deal_purchased`, `challenge_completed` / `challenge_rerolled`,
+`achievement_claimed`, plus `timed_reward_claimed`. Not yet: `power_delta` and `headshot_decided`
+on `match_end`, `currency_spent`, card events, friend/gift events, ads and IAP events.
 
 **Watch:**
 
@@ -762,10 +780,11 @@ shop pack icons.
 - **Random rewards:** chests show their odds in-app (§8) and can't be bought.
 - **Age rating:** stylised archery combat → target 13+ and stay out of the Google Play *Families*
   program (which restricts ads and data). Pick an ad network certified for that audience.
-- **Account deletion:** in-app (built) plus a web page, as Google Play requires.
+- **Account deletion:** in-app (built) plus a web page (`site/delete-account.html`, built and deployed 2026-11-28), as Google Play requires. Server cleanup: ONLINE_AND_ACCOUNTS.md.
 - **Refunds:** handled via voided purchases (§13.3). Prices use Google Play's regional tiers.
 - **Privacy:** declare Firebase (auth, database, analytics) and the ad network in the Play Data
-  Safety form and privacy policy.
+  Safety form and privacy policy. Policy: `site/privacy.html`; form answers drafted in
+  `Documentation/PLAY_STORE_RELEASE.md` §3 — keep the two in step.
 
 ---
 

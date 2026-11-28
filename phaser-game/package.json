@@ -1,7 +1,7 @@
 {
   "name": "stick-archer-phaser",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,12 +14,17 @@
     "android:sync": "npm run build && cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "android:aab": "npm run android:sync && cd android && ./gradlew bundleRelease",
+    "release:check": "node scripts/release-check.mjs",
+    "android:release": "node scripts/release-check.mjs && npm run android:aab",
     "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor-firebase/analytics": "^8.6.0",
     "@capacitor-firebase/authentication": "^8.6.0",
+    "@capacitor-firebase/crashlytics": "^8.6.0",
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.3",
     "firebase": "^12.19.0",
     "phaser": "3.90.0",

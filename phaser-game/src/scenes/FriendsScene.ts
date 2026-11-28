@@ -13,7 +13,7 @@ import { buildShell } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
 import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
-import { archerAvatar, makeButton, makeIconButton, tabStrip, toast } from '../ui/widgets';
+import { archerAvatar, hasOpenModal, makeButton, makeIconButton, tabStrip, toast } from '../ui/widgets';
 
 const ROWS = 5;
 /** Lowest row centre that clears the bottom nav bar. */
@@ -49,12 +49,18 @@ export class FriendsScene extends Phaser.Scene {
     else if (this.tab === 1) this.requestsTab(v);
     else this.giftsTab(v);
 
-    // Requests, gifts and presence change underneath us: redraw (debounced).
+    // Requests, gifts and presence change underneath us: redraw (debounced). A redraw would destroy
+    // an open popup — the CHALLENGE "Waiting for…" one (whose own invite write triggers a change),
+    // an incoming challenge, a confirm — so it waits until none is open.
     let queued = false;
+    const redraw = () => {
+      if (hasOpenModal()) this.time.delayedCall(300, redraw);
+      else this.scene.restart({ tab: this.tab, page: this.page, noRefresh: true });
+    };
     const off = social.onChange(() => {
       if (queued) return;
       queued = true;
-      this.time.delayedCall(300, () => this.scene.restart({ tab: this.tab, page: this.page, noRefresh: true }));
+      this.time.delayedCall(300, redraw);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     if (!data?.noRefresh) void social.refresh();

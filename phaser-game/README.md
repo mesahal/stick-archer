@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (146 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (196 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -91,13 +91,17 @@ src/
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
   ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/odds (chests.ts), the full-screen chest reveal (chestReveal.ts), the periodic button glint (shine.ts — `makeButton(..., { shine: true })`)
   state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve
-  audio/sfx.ts         Web Audio synth SFX + music (no audio files)
+  audio/sfx.ts         Web Audio synth SFX (no audio files, no music)
 public/assets/         game art (the source of truth; add new art here)
   portraits/           archer card portraits (512 px JPEG), listed in src/ui/portraits.ts; full-size originals in designs/generated_portraits/
 ```
 
-`../functions/` is the `eco` Cloud Function (bundled with esbuild from the shared economy code) and
-its emulator tests; `../firebase.json` configures deploy and the emulators.
+`../functions/` is the `eco` Cloud Function (bundled with esbuild from the shared economy code),
+`photonAuth`, `botsTick`, `onAccountDeleted` (account-deletion cleanup) and their emulator tests;
+`../firebase.json` configures deploy and the emulators. `../site/` is the public website on Firebase
+Hosting (support, privacy policy, terms, web account deletion): `firebase deploy --only hosting`,
+preview with the `site` entry in `.claude/launch.json` (hosting emulator, port 5002). Settings links
+to it through `src/native/links.ts`.
 
 World units are metres, y up, with the camera 11 units tall (kept from the Unity version).
 
@@ -110,6 +114,8 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 |---|---|
 | `npm run android:apk` | Web build + `cap sync` + debug APK → `android/app/build/outputs/apk/debug/app-debug.apk` |
 | `npm run android:aab` | Release bundle for Google Play (signed only when `android/keystore.properties` exists) |
+| `npm run release:check` | Production preflight (`scripts/release-check.mjs`): version, upload key, live Firebase/Photon config in `.env.local`, `google-services.json`, no live AdMob IDs in code (ECONOMY.md §11.7), typecheck + tests |
+| `npm run android:release` | `release:check`, then `android:aab` → `android/app/build/outputs/bundle/release/app-release.aab` |
 | `npm run android:assets` | Regenerates the launcher icon from `assets/icon-{only,foreground,background}.png` (made by `python3 designs/app_icon_v5/make_icon.py --install`, which also writes the web favicon) and the splash from `assets/splash.png` (made by `scripts/make-native-assets.mjs`) |
 | `npm run android:open` | Opens the project in Android Studio |
 
@@ -125,6 +131,13 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
   `docs/ONLINE_AND_ACCOUNTS.md` §6).
 - Online and friendly duels go through Photon when `VITE_PHOTON_APP_ID` is set at build time
   (without it they play the bot / are disabled: the WebView has no SharedWorker for the local hub).
+- **Version:** `package.json` `version` is the only source. Gradle derives `versionName` from it and
+  `versionCode` = MAJOR×10000 + MINOR×100 + PATCH (1.0.0 → 10000); Settings shows it too. Bump it
+  before every Play upload.
+- **Crash reporting + analytics:** Firebase Crashlytics and Analytics (`@capacitor-firebase/*`,
+  `src/native/telemetry.ts`, events mapped in `src/native/events.ts`), Android app only; the web
+  build sends nothing.
+- **Release checklist, store listing and Data safety answers:** `Documentation/PLAY_STORE_RELEASE.md`.
 - **Release signing:** create your upload key once (keep it out of the repo):
   `keytool -genkeypair -v -keystore ~/upload-keystores/stick-archer-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`,
   then write `android/keystore.properties` (git-ignored, blocked by the pre-commit hook):

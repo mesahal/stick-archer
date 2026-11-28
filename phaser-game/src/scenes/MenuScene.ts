@@ -3,7 +3,7 @@ import { Difficulty, GAME_W } from '../config';
 import { economy } from '../economy';
 import { ARCHERS, CHEST_SLOTS } from '../economy/data';
 import { commitProfile, hasClaimableChest, profile } from '../state/save';
-import { drawChestSlot, showOdds } from '../ui/chests';
+import { drawChestSlot, showOdds, SLOT_H, SLOT_W } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
 import { coinStackTexture } from '../ui/paint';
 import { buildShell, goTo } from '../ui/shell';
@@ -104,13 +104,17 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
-  // ── chests: a column under FREE COINS on the right ────────────────────────
+  // ── chests: a 2×2 grid of portrait cards under FREE COINS on the right ────
   private drawChests() {
-    const x = screenEdges(this).right - 200;
-    const y0 = 316;
-    const gap = 166;
-    for (let i = 0; i < CHEST_SLOTS; i++) pinToEdge(this, 'right', drawChestSlot(this, x, y0 + i * gap, i, () => this.scene.restart()));
-    const odds = this.add.text(x + 150, y0 + (CHEST_SLOTS - 1) * gap + 104, 'odds', plainLabel(22, CSS.tertiary)).setOrigin(1, 0.5);
+    const cx = screenEdges(this).right - 200;
+    const gapX = 14;
+    const rowTop = [252, 252 + SLOT_H + 54];
+    for (let i = 0; i < CHEST_SLOTS; i++) {
+      const x = cx + (i % 2 === 0 ? -1 : 1) * (SLOT_W + gapX) / 2;
+      const y = rowTop[Math.floor(i / 2)]! + SLOT_H / 2;
+      pinToEdge(this, 'right', drawChestSlot(this, x, y, i, () => this.scene.restart()));
+    }
+    const odds = this.add.text(cx + SLOT_W + gapX / 2, rowTop[1]! + SLOT_H + 26, 'odds', plainLabel(22, CSS.tertiary)).setOrigin(1, 0.5);
     odds.setInteractive({ useHandCursor: true }).on('pointerup', () => showOdds(this));
     pinToEdge(this, 'right', odds);
   }

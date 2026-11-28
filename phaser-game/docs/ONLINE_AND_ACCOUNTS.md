@@ -57,7 +57,10 @@ a random 10–15 s with no opponent.
 - **Offline while signed in:** only practice is possible; its result queues (max 20) and counts
   only in the win/loss record on reconnect — offline matches pay nothing (anti-cheat). Spending
   shows "No connection". Reconnect happens on the browser's `online` event, or on the next action
-  (at most every 5 s).
+  (at most every 5 s) — including starting a match: after a failed call `startMatch` /
+  `startBotMatch` try the server again first instead of playing unticketed (before 2026-11-28 one
+  timeout made every later match pay nothing). The first call that succeeds after a failure also
+  sends the queued matches (a timeout fires no `online` event).
 - **Anti-cheat:** every match needs a server ticket and a realistic length (20 s); online results
   pay only when both players' reports agree; archer levels in a duel come from server-signed
   loadouts. Details: [ECONOMY.md](ECONOMY.md) §7, §13.2, §13.4.
@@ -71,7 +74,20 @@ a random 10–15 s with no opponent.
 - Without a Firebase config the economy runs on the local save, as before.
 
 **Required by Google Play:** in-app **Delete account** (Settings) that removes the cloud save and
-the login, plus a web page with the same option.
+the login, plus a web page with the same option — `site/delete-account.html`
+(https://stick-archer-ea654.web.app/delete-account): delete in the app, or email
+mdsahalofficial@gmail.com and the owner deletes the user in the Firebase console (Authentication →
+user → Delete), which runs the same cleanup.
+
+**Cleanup on deletion** (`onAccountDeleted` in `functions/src/index.ts`, a v1 Auth `onDelete`
+trigger in asia-south1, 2026-11-28): whenever a Firebase Auth user is deleted, from anywhere, the
+server removes `profiles`, `economy`, `devices`, `presence` and `social` for that uid, takes the uid
+out of every friend's `friends` / `requestsIn` / `requestsOut` and gift `inbox`, deletes their
+friend `codes/` entry, their `invites` (sent or received) and their row in every weekly
+leaderboard. `matches/` records (two uids and the scores) are kept for fair-play checks. Emulator
+test: "deleting an account removes its friend links, presence, invites and board rows". Deployed
+2026-11-28 (`firebase deploy --project prod --only functions:onAccountDeleted`); live check: a
+throwaway guest's presence doc was gone 5 s after deleting the account.
 
 **Friends and friendly duels** (built 2026-11-28, signed in only — [ECONOMY.md](ECONOMY.md) §10):
 the FRIENDS tab, live through Firestore listeners on `social/{uid}` (requests, gifts) and
@@ -144,7 +160,10 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
   0.42–0.62) and a daily play window (UTC hours).
 - **Handed out by matchmaking:** `startMatch` `{mode:'bot'}` picks at random among the 6 bots
   nearest the player's Power, skipping the last 5 the player met (`recentBots`), and returns it
-  with the match ticket, which remembers the bot (`Ticket.botId`). The AI plays at the bot's level
+  with the match ticket, which remembers the bot (`Ticket.botId`). REMATCH sends `rematch: true`:
+  the server reuses the bot it handed out last (`recentBots`' newest — only that one, so it can't
+  be used to pick a weak bot), or issues a ticket with no bot if that one is gone; before
+  2026-11-28 a rematch picked a different bot behind the same name. The AI plays at the bot's level
   (easy < 3, normal < 10, hard). The roster is created on first use (`ensureBots`, idempotent).
 - **Records move with every real match:** the player's report closes the ticket and the bot's
   record takes the opposite result (a player leaving is the bot's win) — wins, losses, XP and
@@ -235,13 +254,19 @@ the next Monday, ranked by **verified online wins** this week. No rewards yet.
   neither do held, forged or offline-only wins. The server bots have rows of their own, written
   when they win (§2.1). `runAction` returns `rankedWins`
   (`economy/protocol.ts`); the `eco` function adds them to the row in the same transaction.
-- **Storage:** `leaderboards/{weekKey}/players/{uid}` = `{ name, wins, level, archer, at }`
+- **Storage:** `leaderboards/{weekKey}/players/{uid}` = `{ name, wins, level, archer, at, photo }`
   (`economy/league.ts`; `weekKey` = `w` + weeks since 1970 counted from Mondays). Name is the
-  player's presence name at the time of their latest win. Old weeks are left in place.
+  player's presence name at the time of their latest win. `photo` is the Google profile photo of a
+  Google-linked winner (the ID token's `picture`, else the Google provider entry via the Admin
+  SDK), kept only if it is an https `googleusercontent.com` URL (`boardPhoto`); guests and bots
+  get `null`. Old weeks are left in place.
 - **Rules:** any signed-in player reads; only the function writes; the owner may delete their own
   row (account deletion removes this week's row).
-- **Client:** GOALS → LEADERBOARD shows the top 20 (two columns), and my own row pinned under
-  them with my rank (1 + players with more wins, so ties share a rank; a Firestore count query).
+- **Client:** GOALS → LEADERBOARD shows the top 20 (one centred column up to 10 rows, two
+  columns above that). Each row's picture is the same tile as the HOME profile tile: the row's
+  Google photo, else its archer; my own rows use my live photo / current archer. My row is
+  pinned under the board with my rank only when I'm outside the top 20 (rank = 1 + players with
+  more wins, so ties share a rank; a Firestore count query).
   Without accounts, or offline, it says so instead.
 - Tested: unit tests (`league.test.ts`, `protocol.test.ts`: which wins rank) and 2 emulator tests
   (an agreed duel writes `wins: 1` for the winner only; rules).

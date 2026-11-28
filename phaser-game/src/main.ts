@@ -17,6 +17,7 @@ import { installInvitePopup } from './ui/invite';
 import './ui/fit';
 import { installViewFit } from './ui/view';
 import { installBackButton } from './native/backButton';
+import { installTelemetry } from './native/telemetry';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -37,6 +38,8 @@ installViewFit(game);
 installInvitePopup(game);
 // Android back button: close popup / pause / home / leave (src/native/back.ts).
 installBackButton(game);
+// Android app: Crashlytics + Analytics (src/native/telemetry.ts); nothing on the web.
+installTelemetry();
 
 // One device per account, newest wins: another device took this account over (KickedScene).
 economy.onKicked(() => showKicked(game));

@@ -20,6 +20,7 @@ import { ARCHER_IDS } from '../economy/data';
 import { countriesByName, flagEmoji } from '../state/country';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
 import { goTo } from './shell';
+import { LINKS, openExternal } from '../native/links';
 import { archerCard, Button, CardState, listRow, makeButton, makeModal, makeSheet, makeSlider, makeToggle, profileTile, progressPill, toast } from './widgets';
 
 // ── Settings — full-screen page, Cricket League-style rows (label left, control right) ────────
@@ -83,7 +84,6 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
     volumeRows.push(row);
   };
   volumeRow('Sound effects', () => settings.sfx, (v) => (settings.sfx = v));
-  volumeRow('Music', () => settings.music, (v) => (settings.music = v));
   // Mute All greys out and locks the volume rows so "100%" doesn't contradict it.
   const setVolumeRowsEnabled = (on: boolean) =>
     volumeRows.forEach((row) => {
@@ -123,6 +123,13 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   const deleteRow = R.row('Delete account');
   const deleteCtl = scene.add.container(0, 0);
   deleteRow.add(deleteCtl);
+
+  // Play requires the privacy policy to be reachable in the app; pages live in the repo's site/.
+  R.section('Help & legal');
+  const legal = R.row('Privacy & terms');
+  legal.add(makeButton(scene, right(200) - 216, 0, 200, 60, 'PRIVACY', () => openExternal(LINKS.privacy), { skin: 'primary', size: 24 }));
+  legal.add(makeButton(scene, right(200), 0, 200, 60, 'TERMS', () => openExternal(LINKS.terms), { skin: 'primary', size: 24 }));
+  R.row('Support').add(makeButton(scene, right(200), 0, 200, 60, 'CONTACT', () => openExternal(LINKS.support), { skin: 'primary', size: 24 }));
 
   const render = (s: AccountState) => {
     googleCtl.removeAll(true);

@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+def appPackage = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+def appVersionName = appPackage.version as String
+def appVersionParts = appVersionName.tokenize('.').collect { it as int }
+def appVersionCode = appVersionParts[0] * 10000 + appVersionParts[1] * 100 + appVersionParts[2]
+
 android {
     namespace = "com.mdsahal.stickarcher"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +12,10 @@ android {
         applicationId "com.mdsahal.stickarcher"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // One version source: package.json "version" (MAJOR.MINOR.PATCH). Every Play upload needs
+        // a higher versionCode, so bump package.json before each release (scripts/release-check.mjs).
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -65,6 +72,8 @@ try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
+        // Crash reports (src/native/telemetry.ts) need google-services.json too.
+        apply plugin: 'com.google.firebase.crashlytics'
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")

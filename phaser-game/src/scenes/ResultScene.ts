@@ -1,21 +1,39 @@
 import Phaser from 'phaser';
-import { CHARACTERS, GAME_H, GAME_W } from '../config';
+import { CharacterId, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import type { MatchResultInfo, MatchView } from '../net/match';
 import { economy, MatchReward } from '../economy';
-import { CHESTS, TOURS } from '../economy/data';
-import { formatNumber, profile, recordAbandon, xpToAdvance } from '../state/save';
-import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL } from '../ui/theme';
-import { addPanel } from '../ui/paint';
+import { ARCHERS, ChestTier, CHESTS, TOURS } from '../economy/data';
+import { formatNumber, profile, recordAbandon } from '../state/save';
+import { flagEmoji } from '../state/country';
+import { account } from '../account/account';
+import { bodyText, CSS, gameLabel } from '../ui/theme';
+import { addPanel, coinStackTexture, loadPhoto, roundTexture } from '../ui/paint';
 import { BLEED_X, BLEED_Y, coverBackground, pinToEdge, screenEdges } from '../ui/view';
-import { archerAvatar, Button, makeButton, currencyBar, toast } from '../ui/widgets';
+import { Button, makeButton, currencyBar, toast } from '../ui/widgets';
+import { chestImage } from '../ui/chests';
+import { buttonCase } from '../ui/textCase';
+
+// Face-off layout (1920×1080 safe area), after Cricket League's match result.
+const LEFT_X = GAME_W / 2 - 420;
+const RIGHT_X = GAME_W / 2 + 420;
+const AVATAR_Y = 440;
+const SCORE_Y = 700;
+const REMATCH_Y = 815;
+const REWARD_Y = 850;
+const CONTINUE_Y = 975;
 import type { GameSceneData, MatchResult } from './GameScene';
 
-/** Victory / defeat. In online play it also keeps the connection alive and runs the rematch vote. */
+/**
+ * Match result, Cricket League style: tour badge, the two players face to face with WINNER over the
+ * winner and the scores under them, then the rewards one beat at a time, then Continue / Rematch.
+ * In online play it also keeps the connection alive and runs the rematch vote.
+ */
 export class ResultScene extends Phaser.Scene implements MatchView {
   private r!: MatchResult;
   private rematchBtn: Button | null = null;
   private rematchNote!: Phaser.GameObjects.Text;
+  private wallet!: Phaser.GameObjects.Container;
 
   constructor() {
     super('Result');
@@ -24,63 +42,289 @@ export class ResultScene extends Phaser.Scene implements MatchView {
   create(r: MatchResult) {
     this.r = r;
     this.rematchBtn = null;
+    this.rewardItems = [];
 
     coverBackground(this, this.add.image(GAME_W / 2, GAME_H / 2, r.won ? 'bg_victory' : 'bg_defeat'));
-    this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x000000, 0.25);
+    this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x000000, 0.3);
     this.cameras.main.fadeIn(350, 10, 14, 28);
-    const wallet = currencyBar(this, screenEdges(this).right - 40, 66);
-    pinToEdge(this, 'right', wallet);
-    pinToEdge(this, 'top', wallet);
+    this.wallet = currencyBar(this, screenEdges(this).right - 40, 66);
+    pinToEdge(this, 'right', this.wallet);
+    pinToEdge(this, 'top', this.wallet);
     if (r.won) Sfx.victory();
     else Sfx.defeat();
 
-    const title = this.add
-      .text(GAME_W / 2, 190, r.won ? 'VICTORY' : 'DEFEAT', gameLabel(150, r.won ? CSS.goldTitle : CSS.danger))
-      .setOrigin(0.5)
-      .setScale(0.3)
-      .setAlpha(0);
-    this.tweens.add({ targets: title, scale: 1, alpha: 1, duration: 450, ease: 'Back.Out' });
+    // Cricket League-style face-off: tour badge, the two players with WINNER over one, VS, scores.
+    this.tourBadge(GAME_W / 2, 150);
     const why = this.reasonText(r);
-    if (why) this.add.text(GAME_W / 2, 282, why, bodyText(26, CSS.secondary, 800)).setOrigin(0.5);
-
-    // Score card
-    addPanel(this, GAME_W / 2, 430, 760, 220, { ...PANEL, borderColor: r.won ? '#ffd933' : '#ff7070' });
-    const side = (x: number, char: keyof typeof CHARACTERS, name: string, color: number) => {
-      this.add.circle(x, 400, 62, color);
-      archerAvatar(this, x, 400, char, 110);
-      this.add.text(x, 490, name, gameLabel(name.length > 14 ? 24 : 30)).setOrigin(0.5);
-    };
-    side(GAME_W / 2 - 250, r.character, 'YOU', COLORS.gold);
-    side(GAME_W / 2 + 250, r.opponent.character, r.opponent.name, COLORS.gem);
-    this.add.text(GAME_W / 2, 425, `${r.scores[0]}  –  ${r.scores[1]}`, gameLabel(110)).setOrigin(0.5);
-
+    if (why) this.add.text(GAME_W / 2, 292, why, { ...bodyText(26, CSS.white, 800), stroke: CSS.ink, strokeThickness: 5 }).setOrigin(0.5);
+    const winner = r.draw ? -1 : r.won ? 0 : 1;
+    this.player(LEFT_X, profile.displayName || 'You', r.character, profile.level, profile.country, winner === 0, true);
+    this.player(RIGHT_X, r.opponent.name, r.opponent.character, r.opponent.level, '', winner === 1, false);
+    this.score(LEFT_X, r.scores[0], 0);
+    this.score(RIGHT_X, r.scores[1], 1);
+    const vs = this.add
+      .text(GAME_W / 2, AVATAR_Y + 10, 'VS', { ...gameLabel(130, '#3d8bff'), fontStyle: 'italic 700', stroke: '#ffffff', strokeThickness: 12 })
+      .setOrigin(0.5)
+      .setScale(2.4)
+      .setAlpha(0);
+    this.tweens.add({ targets: vs, scale: 1, alpha: 1, duration: 360, delay: 250, ease: 'Back.Out' });
+    if (r.draw) this.add.text(GAME_W / 2, AVATAR_Y - 190, 'DRAW', gameLabel(56, CSS.goldTitle)).setOrigin(0.5);
     const acc = r.shots ? Math.round((r.hits / r.shots) * 100) : 0;
     this.add
-      .text(GAME_W / 2, 585, `Shots ${r.shots}   ·   Hits ${r.hits}   ·   Accuracy ${acc}%   ·   Headshots ${r.headshots}`, bodyText(24))
+      .text(GAME_W / 2, SCORE_Y, `Hits ${r.hits}/${r.shots}\n${acc}%  ·  ${r.headshots} headshot${r.headshots === 1 ? '' : 's'}`, {
+        ...bodyText(22, CSS.white, 800),
+        align: 'center',
+        stroke: CSS.ink,
+        strokeThickness: 4,
+      })
       .setOrigin(0.5);
 
     // Signed in, the server decides the reward — show a placeholder until it answers.
     // An online win can take a few seconds: the server waits for the opponent's report too.
     const waitText = r.mode === 'online' && r.won ? 'Confirming result…' : '…';
-    const pending = this.add.text(GAME_W / 2, 680, waitText, gameLabel(waitText === '…' ? 48 : 36, CSS.tertiary)).setOrigin(0.5);
+    const pending = this.add.text(GAME_W / 2, REWARD_Y, waitText, gameLabel(waitText === '…' ? 48 : 36, CSS.tertiary)).setOrigin(0.5);
+
+    // Buttons: Continue in the middle, Rematch under the opponent's score. They appear once the
+    // rewards have played (or after a few seconds, whatever happens), but exist from the start so a
+    // rematch offer that arrives early still lands on the button.
+    // A left bot match ends like a left online duel: FIND MATCH, never an instant rematch.
+    const canRematch = r.mode === 'online' ? !!r.online && r.reason === 'score' : r.reason !== 'abandon';
+    const side = canRematch
+      ? (this.rematchBtn = makeButton(this, RIGHT_X, REMATCH_Y, 290, 84, 'REMATCH', () => this.onRematch(), { skin: 'primary', size: 30 }))
+      : makeButton(this, RIGHT_X, REMATCH_Y, 290, 84, 'FIND MATCH', () => this.go('Matchmaking'), { skin: 'primary', size: 30 });
+    const cont = makeButton(this, GAME_W / 2, CONTINUE_Y, 440, 116, 'CONTINUE', () => this.toMenu(), { skin: 'primary', size: 46, shine: true });
+    this.rematchNote = this.add
+      .text(RIGHT_X, REMATCH_Y + 64, '', { ...bodyText(20, CSS.white, 800), stroke: CSS.ink, strokeThickness: 4 })
+      .setOrigin(0.5);
+    const finals: Phaser.GameObjects.Container[] = [side, cont];
+    finals.forEach((b) => b.setVisible(false).setAlpha(0));
+    let shown = false;
+    const showButtons = () => {
+      if (shown || !this.sys.isActive()) return;
+      shown = true;
+      finals.forEach((b, k) => {
+        b.setVisible(true);
+        this.tweens.add({ targets: b, alpha: 1, y: { from: b.y + 30, to: b.y }, duration: 260, delay: k * 120, ease: 'Back.Out' });
+      });
+    };
+    this.time.delayedCall(6000, showButtons);
+
     void this.settle(r).then((rewards) => {
       if (!this.sys.isActive()) return;
       pending.destroy();
-      this.rewardsStrip(rewards);
+      this.playRewards(rewards, showButtons);
     });
 
-    // Buttons
-    // A left bot match ends like a left online duel: FIND MATCH, never an instant rematch.
-    const canRematch = r.mode === 'online' ? !!r.online && r.reason === 'score' : r.reason !== 'abandon';
-    if (canRematch) {
-      this.rematchBtn = makeButton(this, GAME_W / 2 - 200, 955, 360, 104, 'REMATCH', () => this.onRematch(), { skin: 'lime', icon: 'retry' });
-    } else {
-      makeButton(this, GAME_W / 2 - 200, 955, 360, 104, 'FIND MATCH', () => this.go('Matchmaking'), { skin: 'lime', icon: 'globe' });
-    }
-    makeButton(this, GAME_W / 2 + 200, 955, 360, 104, 'MENU', () => this.toMenu(), { skin: 'primary', icon: 'home' });
-    this.rematchNote = this.add.text(GAME_W / 2 - 200, 1030, '', bodyText(20, CSS.secondary, 800)).setOrigin(0.5);
-
     if (r.online) r.online.match.setView(this);
+  }
+
+  /** Round tour emblem with a gold ring and the tour's name on a ribbon (CL's city badge). */
+  private tourBadge(x: number, y: number) {
+    const t = TOURS[economy.tourIndex] ?? TOURS[0];
+    const c = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.35).fillCircle(0, 8, 104);
+    g.fillStyle(0x7a4a06, 1).fillCircle(0, 0, 104);
+    g.fillStyle(0xffc933, 1).fillCircle(0, 0, 98);
+    c.add(g);
+    if (this.textures.exists(t.bg)) c.add(this.add.image(0, 0, roundTexture(this, t.bg, 180)));
+    const name = this.add.text(0, 84, t.name, gameLabel(36)).setOrigin(0.5);
+    const w = Math.max(220, name.width + 70);
+    c.add(addPanel(this, 0, 84, w, 64, { top: '#ff7a3d', bottom: '#c2380f', radius: 16, border: 4, borderColor: '#ffd96a' }));
+    c.add(name);
+    c.setScale(0.6).setAlpha(0);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 380, ease: 'Back.Out' });
+  }
+
+  /** One side of the face-off: round portrait, level star, flag, name plate, WINNER on top. */
+  private player(x: number, name: string, char: CharacterId, level: number, country: string, winner: boolean, me: boolean) {
+    const D = 230;
+    const c = this.add.container(x, AVATAR_Y);
+    const ring = this.add.graphics();
+    ring.fillStyle(0x000000, 0.35).fillCircle(0, 8, D / 2 + 8);
+    ring.fillStyle(winner ? 0xffc933 : 0xffffff, 1).fillCircle(0, 0, D / 2 + 8);
+    c.add(ring);
+    const key = this.textures.exists(`portrait_${char}`) ? `portrait_${char}` : ARCHERS[char].avatar;
+    const face = this.add.image(0, 0, roundTexture(this, key, D, 0.3));
+    c.add(face);
+    // My Google photo, when signed in with one (same as the HOME profile tile).
+    const url = me ? account.state.photoURL : null;
+    if (url) {
+      void loadPhoto(url).then((img) => {
+        if (!img || !face.scene) return;
+        const k = `photo_${url}`;
+        if (!this.textures.exists(k)) this.textures.addImage(k, img);
+        face.setTexture(roundTexture(this, k, D, 0.4));
+      });
+    }
+    c.add(this.add.image(D * 0.36, D * 0.36, 'star').fitSize(78));
+    c.add(this.add.text(D * 0.36, D * 0.36 + 2, String(level), gameLabel(level >= 100 ? 24 : 30)).setOrigin(0.5));
+    if (country) {
+      const f = this.add.graphics();
+      f.fillStyle(0x0b1d4a, 0.9).fillRoundedRect(-D * 0.36 - 40, D * 0.36 - 26, 80, 54, 10);
+      f.lineStyle(3, 0xffffff, 1).strokeRoundedRect(-D * 0.36 - 40, D * 0.36 - 26, 80, 54, 10);
+      c.add([f, this.add.text(-D * 0.36, D * 0.36 + 1, flagEmoji(country), gameLabel(36)).setOrigin(0.5)]);
+    }
+    const plateY = D / 2 + 58;
+    c.add(addPanel(this, 0, plateY, 340, 66, { top: '#3f8fff', bottom: '#1f56c8', radius: 14, border: 3, borderColor: '#9cc7ff' }));
+    const nameT = this.add.text(0, plateY - 2, name, gameLabel(32)).setOrigin(0.5);
+    nameT.setScale(Math.min(1, 300 / Math.max(1, nameT.width)));
+    c.add(nameT);
+    c.setScale(0.7).setAlpha(0);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 360, delay: me ? 80 : 160, ease: 'Back.Out' });
+    if (winner) {
+      const w = this.add.text(x, AVATAR_Y - D / 2 - 50, 'WINNER', gameLabel(52, '#ffc933')).setOrigin(0.5).setAlpha(0);
+      this.tweens.add({ targets: w, alpha: 1, y: { from: w.y - 30, to: w.y }, duration: 340, delay: 500, ease: 'Back.Out' });
+      this.tweens.add({ targets: w, scale: 1.08, duration: 700, yoyo: true, repeat: -1, delay: 900, ease: 'Sine.InOut' });
+    }
+  }
+
+  private score(x: number, n: number, k: number) {
+    const t = this.add.text(x, SCORE_Y, String(n), gameLabel(120)).setOrigin(0.5).setAlpha(0).setScale(1.6);
+    this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 300, delay: 420 + k * 120, ease: 'Back.Out' });
+  }
+
+  /**
+   * The rewards, one beat at a time under the face-off: coins (+XP) fly into the wallet, a level-up
+   * if any, then the chest earned with its name and tour. Ends on a compact summary row.
+   */
+  private playRewards(rewards: MatchReward | null, done: () => void) {
+    const msg = this.noRewardText(rewards);
+    const beats: ((next: () => void) => void)[] = [];
+    if (msg || !rewards) {
+      beats.push((next) => {
+        const t = this.add.text(GAME_W / 2, REWARD_Y, msg ?? 'No rewards', gameLabel(!msg || msg === 'No rewards' ? 44 : 34, CSS.secondary)).setOrigin(0.5).setAlpha(0);
+        this.tweens.add({ targets: t, alpha: 1, duration: 250 });
+        this.time.delayedCall(500, next);
+      });
+    } else {
+      beats.push((next) => this.coinsBeat(rewards, next));
+      if (rewards.levelsGained > 0) beats.push((next) => this.levelBeat(rewards, next));
+      if (rewards.chest) beats.push((next) => this.chestBeat(rewards.chest!, next));
+      else if (rewards.chestSlotsFull || rewards.capped) {
+        beats.push((next) => {
+          const line = rewards.chestSlotsFull ? 'Chest slots full — open one to make room' : 'Daily reward limit reached — XP only today';
+          const t = this.add.text(GAME_W / 2, REWARD_Y + 70, line, { ...bodyText(24, CSS.white, 800), stroke: CSS.ink, strokeThickness: 4 }).setOrigin(0.5);
+          this.rewardItems.push(t);
+          this.time.delayedCall(300, next);
+        });
+      }
+      this.economyNotes(rewards);
+    }
+    let i = 0;
+    const run = () => {
+      if (!this.sys.isActive()) return;
+      const beat = beats[i++];
+      if (beat) beat(run);
+      else {
+        // Settle the coin row small so Continue has room under it.
+        const coins = this.rewardItems[0];
+        if (coins instanceof Phaser.GameObjects.Container && coins.scale > 0.75) {
+          this.tweens.add({ targets: coins, scale: 0.72, y: REWARD_Y - 12, duration: 300, ease: 'Cubic.Out' });
+        }
+        done();
+      }
+    };
+    run();
+  }
+
+  private rewardItems: Phaser.GameObjects.GameObject[] = [];
+
+  /** Big coin stack and "+200" with a glow; coins fly to the wallet. XP sits beside it. */
+  private coinsBeat(r: MatchReward, next: () => void) {
+    const c = this.add.container(GAME_W / 2, REWARD_Y);
+    const glow = this.add.image(-90, 0, 'glow').setDisplaySize(300, 260).setTint(0xfff2a0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.8);
+    const stack = this.add.image(-90, 0, coinStackTexture(this)).fitSize(150);
+    const amount = this.add.text(10, -4, '+0', gameLabel(80)).setOrigin(0, 0.5);
+    c.add([glow, stack, amount]);
+    if (r.xp) {
+      const xp = this.add.text(10, 52, `+${r.xp} XP`, gameLabel(30, '#9fc2ff')).setOrigin(0, 0.5);
+      c.add(xp);
+    }
+    c.setScale(0).setAlpha(0);
+    this.rewardItems.push(c);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 320, ease: 'Back.Out' });
+    this.tweens.add({ targets: glow, scale: glow.scale * 1.12, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    const counter = { v: 0 };
+    this.tweens.add({
+      targets: counter,
+      v: r.coins,
+      duration: 700,
+      delay: 250,
+      onUpdate: () => amount.setText(`+${formatNumber(Math.round(counter.v))}`),
+    });
+    if (r.coins > 0) {
+      Sfx.coins();
+      const b = this.wallet.getBounds();
+      const tx = b.right - Math.min(130, b.width * 0.3);
+      const ty = b.centerY;
+      for (let k = 0; k < 8; k++) {
+        const coin = this.add.image(GAME_W / 2 - 90 + Phaser.Math.Between(-30, 30), REWARD_Y + Phaser.Math.Between(-20, 20), 'coin').fitSize(54).setDepth(20);
+        const sx = coin.x;
+        const sy = coin.y;
+        const arc = Phaser.Math.Between(-160, -40);
+        this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          delay: 500 + k * 60,
+          duration: 620,
+          ease: 'Quad.In',
+          onUpdate: (t) => {
+            const v = t.getValue() ?? 0;
+            coin.setPosition(Phaser.Math.Linear(sx, tx, v), Phaser.Math.Linear(sy, ty, v) + Math.sin(v * Math.PI) * arc);
+          },
+          onComplete: () => {
+            coin.destroy();
+            if (k === 7 && this.wallet.active) this.tweens.add({ targets: this.wallet, scale: { from: 1.08, to: 1 }, duration: 180 });
+          },
+        });
+      }
+    }
+    this.time.delayedCall(1500, next);
+  }
+
+  private levelBeat(r: MatchReward, next: () => void) {
+    const gems = r.gems ? `  +${r.gems} gems` : '';
+    const lv = this.add
+      .text(GAME_W / 2, REWARD_Y - 110, `LEVEL UP!  LV ${profile.level}   +${formatNumber(r.levelUpCoins)} coins${gems}`, gameLabel(46, CSS.gold))
+      .setOrigin(0.5)
+      .setDepth(10)
+      .setAlpha(0);
+    Sfx.point();
+    this.tweens.add({ targets: lv, alpha: 1, y: lv.y - 20, duration: 300, hold: 1300, yoyo: true, onComplete: () => lv.destroy() });
+    this.time.delayedCall(1200, next);
+  }
+
+  /** The chest that was earned pops up over the coins with its name and tour, then settles small. */
+  private chestBeat(tier: ChestTier, next: () => void) {
+    const coins = this.rewardItems[0] as Phaser.GameObjects.Container | undefined;
+    if (coins) this.tweens.add({ targets: coins, x: GAME_W / 2 - 260, scale: 0.7, duration: 300, ease: 'Cubic.Out' });
+    const x = GAME_W / 2 + 170;
+    const glow = this.add.image(x, REWARD_Y, 'glow').setDisplaySize(360, 320).setTint(CHESTS[tier].color).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const chest = chestImage(this, x, REWARD_Y, tier, 190);
+    const s = chest.scale;
+    chest.setScale(0).setAngle(-12);
+    const tour = TOURS[economy.tourIndex] ?? TOURS[0];
+    const label = this.add
+      .text(GAME_W / 2, REWARD_Y + 118, `${buttonCase(CHESTS[tier].label)} chest – ${buttonCase(tour.name)}`, gameLabel(46))
+      .setOrigin(0.5)
+      .setAlpha(0);
+    this.rewardItems.push(glow, chest, label);
+    Sfx.point();
+    this.tweens.add({ targets: chest, scale: s, angle: 0, duration: 420, ease: 'Back.Out' });
+    this.tweens.add({ targets: glow, alpha: 0.9, duration: 300 });
+    this.tweens.add({ targets: glow, scale: glow.scale * 1.15, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 300 });
+    this.tweens.add({ targets: label, alpha: 1, y: { from: label.y + 20, to: label.y }, duration: 280, delay: 200 });
+    this.tweens.add({ targets: chest, y: chest.y - 10, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 420 });
+    // Make room for Continue: the line moves up beside the chest once it has been read.
+    this.time.delayedCall(1700, () => {
+      if (!label.active) return;
+      this.tweens.add({ targets: label, alpha: 0, duration: 250 });
+      this.tweens.killTweensOf(chest);
+      this.tweens.add({ targets: chest, scale: s * 0.72, y: REWARD_Y - 12, duration: 300, ease: 'Cubic.Out' });
+      this.tweens.add({ targets: glow, scale: glow.scale * 0.7, y: REWARD_Y - 12, duration: 300, ease: 'Cubic.Out' });
+      next();
+    });
   }
 
   private settle(r: MatchResult): Promise<MatchReward | null> {
@@ -119,65 +363,8 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     return null;
   }
 
-  private rewardsStrip(rewards: MatchReward | null) {
-    const strip = this.add.container(GAME_W / 2, 680).setAlpha(this.r.won ? 1 : 0.8);
-    strip.add(addPanel(this, 0, 0, 660, 100, { ...INSET, radius: 50 }));
-    const msg = this.noRewardText(rewards);
-    if (msg || !rewards) {
-      strip.add(this.add.text(0, -2, msg ?? 'No rewards', gameLabel(!msg || msg === 'No rewards' ? 40 : 30, CSS.tertiary)).setOrigin(0.5));
-    } else {
-      strip.add(this.add.image(-230, 0, 'coin').fitSize(56));
-      const coinText = this.add.text(-190, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
-      strip.add(coinText);
-      strip.add(this.add.image(90, 0, 'xp').fitSize(60));
-      const xpText = this.add.text(132, -2, '+0', gameLabel(48)).setOrigin(0, 0.5);
-      strip.add(xpText);
-      const counter = { c: 0, x: 0 };
-      this.tweens.add({
-        targets: counter,
-        c: rewards.coins,
-        x: rewards.xp,
-        duration: 900,
-        delay: 500,
-        onStart: () => rewards.coins && Sfx.coins(),
-        onUpdate: () => {
-          coinText.setText(`+${Math.round(counter.c)}`);
-          xpText.setText(`+${Math.round(counter.x)} XP`);
-        },
-      });
-      if (rewards.levelsGained > 0) {
-        const gems = rewards.gems ? `  +${rewards.gems} GEMS` : '';
-        const lv = this.add
-          .text(GAME_W / 2, 330, `LEVEL UP!  LV ${profile.level}   +${formatNumber(rewards.levelUpCoins)} COINS${gems}`, gameLabel(50, CSS.gold))
-          .setOrigin(0.5)
-          .setDepth(10)
-          .setAlpha(0);
-        this.tweens.add({ targets: lv, alpha: 1, y: 300, delay: 1500, duration: 300, hold: 1600, yoyo: true });
-        this.time.delayedCall(1500, () => Sfx.point());
-      }
-    }
-
-    const need = xpToAdvance(profile.level);
-    const bx = GAME_W / 2 - 300;
-    const bar = this.add.graphics();
-    bar.fillStyle(COLORS.track, 1).fillRoundedRect(bx, 760, 600, 20, 10);
-    bar.fillStyle(COLORS.gem, 1).fillRoundedRect(bx, 760, Math.max(20, (600 * profile.xp) / need), 20, 10);
-    this.add.text(GAME_W / 2, 800, `LV ${profile.level}  ·  ${profile.xp} / ${need} XP`, bodyText(20, CSS.secondary, 800)).setOrigin(0.5, 0);
-    if (rewards && !msg) this.economyNotes(rewards);
-  }
-
-  /** Chest earned, daily cap, finished challenges, new tour (ECONOMY.md §7–9). */
+  /** Finished challenges and a new tour, as toasts (ECONOMY.md §7–9). */
   private economyNotes(r: MatchReward) {
-    let line = '';
-    if (r.chest) {
-      line = `${CHESTS[r.chest].label} CHEST earned!`;
-      const icon = this.add.image(GAME_W / 2 - 250, 862, r.chest === 'epic' || r.chest === 'gold' ? 'chest_mega' : 'chest_hourly').setDisplaySize(64, 56);
-      icon.setTint(CHESTS[r.chest].color);
-      this.tweens.add({ targets: icon, scale: icon.scale * 1.15, duration: 500, yoyo: true, repeat: -1 });
-    } else if (r.chestSlotsFull) line = 'Chest slots full — open one to make room';
-    else if (r.capped) line = 'Daily reward limit reached — XP only today';
-    if (line) this.add.text(GAME_W / 2 + 20, 862, line, gameLabel(34, r.chest ? CSS.gold : CSS.secondary)).setOrigin(0.5);
-
     r.completed.forEach((c, i) =>
       this.time.delayedCall(900 + i * 1400, () => toast(this, `Challenge complete: ${c}`, CSS.gold)),
     );
@@ -193,7 +380,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       r.online.match.requestRematch();
       return;
     }
-    const data: GameSceneData = { mode: r.mode, difficulty: r.difficulty, character: profile.character, opponent: r.mode === 'cpu' ? undefined : r.opponent, tour: economy.tourIndex };
+    const data: GameSceneData = { mode: r.mode, difficulty: r.difficulty, character: profile.character, opponent: r.mode === 'cpu' ? undefined : r.opponent, tour: economy.tourIndex, rematch: r.mode === 'bot' };
     this.go('Game', data);
   }
 
@@ -219,7 +406,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
 
   private go(scene: string, data?: object) {
     this.cameras.main.fadeOut(250, 10, 14, 28);
-    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(scene, data));
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(scene, data ?? {})); // fresh start (see goTo)
   }
 
   // ── MatchView: rematch vote while on this screen ─────────────────────────────

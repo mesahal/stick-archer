@@ -106,6 +106,20 @@ describe('bot matches on the server (runAction)', () => {
     expect(s.state.recentBots).toEqual([t.botId]);
   });
 
+  it('a rematch is against the same bot (it used to pick a new one behind the same name)', () => {
+    const s = start(null);
+    const first = s.state.tickets[0]!.botId!;
+    const firstName = (s.result as { bot: { name: string } }).bot.name;
+    const again = runAction(s.state, 'uid-1', { action: 'startMatch', args: { mode: 'bot', rematch: true } }, T + 60_000, makeRng(9), false, { bots });
+    const res = again.result as { matchId: string; bot: { name: string } };
+    expect(again.state.tickets.find((t) => t.id === res.matchId)!.botId).toBe(first);
+    expect(res.bot.name).toBe(firstName);
+    // Without a previous bot (or one no longer on the roster) a rematch gets no bot, never a different one.
+    const none = runAction(null, 'uid-1', { action: 'startMatch', args: { mode: 'bot', rematch: true } }, T, makeRng(4), false, { bots });
+    expect(none.state.tickets[0]!.botId).toBeUndefined();
+    expect((none.result as { bot?: unknown }).bot).toBeUndefined();
+  });
+
   it('without server bots it is a plain ticket (the device makes up an opponent)', () => {
     const s = runAction(null, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, makeRng(4), false);
     expect((s.result as { bot?: unknown }).bot).toBeUndefined();

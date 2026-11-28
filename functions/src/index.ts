@@ -5,9 +5,10 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import * as authV1 from 'firebase-functions/v1';
 import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, makeBot, recordBotMatch, tickBot } from '../../phaser-game/src/economy/bots';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
-import { LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
+import { boardPhoto, LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
 import { ArgError, botsNeeded, EcoRequest, isStaleDevice, matchIdsNeeded, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
@@ -146,6 +147,19 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       return s;
     }
     if (botsNeeded(req)) await ensureBots(Date.now());
+    // The Google photo for a board row (league.ts boardPhoto): the token's picture, else the Google
+    // provider entry (a guest who linked Google may have no top-level photo). Once per call.
+    let photo: Promise<string | null> | null = null;
+    const boardPhotoOf = () =>
+      (photo ??= !linked
+        ? Promise.resolve(null)
+        : Promise.resolve(
+            boardPhoto(request.auth?.token.picture) ??
+              getAuth()
+                .getUser(uid)
+                .then((u) => boardPhoto(u.providerData.find((p) => p.providerId === 'google.com')?.photoURL))
+                .catch(() => null),
+          ));
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
@@ -160,10 +174,10 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
         const bRef = db.doc(`leaderboards/${weekKey(now)}/players/${uid}`);
-        const [row, pres] = await Promise.all([tx.get(bRef), tx.get(db.doc(`presence/${uid}`))]);
+        const [row, pres, pic] = await Promise.all([tx.get(bRef), tx.get(db.doc(`presence/${uid}`)), boardPhotoOf()]);
         const name = ((pres.get('name') as string | undefined) ?? '').slice(0, 24) || 'Archer';
         const wins = ((row.get('wins') as number | undefined) ?? 0) + r.rankedWins;
-        board = { ref: bRef, row: { name, wins, level: r.state.level, archer: r.state.character, at: now } };
+        board = { ref: bRef, row: { name, wins, level: r.state.level, archer: r.state.character, at: now, photo: pic } };
       }
       // Server bots this call finished matches with: their records move exactly like a player's.
       const botIds = [...new Set(r.botResults.map((b) => b.botId))].filter((id) => BOT_IDS.includes(id));
@@ -232,3 +246,52 @@ export const photonAuth = onRequest({ region: 'asia-south1', maxInstances: 10, s
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
   res.json(await photonAuthResult({ token: str(q.token), secret: str(q.secret) }, PHOTON_SECRET.value(), (t) => getAuth().verifyIdToken(t)));
 });
+
+/**
+ * Account deletion cleanup. Runs whenever a Firebase Auth user is deleted — from the in-app
+ * Delete account, or by the owner for a web deletion request (privacy policy, `site/delete-account`).
+ * Removes everything that names or links to the player; anonymous match records (two uids and
+ * scores, for fair-play checks) are left. The client already deletes profile/economy/devices and
+ * this week's board row first; deleting them again here is harmless.
+ */
+export async function purgeUser(uid: string) {
+  const social = await db.doc(`social/${uid}`).get();
+  const s = social.exists ? (social.data() as Partial<SocialDoc>) : {};
+  const linked = new Set([...Object.keys(s.friends ?? {}), ...Object.keys(s.requestsIn ?? {}), ...Object.keys(s.requestsOut ?? {})]);
+  // Drop this player from every friend list, request list and gift inbox that mentions them.
+  await Promise.all(
+    [...linked].map((other) =>
+      db.runTransaction(async (tx) => {
+        const ref = db.doc(`social/${other}`);
+        const o = await tx.get(ref);
+        if (!o.exists) return;
+        const d = o.data() as Partial<SocialDoc>;
+        const omit = <T>(m: Record<string, T> | undefined) => Object.fromEntries(Object.entries(m ?? {}).filter(([k]) => k !== uid));
+        tx.update(ref, {
+          friends: omit(d.friends),
+          requestsIn: omit(d.requestsIn),
+          requestsOut: omit(d.requestsOut),
+          inbox: (d.inbox ?? []).filter((g) => g.from !== uid),
+        });
+      }),
+    ),
+  );
+  const batch = db.batch();
+  for (const path of [`social/${uid}`, `presence/${uid}`, `profiles/${uid}`, `economy/${uid}`, `devices/${uid}`]) batch.delete(db.doc(path));
+  if (s.code) batch.delete(db.doc(`codes/${s.code}`));
+  const [from, to, weeks] = await Promise.all([
+    db.collection('invites').where('from', '==', uid).get(),
+    db.collection('invites').where('to', '==', uid).get(),
+    db.collection('leaderboards').listDocuments(),
+  ]);
+  for (const d of [...from.docs, ...to.docs]) batch.delete(d.ref);
+  for (const w of weeks) batch.delete(w.collection('players').doc(uid));
+  await batch.commit();
+}
+
+export const onAccountDeleted = authV1
+  .region('asia-south1')
+  .auth.user()
+  .onDelete(async (user) => {
+    await purgeUser(user.uid);
+  });

@@ -203,6 +203,30 @@ describe('EconomyFacade', () => {
     await facade.load();
     expect(prof.coins).toBe(250);
   });
+  it('after one failed call, startMatch reconnects instead of playing unticketed', async () => {
+    const { facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    transport.offline = true;
+    await facade.openChest(0); // fails → marked down
+    transport.offline = false;
+    expect(await facade.startMatch('cpu')).toMatch(/^t/);
+    expect((await facade.startBotMatch())?.matchId).toMatch(/^t/);
+  });
+
+  it('the first call that succeeds after being down sends the queued matches', async () => {
+    const { prof, facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    transport.offline = true;
+    await facade.reportMatch({ mode: 'cpu', won: false, matchId: 'q2', scores: [0, 5], headshots: 0, birds: 0 });
+    expect(prof.pendingMatches.length).toBe(1);
+    transport.offline = false;
+    await facade.startMatch('cpu');
+    await tick();
+    expect(prof.pendingMatches.length).toBe(0);
+  });
+
   it('startMatch returns a server ticket; without a server it is null', async () => {
     const { facade, transport } = setup();
     expect(await facade.startMatch('cpu')).toBeNull();

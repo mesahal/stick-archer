@@ -521,3 +521,26 @@ export function shineBandTexture(scene: Phaser.Scene) {
     ctx.fillRect(0, 0, W, H);
   });
 }
+
+/**
+ * A chest recoloured for its tier: the painted art greyed out, then multiplied by the tier colour
+ * (alpha kept), so a "silver" chest really reads silver rather than tinted brown wood.
+ */
+export function tierChestTexture(scene: Phaser.Scene, base: string, tier: string, color: number) {
+  // Never bake from Phaser's missing-texture placeholder (it would be cached for good).
+  if (!scene.textures.exists(base)) return base;
+  const src = scene.textures.get(base).getSourceImage() as HTMLImageElement;
+  const W = src.width;
+  const H = src.height;
+  return canvasTexture(scene, `chest_${base}_${tier}`, W, H, (ctx) => {
+    ctx.filter = 'grayscale(1) brightness(1.35) contrast(1.15)';
+    ctx.drawImage(src, 0, 0);
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(src, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+  });
+}

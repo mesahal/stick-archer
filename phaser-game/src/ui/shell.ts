@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
-import { Sfx, startMusic, unlockAudio } from '../audio/sfx';
+import { Sfx, unlockAudio } from '../audio/sfx';
 import { economy } from '../economy';
 import { social } from '../social';
 import { openProfile, openSettings } from './modals';
@@ -29,10 +29,7 @@ export const HEADER_H = 130;
 export function buildShell(scene: Phaser.Scene, active: Tab) {
   coverBackground(scene, scene.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg'));
   scene.cameras.main.fadeIn(220, 10, 14, 28);
-  scene.input.once('pointerdown', () => {
-    unlockAudio();
-    startMusic();
-  });
+  scene.input.once('pointerdown', () => unlockAudio());
 
   // Header — hugs the real screen edges on wide phones, and follows them on resize (ui/view.ts)
   const edge = screenEdges(scene);
@@ -119,9 +116,13 @@ function buildNav(scene: Phaser.Scene, active: Tab) {
   };
 }
 
+/**
+ * Navigate to another screen. Always starts it fresh: Phaser keeps a scene's previous start data
+ * when none is passed, so PLAY after a friend duel reopened the friend's private room.
+ */
 export function goTo(scene: Phaser.Scene, key: string, data?: object) {
   scene.cameras.main.fadeOut(160, 10, 14, 28);
-  scene.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data));
+  scene.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data ?? {}));
 }
 
 /** "5h 12m" until the next 00:00 UTC (daily deals and challenges). */

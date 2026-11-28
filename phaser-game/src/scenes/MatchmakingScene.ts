@@ -23,6 +23,8 @@ import type { GameSceneData, OpponentInfo } from './GameScene';
 const PRIVATE_WAIT_MS = 30_000;
 
 const CONNECT_TIMEOUT_MS = 6_000;
+/** Ratchet clicks per archer face that rolls past the matchmaking reel. */
+const REEL_TEETH = 3;
 
 /**
  * Finds an online opponent (docs/ONLINE_AND_ACCOUNTS.md §2 "Matchmaking"):
@@ -43,6 +45,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   /** Two portraits scrolling down through the opponent's ring while searching (a slot reel). */
   private reel: Phaser.GameObjects.Image[] = [];
   private reeling = false;
+  /** Reel travel (px) since the last ratchet click; clicks come REEL_TEETH times per face. */
+  private reelTravel = 0;
   private spinner!: Phaser.GameObjects.Graphics;
   private ui: Phaser.GameObjects.GameObject[] = [];
   /** This search's wait before the bot takes the seat: 10–15 s, never the same twice in a row. */
@@ -222,12 +226,20 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     if (this.reeling) {
       // Scroll down; a face that leaves the bottom wraps to the top with a new random archer.
       const size = this.reel[0].displayHeight;
+      const step = dtMs * 1.4;
       for (const r of this.reel) {
-        r.y += dtMs * 1.4;
+        r.y += step;
         if (r.y >= this.spinner.y + size) {
           r.y -= 2 * size;
           this.setReelFace(r);
         }
+      }
+      // A ratchet with several teeth per face (~15 clicks a second), not one click per face.
+      this.reelTravel += step;
+      const tooth = size / REEL_TEETH;
+      if (this.reelTravel >= tooth) {
+        this.reelTravel %= tooth; // a long frame still clicks once, not in a burst
+        Sfx.reelTick();
       }
     }
     if (this.state !== 'searching') return;
@@ -371,7 +383,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     if (this.going) return;
     this.going = true;
     this.cameras.main.fadeOut(250, 10, 14, 28);
-    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(scene, data));
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(scene, data ?? {})); // fresh start (see goTo)
   }
 
   // ── MatchView while waiting for round 1 ──────────────────────────────────

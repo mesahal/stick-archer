@@ -262,9 +262,14 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         // Unique per player: the version changes on every write; the random part hides the pattern.
         const id = `t${now.toString(36)}${base.version.toString(36)}${Math.floor(rng() * 2 ** 40).toString(36)}`;
         // Matchmaking found nobody: hand out a server bot near the player's Power.
-        const bot = a.mode === 'bot' && ctx.bots?.length
-          ? pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level), recentBots, rng)
-          : null;
+        // A rematch is against the bot just played (only that one, so it can't be used to pick a
+        // weak bot); if it's gone, a ticket with no bot rather than a new one behind the old name.
+        const last = recentBots[recentBots.length - 1];
+        const bot = a.mode !== 'bot' || !ctx.bots?.length
+          ? null
+          : a.rematch === true
+            ? ctx.bots.find((b) => b.id === last) ?? null
+            : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level), recentBots, rng);
         tickets = issueTicket(tickets, a.mode, id, now, bot?.id);
         if (bot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
         result = { ok: true, matchId: id, ...(bot ? { bot: botOpponent(bot.doc) } : {}) };

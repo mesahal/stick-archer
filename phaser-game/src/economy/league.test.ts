@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareRows, untilWeekEnd, weekEndsAt, weekKey } from './league';
+import { boardPhoto, compareRows, untilWeekEnd, weekEndsAt, weekKey } from './league';
 
 const utc = (s: string) => Date.parse(`${s}Z`);
 
@@ -26,5 +26,15 @@ describe('weekly leaderboard weeks', () => {
     const b = { ...a, name: 'b', wins: 5, at: 90 };
     const c = { ...a, name: 'c', wins: 5, at: 10 };
     expect([a, b, c].sort(compareRows).map((r) => r.name)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('keeps only Google-hosted https photos on a row', () => {
+    const g = 'https://lh3.googleusercontent.com/a/ACg8ocJ=s96-c';
+    expect(boardPhoto(g)).toBe(g);
+    expect(boardPhoto('http://lh3.googleusercontent.com/a/x')).toBeNull();
+    expect(boardPhoto('https://evil.example.com/a.png')).toBeNull();
+    expect(boardPhoto('https://googleusercontent.com.evil.io/a')).toBeNull();
+    expect(boardPhoto('not a url')).toBeNull();
+    expect(boardPhoto(undefined)).toBeNull();
   });
 });

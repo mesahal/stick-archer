@@ -23,8 +23,8 @@ Canvas (GameArena) › Safe
    │  │  └─ HealthFill Image                      → UIManager.player1HealthBar
    │  └─ HealthText TMP                           → UIManager.player1HealthText
    ├─ P2Hud   (top-right, mirrored)              → player2ScoreBadge / player2HealthBar / player2HealthText
-   ├─ ChargeMeter  Slider (track + fill, bottom-right) → UIManager.chargeMeter
-   ├─ FireBtn      round hold-to-fire button (bottom-left) → HudFireButton → TouchControls
+   ├─ ChargeMeter  Slider (track + fill, bottom-left) → UIManager.chargeMeter
+   ├─ FireBtn      round hold-to-fire button (bottom-right) → HudFireButton → TouchControls
    └─ PauseBtn     IconBtn (pause, top-right, below P2Hud) → UIManager.pauseButton
 (also present, hidden until needed: ResultPanel → spec 08, OpponentLeftPanel)
 ScoreText (P1/P2) — keep two TMPs (can be hidden) → UIManager.player1ScoreText / player2ScoreText
@@ -37,8 +37,8 @@ ScoreText (P1/P2) — keep two TMPs (can be hidden) → UIManager.player1ScoreTe
 |---|---|---|---|---|
 | P1Hud | top-left (0,1) | 40,-40 | 540,120 | `Card` pill/rounded, BgPanel |
 | P2Hud | top-right (1,1) | -40,-40 | 540,120 | mirror (portrait on right) |
-| ChargeMeter | bottom-right (1,0) | -28,28 | 520,140 | painted `hud_shell_charge` — see below |
-| FireBtn | bottom-left (0,0) | 28,28 | 184,184 | gold ring + dark disc, `Icons/bow` + "HOLD" — see below |
+| ChargeMeter | bottom-left (0,0) | 28,28 | 520,140 | painted `hud_shell_charge` — see below |
+| FireBtn | bottom-right (1,0) | -28,28 | 184,184 | gold ring + dark disc, `Icons/bow` + "HOLD" — see below |
 | RoundBadge | top-center (.5,1) | 0,-40 | 180,60 | capsule shell; `"{round} / {scoreToWin}"` TMP + "ROUND" caption — assign `roundNumberText` |
 | PauseBtn | top-right (1,1) | -20,-152 | 88,88 | `IconBtn` + `Icons/pause`. **Not** -20,-20 — see the collision note below |
 
@@ -64,7 +64,7 @@ Do not include the old arrows-remaining row below the health bar.
 
 > **Placement lives on the outer `ChargeMeter` slot, not the nested kit meter.** `GameUISetup.EnsureChargeMeter` instantiates `HUD_ChargeMeter` *inside* the scene's slot, and baked `GameArena.unity` carried an 800×80 bottom-centre slot from the pre-kit HUD — corner-anchoring only the nested meter parks it in that slot's corner, still centre screen. `PolishChargeMeter` moves the slot and stretches the meter to fill it.
 
-**FireBtn** (bottom-left, 184×184): gold ring (`Shapes/circle_128`, `Gold`) with a dark disc inset 6px (`#141A29` @ 0.96), white `Icons/bow` 84×84 at y +12, and a "HOLD" caption (18 Bold, white @ 0.8) at y −50. Gold marks it as the only interactive element on the play field; the icon stays white so it doesn't double up on gold. The dark inset child is named **`Disc`, not `Fill`** — `CLChromePolish.ApplyShellSprite` hides children called `Fill` as legacy gradient layers.
+**FireBtn** (bottom-right, 184×184): gold ring (`Shapes/circle_128`, `Gold`) with a dark disc inset 6px (`#141A29` @ 0.96), white `Icons/bow` 84×84 at y +12, and a "HOLD" caption (18 Bold, white @ 0.8) at y −50. Gold marks it as the only interactive element on the play field; the icon stays white so it doesn't double up on gold. The dark inset child is named **`Disc`, not `Fill`** — `CLChromePolish.ApplyShellSprite` hides children called `Fill` as legacy gradient layers.
 
 Press-and-hold draws the bow, release fires — the same gesture as holding anywhere on the arena, given a visible thumb target. `HudFireButton` forwards to `TouchControls.SetHoldFromButton` rather than to the archer directly: `TouchControls.HandleTouches` drops any touch that starts on a UI graphic, so a button press would otherwise never reach the bow, and both game managers disable `TouchControls` at match end, which has to silence the button too.
 
@@ -96,4 +96,4 @@ Assign: `gameHUDPanel`, `player1ScoreText`/`player2ScoreText`, `player1ScoreBadg
 - `FireBtn` needs no `UIManager` field. `GameUISetup.EnsureFireButton()` builds it at runtime (baked `GameArena.unity` has no such node, so it must not depend on a kit rebuild) and `HudFireButton` finds `TouchControls` itself.
 
 ## Verify
-Start **VS Computer**. Health bars deplete + recolor on hits; the charge meter sits in the **bottom-right** corner (not centre) and fills green→red while drawing the bow, resetting on release; the **bottom-left** round FireBtn draws the bow while held and fires on release, and holding empty arena space still works; score badges bump on a kill; no wind badge under the round badge; no brown band along the bottom of the arena; top-center pause button opens the pause menu (spec 06).
+Start **VS Computer**. Health bars deplete + recolor on hits; the charge meter sits in the **bottom-left** corner (not centre) and fills green→red while drawing the bow, resetting on release; the **bottom-right** round FireBtn draws the bow while held and fires on release, and holding empty arena space still works; score badges bump on a kill; no wind badge under the round badge; no brown band along the bottom of the arena; top-center pause button opens the pause menu (spec 06).

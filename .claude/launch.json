@@ -61,6 +61,18 @@
         "5174"
       ],
       "port": 5174
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "firebase",
+      "runtimeArgs": [
+        "emulators:start",
+        "--only",
+        "hosting",
+        "--project",
+        "demo-stick-archer"
+      ],
+      "port": 5002
     }
   ]
 }

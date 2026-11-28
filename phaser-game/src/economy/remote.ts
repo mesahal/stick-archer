@@ -119,7 +119,13 @@ export class EconomyFacade {
     if (r) await this.flushQueue();
   }
 
-  async flushQueue() {
+  /** One flush at a time: a reconnect and load() can both ask for one. */
+  private flushing: Promise<void> | null = null;
+  flushQueue(): Promise<void> {
+    this.flushing ??= this.flushQueueRaw().finally(() => (this.flushing = null));
+    return this.flushing;
+  }
+  private async flushQueueRaw() {
     const q = this.p().pendingMatches;
     if (!this.remote || !q.length) return;
     const r = await this.send({ action: 'reportMatches', args: { events: q.slice(0, MAX_QUEUE) } });
@@ -168,9 +174,10 @@ export class EconomyFacade {
 
   // ── anti-cheat (docs/superpowers/specs/2026-11-28-anti-cheat-design.md) ──
   /** A server match ticket (practice/bot) or online registration. null = local economy or no connection. */
-  async startMatch(mode: 'cpu' | 'bot' | 'online' | 'friend', online?: { matchId: string; opponentUid: string }): Promise<string | null> {
-    if (!this.remote || this.down) return null;
-    const r = (await this.send({ action: 'startMatch', args: { mode, ...online } })) as { ok?: boolean; matchId?: string } | null;
+  async startMatch(mode: 'cpu' | 'bot' | 'online' | 'friend', online?: { matchId: string; opponentUid: string }, rematch = false): Promise<string | null> {
+    if (!this.remote || !(await this.reconnectIfDown())) return null;
+    // rematch (bot): the server reuses the bot it handed out last instead of picking a new one.
+    const r = (await this.send({ action: 'startMatch', args: { mode, ...online, ...(rematch ? { rematch: true } : {}) } })) as { ok?: boolean; matchId?: string } | null;
     return r?.ok ? r.matchId ?? null : null;
   }
 
@@ -179,7 +186,7 @@ export class EconomyFacade {
    * null = local economy or no connection (the caller makes up a local opponent instead).
    */
   async startBotMatch(): Promise<{ matchId: string; bot: BotOpponent | null } | null> {
-    if (!this.remote || this.down) return null;
+    if (!this.remote || !(await this.reconnectIfDown())) return null;
     const r = (await this.send({ action: 'startMatch', args: { mode: 'bot' } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent } | null;
     return r?.ok && r.matchId ? { matchId: r.matchId, bot: r.bot ?? null } : null;
   }
@@ -205,6 +212,11 @@ export class EconomyFacade {
 
   // ── random actions: the server decides ──────────────────────────────────
   async reportMatch(ev: MatchEvent): Promise<MatchReward> {
+    const reward = await this.reportMatchRaw(ev);
+    this.emitAction({ action: 'reportMatch', args: ev }, reward);
+    return reward;
+  }
+  private async reportMatchRaw(ev: MatchEvent): Promise<MatchReward> {
     if (!this.remote) return this.engine.reportMatch(ev);
     let r = await this.send({ action: 'reportMatch', args: ev });
     // An online win waits for the opponent's report: ask again a few times (the server is idempotent).
@@ -226,6 +238,16 @@ export class EconomyFacade {
 
   // ── internals ───────────────────────────────────────────────────────────
   private det<T extends Result>(local: () => T, req: EcoRequest): T {
+    const r = this.detRaw(local, req);
+    if (r.ok) this.emitAction(req, r);
+    return r;
+  }
+  private async rnd<T extends Result>(local: () => T, req: EcoRequest): Promise<T> {
+    const r = await this.rndRaw(local, req);
+    if (r.ok) this.emitAction(req, r);
+    return r;
+  }
+  private detRaw<T extends Result>(local: () => T, req: EcoRequest): T {
     if (!this.remote) return local();
     if (this.down) return this.offline<T>();
     const predicted = local();
@@ -238,11 +260,25 @@ export class EconomyFacade {
     return predicted;
   }
 
-  private async rnd<T extends Result>(local: () => T, req: EcoRequest): Promise<T> {
+  private async rndRaw<T extends Result>(local: () => T, req: EcoRequest): Promise<T> {
     if (!this.remote) return local();
     if (this.down) return this.offline<T>();
     const r = await this.send(req);
     return (r ?? { ok: false, reason: OFFLINE }) as T;
+  }
+
+  /**
+   * Before a match: after a failed call, try the server again (at most every RETRY_MS) rather than
+   * play the match unticketed — one timeout used to make every later match pay nothing.
+   * false = still no connection.
+   */
+  private async reconnectIfDown(): Promise<boolean> {
+    if (!this.down) return true;
+    const now = Date.now();
+    if (now - this.lastRetry < RETRY_MS) return false;
+    this.lastRetry = now;
+    await this.load();
+    return !this.down;
   }
 
   /** Refuses while offline and, at most every RETRY_MS, tries to reconnect in the background. */
@@ -266,6 +302,9 @@ export class EconomyFacade {
         new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS))),
       ]);
       if (this.remote !== t) return null; // signed out meanwhile
+      // Back after a failed call (a timeout, not only a lost network — so no 'online' event):
+      // send the matches queued meanwhile.
+      if (this.down && req.action !== 'reportMatches') queueMicrotask(() => void this.flushQueue());
       this.down = false;
       // Another device took the account over (newest wins): this one stops playing.
       if (res.state?.device && res.state.device !== this.deviceId && req.action !== 'claimDevice') this.markReplaced();
@@ -281,6 +320,23 @@ export class EconomyFacade {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // ── analytics hook (native/telemetry.ts): every action the player took that went through ──
+  private actionFns = new Set<(req: EcoRequest, result: unknown) => void>();
+  /** Called after each successful player action and every match report; returns an unsubscribe. */
+  onAction(fn: (req: EcoRequest, result: unknown) => void) {
+    this.actionFns.add(fn);
+    return () => this.actionFns.delete(fn);
+  }
+  private emitAction(req: EcoRequest, result: unknown) {
+    this.actionFns.forEach((fn) => {
+      try {
+        fn(req, result);
+      } catch {
+        /* analytics must never break the game */
+      }
+    });
   }
 
   private notify(msg: string) {

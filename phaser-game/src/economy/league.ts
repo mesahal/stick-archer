@@ -2,8 +2,9 @@
  * Weekly world leaderboard (docs/ONLINE_AND_ACCOUNTS.md "Leaderboard"). Pure helpers shared by
  * the eco Cloud Function (which writes rows) and the client (which reads them).
  *
- * Only verified online wins count: practice, disguised-bot matches and private friend duels never
- * do. Weeks run Monday 00:00 UTC → next Monday 00:00 UTC.
+ * Counts verified online wins plus capped wins against server bots (economy/bots.ts), and the
+ * server bots have rows of their own. Practice, client-side bot matches and private friend duels
+ * never count. Weeks run Monday 00:00 UTC → next Monday 00:00 UTC.
  */
 import type { ArcherId } from './data';
 
@@ -43,6 +44,8 @@ export interface LeaderRow {
   archer: ArcherId;
   /** Epoch ms of the latest counted win; orders tied rows on screen (ties still share a rank). */
   at: number;
+  /** Google profile photo of a Google-linked player at their latest win; absent/null = show the archer. */
+  photo?: string | null;
 }
 
 export interface LeaderEntry extends LeaderRow {
@@ -59,4 +62,18 @@ export interface Leaderboard {
 /** Display order: most wins first, then whoever got there first. */
 export function compareRows(a: LeaderRow, b: LeaderRow): number {
   return b.wins - a.wins || a.at - b.at;
+}
+
+/**
+ * The photo URL a board row may carry: only Google's own photo host over https, so a row can never
+ * point other players' devices at an arbitrary URL. Anything else → null (the archer is shown).
+ */
+export function boardPhoto(url: unknown): string | null {
+  if (typeof url !== 'string' || url.length > 1000) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && /(^|\.)googleusercontent\.com$/.test(u.hostname) ? url : null;
+  } catch {
+    return null;
+  }
 }

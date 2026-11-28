@@ -33,4 +33,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- navigator.vibrate() in the WebView is silently ignored without this (Sfx.vibrate). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

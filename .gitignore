@@ -26,3 +26,6 @@ _downloads/
 # Local tool caches and emulator logs
 .vite/
 *-debug.log
+
+# Firebase Hosting deploy cache
+.firebase/

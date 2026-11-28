@@ -1,17 +1,17 @@
 import { settings } from '../state/save';
+import { creakSamples } from './creak';
 
 /**
  * Procedural sound — synthesized with Web Audio, no audio files (the Unity build also
  * generated its SFX in code). The context is created lazily on the first user gesture,
- * which browsers require before audio can start.
+ * which browsers require before audio can start. There is no music, by owner decision
+ * (DECISIONS "No music in the game").
  */
 
 let ctx: AudioContext | null = null;
 let sfxBus: GainNode | null = null;
-let musicBus: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
-let musicTimer: number | null = null;
-let drawNode: { osc: OscillatorNode; gain: GainNode } | null = null;
+let drawNode: { out: GainNode; stops: AudioScheduledSourceNode[] } | null = null;
 
 function ensure(): AudioContext | null {
   if (ctx) return ctx;
@@ -19,9 +19,7 @@ function ensure(): AudioContext | null {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     ctx = new AC();
     sfxBus = ctx.createGain();
-    musicBus = ctx.createGain();
     sfxBus.connect(ctx.destination);
-    musicBus.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -38,10 +36,9 @@ export function unlockAudio() {
 }
 
 export function applyVolumes() {
-  if (!ctx || !sfxBus || !musicBus) return;
+  if (!ctx || !sfxBus) return;
   const mute = settings.muted ? 0 : 1;
   sfxBus.gain.setTargetAtTime(settings.sfx * mute, ctx.currentTime, 0.02);
-  musicBus.gain.setTargetAtTime(settings.music * 0.35 * mute, ctx.currentTime, 0.05);
 }
 
 function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
@@ -80,32 +77,89 @@ function noise(dur: number, vol: number, filterFreq: number, type: BiquadFilterT
 
 export const Sfx = {
   click() { tone(660, 0.06, 'triangle', 0.25, 880); },
-  /** Creaking bow-string while charging; stopped by release()/cancelDraw(). */
-  startDraw() {
+  /**
+   * Wooden bow creaking under tension, lasting `drawTime` seconds (it stops at full draw). A
+   * one-shot that ends by itself — never a loop — so no code path that forgets to stop it can
+   * leave a sound ringing after the match. release()/cancelDraw() cut it short.
+   */
+  startDraw(drawTime = 1.2) {
     const c = ensure();
-    if (!c || !sfxBus || drawNode) return;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(90, c.currentTime);
-    o.frequency.linearRampToValueAtTime(240, c.currentTime + 1.5);
-    g.gain.setValueAtTime(0.0001, c.currentTime);
-    g.gain.linearRampToValueAtTime(0.05, c.currentTime + 0.2);
-    o.connect(g).connect(sfxBus);
-    o.start();
-    drawNode = { osc: o, gain: g };
+    if (!c || !sfxBus) return;
+    Sfx.cancelDraw();
+    const t = c.currentTime;
+    const dur = Math.max(0.5, Math.min(1.8, drawTime));
+    const samples = creakSamples({ sampleRate: c.sampleRate, duration: dur });
+    const buf = c.createBuffer(1, samples.length, c.sampleRate);
+    buf.getChannelData(0).set(samples);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 0.95 + Math.random() * 0.1;
+    // Take the fizz off the top so it sounds like a heavy limb, not a door.
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3200;
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.45, t);
+    src.connect(lp).connect(out).connect(sfxBus);
+    src.start(t);
+    drawNode = { out, stops: [src] };
+    src.onended = () => {
+      if (drawNode?.out === out) drawNode = null;
+    };
   },
+  /** Cut the draw sound short (charge cancelled, scene left). Safe to call any time. */
   cancelDraw() {
     if (!drawNode || !ctx) return;
-    const { osc, gain } = drawNode;
-    gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.02);
-    osc.stop(ctx.currentTime + 0.1);
+    const { out, stops } = drawNode;
     drawNode = null;
+    const t = ctx.currentTime;
+    out.gain.cancelScheduledValues(t);
+    out.gain.setTargetAtTime(0.0001, t, 0.015);
+    stops.forEach((n) => {
+      try { n.stop(t + 0.08); } catch { /* already stopped */ }
+    });
   },
+  /**
+   * Loosed arrow: a playful cartoon "twoing" — a triangle tone that drops from 1.5× to its base
+   * pitch while an 18 Hz wobble on the pitch fades out. More power, higher pitch. Owner picked
+   * it from a set of samples on 2026-11-28 (sample "I"); it replaced a twang + whoosh.
+   */
   release(power: number) {
     Sfx.cancelDraw();
-    noise(0.18, 0.35, 2500 + power * 2500, 'bandpass');
-    tone(180 + power * 120, 0.12, 'triangle', 0.3, 70);
+    const c = ensure();
+    if (!c || !sfxBus) return;
+    const t = c.currentTime;
+    const p = Math.max(0, Math.min(1, power));
+    const base = 260 + p * 80;
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(base * 1.5, t);
+    o.frequency.exponentialRampToValueAtTime(base, t + 0.08);
+    // The wobble: an LFO added to the pitch, its depth decaying so the tone settles.
+    const lfo = c.createOscillator();
+    lfo.frequency.setValueAtTime(18, t);
+    const depth = c.createGain();
+    depth.gain.setValueAtTime(base * 0.12, t);
+    depth.gain.exponentialRampToValueAtTime(1, t + 0.35);
+    lfo.connect(depth).connect(o.frequency);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+    o.connect(g).connect(sfxBus);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + 0.4);
+    lfo.stop(t + 0.4);
+  },
+  /**
+   * One ratchet click of the matchmaking slot reel: a dry plastic tick, pitch nudged each time
+   * so a run of them doesn't sound like a metronome. Played REEL_TEETH times per face that rolls past (MatchmakingScene).
+   */
+  reelTick() {
+    const f = 1700 + Math.random() * 300;
+    noise(0.03, 0.22, 2600, 'highpass');
+    tone(f, 0.035, 'square', 0.05, f * 0.7);
   },
   thud() { noise(0.12, 0.4, 600); tone(110, 0.1, 'sine', 0.3, 60); },
   hit() { noise(0.1, 0.5, 1800); tone(240, 0.12, 'square', 0.18, 120); },
@@ -127,55 +181,3 @@ export const Sfx = {
     try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
   },
 };
-
-// ── Music: a soft four-chord loop scheduled ahead of time ─────────────────────
-const CHORDS = [
-  [220, 261.6, 329.6],
-  [174.6, 220, 261.6],
-  [196, 246.9, 293.7],
-  [164.8, 207.7, 246.9],
-];
-
-export function startMusic() {
-  const c = ensure();
-  if (!c || !musicBus || musicTimer !== null) return;
-  let bar = 0;
-  let next = c.currentTime + 0.1;
-  const barLen = 2.4;
-  const schedule = () => {
-    if (!ctx || !musicBus) return;
-    while (next < ctx.currentTime + 1.2) {
-      const chord = CHORDS[bar % CHORDS.length];
-      chord.forEach((f, i) => {
-        const o = ctx!.createOscillator();
-        const g = ctx!.createGain();
-        o.type = i === 0 ? 'triangle' : 'sine';
-        o.frequency.value = i === 0 ? f / 2 : f;
-        g.gain.setValueAtTime(0.0001, next);
-        g.gain.linearRampToValueAtTime(0.12, next + 0.4);
-        g.gain.linearRampToValueAtTime(0.0001, next + barLen);
-        o.connect(g).connect(musicBus!);
-        o.start(next);
-        o.stop(next + barLen + 0.05);
-      });
-      // light arpeggio on top
-      for (let k = 0; k < 4; k++) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = 'triangle';
-        o.frequency.value = chord[k % 3] * 2;
-        const t = next + k * (barLen / 4);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.05, t + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-        o.connect(g).connect(musicBus);
-        o.start(t);
-        o.stop(t + 0.55);
-      }
-      next += barLen;
-      bar++;
-    }
-  };
-  schedule();
-  musicTimer = window.setInterval(schedule, 400);
-}

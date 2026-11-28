@@ -1,21 +1,20 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
-import { CHEST_ODDS_FLAWLESS, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
+import { CHEST_ODDS_FLAWLESS, CHEST_PLATE, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
 import { buttonCase } from './textCase';
-import { addPanel } from './paint';
+import { addPanel, tierChestTexture } from './paint';
 import { makeButton, makeModal, toast } from './widgets';
 import { playChestReveal } from './chestReveal';
 import { addShine } from './shine';
 
-/** Chest art: two painted chests tinted per tier until tier art exists. */
+/** Chest art: two painted chests recoloured per tier (silver / gold / platinum / epic) until tier art exists. */
 export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: ChestTier, w: number) {
   const big = tier === 'gold' || tier === 'epic';
-  const img = scene.add.image(x, y, big ? 'chest_mega' : 'chest_hourly').setDisplaySize(w, w * 0.86);
-  if (tier !== 'basic') img.setTint(CHESTS[tier].color);
-  return img;
+  const base = big ? 'chest_mega' : 'chest_hourly';
+  return scene.add.image(x, y, tierChestTexture(scene, base, tier, CHESTS[tier].color)).setDisplaySize(w, w * 0.86);
 }
 
 /** A chest open waiting on the server — a second tap mustn't send another. */
@@ -203,65 +202,157 @@ export function showOdds(scene: Phaser.Scene) {
   );
 }
 
-/** One chest slot on the home screen. */
-export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: number, refresh: () => void) {
-  const w = 300;
-  const h = 150;
-  const cont = scene.add.container(x, y);
+/** Chest slot card size on the home screen (a 2×2 grid — MenuScene.drawChests). */
+export const SLOT_W = 164;
+export const SLOT_H = 286;
+
+/** A small clock face for the timer band. */
+function clockIcon(scene: Phaser.Scene, x: number, y: number, r: number) {
+  const g = scene.add.graphics({ x, y });
+  g.lineStyle(r * 0.28, 0xffffff, 1).strokeCircle(0, 0, r);
+  g.lineStyle(r * 0.24, 0xffffff, 1).lineBetween(0, 0, 0, -r * 0.6).lineBetween(0, 0, r * 0.45, 0);
+  return g;
+}
+
+/** A video-ad icon (film frame + play triangle) for the "Speed up!" bubble. */
+function videoIcon(scene: Phaser.Scene, x: number, y: number, h: number) {
+  const g = scene.add.graphics({ x, y });
+  const w = h * 1.3;
+  g.fillStyle(0xffffff, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h * 0.16);
+  g.fillStyle(0x2f7fe0, 1).fillRect(-w / 2 + h * 0.2, -h / 2 + h * 0.14, w - h * 0.4, h - h * 0.28);
+  // Sprocket holes down both edges.
+  for (let k = 0; k < 3; k++) {
+    const sy = -h / 2 + h * (0.2 + k * 0.3);
+    g.fillStyle(0x2f7fe0, 1).fillRect(-w / 2 + h * 0.05, sy, h * 0.1, h * 0.1).fillRect(w / 2 - h * 0.15, sy, h * 0.1, h * 0.1);
+  }
+  g.fillStyle(0xffffff, 1).fillTriangle(-h * 0.16, -h * 0.24, -h * 0.16, h * 0.24, h * 0.24, 0);
+  return g;
+}
+
+/**
+ * "Speed up!" speech bubble over the unlocking chest — a rewarded ad that cuts its timer
+ * (ECONOMY.md §11.3). Rewarded ads aren't built yet, so tapping it says so.
+ */
+function speedUpBubble(scene: Phaser.Scene, y: number) {
+  const b = scene.add.container(0, y);
+  const label = scene.add.text(0, 0, 'Speed up!', gameLabel(24)).setOrigin(0, 0.5);
+  const iconH = 24;
+  const w = label.width + iconH * 1.3 + 30;
+  const h = 46;
   const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.25).fillRoundedRect(-w / 2, -h / 2 + 4, w, h, h / 2);
+  g.fillStyle(0x3a8cf0, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  g.fillStyle(0x3a8cf0, 1).fillTriangle(-12, h / 2 - 2, 12, h / 2 - 2, 0, h / 2 + 12);
+  g.lineStyle(3, 0xffffff, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+  label.setX(-w / 2 + 12);
+  b.add([g, label, videoIcon(scene, w / 2 - 12 - (iconH * 1.3) / 2, 0, iconH)]);
+  b.setSize(w, h + 14).setInteractive({ useHandCursor: true });
+  b.on('pointerup', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
+    ev?.stopPropagation();
+    Sfx.click();
+    toast(scene, 'Video ads are coming soon');
+  });
+  scene.tweens.add({ targets: b, y: y - 5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  return b;
+}
+
+/**
+ * One chest slot on the home screen, a portrait card: the timer on a band across the top, the
+ * chest big in the middle, and the action on a bar at the bottom ("Open 10 💎", "Unlock",
+ * "Open!"). The unlocking chest wears a "Speed up!" bubble above it.
+ */
+export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: number, refresh: () => void) {
+  const w = SLOT_W;
+  const h = SLOT_H;
+  const cont = scene.add.container(x, y);
   const slot = profile.eco.chests[i];
   const state = economy.chestState(i);
-  const tierHex = slot ? `#${CHESTS[slot.tier].color.toString(16).padStart(6, '0')}` : '';
-  const plate = !slot
-    ? addPanel(scene, 0, 0, w, h, INSET)
-    : state === 'ready'
-      ? addPanel(scene, 0, 0, w, h, { ...PANEL, top: '#4fcf6e', bottom: '#1f7a3a', borderColor: '#ffffff' })
-      : addPanel(scene, 0, 0, w, h, { ...PANEL, borderColor: tierHex });
-  cont.add([plate, g]);
+  const radius = 22;
+  const bandH = 50;
+  const barH = 56;
+
   if (!slot) {
-    cont.add(scene.add.text(0, 0, 'FREE SLOT', gameLabel(30, CSS.tertiary)).setOrigin(0.5));
+    cont.add(addPanel(scene, 0, 0, w, h, { ...INSET, radius }));
+    cont.add(scene.add.text(0, 0, 'FREE\nSLOT', { ...gameLabel(26, CSS.tertiary), align: 'center' }).setOrigin(0.5));
   } else {
-    const img = chestImage(scene, -82, 0, slot.tier, 104);
+    const ready = state === 'ready';
+    cont.add(
+      addPanel(scene, 0, 0, w, h, {
+        ...PANEL,
+        radius,
+        top: CHEST_PLATE[slot.tier][0],
+        bottom: CHEST_PLATE[slot.tier][1],
+        border: ready ? 6 : 4,
+        borderColor: ready ? '#6dff8a' : '#ffffff',
+      }),
+    );
+    const inner = radius - 4;
+    const g = scene.add.graphics();
+    // A diagonal sheen over the top-right, like light across a foil pack.
+    g.fillStyle(0xffffff, 0.2).fillTriangle(-w / 2 + 4, -h / 2 + bandH + 40, w / 2 - 4, -h / 2 + 4, w / 2 - 4, -h / 2 + bandH + 110);
+    // Darker bands: the timer across the top, the action across the bottom.
+    g.fillStyle(0x0a1230, 0.42).fillRoundedRect(-w / 2 + 4, -h / 2 + 4, w - 8, bandH, { tl: inner, tr: inner, bl: 0, br: 0 });
+    const barY = h / 2 - 4 - barH;
+    g.fillStyle(ready ? 0x2fae48 : 0x0a1230, ready ? 1 : 0.5).fillRoundedRect(-w / 2 + 4, barY, w - 8, barH, { tl: 0, tr: 0, bl: inner, br: inner });
+    g.fillStyle(0xffffff, 0.22).fillRect(-w / 2 + 4, barY, w - 8, 3);
+    cont.add(g);
+
+    // The chest, in focus, with its tier name under it.
+    const img = chestImage(scene, 0, 2, slot.tier, 152);
     cont.add(img);
-    // Text column right of the chest; anything wider than the column shrinks to fit the card.
-    const textX = -18;
-    const room = w / 2 - textX - 14;
-    const fit = (t: Phaser.GameObjects.Text) => t.setScale(Math.min(1, room / Math.max(1, t.width)));
-    const label = scene.add.text(textX, -38, CHESTS[slot.tier].label, gameLabel(26)).setOrigin(0, 0.5);
-    fit(label);
-    cont.add(label);
-    const status = scene.add.text(textX, 8, '', plainLabel(24)).setOrigin(0, 0.5);
-    const sub = scene.add.text(textX, 44, '', bodyText(18, CSS.secondary, 800)).setOrigin(0, 0.5);
-    cont.add([status, sub]);
+    cont.add(scene.add.text(0, barY - 22, CHESTS[slot.tier].label, gameLabel(22)).setOrigin(0.5));
+
+    // Top band: clock + time.
+    const bandY = -h / 2 + 4 + bandH / 2;
+    const clock = clockIcon(scene, 0, bandY, 13);
+    const timer = scene.add.text(0, bandY, '', gameLabel(26)).setOrigin(0, 0.5);
+    // Bottom bar: label + (when it costs gems) a gem.
+    const barMid = barY + barH / 2;
+    const action = scene.add.text(0, barMid, '', gameLabel(26)).setOrigin(0, 0.5);
+    const gem = scene.add.image(0, barMid, 'gem').fitSize(30);
+    cont.add([clock, timer, action, gem]);
+
+    const room = w - 20;
     const tick = () => {
       const st = economy.chestState(i);
+      const others = profile.eco.chests.some((_, j) => j !== i && economy.chestState(j) === 'unlocking');
       if (st === 'ready') {
-        status.setText('OPEN!').setColor(CSS.success);
-        sub.setText('Tap to open');
+        timer.setText('Ready!').setColor('#7dff96');
+        action.setText('Open!');
       } else if (st === 'unlocking') {
-        status.setText(formatCountdown(economy.chestRemainingMs(i))).setColor(CSS.white);
-        sub.setText(`Open now: ${economy.skipCost(i)} gems`);
+        timer.setText(formatCountdown(economy.chestRemainingMs(i))).setColor(CSS.white);
+        action.setText(`Open ${economy.skipCost(i)}`);
       } else {
-        status.setText('TAP TO UNLOCK').setColor(CSS.gold);
-        sub.setText(`${CHESTS[slot.tier].minutes >= 60 ? CHESTS[slot.tier].minutes / 60 + 'h' : CHESTS[slot.tier].minutes + 'm'} to unlock`);
+        timer.setText(unlockTime(CHESTS[slot.tier].minutes)).setColor(CSS.white);
+        action.setText(others ? `Open ${economy.skipCost(i)}` : 'Unlock');
       }
-      fit(status);
-      fit(sub);
+      const showClock = st !== 'ready';
+      const showGem = st === 'unlocking' || (st === 'waiting' && others);
+      clock.setVisible(showClock);
+      gem.setVisible(showGem);
+      // Centre "icon + text" groups, shrinking text that would overflow the card.
+      timer.setScale(Math.min(1, (room - (showClock ? 34 : 0)) / Math.max(1, timer.width)));
+      const tw = (showClock ? 34 : 0) + timer.displayWidth;
+      clock.setX(-tw / 2 + 13);
+      timer.setX(-tw / 2 + (showClock ? 34 : 0));
+      action.setScale(Math.min(1, (room - (showGem ? 36 : 0)) / Math.max(1, action.width)));
+      const aw = action.displayWidth + (showGem ? 36 : 0);
+      action.setX(-aw / 2);
+      gem.setX(aw / 2 - 15);
     };
     tick();
     const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: () => {
-      const before = state;
       tick();
-      if (before !== 'ready' && economy.chestState(i) === 'ready') refresh();
+      if (state !== 'ready' && economy.chestState(i) === 'ready') refresh();
     } });
     cont.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
-    if (state === 'ready') {
-      scene.tweens.add({ targets: img, scale: img.scale * 1.12, duration: 450, yoyo: true, repeat: -1 });
-      addShine(scene, cont, w, h, { radius: PANEL.radius, index: 1 });
-    }
+    if (ready) scene.tweens.add({ targets: img, scale: img.scale * 1.1, duration: 450, yoyo: true, repeat: -1 });
+    // Every chest card glints now and then, like Cricket League's pack slots.
+    addShine(scene, cont, w, h, { radius, index: i });
   }
   const hit = scene.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
   hit.on('pointerup', () => onChestSlot(scene, i, refresh));
   cont.add(hit);
+  if (state === 'unlocking') cont.add(speedUpBubble(scene, -h / 2 - 30));
   return cont;
 }

@@ -42,7 +42,6 @@ export interface Profile {
 
 export interface Settings {
   sfx: number; // 0..1
-  music: number;
   vibration: boolean;
   muted: boolean;
   aimAssist: boolean;
@@ -85,7 +84,7 @@ const DEFAULT_PROFILE: Profile = {
   recentOpponents: [],
 };
 
-const DEFAULT_SETTINGS: Settings = { sfx: 1, music: 0.4, vibration: true, muted: false, aimAssist: true };
+const DEFAULT_SETTINGS: Settings = { sfx: 1, vibration: true, muted: false, aimAssist: true };
 
 function load<T>(key: string, fallback: T): T {
   try {
