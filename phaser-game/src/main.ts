@@ -10,6 +10,7 @@ import { MatchmakingScene } from './scenes/MatchmakingScene';
 import { MenuScene } from './scenes/MenuScene';
 import { ResultScene } from './scenes/ResultScene';
 import { installInvitePopup } from './ui/invite';
+import { installViewFit } from './ui/view';
 import { installBackButton } from './native/backButton';
 
 const game = new Phaser.Game({
@@ -18,12 +19,15 @@ const game = new Phaser.Game({
   width: GAME_W,
   height: GAME_H,
   backgroundColor: '#0a0e1c',
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  // EXPAND fills any screen shape; the 1920×1080 layout stays centred (src/ui/view.ts).
+  scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   render: { antialias: true, roundPixels: false },
   scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, FriendsScene, MatchmakingScene, GameScene, ResultScene],
 });
 
+// Phones wider than 16:9: centre the layout and let backgrounds fill the sides (ui/view.ts).
+installViewFit(game);
 // Friendly-duel challenges pop up on any menu screen (ui/invite.ts).
 installInvitePopup(game);
 // Android back button: close popup / pause / home / leave (src/native/back.ts).

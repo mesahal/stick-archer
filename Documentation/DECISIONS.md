@@ -1234,3 +1234,22 @@ still hard-codes 0.65 and stacks on top of Settings, so it is not changed here.
 **Reset Progress.** Was the largest, brightest control on Settings (red enamel CTA where users
 expect a confirm button). Now an underlined red text link; the `ConfirmDialog` step is unchanged.
 **How to apply:** don't promote it back to a filled button without a separate "danger zone".
+
+## Wide phones: EXPAND scale mode around a fixed 1920×1080 safe area
+**Date:** 2026-11-28. Found on a real phone (Xiaomi, 2712×1220 ≈ 20:9): with `Scale.FIT` the game
+was a 16:9 box with black bars on both sides.
+
+The game now uses `Scale.EXPAND`: the canvas fills the screen and each camera is scrolled so the
+1920×1080 layout sits in the middle (`src/ui/view.ts`, applied before every render). Backgrounds
+cover the visible area, full-width bars and dims draw into a bleed (`BLEED_X`/`BLEED_Y`), and the
+header, currency, bottom tabs and match HUD read `screenEdges()` to sit at the real screen edges.
+On a 16:9 screen nothing moves.
+
+**Why not just make the game wider:** the arena and the online referee use 1920×1080 world
+coordinates, so both phones in a duel must see the same arena; a per-device width would change
+it. **Why not ENVELOP (crop):** on 20:9 it cuts ~150 px off the top and bottom, which is where the
+header and tab bar live. **How to apply:** new screens lay out in the 1920×1080 safe area as
+before; anything that should reach the screen edge uses `coverBackground` / `screenEdges` /
+the bleed constants, and pointer code uses `worldX`/`worldY`, not `x`/`y` (the camera is scrolled).
+Edge positions are read when a scene is built, so a browser resize mid-scene keeps the old spots
+until the scene restarts.

@@ -12,6 +12,7 @@ import { BOT_FALLBACK_MS, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION } from '.
 import type { NetClient } from '../net/types';
 import { profile, randomPlayerName, rememberOpponent } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel } from '../ui/theme';
+import { coverBackground } from '../ui/view';
 import { archerAvatar, makeButton, toast } from '../ui/widgets';
 import { goTo } from '../ui/shell';
 import type { GameSceneData, OpponentInfo } from './GameScene';
@@ -73,7 +74,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.state = 'connecting';
     this.match = null;
     this.ui = [];
-    this.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg').setDisplaySize(GAME_W, GAME_H);
+    coverBackground(this, this.add.image(GAME_W / 2, GAME_H / 2, 'menu_bg'));
     this.cameras.main.fadeIn(250, 10, 14, 28);
 
     this.add.text(GAME_W / 2, 170, this.privateRoom ? 'FRIENDLY DUEL' : 'ONLINE DUEL', gameLabel(96, CSS.goldTitle)).setOrigin(0.5);

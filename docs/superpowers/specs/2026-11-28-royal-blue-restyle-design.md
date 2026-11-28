@@ -70,13 +70,21 @@ Gradient and bevel drawing lives in one helper, `src/ui/paint.ts`, used by all o
 
 - Rarity gradient background, the portrait filling the card from the top (masked to the
   card's rounded rect).
-- Top-right badge: the archer's level (number on an ink tab).
-- Top-left: rarity word for Rare and above.
-- Bottom: a dark `navBg` strip with the name, then a card-progress pill (`17 / 50`).
+- Rare and above: a 6 px frame in the rarity colour (`RARITY_FRAME` in `theme.ts`), locked or
+  not, so rarity reads at a glance. Common keeps the white frame.
+- Top-right badge: the archer's level, large (46 px) on an ink tab.
+- Top-left: the rarity word on a tab in the rarity colour, for Rare and above.
+- Bottom: a dark `navBg` strip with the name, then "LV n" in gold and a card-progress pill
+  (`17 / 50`) filled in the rarity colour (Common: gem blue; full: green).
 - `state`:
   - `owned`
   - `upgradable`: green pill with "UPGRADE" and an up arrow
-  - `locked`: greyed portrait, lock icon, "Unlock: <cost>"
+  - `locked`: dark grey silhouette under a rarity-colour wash, white lock, pill
+    "`n / goal` TO UNLOCK" (no "LV")
+
+*Revised 2026-11-28 after a side-by-side with Cricket League's team screen: their locked cards
+keep the rarity colour, and their level number and rarity tab are larger. They also say "Find it
+in Tour N+"; we don't, because our cards are not tied to tours (ECONOMY.md §8).*
   - `inUse`: white glow border with an "IN USE" tag
 - Returns the container with a `hit` area that the caller wires up.
 

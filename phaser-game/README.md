@@ -113,6 +113,8 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 | `npm run android:assets` | Regenerates icon + splash from `assets/icon.png` / `assets/splash.png` (made by `scripts/make-native-assets.mjs` from the game art — replace them with final art any time) |
 | `npm run android:open` | Opens the project in Android Studio |
 
+- Fills any screen shape: the 1920×1080 layout stays centred, backgrounds and the tab bar run to
+  the real edges, and the header and match HUD hug them (`src/ui/view.ts`).
 - Landscape only, immersive fullscreen; the Android back button closes a popup → pauses a match →
   goes HOME → leaves the app (`src/native/`).
 - Firebase comes from `.env.local` at build time (none → local mode). Google sign-in uses the

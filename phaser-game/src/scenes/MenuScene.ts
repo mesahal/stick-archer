@@ -10,6 +10,7 @@ import { openDailyRewards } from '../ui/modals';
 import { buildShell, goTo } from '../ui/shell';
 import { bodyText, COLORS, CSS, gameLabel, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
+import { screenEdges } from '../ui/view';
 import { makeButton, toast } from '../ui/widgets';
 import type { GameSceneData } from './GameScene';
 
@@ -25,7 +26,8 @@ export class MenuScene extends Phaser.Scene {
     economy.ensureDaily();
     buildShell(this, 'Menu');
 
-    const daily = makeButton(this, GAME_W - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: 'chest_hourly' });
+    const edge = screenEdges(this);
+    const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: 'chest_hourly' });
     if (hasClaimableChest()) {
       const dot = this.add.circle(daily.x + 136, daily.y - 30, 14, COLORS.danger).setStrokeStyle(3, 0xffffff);
       this.tweens.add({ targets: dot, scale: 1.25, duration: 500, yoyo: true, repeat: -1 });
@@ -113,7 +115,7 @@ export class MenuScene extends Phaser.Scene {
     const gap = 330;
     const x0 = GAME_W / 2 - ((CHEST_SLOTS - 1) * gap) / 2;
     for (let i = 0; i < CHEST_SLOTS; i++) drawChestSlot(this, x0 + i * gap, y, i, () => this.scene.restart());
-    const odds = this.add.text(GAME_W - 70, y + 52, 'odds', plainLabel(22, CSS.tertiary)).setOrigin(0.5);
+    const odds = this.add.text(screenEdges(this).right - 70, y + 52, 'odds', plainLabel(22, CSS.tertiary)).setOrigin(0.5);
     odds.setInteractive({ useHandCursor: true }).on('pointerup', () => showOdds(this));
   }
 

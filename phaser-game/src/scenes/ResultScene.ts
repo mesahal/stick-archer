@@ -7,6 +7,7 @@ import { CHESTS, TOURS } from '../economy/data';
 import { formatNumber, profile, recordAbandon, xpToAdvance } from '../state/save';
 import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL } from '../ui/theme';
 import { addPanel } from '../ui/paint';
+import { BLEED_X, BLEED_Y, coverBackground, screenEdges } from '../ui/view';
 import { archerAvatar, Button, makeButton, currencyBar, toast } from '../ui/widgets';
 import type { GameSceneData, MatchResult } from './GameScene';
 
@@ -24,10 +25,10 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     this.r = r;
     this.rematchBtn = null;
 
-    this.add.image(GAME_W / 2, GAME_H / 2, r.won ? 'bg_victory' : 'bg_defeat').setDisplaySize(GAME_W, GAME_H);
-    this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.25);
+    coverBackground(this, this.add.image(GAME_W / 2, GAME_H / 2, r.won ? 'bg_victory' : 'bg_defeat'));
+    this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x000000, 0.25);
     this.cameras.main.fadeIn(350, 10, 14, 28);
-    currencyBar(this, GAME_W - 40, 66);
+    currencyBar(this, screenEdges(this).right - 40, 66);
     if (r.won) Sfx.victory();
     else Sfx.defeat();
 

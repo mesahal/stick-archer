@@ -87,6 +87,14 @@ export const RARITY_GRADIENT: Record<Rarity, [string, string]> = {
   legendary: ['#ffc04a', '#e0701a'],
 };
 
+/** Card frame, rarity tab and progress-bar colour per rarity (common has no frame colour). */
+export const RARITY_FRAME: Record<Rarity, string> = {
+  common: '#8fa0c4',
+  rare: '#4f9bff',
+  epic: '#b06bff',
+  legendary: '#ffb02e',
+};
+
 export const FONT_DISPLAY ='"Lilita One", "Arial Black", sans-serif';
 export const FONT_BODY = 'Inter, "Helvetica Neue", Arial, sans-serif';
 

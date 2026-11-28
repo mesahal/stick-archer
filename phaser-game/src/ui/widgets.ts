@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { formatNumber, onProfileChanged, profile } from '../state/save';
-import { ARCHERS, ArcherId } from '../economy/data';
-import { bodyText, COLORS, CSS, gameLabel, PANEL, ROYAL, TILE } from './theme';
+import { ARCHERS, ArcherId, Rarity, RARITY_STYLE } from '../economy/data';
+import { bodyText, COLORS, CSS, gameLabel, PANEL, RARITY_FRAME, ROYAL, TILE } from './theme';
 import { addFlag, addPanel, addRibbon, archerCardTexture, CARD_STRIP } from './paint';
+import { BLEED_X, BLEED_Y } from './view';
 
 export type ButtonSkin = 'lime' | 'gold' | 'primary' | 'success' | 'danger';
 
@@ -110,7 +111,7 @@ export function closeTopModal() {
 
 export function makeModal(scene: Phaser.Scene, w: number, h: number, title: string, onClosed?: () => void, depth = 100): Modal {
   const root = scene.add.container(0, 0).setDepth(depth);
-  const dim = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 0.7).setInteractive();
+  const dim = scene.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W + 2 * BLEED_X, GAME_H + 2 * BLEED_Y, 0x000000, 0.7).setInteractive();
   const content = scene.add.container(GAME_W / 2, GAME_H / 2);
   const panel = addPanel(scene, 0, 0, w, h, { ...PANEL, radius: 36, border: 5 });
   const headerY = -h / 2 + 64;
@@ -198,7 +199,7 @@ export function makeSlider(scene: Phaser.Scene, x: number, y: number, w: number,
   const hit = scene.add.rectangle(0, 0, w, 56, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
   c.add(hit);
   const setFromPointer = (p: Phaser.Input.Pointer) => {
-    const local = p.x - c.getBounds().centerX;
+    const local = p.worldX - c.getBounds().centerX;
     const scale = c.parentContainer ? c.parentContainer.scaleX : 1;
     v = Phaser.Math.Clamp(local / scale / inner + 0.5, 0, 1);
     draw();
@@ -262,19 +263,34 @@ export function archerAvatar(scene: Phaser.Scene, x: number, y: number, id: Arch
 }
 
 /** Rounded progress pill with "value / goal" (or MAX) centred on it. */
-export function progressPill(scene: Phaser.Scene, x: number, y: number, w: number, h: number, value: number, goal: number | null, label?: string) {
+export function progressPill(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  value: number,
+  goal: number | null,
+  label?: string,
+  fill: number = COLORS.gem,
+) {
   const c = scene.add.container(x, y);
   const g = scene.add.graphics();
   g.fillStyle(ROYAL.insetHex, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
   g.lineStyle(2, 0x000000, 0.35).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
   const pct = goal === null ? 1 : Math.min(1, value / goal);
-  const color = goal === null ? COLORS.gold : pct >= 1 ? COLORS.success : COLORS.gem;
+  const color = goal === null ? COLORS.gold : pct >= 1 ? COLORS.success : fill;
   g.fillStyle(color, 1).fillRoundedRect(-w / 2 + 3, -h / 2 + 3, Math.max(h - 6, (w - 6) * pct), h - 6, (h - 6) / 2);
   c.add([g, scene.add.text(0, -1, label ?? (goal === null ? 'MAX' : `${value} / ${goal}`), gameLabel(Math.round(h * 0.7))).setOrigin(0.5)]);
   return c;
 }
 
 export type CardState = 'owned' | 'upgradable' | 'locked';
+
+/** Card-progress fill: the rarity colour, except Common keeps the brighter gem blue (its steel reads as empty). */
+export function rarityBarColor(r: Rarity): number {
+  return r === 'common' ? COLORS.gem : Phaser.Display.Color.HexStringToColor(RARITY_FRAME[r]).color;
+}
 
 /** Cricket League-style collectible card: baked portrait plate + level badge + name + progress. */
 export function archerCard(
@@ -298,23 +314,35 @@ export function archerCard(
     const tag = addPanel(scene, 0, -h / 2 - 4, 120, 34, { top: '#5bd980', bottom: '#258f44', radius: 10, border: 2, borderColor: '#ffffff', shadow: false });
     c.add([tag, scene.add.text(0, -h / 2 - 5, 'IN USE', gameLabel(20)).setOrigin(0.5)]);
   }
-  // level badge, top-right (ink tab)
+  const rarityHex = rarityBarColor(def.rarity);
+  // level badge, top-right (ink tab) — big and bold, like the reference cards
   if (!locked) {
     const badge = scene.add.graphics();
-    badge.fillStyle(COLORS.ink, 0.92).fillRoundedRect(w / 2 - 74, -h / 2 + 4, 70, 52, { tl: 0, tr: 18, bl: 16, br: 0 });
-    c.add([badge, scene.add.text(w / 2 - 39, -h / 2 + 30, String(o.level), gameLabel(34)).setOrigin(0.5)]);
+    badge.fillStyle(COLORS.ink, 0.92).fillRoundedRect(w / 2 - 92, -h / 2 + 6, 86, 64, { tl: 0, tr: 16, bl: 18, br: 0 });
+    c.add([badge, scene.add.text(w / 2 - 49, -h / 2 + 37, String(o.level), gameLabel(46)).setOrigin(0.5)]);
   }
+  // rarity tab, top-left, in the rarity colour (Rare and above)
   if (def.rarity !== 'common') {
-    c.add(scene.add.text(-w / 2 + 16, -h / 2 + 22, def.rarity.toUpperCase(), gameLabel(20)).setOrigin(0, 0.5));
+    const t = scene.add.text(0, 0, RARITY_STYLE[def.rarity].label, gameLabel(20)).setOrigin(0, 0.5);
+    const tw = t.width + 26;
+    const tab = scene.add.graphics();
+    tab.fillStyle(rarityHex, 1).fillRoundedRect(-w / 2 + 6, -h / 2 + 6, tw, 36, { tl: 16, tr: 0, bl: 0, br: 14 });
+    t.setPosition(-w / 2 + 19, -h / 2 + 23);
+    c.add([tab, t]);
   }
-  if (locked) c.add(scene.add.image(0, -h / 2 + (h - CARD_STRIP) / 2, 'lock').setDisplaySize(72, 72).setAlpha(0.9));
+  if (locked) c.add(scene.add.image(0, -h / 2 + (h - CARD_STRIP) / 2, 'lock').setDisplaySize(80, 80));
   const stripY = h / 2 - CARD_STRIP;
   c.add(scene.add.text(0, stripY + 28, def.name, gameLabel(30)).setOrigin(0.5));
   if (o.state === 'upgradable') {
     const up = addPanel(scene, 0, stripY + 68, w - 40, 34, { top: '#7be35a', bottom: '#2f9e2a', radius: 17, border: 2, borderColor: '#ffffff', shadow: false });
     c.add([up, scene.add.text(0, stripY + 67, 'UPGRADE ▲', gameLabel(22)).setOrigin(0.5)]);
+  } else if (locked) {
+    const label = o.footer ?? (o.goal === null ? undefined : `${o.cards} / ${o.goal} TO UNLOCK`);
+    c.add(progressPill(scene, 0, stripY + 68, w - 40, 30, o.cards, o.goal, label, rarityHex));
   } else {
-    c.add(progressPill(scene, 0, stripY + 68, w - 40, 30, o.cards, o.goal, o.footer));
+    // "LV n" on the left, card progress in the rarity colour on the right
+    c.add(scene.add.text(-w / 2 + 20, stripY + 67, `LV ${o.level}`, gameLabel(22, CSS.gold)).setOrigin(0, 0.5));
+    c.add(progressPill(scene, 30, stripY + 68, w - 100, 30, o.cards, o.goal, o.footer, rarityHex));
   }
   c.hit = scene.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
   c.add(c.hit);

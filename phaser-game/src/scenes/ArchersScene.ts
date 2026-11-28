@@ -9,7 +9,7 @@ import { buildShell } from '../ui/shell';
 import { bodyText, COLORS, CSS, gameLabel, INSET, plainLabel } from '../ui/theme';
 import { addPanel, archerCardTexture } from '../ui/paint';
 import { statFractions } from '../ui/paintMath';
-import { archerCard, CardState, makeButton, makeModal, progressPill, queueToast, toast } from '../ui/widgets';
+import { archerCard, CardState, makeButton, makeModal, progressPill, queueToast, rarityBarColor, toast } from '../ui/widgets';
 
 /** ARCHERS: the roster, card progress, upgrades and unlocks (docs/ECONOMY.md §4). */
 export class ArchersScene extends Phaser.Scene {
@@ -101,7 +101,7 @@ export class ArchersScene extends Phaser.Scene {
     // Cards
     const goal = economy.nextCardGoal(id);
     c.add(this.add.text(-60, 110, a.owned ? 'CARDS FOR NEXT LEVEL' : 'CARDS TO UNLOCK', gameLabel(24, CSS.gold)).setOrigin(0, 0.5));
-    c.add(progressPill(this, 220, 151, 560, 34, a.cards, goal));
+    c.add(progressPill(this, 220, 151, 560, 34, a.cards, goal, undefined, rarityBarColor(def.rarity)));
 
     // Actions
     const by = 300;

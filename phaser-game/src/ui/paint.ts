@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ARCHERS, ArcherId } from '../economy/data';
 import { bustCrop, panelKey, PanelStyle } from './paintMath';
-import { gameLabel, RARITY_GRADIENT } from './theme';
+import { gameLabel, RARITY_FRAME, RARITY_GRADIENT } from './theme';
 
 /** Pixels of drop shadow baked under a panel. */
 const SHADOW = 10;
@@ -125,10 +125,15 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
   const H = Math.round(h);
   const key = `card_${id}_${W}x${H}_${locked ? 'L' : 'O'}`;
   return canvasTexture(scene, key, W, H + SHADOW, (ctx) => {
-    const [top, bottom] = RARITY_GRADIENT[ARCHERS[id].rarity];
+    const rarity = ARCHERS[id].rarity;
+    const [top, bottom] = RARITY_GRADIENT[rarity];
     const r = 22;
-    const b = 4;
-    paintPanel(ctx, W, H, { top, bottom, radius: r, border: b, borderColor: locked ? '#6b7590' : '#ffffff' });
+    // Rare and above get a thick frame in their rarity colour, locked or not, so the rarity
+    // reads at a glance (Cricket League keeps the frame colour on locked cards too).
+    const framed = rarity !== 'common';
+    const b = framed ? 6 : 4;
+    const borderColor = framed ? RARITY_FRAME[rarity] : locked ? '#8a94ac' : '#ffffff';
+    paintPanel(ctx, W, H, { top, bottom, radius: r, border: b, borderColor });
     ctx.save();
     rr(ctx, b, b, W - 2 * b, H - 2 * b, r - b);
     ctx.clip();
@@ -139,7 +144,8 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
     const src = portraitSource(scene, id);
-    if (locked) ctx.filter = 'grayscale(1) brightness(0.75)';
+    // Locked: a dark silhouette, so the rarity wash below shows through.
+    if (locked) ctx.filter = 'grayscale(1) brightness(0.45)';
     if (src.tint === null && scene.textures.exists(`portrait_${id}`)) {
       // Painted portrait with its own background: cover the whole area above the strip,
       // anchored to the top so the head is never cut; the strip hides the overflow.
@@ -151,6 +157,15 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
       drawTinted(ctx, src, (W - side) / 2, H - CARD_STRIP - side, side);
     }
     ctx.filter = 'none';
+    if (locked) {
+      const wash = ctx.createLinearGradient(0, 0, 0, H - CARD_STRIP);
+      wash.addColorStop(0, top);
+      wash.addColorStop(1, bottom);
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, W, H - CARD_STRIP);
+      ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = 'rgba(14,26,61,0.88)';
     ctx.fillRect(0, H - CARD_STRIP, W, CARD_STRIP);
     ctx.restore();

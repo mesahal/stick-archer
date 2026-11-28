@@ -17,6 +17,7 @@ import type { ConnectionState, NetClient } from '../net/types';
 import { markActiveMatch, settings } from '../state/save';
 import { confirm } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, hpColor, plainLabel } from '../ui/theme';
+import { coverBackground, screenEdges } from '../ui/view';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
 import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
 
@@ -279,7 +280,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.layout = generateArena(info.seed, TOURS[Math.min(this.tourIndex, TOURS.length - 1)].bg);
     this.env = envFor(this.layout);
     this.bg.setTexture(this.layout.background);
-    this.bg.setDisplaySize(GAME_W * 1.02, GAME_H * 1.02);
+    coverBackground(this, this.bg, 1.02);
     this.buildArena();
     this.arrows.forEach((a) => this.destroyArrow(a));
     this.arrows = [];
@@ -323,7 +324,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private bindInput() {
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length > 0 || p.y < HUD_STRIP) return;
+      if (over.length > 0 || p.worldY < HUD_STRIP) return;
       this.playerPress();
     });
     this.input.on('pointerup', () => this.playerRelease());
@@ -717,11 +718,13 @@ export class GameScene extends Phaser.Scene implements MatchView {
   // ── HUD ───────────────────────────────────────────────────────────────────
   private buildHud() {
     const depth = 50;
-    makeIconButton(this, 70, 66, 'pause', 80, () => this.openPause()).setDepth(depth);
+    // Edge HUD hugs the real screen edges on wide phones (ui/view.ts).
+    const edge = screenEdges(this);
+    makeIconButton(this, edge.left + 70, 66, 'pause', 80, () => this.openPause()).setDepth(depth);
 
     // Left card = me, right card = opponent, whatever the seats.
     const card = (seat: Seat, right: boolean) => {
-      const x0 = right ? GAME_W - 140 - 440 : 140;
+      const x0 = right ? edge.right - 140 - 440 : edge.left + 140;
       const g = this.add.graphics().setDepth(depth);
       g.fillStyle(0x000000, 0.3).fillRoundedRect(x0, 26 + 5, 440, 84, 42);
       g.fillStyle(COLORS.ink, 0.85).fillRoundedRect(x0, 26, 440, 84, 42);
@@ -753,7 +756,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.windIcon = this.add.image(GAME_W / 2 - 60, 172, 'wind_arrow').setDepth(depth).setDisplaySize(52, 36);
     this.windText = this.add.text(GAME_W / 2 - 24, 172, '', plainLabel(26)).setOrigin(0, 0.5).setDepth(depth);
 
-    const mx = GAME_W - 80 - 380;
+    const mx = edge.right - 80 - 380;
     const my = GAME_H - 86;
     const m = this.add.graphics().setDepth(depth);
     m.fillStyle(0x000000, 0.35).fillRoundedRect(mx, my - 30 + 5, 380, 60, 30);
@@ -763,7 +766,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.chargeAt = { x: mx, y: my };
     this.chargeLabel = this.add.text(mx + 190, my - 1, 'HOLD TO DRAW', gameLabel(26)).setOrigin(0.5).setDepth(depth + 1);
 
-    this.fireBtn = this.add.container(150, GAME_H - 150).setDepth(depth);
+    this.fireBtn = this.add.container(edge.left + 150, GAME_H - 150).setDepth(depth);
     const ring = this.add.circle(0, 6, 92, 0x000000, 0.35);
     const disc = this.add.circle(0, 0, 92, COLORS.ink, 0.85).setStrokeStyle(5, COLORS.gold, 0.8);
     const icon = this.add.image(0, -10, 'bow').setDisplaySize(84, 84);
