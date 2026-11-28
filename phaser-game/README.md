@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (144 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (146 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -129,6 +129,6 @@ Android SDK (`ANDROID_HOME`) and **JDK 21** (`JAVA_HOME`).
 
 ## Not built yet
 
-iOS, gem purchases/ads, tours 5–8, and art for 5 archers. A duel over Photon still has to be
-played (needs Custom Authentication switched on in the Photon dashboard). Not yet tested on a real phone (the Android
+iOS, gem purchases/ads, tours 5–8, and art for 5 archers. Online duels over Photon are checked
+between browsers and the Android emulator, not yet on two real phones. Not yet tested on a real phone (the Android
 build is checked on the Pixel 9 emulator).

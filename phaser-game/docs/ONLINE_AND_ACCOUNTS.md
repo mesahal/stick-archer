@@ -9,7 +9,7 @@ Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; dis
 | Part | Code | Tests |
 |---|---|---|
 | Room server stand-in (Photon semantics) | `src/net/hub.ts`, `hubClient.ts`, `hubWorker.ts` | `net.test.ts` (9) |
-| Photon Realtime client (region `in`, Chennai) | `src/net/photonClient.ts`, `photonSdk.ts`, `factory.ts` | `photonClient.test.ts` (14, fake SDK) |
+| Photon Realtime client (region `in`, Chennai) | `src/net/photonClient.ts`, `photonSdk.ts`, `factory.ts` | `photonClient.test.ts` (16, fake SDK); live runs (§4) |
 | Photon login check (Custom Authentication) | `functions/src/photonAuth.ts` (`photonAuth` HTTPS function) | `functions/test/photonAuth.test.ts` (4) |
 | Match referee + edge cases | `src/net/match.ts`, `protocol.ts` | `match.test.ts` (15) |
 | Online game screen, matchmaking, result/rematch | `src/scenes/GameScene.ts`, `MatchmakingScene.ts`, `ResultScene.ts` | two-tab runs (below) |
@@ -197,7 +197,15 @@ add &autoplay=1 to let the computer play that side
 On the local hub, `__net.conditions.blackout = true` in the browser console simulates a dead connection
 (`= false` to restore); `__net.conditions.latencyMs = 150` adds lag.
 
-Verified this way on 2026-11-27: pairing; a full match to 5–2 with identical results and match id
+**Over Photon, 2026-11-28** (two `?profile=` browser tabs with `&autoplay=1`, plus the Android
+emulator): public match 5–4 paid once per side by the server; a private room match with a forced
+socket drop (`__net['lbc'].disconnect()`) that rejoined in 0.3 s, replayed the round and finished
+the same on both sides; Android app vs browser tab 0–5. Photon facts learned: `connect` is only
+ready at JoinedLobby (joins are refused at ConnectedToMaster); when our own socket dies the SDK
+reports every actor as leaving *before* Disconnected (the client ignores departures unless still
+in the room); the local actor's `userId` is empty (the client fills in the auth-assigned uid).
+
+Verified on the local hub on 2026-11-27: pairing; a full match to 5–2 with identical results and match id
 on both tabs; rematch (request → accept → new match at 0:0); a 7 s drop (both sides show the
 reconnect banner, round replays at the same score); a drop past 15 s (forfeit win for the host,
 loss for the dropped player); bot fallback after 10 s searching alone.
