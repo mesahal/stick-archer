@@ -5,6 +5,7 @@ import { ARCHERS, CHEST_SLOTS } from '../economy/data';
 import { commitProfile, hasClaimableChest, profile } from '../state/save';
 import { drawChestSlot, showOdds } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
+import { coinStackTexture } from '../ui/paint';
 import { buildShell, goTo } from '../ui/shell';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from '../ui/theme';
 import { pinToEdge, screenEdges } from '../ui/view';
@@ -13,7 +14,7 @@ import type { GameSceneData } from './GameScene';
 
 let dailyShownThisSession = false;
 
-/** HOME: your archer behind PLAY (→ tour picker), Practice under the profile tile and the chest bar (docs/ECONOMY.md). */
+/** HOME: your archer behind PLAY (→ tour picker), Practice and Challenges under the profile tile, and the chest bar (docs/ECONOMY.md). */
 export class MenuScene extends Phaser.Scene {
   constructor() {
     super('Menu');
@@ -24,7 +25,7 @@ export class MenuScene extends Phaser.Scene {
     buildShell(this, 'Menu');
 
     const edge = screenEdges(this);
-    const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: 'chest_hourly' });
+    const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: coinStackTexture(this), iconScale: 1.45 });
     pinToEdge(this, 'right', daily);
     pinToEdge(this, 'top', daily);
     if (hasClaimableChest()) {
@@ -71,12 +72,21 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** One big PLAY in front of your archer (tours are picked on the next screen); Practice
-   *  sits just below the profile tile, in the left column. */
+   *  sits just below the profile tile, in the left column, with Challenges under it. */
   private drawPlayCard() {
     makeButton(this, GAME_W / 2, 704, 520, 132, 'PLAY', () => this.playOnline(), { skin: 'lime', size: 64, icon: 'play' });
     const practice = makeButton(this, screenEdges(this).left + 144, 196, 260, 80, 'PRACTICE', () => this.openPractice(), { skin: 'primary', size: 30, icon: 'target' }).setDepth(40);
-    pinToEdge(this, 'left', practice);
-    pinToEdge(this, 'top', practice);
+    // Daily/weekly challenges, right under Practice; the badge counts rewards ready to claim.
+    const challenges = makeButton(this, practice.x, 290, 260, 80, 'CHALLENGES', () => goTo(this, 'Challenges'), { skin: 'gold', size: 26, icon: 'star' }).setDepth(40);
+    pinToEdge(this, 'left', practice, challenges);
+    pinToEdge(this, 'top', practice, challenges);
+    const ready = economy.pendingCounts().challenges;
+    if (ready > 0) {
+      const dot = this.add.circle(challenges.x + 116, challenges.y - 32, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+      const num = this.add.text(dot.x, dot.y - 1, String(ready), gameLabel(20)).setOrigin(0.5).setDepth(43);
+      pinToEdge(this, 'left', dot, num);
+      pinToEdge(this, 'top', dot, num);
+    }
   }
 
   /** Practice vs the computer in the current tour's arena (half coins, no chests — ECONOMY.md §7). */

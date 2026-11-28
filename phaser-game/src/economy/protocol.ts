@@ -31,6 +31,8 @@ export interface ActionContext {
 export interface RunOutput extends EcoResponse {
   /** matches/{id} docs to write in the same transaction. */
   matchWrites: Record<string, MatchDoc>;
+  /** Verified online wins paid by this call — the weekly leaderboard counts these (league.ts). */
+  rankedWins: number;
 }
 export type { LoadoutClaim };
 
@@ -115,12 +117,15 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   };
   let tickets: Ticket[] = base.tickets ?? [];
   let pendingWins: PendingWin[] = base.pendingWins ?? [];
+  // Only public online duels rank: never practice, disguised bots ('bot') or friend duels.
+  let rankedWins = 0;
 
   // Held online wins that can be decided now (anti-cheat spec §3).
   const settled: Record<string, MatchReward> = {};
   pendingWins = pendingWins.filter((p) => {
     const v = settlePending(p, matches[p.matchId] ?? null, uid, now);
     if (v === 'wait') return true;
+    if (v === 'payWin' && p.event.mode === 'online') rankedWins++;
     settled[p.matchId] = v === 'drop' ? eco.recordResult(p.matchId, true) : eco.reportMatch({ ...p.event, won: v === 'payWin' });
     return false;
   });
@@ -142,6 +147,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         return eco.reportMatch({ ...ev, won: false });
       case 'payWin':
         pendingWins = pendingWins.filter((p) => p.matchId !== id);
+        if (ev.mode === 'online') rankedWins++;
         return eco.reportMatch({ ...ev, won: true });
       case 'pending':
         if (!pendingWins.some((p) => p.matchId === id)) pendingWins = [...pendingWins, { matchId: id, event: ev, at: now }];
@@ -207,5 +213,5 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     default:
       throw new ArgError(`unknown action ${String(req.action)}`);
   }
-  return { result, state: snapshotOf(prof, base.version + 1, { tickets, pendingWins }), matchWrites };
+  return { result, state: snapshotOf(prof, base.version + 1, { tickets, pendingWins }), matchWrites, rankedWins };
 }

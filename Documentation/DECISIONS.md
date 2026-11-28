@@ -1382,3 +1382,18 @@ play-only), no entry fees or stakes, honest prices, and filtered ads. **How to a
 new monetization idea (loot boxes, paid tournaments, gacha, unfiltered ad networks) against §11.6
 before building it; the open items there (paid chest skips, a remove-ads purchase, music) are the
 owner's call.
+
+---
+
+## Weekly leaderboard built ahead of leagues, ranked by verified online wins
+
+**Date:** 2026-11-28. Owner decision; partly reverses "leagues and season pass later" above.
+
+The GOALS tab now shows a weekly world leaderboard and Challenges moved to a HOME button under
+Practice. It ranks **verified online wins only** — the server counts a win when both players'
+reports agree (or the loser never reports), so it never trusts one device's word. Disguised-bot,
+practice and friend-duel wins never count, as the backend record above requires. It pays **no
+rewards**: the host-referee and two-accounts-colluding holes (ONLINE_AND_ACCOUNTS.md §3) still
+exist, so the "competitive ranking" line in the save-tamper record is not crossed yet. Adding
+prizes to this board is the point where that has to be closed first.
+

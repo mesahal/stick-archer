@@ -324,7 +324,8 @@ become progress on the archer you actually want.
 
 ### 9.3 Challenges
 
-3 daily (new at 00:00 UTC) + 1 weekly (Monday), drawn from these pools:
+Opened from HOME's CHALLENGES button, under PRACTICE (its badge counts rewards ready to claim);
+the GOALS tab holds the leaderboard and achievements. 3 daily (new at 00:00 UTC) + 1 weekly (Monday), drawn from these pools:
 
 | Daily | Reward |
 |---|---|
@@ -373,7 +374,8 @@ One-time, no reset. Tracked by the server from match reports.
 
 ### 9.5 Not in scope now
 
-Login streaks, spin wheel, limited-time event modes, leagues/trophies, season pass. They slot in
+Login streaks, spin wheel, limited-time event modes, leagues/trophies with rewards, season pass.
+(A reward-free weekly leaderboard of verified online wins is built — ONLINE_AND_ACCOUNTS.md §3.1.) They slot in
 later without changing anything here. Cricket League's numbers for the spin wheel, leagues and
 season pass are recorded in Appendix A as a starting point.
 
@@ -632,6 +634,7 @@ call per player per day:
 | `social/{uid}` (built) | code, friends, requests in/out, daily request/gift/collect counters, gift inbox, open challenge | server; owner reads |
 | `codes/{code}` (built) | uid | server only |
 | `invites/{id}` (built) | from, fromName, to, room, expiresAt (60 s), status | server; its two players read |
+| `leaderboards/{week}/players/{uid}` (built) | name, wins (verified online wins this week), level, archer, at | server; any signed-in player reads, owner may delete |
 | `presence/{uid}` (built) | name, state (online / match), at — by the player; level, archer, power — by the server | any signed-in player reads |
 
 ### 14.2 Remote Config keys (defaults are the numbers in this document)
@@ -698,8 +701,9 @@ call per player per day:
 | Chest opening | card reveal |
 | Chest odds | the §8 tables |
 | Tour select | tours, lock levels, multipliers |
-| Challenges | 3 daily + weekly, progress, claim, re-roll |
-| Achievements | list with progress |
+| Challenges (from HOME) | 3 daily + weekly, progress, claim, re-roll |
+| Goals: leaderboard | this week's top 20 by verified online wins + my rank |
+| Goals: achievements | list with progress |
 | Friends | list, presence, challenge, gift, add by code, requests |
 | Gift inbox | collect gifts |
 | Level-up / tour unlock | celebration |

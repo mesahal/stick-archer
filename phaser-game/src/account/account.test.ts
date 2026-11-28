@@ -57,6 +57,9 @@ class FakeBackend implements AccountBackend {
   async readPresence() {
     return {};
   }
+  async readLeaderboard() {
+    return { week: 'w0', top: [], me: null };
+  }
   watchInvites() {
     return () => {};
   }

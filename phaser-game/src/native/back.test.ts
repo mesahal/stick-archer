@@ -14,6 +14,6 @@ describe('Android back button', () => {
     expect(backAction(null, false)).toBe('none');
   });
   it('other screens go to HOME', () => {
-    for (const s of ['Archers', 'Shop', 'Goals', 'Friends', 'Result']) expect(backAction(s, false)).toBe('home');
+    for (const s of ['Archers', 'Shop', 'Goals', 'Challenges', 'Friends', 'Result']) expect(backAction(s, false)).toBe('home');
   });
 });

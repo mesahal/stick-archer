@@ -1,6 +1,7 @@
 import { economy } from '../economy';
 import { commitProfile, onProfileChanged, profile, resetToFreshGuest, setClockOffset } from '../state/save';
 import type { Invite, SocialDoc } from '../economy/social';
+import type { Leaderboard } from '../economy/league';
 import type { AccountBackend, AccountUser, LinkResult, Presence } from './backend';
 import { applyCloud, CloudProfile, isPlausible, merge3, toCloud } from './merge';
 
@@ -156,6 +157,12 @@ export class Account {
   async readPresence(uids: string[]): Promise<Record<string, Presence>> {
     if (!this.backend || !uids.length) return {};
     return this.backend.readPresence(uids).catch(() => ({}));
+  }
+
+  /** This week's leaderboard; null without accounts or when it can't be read (offline). */
+  async readLeaderboard(): Promise<Leaderboard | null> {
+    if (!this.backend) return null;
+    return this.backend.readLeaderboard(this.state.uid ?? null).catch(() => null);
   }
 
   /** Firebase ID token for Photon's login check; null without accounts or while signed out. */

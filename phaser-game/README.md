@@ -84,7 +84,7 @@ src/
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
-  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Archers · Shop · Goals · Friends · Matchmaking · Game · Result
+  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Archers · Shop · Goals (leaderboard, achievements) · Friends · Matchmaking · Game · Result
   economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites)
   social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client

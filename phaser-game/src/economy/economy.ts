@@ -721,6 +721,7 @@ export class Economy {
     const achievements = ACHIEVEMENTS.filter((a) => !this.e.claimedAchievements.includes(a.id) && this.achievementValue(a, linked) >= a.target).length;
     const upgrades = ARCHER_IDS.filter((id) => this.canUpgrade(id) || (!this.archer(id).owned && this.archer(id).cards >= UNLOCK_CARDS[ARCHERS[id].rarity])).length;
     const chests = this.e.chests.filter((_, i) => this.chestState(i) === 'ready').length;
-    return { goals: challenges + achievements, archers: upgrades, chests };
+    // GOALS (tab) badges achievements; challenges badge HOME's CHALLENGES button.
+    return { goals: achievements, challenges, archers: upgrades, chests };
   }
 }

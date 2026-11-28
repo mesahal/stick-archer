@@ -15,7 +15,8 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, deleteDoc, doc, getCountFromServer, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
+import { compareRows, LEADERBOARD_SIZE, LeaderRow, weekKey, type Leaderboard } from '../economy/league';
 import type { Invite, SocialDoc } from '../economy/social';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import type { EcoRequest, EcoResponse } from '../economy/protocol';
@@ -111,6 +112,7 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
     async deleteAccount(uid) {
       await deleteDoc(doc(db, 'profiles', uid));
       await deleteDoc(doc(db, 'economy', uid));
+      await deleteDoc(doc(db, 'leaderboards', weekKey(Date.now()), 'players', uid)).catch(() => undefined);
       const user = auth.currentUser;
       if (!user) return;
       try {
@@ -155,6 +157,24 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
 
     async setPresence(uid, p) {
       await setDoc(doc(db, 'presence', uid), { name: p.name.slice(0, 24), state: p.state, at: serverTimestamp() }, { merge: true });
+    },
+
+    async readLeaderboard(uid) {
+      const week = weekKey(Date.now());
+      const players = collection(db, 'leaderboards', week, 'players');
+      const [top, mine] = await Promise.all([
+        getDocs(query(players, orderBy('wins', 'desc'), limit(LEADERBOARD_SIZE))),
+        uid ? getDoc(doc(players, uid)) : Promise.resolve(null),
+      ]);
+      const rows = top.docs.map((d) => ({ uid: d.id, ...(d.data() as LeaderRow) })).sort(compareRows);
+      let me: Leaderboard['me'] = null;
+      if (mine?.exists()) {
+        const row = mine.data() as LeaderRow;
+        // Ties share a rank: 1 + everyone with more wins.
+        const ahead = await getCountFromServer(query(players, where('wins', '>', row.wins)));
+        me = { uid: uid!, ...row, rank: ahead.data().count + 1 };
+      }
+      return { week, top: rows, me };
     },
 
     async readPresence(uids) {

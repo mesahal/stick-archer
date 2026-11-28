@@ -4,6 +4,7 @@ import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { DEV_LOADOUT_PUBLIC_JWK } from '../../phaser-game/src/economy/dev-loadout-key';
+import { weekKey } from '../../phaser-game/src/economy/league';
 import { verifyLoadout } from '../../phaser-game/src/economy/loadout';
 
 const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app', authDomain: 'demo-stick-archer.firebaseapp.com' });
@@ -109,7 +110,26 @@ describe('eco callable (emulator)', () => {
     const fa2 = await call('reportMatch', { ...win, matchId: forged });
     expect(fb.result.coins).toBe(b1.result.coins); // paid as a loss
     expect(fa2.result.coins).toBe(b1.result.coins);
+
+    // Weekly leaderboard: only the agreed online win counts (not the bot win, the loss or the forged duel).
+    const board = (uid: string) => getDoc(doc(db, 'leaderboards', weekKey(Date.now()), 'players', uid));
+    const rowA = await board(uidA);
+    expect(rowA.get('wins')).toBe(1);
+    expect(rowA.get('level')).toBe(a2.state.level);
+    expect((await board(uidB)).exists()).toBe(false);
   }, 40_000);
+
+  it('leaderboard: anyone signed in reads it, nobody writes it, the owner may delete their row', async () => {
+    const uidA = auth.currentUser!.uid;
+    const week = weekKey(Date.now());
+    const mine = doc(db, 'leaderboards', week, 'players', uidA);
+    expect((await getDoc(doc(dbC, 'leaderboards', week, 'players', uidA))).get('wins')).toBe(1);
+    await expect(setDoc(mine, { wins: 99 }, { merge: true })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(setDoc(doc(dbC, 'leaderboards', week, 'players', authC.currentUser!.uid), { name: 'x', wins: 5 })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(deleteDoc(doc(dbC, 'leaderboards', week, 'players', uidA))).rejects.toMatchObject({ code: 'permission-denied' });
+    await deleteDoc(mine);
+    expect((await getDoc(mine)).exists()).toBe(false);
+  });
 
   it('a stranger cannot join or report on a duel', async () => {
     const id = `private-${Date.now()}`;

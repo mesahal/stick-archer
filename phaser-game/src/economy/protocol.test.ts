@@ -100,12 +100,43 @@ describe('runAction (server economy)', () => {
     const a1 = call('A', A, 'reportMatch', win, now);
     expect(a1.result).toMatchObject({ pending: true, coins: 0 });
     expect(a1.state.pendingWins.length).toBe(1);
+    expect(a1.rankedWins).toBe(0); // held, not yet verified
     const b1 = call('B', B, 'reportMatch', { ...win, won: false, scores: [2, 5] }, now);
     expect((b1.result as { coins: number }).coins).toBeGreaterThan(0);
     const a2 = call('A', a1.state, 'reportMatch', win, now); // the device's retry
     expect((a2.result as { coins: number; chest: unknown }).coins).toBeGreaterThan((b1.result as { coins: number }).coins);
     expect(a2.state.pendingWins).toEqual([]);
     expect(a2.state.wins).toBe(1);
+    expect(a2.rankedWins).toBe(1);
+    expect(b1.rankedWins).toBe(0);
+  });
+
+  it('a held online win that times out ranks when it pays', () => {
+    const matches: Record<string, MatchDoc | null> = {};
+    const call = (prev: ReturnType<typeof freshSnapshot> | null, action: string, args: unknown, at = T) => {
+      const out = runAction(prev, 'A', { action: action as never, args }, at, rng(), false, { matches });
+      Object.assign(matches, out.matchWrites);
+      return out;
+    };
+    let A = call(null, 'load', undefined).state;
+    A = call(A, 'startMatch', { mode: 'online', matchId: 'm9', opponentUid: 'B' }).state;
+    matches.m9 = { ...matches.m9!, joined: { ...matches.m9!.joined, B: T } };
+    const held = call(A, 'reportMatch', { mode: 'online', won: true, matchId: 'm9', scores: [5, 2], headshots: 0, birds: 0 }, T + MIN_MATCH_MS);
+    expect(held.rankedWins).toBe(0);
+    const later = call(held.state, 'load', undefined, T + MIN_MATCH_MS + 10 * 60_000);
+    expect(later.state.pendingWins).toEqual([]);
+    expect(later.rankedWins).toBe(1);
+  });
+
+  it('practice, bot and friend wins never rank', () => {
+    const s = run(null, 'load').state;
+    for (const mode of ['cpu', 'bot'] as const) {
+      const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode } }, T, rng(), false);
+      const id = (t.result as { matchId: string }).matchId;
+      const out = runAction(t.state, 'uid-1', { action: 'reportMatch', args: { mode, won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
+      expect((out.result as { coins: number }).coins).toBeGreaterThan(0);
+      expect(out.rankedWins).toBe(0);
+    }
   });
 
   it('friendly duel: registered and agreed, the winner gets XP only', () => {
@@ -128,6 +159,7 @@ describe('runAction (server economy)', () => {
     const a2 = call('A', a1.state, 'reportMatch', ev, now);
     expect(a2.result).toMatchObject({ coins: 0, xp: 100, chest: null });
     expect(a2.state.eco.totals.friendWins).toBe(1);
+    expect(a2.rankedWins).toBe(0);
   });
 
   it('online: an outsider cannot join a match', () => {

@@ -5,6 +5,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
+import { LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
 import { ArgError, EcoRequest, matchIdsNeeded, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
@@ -127,8 +128,19 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const ids = matchIdsNeeded(prev, req);
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
       const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? (docs[i]!.data() as MatchDoc) : null]));
-      const r = runAction(prev, uid, req, Date.now(), rng, linked, { matches });
+      const now = Date.now();
+      const r = runAction(prev, uid, req, now, rng, linked, { matches });
+      // Weekly leaderboard: verified online wins only (economy/league.ts). Reads before any write.
+      let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
+      if (r.rankedWins > 0) {
+        const bRef = db.doc(`leaderboards/${weekKey(now)}/players/${uid}`);
+        const [row, pres] = await Promise.all([tx.get(bRef), tx.get(db.doc(`presence/${uid}`))]);
+        const name = ((pres.get('name') as string | undefined) ?? '').slice(0, 24) || 'Archer';
+        const wins = ((row.get('wins') as number | undefined) ?? 0) + r.rankedWins;
+        board = { ref: bRef, row: { name, wins, level: r.state.level, archer: r.state.character, at: now } };
+      }
       tx.set(ref, { ...r.state, updatedAt: FieldValue.serverTimestamp() });
+      if (board) tx.set(board.ref, board.row);
       for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
       return { result: r.result, state: r.state };
     });

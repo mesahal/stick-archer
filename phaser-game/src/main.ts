@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from './config';
 import { ArchersScene } from './scenes/ArchersScene';
 import { BootScene } from './scenes/BootScene';
+import { ChallengesScene } from './scenes/ChallengesScene';
 import { FriendsScene } from './scenes/FriendsScene';
 import { GoalsScene } from './scenes/GoalsScene';
 import { ShopScene } from './scenes/ShopScene';
@@ -25,7 +26,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, FriendsScene, ToursScene, MatchmakingScene, GameScene, ResultScene],
+  scene: [BootScene, MenuScene, ArchersScene, ShopScene, GoalsScene, ChallengesScene, FriendsScene, ToursScene, MatchmakingScene, GameScene, ResultScene],
 });
 
 // Phones wider than 16:9: centre the layout and let backgrounds fill the sides (ui/view.ts).

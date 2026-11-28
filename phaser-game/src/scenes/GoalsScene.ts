@@ -4,15 +4,15 @@ import { account } from '../account/account';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ACHIEVEMENTS } from '../economy/data';
-import type { ChallengeState } from '../economy/economy';
+import { LEADERBOARD_SIZE, untilWeekEnd, type Leaderboard, type LeaderRow } from '../economy/league';
 import { profile } from '../state/save';
-import { buildShell, untilUtcMidnight } from '../ui/shell';
+import { buildShell } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
-import { makeButton, progressPill, restartWithToast, tabStrip, toast } from '../ui/widgets';
+import { archerAvatar, makeButton, restartWithToast, tabStrip, toast } from '../ui/widgets';
 
-/** GOALS: daily/weekly challenges and achievements (docs/ECONOMY.md §9.3–9.4). */
+/** GOALS: the weekly world leaderboard and achievements (docs/ECONOMY.md §9.4). Challenges live on HOME. */
 export class GoalsScene extends Phaser.Scene {
   constructor() {
     super('Goals');
@@ -24,15 +24,57 @@ export class GoalsScene extends Phaser.Scene {
     const tab = data?.tab ?? 0;
     // Header-row title: moves up with the header on screens narrower than 16:9.
     pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'GOALS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
-    tabStrip(this, 150, 200, ['CHALLENGES', 'ACHIEVEMENTS'], tab, (i) => this.scene.restart({ tab: i }));
-    if (tab === 0) {
-      this.add.text(GAME_W - 150, 202, `New in ${untilUtcMidnight()}`, bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
-      profile.eco.daily.challenges.forEach((c, i) => this.challengeRow(c, GAME_W / 2 - 700, 260 + i * 160, false));
-      this.add.text(GAME_W / 2 - 700, 760, 'WEEKLY', gameLabel(28, CSS.gold)).setOrigin(0, 0.5);
-      this.challengeRow(profile.eco.weekly, GAME_W / 2 - 700, 790, true);
-    } else {
-      this.achievements();
-    }
+    tabStrip(this, 150, 200, ['LEADERBOARD', 'ACHIEVEMENTS'], tab, (i) => this.scene.restart({ tab: i }));
+    if (tab === 0) this.leaderboard();
+    else this.achievements();
+  }
+
+  // ── weekly world leaderboard: verified online wins (economy/league.ts) ──
+  private leaderboard() {
+    this.add.text(GAME_W / 2 + 700, 202, `Resets in ${untilWeekEnd()}`, bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
+    this.add.text(GAME_W / 2, 262, 'Online wins this week · whole world', bodyText(22, CSS.tertiary, 800)).setOrigin(0.5);
+    const status = this.add.text(GAME_W / 2, 560, 'Loading…', bodyText(28, CSS.secondary, 800)).setOrigin(0.5);
+    void account.readLeaderboard().then((board) => {
+      if (!this.sys.isActive() || !status.active) return;
+      if (!board) {
+        status.setText(account.state.status === 'disabled' ? 'The leaderboard needs an account (not set up in this build)' : 'Couldn’t load the leaderboard — check your connection');
+        return;
+      }
+      if (!board.top.length) status.setText('No ranked wins yet this week.\nWin an online match to top the board!').setAlign('center');
+      else status.destroy();
+      this.drawBoard(board);
+    });
+  }
+
+  private drawBoard(board: Leaderboard) {
+    const myUid = account.state.uid;
+    const rowH = 56;
+    const colW = 690;
+    const perCol = LEADERBOARD_SIZE / 2;
+    const top = 300;
+    // Ties share a rank (1 + players with more wins).
+    let rank = 0;
+    board.top.forEach((r, i) => {
+      if (i === 0 || r.wins !== board.top[i - 1]!.wins) rank = i + 1;
+      const x = GAME_W / 2 - 355 + Math.floor(i / perCol) * 710;
+      const y = top + (i % perCol) * (rowH + 4) + rowH / 2;
+      this.boardRow(x, y, colW, rowH, rank, r, r.uid === myUid);
+    });
+    // My own row, pinned under the board (or a nudge when I'm not on it yet).
+    const y = top + perCol * (rowH + 4) + 40;
+    if (board.me) this.boardRow(GAME_W / 2, y, 1400, rowH + 10, board.me.rank, { ...board.me, name: `${board.me.name} (you)` }, true);
+    else if (board.top.length) this.add.text(GAME_W / 2, y, 'Win an online match to get on this week’s board', bodyText(24, CSS.secondary, 800)).setOrigin(0.5);
+  }
+
+  private boardRow(x: number, y: number, w: number, h: number, rank: number, r: LeaderRow, mine: boolean) {
+    const medal = ['#ffd933', '#d8e2f0', '#e0975a'][rank - 1];
+    addPanel(this, x, y, w, h, mine ? { ...PANEL, radius: 16, border: 4, borderColor: '#ffd933' } : { ...INSET, radius: 16 });
+    const l = x - w / 2;
+    this.add.text(l + 44, y, String(rank), gameLabel(rank > 99 ? 22 : 28, medal ?? CSS.white)).setOrigin(0.5);
+    archerAvatar(this, l + 112, y, r.archer, h - 12);
+    this.add.text(l + 154, y, r.name, plainLabel(24, CSS.white)).setOrigin(0, 0.5).setCrop(0, 0, w - 380, 60);
+    this.add.text(x + w / 2 - 150, y, `Lv ${r.level}`, bodyText(20, CSS.tertiary, 800)).setOrigin(1, 0.5);
+    this.add.text(x + w / 2 - 24, y, `${r.wins} ${r.wins === 1 ? 'win' : 'wins'}`, gameLabel(26, CSS.gold)).setOrigin(1, 0.5);
   }
 
   private achievements() {
@@ -61,39 +103,5 @@ export class GoalsScene extends Phaser.Scene {
         }, { skin: 'lime', size: 22 });
       }
     });
-  }
-
-  private challengeRow(c: ChallengeState, x: number, y: number, weekly: boolean) {
-    const def = economy.challengeDef(c.id);
-    const w = 1400;
-    const h = 140;
-    const done = c.progress >= def.target;
-    addPanel(this, x + w / 2, y + h / 2, w, h, c.claimed ? INSET : { ...PANEL, borderColor: done ? '#5bd980' : 'rgba(255,255,255,0.6)' });
-    this.add.image(x + 70, y + h / 2, def.gems ? 'gem' : def.cards ? 'star' : 'coin').fitSize(84).setAlpha(c.claimed ? 0.5 : 1);
-    x += 120;
-    this.add.text(x + 28, y + 38, def.text, gameLabel(30, c.claimed ? CSS.tertiary : CSS.white)).setOrigin(0, 0.5);
-    const reward = [def.coins ? `${def.coins} coins` : '', def.gems ? `${def.gems} gems` : '', def.cards ? `${def.cards} cards` : ''].filter(Boolean).join(' + ');
-    this.add.text(x + 28, y + 76, reward, bodyText(20, CSS.gold, 800)).setOrigin(0, 0.5);
-    progressPill(this, x + 28 + 300, y + 111, 600, 28, c.progress, def.target);
-
-    if (c.claimed) {
-      this.add.text(x + w - 230, y + h / 2, 'DONE', gameLabel(30, CSS.tertiary)).setOrigin(0.5);
-    } else if (done) {
-      makeButton(this, x + w - 240, y + h / 2, 200, 76, 'CLAIM', () => {
-        const r = economy.claimChallenge(c.id);
-        if (!r.ok) return toast(this, r.reason, CSS.danger);
-        Sfx.coins();
-        restartWithToast(this, 'Reward claimed!', CSS.gold);
-      }, { skin: 'lime', size: 30 });
-    } else if (!weekly && !profile.eco.daily.rerolled) {
-      makeButton(this, x + w - 240, y + h / 2, 200, 70, 'SWAP', () => {
-        void economy.rerollChallenge(c.id).then((r) => {
-          if (!this.sys.isActive()) return;
-          if (!r.ok) return toast(this, r.reason, CSS.danger);
-          Sfx.click();
-          this.scene.restart();
-        });
-      }, { skin: 'primary', size: 26, icon: 'retry' });
-    }
   }
 }

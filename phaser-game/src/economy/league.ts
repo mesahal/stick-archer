@@ -1,0 +1,62 @@
+/**
+ * Weekly world leaderboard (docs/ONLINE_AND_ACCOUNTS.md "Leaderboard"). Pure helpers shared by
+ * the eco Cloud Function (which writes rows) and the client (which reads them).
+ *
+ * Only verified online wins count: practice, disguised-bot matches and private friend duels never
+ * do. Weeks run Monday 00:00 UTC → next Monday 00:00 UTC.
+ */
+import type { ArcherId } from './data';
+
+const DAY_MS = 86_400_000;
+/** How many rows the board shows. */
+export const LEADERBOARD_SIZE = 20;
+
+/** Weeks since 1970 counted from Mondays (1970-01-01 was a Thursday, so shift by 3 days). */
+export function weekIndex(now: number): number {
+  return Math.floor((Math.floor(now / DAY_MS) + 3) / 7);
+}
+
+/** Firestore id of this week's board: `leaderboards/{weekKey}/players/{uid}`. */
+export function weekKey(now: number): string {
+  return `w${weekIndex(now)}`;
+}
+
+/** Epoch ms when the current week's board closes. */
+export function weekEndsAt(now: number): number {
+  return ((weekIndex(now) + 1) * 7 - 3) * DAY_MS;
+}
+
+/** "2d 5h" / "5h 12m" until the board resets. */
+export function untilWeekEnd(now = Date.now()): string {
+  const ms = Math.max(0, weekEndsAt(now) - now);
+  const d = Math.floor(ms / DAY_MS);
+  const h = Math.floor((ms % DAY_MS) / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return d > 0 ? `${d}d ${h}h` : `${h}h ${m}m`;
+}
+
+/** One row of `leaderboards/{week}/players/{uid}` — written only by the eco function. */
+export interface LeaderRow {
+  name: string;
+  wins: number;
+  level: number;
+  archer: ArcherId;
+  /** Epoch ms of the latest counted win; orders tied rows on screen (ties still share a rank). */
+  at: number;
+}
+
+export interface LeaderEntry extends LeaderRow {
+  uid: string;
+}
+
+export interface Leaderboard {
+  week: string;
+  top: LeaderEntry[];
+  /** Me, when I have a row this week; rank is 1-based. */
+  me: (LeaderEntry & { rank: number }) | null;
+}
+
+/** Display order: most wins first, then whoever got there first. */
+export function compareRows(a: LeaderRow, b: LeaderRow): number {
+  return b.wins - a.wins || a.at - b.at;
+}

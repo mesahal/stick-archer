@@ -34,6 +34,13 @@ service cloud.firestore {
       allow read: if request.auth != null && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
       allow write: if false;
     }
+    // Weekly leaderboard (economy/league.ts): any signed-in player reads it; only the eco
+    // function writes rows, from verified online wins. The owner may delete theirs (account deletion).
+    match /leaderboards/{week}/players/{uid} {
+      allow read: if request.auth != null;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if false;
+    }
     // Presence: any signed-in player reads it (friends lists). The owner writes name/state/at
     // (at = server time); the eco function adds level/archer/power.
     match /presence/{uid} {

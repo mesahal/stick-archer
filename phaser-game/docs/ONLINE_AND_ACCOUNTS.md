@@ -173,7 +173,29 @@ duplicate ones are ignored)
   server plugins or a small authoritative server, before real-money rewards.
 - Two accounts run by the same cheater can agree on fake online results; they stay within the
   daily caps (ECONOMY.md §7).
-- Disguised bot matches must be excluded from any future ranked leaderboard.
+- Two accounts run by the same cheater can also climb the weekly leaderboard together (§3.1);
+  it pays no rewards, so the damage is a fake name on the board.
+
+### 3.1 Weekly leaderboard (GOALS tab)
+
+Built 2026-11-28 (owner decision, DECISIONS.md). One world board per week, Monday 00:00 UTC to
+the next Monday, ranked by **verified online wins** this week. No rewards yet.
+
+- **What counts:** a public online duel (`mode: 'online'`) the server pays as a win — both
+  players' reports agree, or the opponent never reported within 5 minutes (anti-cheat
+  `payWin`). Practice (`cpu`), disguised-bot matches (`bot`) and private friend duels (`friend`)
+  never count; neither do held, forged or offline-only wins. `runAction` returns `rankedWins`
+  (`economy/protocol.ts`); the `eco` function adds them to the row in the same transaction.
+- **Storage:** `leaderboards/{weekKey}/players/{uid}` = `{ name, wins, level, archer, at }`
+  (`economy/league.ts`; `weekKey` = `w` + weeks since 1970 counted from Mondays). Name is the
+  player's presence name at the time of their latest win. Old weeks are left in place.
+- **Rules:** any signed-in player reads; only the function writes; the owner may delete their own
+  row (account deletion removes this week's row).
+- **Client:** GOALS → LEADERBOARD shows the top 20 (two columns), and my own row pinned under
+  them with my rank (1 + players with more wins, so ties share a rank; a Firestore count query).
+  Without accounts, or offline, it says so instead.
+- Tested: unit tests (`league.test.ts`, `protocol.test.ts`: which wins rank) and 2 emulator tests
+  (an agreed duel writes `wins: 1` for the winner only; rules).
 
 ---
 
