@@ -68,6 +68,11 @@ a random 10–15 s with no opponent.
 - **Anti-cheat:** every match needs a server ticket and a realistic length (20 s); online results
   pay only when both players' reports agree; archer levels in a duel come from server-signed
   loadouts. Details: [ECONOMY.md](ECONOMY.md) §7, §13.2, §13.4.
+- **Anti-cheat v2 (2026-11-29):** `config/anticheat` (owner-edited in the Firebase console:
+  `integrity` off / log / enforce, `detect` log / enforce, `pairLimit`), `flags/{uid}` (cheat flags;
+  delete one to clear it) and `integrity/{uid}` (ok / fail / missing counts and the last reason) —
+  all eco-function only. The Android app gets a Standard Play Integrity token per match start
+  (`IntegrityPlugin.java`, `src/native/integrity.ts`); web and non-Play builds send none.
 - Timers and rolls use the server's clock and randomness, so changing the phone's date or the
   local save does nothing.
 - Signing in starts from the server's state: progress made locally before accounts existed is

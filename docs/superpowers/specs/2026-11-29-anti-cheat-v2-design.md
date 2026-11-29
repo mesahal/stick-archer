@@ -44,7 +44,7 @@ call (it already reads several docs per transaction).
 
 - A small Capacitor plugin in the Android project (Kotlin, Google's **Standard** Integrity API,
   `com.google.android.play:integrity`). At launch it prepares a token provider with the Google
-  Cloud project number. The web build and debug builds have no plugin, so their token is
+  Cloud project number (from the `gcm_defaultSenderId` resource). The web build has no plugin; debug builds aren't Play installs, so their token is
   absent.
 - `startMatch` (bot and online/friend registration) sends `integrity: <token>` when one is
   available. The token's request hash is `sha256(uid + ':' + matchKey)`, where `matchKey` is
@@ -73,26 +73,27 @@ call (it already reads several docs per transaction).
   - `off`: tokens are ignored, nothing is logged.
   - `log` (now): everyone is paid as today; verdicts are only logged.
   - `enforce` (later, the owner's switch): a bot match or online duel whose verdict is `fail`
-    or `missing` pays **XP only** (no coins, no chest). Its reward carries `integrity: true`
-    and the result screen says "Rewards need the Google Play app".
+    or `missing` pays **XP only** (no coins, no chest). The reward carries
+    `limited: 'integrity'` and the result screen says "Rewards need the Google Play app".
 - The Firebase emulator (project `demo-*`) skips decoding: verdict `missing`, logged.
 
 ### Owner setup (once)
 
 Play Console → App integrity → Play Integrity API → link a Google Cloud project (the Firebase
-project `stick-archer-ea654` is one). Enable the Play Integrity API in that project. Put the
-**project number** in the app config (`VITE_CLOUD_PROJECT_NUMBER`).
+project `stick-archer-ea654` is one). Enable the Play Integrity API in that project. No app config is
+needed: the plugin reads the project number from the `gcm_defaultSenderId` string resource the
+Google Services plugin generates (it is the project number).
 
 ## Layer 2 — Cheat detection (enforced)
 
-- The snapshot keeps `botLog`: the last 30 **paid** bot matches as
+- The snapshot keeps `botLog`: the last 31 **paid** bot matches (31 so "more than 30 in an hour" is visible) as
   `{ at, won, scores: [me, them], ms, headshots }`, where `ms` is report time minus ticket time.
 - After each paid bot match the server checks two rules. No human can trigger either:
   1. **Rate:** more than 30 paid bot matches with `at` inside the last 60 minutes.
   2. **Perfect and fast:** the last 20 entries are all wins at 5–0, each with `ms < 40_000`.
 - A rule firing sets `flag: { until: now + 7 days, reason }` on the snapshot and writes
   `flags/{uid}` = `{ reason, at, until }`.
-- While flagged (`detect: 'enforce'`): bot matches pay **XP only** (reward `flagged: true`;
+- While flagged (`detect: 'enforce'`): bot matches pay **XP only** (reward `limited: 'flag'`;
   result screen "No coins from bot matches right now"). Online duels and everything else are
   untouched. With `detect: 'log'` the flag is recorded but nothing changes.
 - The owner clears a flag early by deleting `flags/{uid}`. The function honours that on the
@@ -104,7 +105,7 @@ project `stick-archer-ea654` is one). Enable the Play Integrity API in that proj
   changes. `opponentId` is the other player's uid for online duels and the server bot's id
   for bot matches.
 - A paid bot match or online duel increments the count. Once a count reaches `pairLimit` (3),
-  further matches against that opponent that day pay **XP only** (reward `pairCapped: true`;
+  further matches against that opponent that day pay **XP only** (reward `limited: 'pair'`;
   result screen "No coins vs this player again today").
 - Friendly duels are already XP only and don't count. Bot matches without a server bot (no
   roster, offline) have no opponent id and don't count.

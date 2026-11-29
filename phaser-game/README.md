@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (211 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (228 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 

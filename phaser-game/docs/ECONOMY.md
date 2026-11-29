@@ -274,6 +274,15 @@ caps above. A report without one (offline, too fast, reused) only counts in the 
 **Offline matches pay nothing.** Online duels pay only if both players registered the match and
 their reports agree (§13.2). Spec: `docs/superpowers/specs/2026-11-28-anti-cheat-design.md`.
 
+**Anti-cheat v2 (built 2026-11-29):** at most **3 paid matches a day against the same opponent**
+(a player in online duels, or the same server bot), then XP only. Bot matches pay XP only for
+**7 days** after a pattern no human produces (more than 30 paid bot matches in an hour, or 20
+straight 5–0 bot wins each under 40 s; written to `flags/{uid}`, delete it to clear early). Every
+match start carries a **Play Integrity** token; its verdict is logged in `integrity/{uid}` and will
+cut unverified matches to XP only once `config/anticheat.integrity` is switched to `enforce`
+(it starts at `log`). XP only = XP, record and challenge progress count; no coins, no chest. Spec:
+`docs/superpowers/specs/2026-11-29-anti-cheat-v2-design.md`.
+
 ---
 
 ## 8. Chests
