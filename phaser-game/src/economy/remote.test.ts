@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS, defaultEco, EcoProfile, MatchEvent } from './economy';
 import { OFFLINE, EconomyFacade, EcoTransport } from './remote';
+import { setIntegrityProvider } from '../native/integrity';
 import { runAction, EcoRequest, EcoResponse } from './protocol';
 import { EcoSnapshot } from './snapshot';
 
@@ -297,6 +298,30 @@ describe('EconomyFacade', () => {
     await facade.startMatch('cpu');
     await tick();
     expect(prof.pendingMatches.length).toBe(0);
+  });
+
+  it('startMatch sends an integrity token bound to the match key, and a nonce for bot matches', async () => {
+    const { facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    const seen: string[] = [];
+    setIntegrityProvider(async (uid, key) => {
+      seen.push(`${uid}|${key}`);
+      return 'tok';
+    });
+    try {
+      await facade.startBotMatch();
+      await facade.startMatch('online', { matchId: 'm9', opponentUid: 'u2' });
+    } finally {
+      setIntegrityProvider(null);
+    }
+    const starts = transport.calls.filter((c) => c.action === 'startMatch').map((c) => c.args as { nonce?: string; integrity?: string });
+    expect(starts[0]!.integrity).toBe('tok');
+    expect(starts[0]!.nonce).toMatch(/^[a-z0-9]{16,}$/);
+    expect(seen[0]).toBe(`uid-1|${starts[0]!.nonce}`);
+    expect(starts[1]!.integrity).toBe('tok');
+    expect(starts[1]!.nonce).toBeUndefined();
+    expect(seen[1]).toBe('uid-1|m9');
   });
 
   it('startMatch returns a server ticket; without a server it is null', async () => {

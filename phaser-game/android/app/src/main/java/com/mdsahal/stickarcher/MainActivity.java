@@ -9,6 +9,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
+    registerPlugin(IntegrityPlugin.class); // anti-cheat v2: Play Integrity tokens
     super.onCreate(savedInstanceState);
     hideSystemBars();
   }

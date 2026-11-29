@@ -3,6 +3,7 @@ import type { BotOpponent } from './bots';
 import type { ArcherId } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
 import { applySnapshot, snapshotOf } from './snapshot';
+import { integrityToken } from '../native/integrity';
 
 export const OFFLINE = 'No connection';
 const TIMEOUT_MS = 8_000;
@@ -186,7 +187,8 @@ export class EconomyFacade {
   async startMatch(mode: 'cpu' | 'bot' | 'online' | 'friend', online?: { matchId: string; opponentUid: string }, rematch = false): Promise<string | null> {
     if (!this.remote || !(await this.reconnectIfDown())) return null;
     // rematch (bot): the server reuses the bot it handed out last instead of picking a new one.
-    const r = (await this.send({ action: 'startMatch', args: { mode, ...online, ...(rematch ? { rematch: true } : {}) } })) as { ok?: boolean; matchId?: string } | null;
+    const extra = mode === 'bot' || mode === 'online' || mode === 'friend' ? await this.integrityArgs(online?.matchId ?? null) : {};
+    const r = (await this.send({ action: 'startMatch', args: { mode, ...online, ...(rematch ? { rematch: true } : {}), ...extra } })) as { ok?: boolean; matchId?: string } | null;
     return r?.ok ? r.matchId ?? null : null;
   }
 
@@ -196,7 +198,8 @@ export class EconomyFacade {
    */
   async startBotMatch(): Promise<{ matchId: string; bot: BotOpponent | null } | null> {
     if (!this.remote || !(await this.reconnectIfDown())) return null;
-    const r = (await this.send({ action: 'startMatch', args: { mode: 'bot' } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent } | null;
+    const extra = await this.integrityArgs(null);
+    const r = (await this.send({ action: 'startMatch', args: { mode: 'bot', ...extra } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent } | null;
     return r?.ok && r.matchId ? { matchId: r.matchId, bot: r.bot ?? null } : null;
   }
 
@@ -303,6 +306,13 @@ export class EconomyFacade {
    * play the match unticketed — one timeout used to make every later match pay nothing.
    * false = still no connection.
    */
+  /** startMatch args for anti-cheat v2: a Play Integrity token bound to the match (and a nonce for bot matches). */
+  private async integrityArgs(matchKey: string | null): Promise<Record<string, string>> {
+    const nonce = matchKey ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('');
+    const token = this.uid ? await integrityToken(this.uid, nonce) : null;
+    return { ...(matchKey ? {} : { nonce }), ...(token ? { integrity: token } : {}) };
+  }
+
   private async reconnectIfDown(): Promise<boolean> {
     if (!this.down) return true;
     const now = Date.now();

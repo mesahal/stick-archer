@@ -367,6 +367,9 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     if (rewards.pending) return 'Win reward arrives when confirmed';
     if (rewards.queued) return this.r.ticketed ? "Rewards when you're back online" : 'Offline — no rewards, result recorded';
     if (rewards.statsOnly) return 'No rewards for this match';
+    if (rewards.limited === 'pair') return 'No coins vs this player again today';
+    if (rewards.limited === 'flag') return 'No coins from bot matches right now';
+    if (rewards.limited === 'integrity') return 'Rewards need the Google Play app';
     return null;
   }
 
