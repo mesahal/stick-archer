@@ -272,9 +272,11 @@ describe('PhotonClient', () => {
     expect(events.filter((e) => e[0] === 'actorJoined')).toEqual([['actorJoined', { actorId: 2, userId: 'uid-opp', props: { name: 'Opp' }, active: true }]]);
     expect(client.actors().map((a) => a.actorId).sort()).toEqual([1, 2]);
 
+    // The SDK (photon-realtime 4.4): a Disconnect event, or a Leave with IsInactive, calls
+    // onActorSuspend; a Leave for good calls removeActor + onActorLeave(actor, false). Only its own
+    // room cleanup (our socket died) calls onActorLeave(actor, true).
     opp.suspend(true);
     lbc.onActorSuspend(opp);
-    lbc.onActorLeave(opp, false); // Photon may report both: one event only
     await tick();
     expect(events.filter((e) => e[0] === 'actorLeft')).toEqual([['actorLeft', 2, true]]);
     expect(client.actors().find((a) => a.actorId === 2)?.active).toBe(false);
@@ -283,9 +285,29 @@ describe('PhotonClient', () => {
     lbc.onActorJoin(opp);
     expect(events.filter((e) => e[0] === 'actorRejoined')).toEqual([['actorRejoined', 2]]);
 
-    lbc.onActorLeave(opp, true);
+    lbc.onActorLeave(opp, false);
     await tick();
     expect(events.filter((e) => e[0] === 'actorLeft').at(-1)).toEqual(['actorLeft', 2, false]);
+    expect(client.actors().map((a) => a.actorId)).toEqual([1]);
+  });
+
+  it('a suspended opponent whose rejoin window runs out leaves for good (QA B20)', async () => {
+    const { lbc, client, events } = await connected();
+    void client.joinRandomOrCreate({ version: 'v', ttlMs: 1, props: {} });
+    lbc.enterRoom('r', 1, true);
+    const opp = actor(2, 'uid-opp');
+    lbc.others = [opp];
+    lbc.onActorJoin(opp);
+    opp.suspend(true);
+    lbc.onActorSuspend(opp); // phone lost signal
+    await tick();
+    lbc.others = [];
+    lbc.onActorLeave(opp, false); // server drops the inactive seat after the player TTL
+    await tick();
+    expect(events.filter((e) => e[0] === 'actorLeft')).toEqual([
+      ['actorLeft', 2, true],
+      ['actorLeft', 2, false],
+    ]);
     expect(client.actors().map((a) => a.actorId)).toEqual([1]);
   });
 
@@ -318,7 +340,7 @@ describe('PhotonClient', () => {
     expect(events.filter((e) => e[0] === 'props').at(-1)?.[1]).toMatchObject({ phase: 'live', round: 2 });
 
     lbc.masterNr = 2;
-    lbc.onActorLeave(lbc.others[0], true);
+    lbc.onActorLeave(lbc.others[0], false);
     await tick();
     expect(events.filter((e) => e[0] === 'masterChanged')).toEqual([['masterChanged', 2]]);
     expect(client.isMaster()).toBe(true);

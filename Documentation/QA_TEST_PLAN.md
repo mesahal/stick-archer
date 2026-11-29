@@ -136,7 +136,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | O12 | P1 | B2 | Rematch, one leaves | "Opponent left" within 15 s (P3) |
 | O13 | P0 | B2 | Charging when opponent drops | Charge cancelled; resumes after rejoin (G6) |
 | O14 | P0 | E2 | Signed in, levels | Archer levels come from signed loadouts; a forged one plays at level 1 |
-| O15 | P0 | P2 | Two real phones over mobile data (Photon) | Pair, play to 5, both paid. **Never run yet** |
+| O15 | P0 | P2 | Two real phones over mobile data (Photon) | Pair, play to 5, both paid. Run 5 (2026-11-30): Android emulator vs browser over live Photon passed; **two real phones over mobile data still not run** |
 | O16 | P0 | P2 | Phone: Wi-Fi + data off 5 s mid-duel | "Connection lost — reconnecting…", rejoins, match finishes |
 | O17 | P1 | P2 | Phone: incoming call / app switch 10 s | Treated as a drop: back within 15 s continues (C5) |
 | O18 | P0 | E2 | Win by forfeit (opponent leaves early or closes the app), then reload / restart within 5 min | The win stays a win and pays once; no "left unfinished" loss on launch |
@@ -302,6 +302,8 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | B16 | N10 | 2026-11-29 | **P2.** Quick repeated taps stack duplicate popups: 4 taps on Practice opened 4 Practice popups (the stacked dims turn the screen black), FREE COINS ×3, Profile ×3. Cause: every popup's dim starts at alpha 0 and fades in (`makeModal`, `widgets.ts:288`); Phaser doesn't hit-test invisible objects, so for ~150 ms taps fall through to the button underneath | Fixed 2026-11-29 — dim starts at alpha 0.01 and ignores taps for 250 ms; checked: 3–4 fast taps on Practice, FREE COINS, Profile, Settings each open one |
 | B17 | FR2 | 2026-11-29 | **P2 (check on a phone).** ADD BY CODE uses `window.prompt` with no fallback (`FriendsScene.ts:140`); in this browser it throws "prompt() is not supported" and nothing happens. Whether the Android WebView supports it is unverified — if not, friends can't be added by code in the app | Fixed 2026-11-29 — in-game popup with a real text box (`ui/askText.ts`); checked in the browser. **Keyboard on a phone not checked** |
 | B18 | FR2 | 2026-11-29 | **P2.** Every message on FRIENDS ("Request sent", "No player with that code", "Gift sent", "+20 coins") vanished ~0.3 s after it appeared: each friends action returns the updated friends data, which redraws the screen 300 ms later (`FriendsScene` `social.onChange`) and destroyed the toast. Found while re-checking B17 | Fixed 2026-11-29 — the last message is shown again after a redraw within 1.5 s; checked ("No player with that code" visible after 1 s) |
+| B19 | FR3 | 2026-11-30 | **P2.** A quick double tap on GIFTS → COLLECT ALL credits the gift once (385 → 405) but the message reads "+0 coins": the second tap sends another claim before the redraw, and its empty answer replaces the first one's "+20" | Fixed 2026-11-30 — one claim at a time, no message for 0 coins (`FriendsScene.ts`). Not re-checked on a device |
+| B20 | O6, O7 | 2026-11-30 | **P0.** Over Photon, an opponent who drops for good (signal lost > 15 s, app closed or killed) never ends the match: the remaining player sits on "Opponent reconnecting… 0" forever, and the only way out (Leave) counts as a loss. Cause: photon-realtime calls `onActorLeave(actor, false)` for a real departure (including the server dropping an inactive seat after the player TTL) and `onActorLeave(actor, true)` only for its own room cleanup when *our* socket dies; `photonClient.ts` read the flag the other way round, so the final leave was treated as "inactive" again and ignored. The local hub never showed it, and the unit test encoded the same wrong assumption. A deliberate Leave still worked through the `bye` message (B1) | Fixed 2026-11-30 — `cleanup = true` ignored, every other leave is final; unit tests corrected + 1 new. Checked on the Android emulator: browser tab closed mid friend duel → Pixel counts down, then WINNER "Your opponent left the match" |
 
 **Observations (not bugs, worth a look):**
 - R8: past the 40-match daily cap a win still advances daily challenges ("Win 2 duels", "Flawless"), which then pay coins on claim. ECONOMY.md §7 says "XP only" for matches but doesn't say whether challenges keep counting.
@@ -319,6 +321,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | 2026-11-29 | same | Same browser, two tabs on the local hub (`?net=local&autoplay=1`) + Firebase emulator | 24 | 20 (+1 partial) | 3 | Run 2 by Claude, details below |
 | 2026-11-29 | same | Same browser, up to three tabs + Firebase emulator; server state edited on the emulator to reach timers, caps and full slots | 33 | 31 | 2 | Run 3 by Claude, details below |
 | 2026-11-29 | uncommitted fixes for B1–B18 | Same browser + local hub + Firebase emulator (functions rebuilt) | fix checks | 16 bugs re-checked | 0 | Run 4 by Claude: fix verification, details below |
+| 2026-11-30 | 1.0.2 debug APK (`e5ecc8a`), then + B19/B20 fixes | Android emulator (Pixel 9, Android 17 image) vs the web build in the app browser; **live** Firebase + **live Photon** | 17 | 15 | 2 | Run 5 by Claude, details below |
 
 ### Run 1 — 2026-11-29 (browser + Firebase emulator)
 
@@ -381,4 +384,34 @@ Firebase emulator with the rebuilt functions:
 - **Not done:** B13 at 20:9, B17's keyboard on a phone, and B1/B2/B6/B8 over
   Photon (only the local hub was used) are unchecked.
 - **Smoke set:** S1, S2 (practice 5–4 to the result), S3, S5, S6 (pause → resume, pause → QUIT → HOME), S7 passed after the fixes; S4 only partly (HOME, ARCHERS, FRIENDS opened — SHOP and GOALS not re-opened).
+
+### Run 5 — 2026-11-30 (Android emulator vs browser, live Photon + Firebase)
+
+Player A was the debug APK on a Pixel 9 emulator (real Android WebView, input through `adb`
+touch holds on the bow button); player B was the web build in the app browser (Space key). Both
+were throwaway guests on the live project; network drops were `cmd connectivity airplane-mode`.
+Two emulators at once ran the 16 GB Mac out of memory, hence emulator + browser.
+
+- **Pass (15):** O1/O15-partial (A and B paired over live Photon; same arena, score in step on both
+  sides throughout) · O2 (5–2: winner +35 coins +100 XP + Silver chest, loser +10 +25 XP; both
+  result screens agree) · D1/D2-partial (hold-to-draw by real Android touch events) · O16 (5 s
+  airplane mode mid-duel: "Connection lost — reconnecting…", rejoined, score kept, rounds still in
+  step) · O17 (Home for 8 s mid-duel, back into round 5 at 3:1, in step) · M-1/M-6 (searching
+  alone → server bot StormHawk64 on A, Bullseye_7 on B) · M-5 (leave a bot match: "LEAVE MATCH?",
+  loss) · FR1 (request by code; live badge; accept) · FR2/B17 on Android (ADD BY CODE opens the
+  Android keyboard; lower-case typing is upper-cased; Enter submits) · FR3 (double-tap Gift sends
+  one; collected +20 once) · FR5 (challenge popup on A within ~3 s, accept → private duel) · O6 on
+  the dropped side (A offline 22 s in a friend duel: "You left or lost connection — counts as a
+  loss", no rewards) · O7 after the B20 fix (B's tab closed mid friend duel: A counts down, then
+  WINNER "Your opponent left the match", "Win reward arrives when confirmed") · AC2/AC3 (Google
+  sign-in on Android: account picker → "Already used — keep Account's / This device's" → Account's
+  loads that account's player; Settings shows the email) · AC4 (Sign out → new guest, progress
+  stays with Google) · L-reinstall (`adb install -r` keeps progress)
+- **Fail (2):** O6 on the remaining side → **B20** (P0, fixed) · FR3 message → **B19** (fixed)
+- **Not covered:** real phones over mobile data, low-end performance, an incoming call (emulator
+  call not tried), rematch over Photon (O11), 20 s drop in a *public* duel with rewards (B8/B9
+  paths over Photon), O18 over Photon.
+- **Left on the live project:** the guest that A abandoned when it switched to the Google
+  account's progress (SwiftArcher65) and the fresh guest after sign-out (GoldenArrow12) — no way
+  to sign back into either; RedFalcon57 (B) was deleted in-app.
 

@@ -197,10 +197,17 @@ export class FriendsScene extends Phaser.Scene {
     const n = claimableGifts(v, now);
     const done = v.claimDay === Math.floor(now / DAY_MS) ? v.claimedToday : 0;
     this.add.text(LEFT, 300, `${done} / ${SOCIAL.claimsPerDay} collected today`, bodyText(26, CSS.secondary, 800)).setOrigin(0, 0.5);
+    // One claim at a time: a quick second tap used to send another claim whose "+0 coins" answer
+    // replaced the first one's "+20" (QA B19).
+    let claiming = false;
     const btn = makeButton(this, LEFT + W - 210, 300, 380, 86, n ? `COLLECT ALL (${n})` : 'COLLECT ALL', () => {
       if (!n) return this.say(gifts.length ? 'Come back tomorrow for more' : 'No gifts yet');
+      if (claiming) return;
+      claiming = true;
       void social.claim().then((r) => {
+        claiming = false;
         if (!r.ok) return this.say(r.reason, CSS.danger);
+        if (!r.coins) return;
         Sfx.coins();
         this.say(`+${r.coins} coins`, CSS.gold);
       });

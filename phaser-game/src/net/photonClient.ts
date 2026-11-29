@@ -187,11 +187,17 @@ export class PhotonClient implements NetClient {
     };
     lbc.onJoinRoom = (createdByMe) => this.onJoined(createdByMe);
     lbc.onActorJoin = (a) => this.onActorJoin(a);
-    // When *our* socket dies the SDK first reports every actor as leaving (it clears the room),
-    // then Disconnected. Hold departures for a tick and keep them only if we're still in the room,
-    // or our own drop would look like the opponent forfeiting.
+    // photon-realtime 4.4: a drop (Disconnect event, or Leave with IsInactive) calls onActorSuspend;
+    // a Leave for good — including the server dropping an inactive seat after the player TTL — calls
+    // onActorLeave(actor, false). `cleanup = true` only comes from the SDK clearing the room when
+    // *our* socket dies, before it reports Disconnected: that is our drop, not the opponent leaving.
+    // (QA B20: reading `cleanup` the other way round meant a forfeit was never reported.)
+    // Departures are still held for a tick and kept only if we're in the room.
     lbc.onActorSuspend = (a) => this.whileInRoom(() => this.onActorGone(a, true));
-    lbc.onActorLeave = (a, cleanup) => this.whileInRoom(() => this.onActorGone(a, !cleanup));
+    lbc.onActorLeave = (a, cleanup) => {
+      if (cleanup) return;
+      this.whileInRoom(() => this.onActorGone(a, false));
+    };
     lbc.onMyRoomPropertiesChange = () => {
       const p = { ...this.lbc!.myRoom().getCustomProperties() };
       Object.assign(this.props, p);
