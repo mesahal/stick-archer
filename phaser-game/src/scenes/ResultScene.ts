@@ -4,7 +4,7 @@ import { Sfx } from '../audio/sfx';
 import type { MatchResultInfo, MatchView } from '../net/match';
 import { economy, MatchReward } from '../economy';
 import { ARCHERS, ChestTier, CHESTS, TOURS } from '../economy/data';
-import { formatNumber, profile, recordAbandon } from '../state/save';
+import { clearActiveMatch, formatNumber, profile, recordAbandon } from '../state/save';
 import { flagEmoji } from '../state/country';
 import { account } from '../account/account';
 import { bodyText, CSS, gameLabel } from '../ui/theme';
@@ -204,7 +204,8 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       else if (rewards.chestSlotsFull || rewards.capped) {
         beats.push((next) => {
           const line = rewards.chestSlotsFull ? 'Chest slots full — open one to make room' : 'Daily reward limit reached — XP only today';
-          const t = this.add.text(GAME_W / 2, REWARD_Y + 70, line, { ...bodyText(24, CSS.white, 800), stroke: CSS.ink, strokeThickness: 4 }).setOrigin(0.5);
+          // Just above Continue (top edge CONTINUE_Y - 58), clear of the "+XP" line (QA B13).
+          const t = this.add.text(GAME_W / 2, CONTINUE_Y - 76, line, { ...bodyText(20, CSS.white, 800), stroke: CSS.ink, strokeThickness: 4 }).setOrigin(0.5);
           this.rewardItems.push(t);
           this.time.delayedCall(300, next);
         });
@@ -338,14 +339,19 @@ export class ResultScene extends Phaser.Scene implements MatchView {
         .reportMatch({ mode, won: false, abandon: true, matchId: r.matchId, scores: r.scores, headshots: r.headshots, birds: r.birds })
         .then(() => null);
     }
-    return economy.reportMatch({
-      mode: r.friendly ? 'friend' : r.mode, // a friendly duel pays XP only (ECONOMY.md §7)
-      won: r.won,
-      matchId: r.matchId,
-      scores: r.scores,
-      headshots: r.headshots,
-      birds: r.birds,
-    });
+    // A win is no longer "unfinished" the moment it is reported: a held win's report keeps retrying
+    // for a while, and an app closed meanwhile must not turn it into a loss at launch (QA B8).
+    if (r.won) clearActiveMatch(r.matchId);
+    return economy
+      .reportMatch({
+        mode: r.friendly ? 'friend' : r.mode, // a friendly duel pays XP only (ECONOMY.md §7)
+        won: r.won,
+        matchId: r.matchId,
+        scores: r.scores,
+        headshots: r.headshots,
+        birds: r.birds,
+      })
+      .finally(() => clearActiveMatch(r.matchId)); // sent, held or queued: no longer "unfinished" (QA B8)
   }
 
   private reasonText(r: MatchResult) {
@@ -356,6 +362,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
 
   /** Why the strip shows no coins, or null when the match paid (anti-cheat spec §2–3). */
   private noRewardText(rewards: MatchReward | null): string | null {
+    if (this.r.mode === 'cpu') return 'Practice — training only, no rewards';
     if (!rewards) return 'No rewards';
     if (rewards.pending) return 'Win reward arrives when confirmed';
     if (rewards.queued) return this.r.ticketed ? "Rewards when you're back online" : 'Offline — no rewards, result recorded';

@@ -317,29 +317,33 @@ export class Economy {
       p.rewardedMatchIds = [...p.rewardedMatchIds, ev.matchId].slice(-30);
       if (p.activeMatchId === ev.matchId) p.activeMatchId = null;
     }
+    // Practice vs the computer is training only (owner decision 2026-11-29): no coins, XP or
+    // chest, no challenge or achievement progress, and the win/loss record is left alone.
+    if (ev.mode === 'cpu') {
+      this.commit();
+      return none;
+    }
     if (ev.won) p.wins++;
     else p.losses++;
 
-    const practice = ev.mode === 'cpu';
     const friendly = ev.mode === 'friend';
     const d = this.e.daily;
-    const capped = practice ? d.practice >= MATCH_REWARDS.dailyRewardedPractice : d.matches >= MATCH_REWARDS.dailyRewardedMatches;
-    if (practice) d.practice++;
-    else d.matches++;
+    const capped = d.matches >= MATCH_REWARDS.dailyRewardedMatches;
+    d.matches++;
 
-    const mult = this.tour.mult * (practice ? MATCH_REWARDS.practiceMult : 1);
+    const mult = this.tour.mult;
     // Friendly duels pay XP only, and nothing past the daily cap (stops friends farming level-ups).
     const coins = capped || friendly ? 0 : matchCoins(mult, ev.won);
-    const xp = friendly && capped ? 0 : Math.round((MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0)) * (practice ? MATCH_REWARDS.practiceMult : 1));
+    const xp = friendly && capped ? 0 : MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0);
     p.coins += coins;
     const toursBefore = this.unlockedTours();
     const lv = this.addXp(xp);
     const newTour = this.unlockedTours() > toursBefore ? this.unlockedTours() - 1 : null;
 
-    // Chest on a win (not practice, not past the daily cap).
+    // Chest on a win (not a friendly duel, not past the daily cap).
     let chest: ChestTier | null = null;
     let chestSlotsFull = false;
-    if (ev.won && !practice && !friendly && !capped) {
+    if (ev.won && !friendly && !capped) {
       const slot = this.e.chests.findIndex((c) => c === null);
       if (slot < 0) chestSlotsFull = true;
       else {
@@ -349,7 +353,7 @@ export class Economy {
       }
     }
 
-    // Challenges and achievements: practice only counts for "play" challenges.
+    // Challenges and achievements.
     const completed: string[] = [];
     const bump = (metric: ChallengeMetric, by: number) => completed.push(...this.progress(metric, by));
     if (friendly) {
@@ -360,7 +364,7 @@ export class Economy {
       return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
     }
     bump('plays', 1);
-    if (!practice) {
+    {
       const flawless = ev.won && ev.scores[1] === 0;
       if (ev.won) {
         bump('wins', 1);
@@ -555,9 +559,10 @@ export class Economy {
     return h >>> 0;
   }
 
-  private rollGemArcher(day: number, refresh: number): ArcherId {
+  /** `not`: the archer on offer now — a paid refresh must change it (QA B14). */
+  private rollGemArcher(day: number, refresh: number, not?: ArcherId): ArcherId {
     const r = makeRng((day * 31 + refresh * 977) ^ this.uidHash());
-    const locked = ARCHER_IDS.filter((id) => id !== 'adventurer');
+    const locked = ARCHER_IDS.filter((id) => id !== 'adventurer' && id !== not);
     return locked[Math.floor(r() * locked.length)];
   }
 
@@ -618,15 +623,19 @@ export class Economy {
     if (this.prof.gems < DEALS.refreshGems) return { ok: false, reason: 'Not enough gems' };
     this.prof.gems -= DEALS.refreshGems;
     const n = this.e.deals.refreshes + 1;
-    this.e.deals = { sold: [false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n) };
+    this.e.deals = { sold: [false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n, this.e.deals.gemArcher) };
     this.commit();
     return { ok: true };
   }
 
   // ── challenges ──────────────────────────────────────────────────────────
-  /** Friend/gift challenges only when the player can have friends. */
+  /**
+   * Friend/gift challenges only for a player who has an account and at least one friend — with
+   * none, "Send 3 gifts" / "Play a friend" can't be done that day (QA B5).
+   */
   private dailyPool() {
-    return DAILY_CHALLENGES.filter((c) => this.social() || !SOCIAL_METRICS.has(c.metric));
+    const friendsOk = this.social() && this.e.totals.friends > 0;
+    return DAILY_CHALLENGES.filter((c) => friendsOk || !SOCIAL_METRICS.has(c.metric));
   }
 
   challengeDef(id: string): ChallengeDef {

@@ -28,11 +28,11 @@ Contact email everywhere: **mdsahalofficial@gmail.com**.
 | 2 | Deploy: `firebase deploy --only hosting,functions` (legal pages + `onAccountDeleted` cleanup). Check the four URLs above open | Claude | ✅ 2026-11-28: deployed (hosting + `onAccountDeleted` only); pages answer 200, a throwaway guest's presence was cleaned up 5 s after deletion |
 | 3 | Firebase console → Project settings → Integrations: make sure **Google Analytics** is enabled for `stick-archer-ea654`, otherwise Analytics events go nowhere. Then Crashlytics → open the dashboard once | Owner | ⬜ |
 | 4 | Create the upload key and `phaser-game/android/keystore.properties` (README → Android app). Back the `.jks` file and its passwords up somewhere safe; losing them means asking Google for a key reset | Owner | ⬜ |
-| 5 | Play Console: pay the one-time $25, verify identity, create the app "Stick Archer" (game, free) | Owner | ⬜ |
+| 5 | Play Console: pay the one-time $25, verify identity, create the app "Stick Archer" (game, free) | Owner | ✅ 2026-11-29: created (`com.mdsahal.stickarcher`) |
 | 6 | Bump `phaser-game/package.json` `version` (1.0.0 for the first upload; higher every upload), then `npm run android:release` → `android/app/build/outputs/bundle/release/app-release.aab` | Owner (key needed) | ⬜ — preflight script built |
 | 7 | Upload the AAB to **Internal testing**; accept Play App Signing | Owner | ⬜ |
 | 8 | Play Console → App integrity: copy the **app signing** and **upload** SHA-1s into Firebase → Android app → SHA fingerprints, download `google-services.json` again into `phaser-game/android/app/`, rebuild. Without this, Google sign-in fails in store installs | Owner | ⬜ |
-| 9 | Fill in App content (§3–§6 below) and the store listing (§2) | Owner, text drafted here | ⬜ |
+| 9 | Fill in App content (§3–§6 below) and the store listing (§2) | Owner, text drafted here | 🟡 2026-11-29: saved in Play Console — privacy policy, sign-in details (no restriction), ads (no), target audience 13+, government/financial/health (none), advertising ID (yes, analytics), app-level trader status (yes) + Terms URL, Data safety, category Action, contact email + website, listing text (draft). **Still to do:** content rating (owner must accept IARC terms), listing graphics (icon, feature graphic, screenshots), redeploy `site/` for the advertising-ID line in the privacy policy |
 | 10 | **Closed testing**: new personal developer accounts must run a closed test with at least 12 testers opted in for 14 days in a row before applying for production. The game has no ads, so the ad-ban risk from last time can't happen; keep ECONOMY.md §11.7 in mind when ads are added | Owner | ⬜ |
 | 11 | Hand-test on two real phones over mobile data: tapping, aiming, an online duel, Google sign-in, Delete account | Owner | ⬜ |
 | 12 | Apply for production; roll out to a few countries first, watch Crashlytics | Owner | ⬜ |
@@ -105,7 +105,7 @@ Matches the privacy policy and the code as of 2026-11-28 (`src/native/telemetry.
 | App activity → **Other actions** (game progress, matches, friends, gifts) | Yes | Required | App functionality, Fraud prevention |
 | App info and performance → **Crash logs** | Yes | Required | Analytics (stability) |
 | App info and performance → **Diagnostics** (non-fatal script errors) | Yes | Required | Analytics (stability) |
-| Device or other IDs (game device ID, Firebase app-instance ID) | Yes | Required | App functionality, Fraud prevention, Analytics |
+| Device or other IDs (game device ID, Firebase app-instance ID, Android advertising ID — collected by Firebase Analytics, which adds the `AD_ID` permission) | Yes | Required | App functionality, Fraud prevention, Analytics |
 
 Not collected: location, contacts, photos/files, messages, audio, health, financial info, web
 history. The country is picked by the player, not read from the device's location.

@@ -43,9 +43,13 @@ describe('match rewards', () => {
     expect(prof.eco.chests.filter(Boolean)).toHaveLength(1);
   });
 
-  it('practice pays half and never a chest', () => {
-    const { eco } = setup();
-    expect(eco.reportMatch({ ...win(), mode: 'cpu' })).toMatchObject({ coins: 18, xp: 50, chest: null });
+  it('practice is training only: no coins, XP or chest, and it leaves the record alone', () => {
+    const { prof, eco } = setup();
+    const before = { coins: prof.coins, xp: prof.xp, wins: prof.wins, losses: prof.losses };
+    expect(eco.reportMatch({ ...win(), mode: 'cpu' })).toMatchObject({ coins: 0, xp: 0, chest: null, levelsGained: 0 });
+    eco.reportMatch({ ...win(), mode: 'cpu', won: false, scores: [0, 5], matchId: 'p-loss' });
+    expect({ coins: prof.coins, xp: prof.xp, wins: prof.wins, losses: prof.losses }).toEqual(before);
+    expect(prof.eco.chests.filter(Boolean)).toHaveLength(0);
   });
 
   it('pays each match id once', () => {
@@ -161,6 +165,18 @@ describe('chests', () => {
 });
 
 describe('daily deals, challenges and achievements', () => {
+  it('a paid refresh always offers a different gem-deal archer (QA B14)', () => {
+    for (let day = 0; day < 200; day++) {
+      const { prof, eco, advance } = setup();
+      advance(day * DAY_MS);
+      eco.ensureDaily();
+      const before = prof.eco.deals.gemArcher;
+      prof.gems = 20;
+      expect(eco.refreshDeals().ok).toBe(true);
+      expect(prof.eco.deals.gemArcher).not.toBe(before);
+    }
+  });
+
   it('each deal can be bought once a day; a refresh costs 20 gems once', () => {
     const { prof, eco, advance } = setup();
     prof.coins = 5000;
@@ -179,7 +195,7 @@ describe('daily deals, challenges and achievements', () => {
     eco.ensureDaily();
     prof.eco.daily.challenges = [{ id: 'win2', progress: 0, claimed: false }, { id: 'hs5', progress: 0, claimed: false }, { id: 'play5', progress: 0, claimed: false }];
     eco.reportMatch(win({ headshots: 3 }));
-    eco.reportMatch({ ...win(), mode: 'cpu', headshots: 9 }); // practice: only "play" counts
+    eco.reportMatch({ ...win(), mode: 'cpu', headshots: 9 }); // practice counts for nothing
     expect(eco.claimChallenge('win2').ok).toBe(false);
     eco.reportMatch(win({ headshots: 2 }));
     const coins = prof.coins;
@@ -187,7 +203,7 @@ describe('daily deals, challenges and achievements', () => {
     expect(eco.claimChallenge('hs5')).toMatchObject({ ok: true, coins: 150 });
     expect(eco.claimChallenge('win2').ok).toBe(false);
     expect(prof.coins).toBe(coins + 250);
-    expect(prof.eco.daily.challenges[2].progress).toBe(3);
+    expect(prof.eco.daily.challenges[2].progress).toBe(2); // practice isn't a "play" either
   });
 
   it('one free swap a day', () => {
@@ -236,6 +252,43 @@ describe('friendly duels and friend goals', () => {
       eco.ensureDaily();
       expect(prof.eco.daily.challenges.some((c) => ['friend1', 'gift3'].includes(c.id))).toBe(false);
     }
+  });
+});
+
+describe('friend challenges need a friend (QA B5)', () => {
+  const FRIEND_GOALS = ['friend1', 'gift3'];
+  const socialSetup = () => {
+    let t = DAY_MS * 20_000 + 3_600_000;
+    const prof: EcoProfile = {
+      coins: 0, gems: 0, level: 1, xp: 0, totalXp: 0, wins: 0, losses: 0, character: 'adventurer',
+      rewardedMatchIds: [], activeMatchId: null, localUid: 'u1', eco: defaultEco(),
+      lastHourlyClaim: 0, last12hClaim: 0,
+    };
+    const eco = new Economy(() => prof, () => {}, () => t, makeRng(3), () => true);
+    return { prof, eco, nextDay: () => (t += DAY_MS) };
+  };
+  const rolledOver60Days = (friends: number) => {
+    const { prof, eco, nextDay } = socialSetup();
+    prof.eco.totals.friends = friends;
+    const seen = new Set<string>();
+    for (let d = 0; d < 60; d++) {
+      nextDay();
+      eco.ensureDaily();
+      prof.eco.daily.challenges.forEach((c) => seen.add(c.id));
+      eco.rerollChallenge(prof.eco.daily.challenges[0].id); // the free swap draws from the same pool
+      prof.eco.daily.challenges.forEach((c) => seen.add(c.id));
+    }
+    return seen;
+  };
+
+  it('signed in with no friends: never rolled, not even by the free swap', () => {
+    const seen = rolledOver60Days(0);
+    expect(FRIEND_GOALS.some((id) => seen.has(id))).toBe(false);
+  });
+
+  it('with a friend: they can be rolled', () => {
+    const seen = rolledOver60Days(1);
+    expect(FRIEND_GOALS.some((id) => seen.has(id))).toBe(true);
   });
 });
 

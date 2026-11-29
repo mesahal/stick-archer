@@ -2,7 +2,7 @@ import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy'
 import type { BotOpponent } from './bots';
 import type { ArcherId } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
-import { applySnapshot } from './snapshot';
+import { applySnapshot, snapshotOf } from './snapshot';
 
 export const OFFLINE = 'No connection';
 const TIMEOUT_MS = 8_000;
@@ -62,6 +62,13 @@ export class EconomyFacade {
   private kickedFns = new Set<() => void>();
   private replaced = false;
   private claiming = false;
+  /** Every server call gets a number; claimDoneSeq is the last number sent before our latest claim finished. */
+  private reqSeq = 0;
+  private claimDoneSeq = 0;
+  /** Device predictions waiting for the server, and the state to return to if they never get there (QA B15). */
+  private inFlight = 0;
+  private rollbackTo: ReturnType<typeof snapshotOf> | null = null;
+  private rolledBack = false;
 
   /** This install's id: the device the server lets play the account. */
   get deviceId() {
@@ -96,6 +103,8 @@ export class EconomyFacade {
     this.claiming = true;
     const r = await this.send({ action: 'claimDevice' }).finally(() => (this.claiming = false));
     if (!r) return false;
+    // Answers to calls sent before this point may still name the old device (QA B12).
+    this.claimDoneSeq = this.reqSeq;
     this.replaced = false;
     await this.flushQueue();
     return true;
@@ -250,13 +259,35 @@ export class EconomyFacade {
   private detRaw<T extends Result>(local: () => T, req: EcoRequest): T {
     if (!this.remote) return local();
     if (this.down) return this.offline<T>();
+    // The state before the oldest prediction still waiting for the server (several can be in
+    // flight: COLLECT NOW claims two rewards at once).
+    const before = this.inFlight === 0 ? snapshotOf(this.p(), this.version) : null;
     const predicted = local();
-    if (predicted.ok) {
-      void this.send(req).then((r) => {
+    if (!predicted.ok) return predicted;
+    if (before) this.rollbackTo = before;
+    this.inFlight++;
+    void this.send(req)
+      .then((r) => {
         const res = r as Result | null;
         if (res && !res.ok) this.notify(res.reason);
+        if (res === null && this.remote) {
+          // It never reached the server (the connection had just dropped): undo every prediction
+          // still waiting and say so once, instead of showing them done until a reconnect quietly
+          // reverts them (QA B15). A newer server answer since then already holds the truth.
+          const to = this.rollbackTo;
+          if (to && this.version === to.version) {
+            applySnapshot(this.p(), to);
+            this.commit();
+          }
+          if (!this.rolledBack) this.notify(OFFLINE);
+          this.rolledBack = true;
+        }
+      })
+      .finally(() => {
+        if (--this.inFlight > 0) return;
+        this.rollbackTo = null;
+        this.rolledBack = false;
       });
-    }
     return predicted;
   }
 
@@ -295,6 +326,7 @@ export class EconomyFacade {
   private async send(req: EcoRequest): Promise<unknown | null> {
     const t = this.remote;
     if (!t) return null;
+    const seq = ++this.reqSeq;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const res = await Promise.race([
@@ -306,8 +338,11 @@ export class EconomyFacade {
       // send the matches queued meanwhile.
       if (this.down && req.action !== 'reportMatches') queueMicrotask(() => void this.flushQueue());
       this.down = false;
-      // Another device took the account over (newest wins): this one stops playing.
-      if (res.state?.device && res.state.device !== this.deviceId && req.action !== 'claimDevice') this.markReplaced();
+      // Another device took the account over (newest wins): this one stops playing. Only an answer
+      // to a call sent after our latest claim finished counts — at launch, calls race the claim and
+      // can come back with the old device, which used to show "Playing on another device" (QA B12).
+      const stale = this.claiming || seq <= this.claimDoneSeq;
+      if (res.state?.device && res.state.device !== this.deviceId && req.action !== 'claimDevice' && !stale) this.markReplaced();
       if (res.state.version >= this.version) {
         this.version = res.state.version;
         applySnapshot(this.p(), res.state);

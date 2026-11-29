@@ -48,6 +48,15 @@ describe('online reports', () => {
     expect(judgeOnline(b.doc, 'A', rep(true, [5, 1]), now).verdict).toBe('payWin'); // the resend
   });
 
+  it('a leaver conceding in the first 20 s is recorded (not paid), so the winner settles at once (QA B9)', () => {
+    const early = judgeOnline(both(), 'B', { ...rep(false, [0, 1], T + 5_000), conceded: true }, T + 5_000);
+    expect(early.verdict).toBe('stats'); // the leaver gets nothing
+    expect(early.doc?.reports.B?.conceded).toBe(true);
+    expect(judgeOnline(early.doc, 'A', rep(true, [1, 0]), T + MIN_MATCH_MS).verdict).toBe('payWin');
+    // an early plain report is still not stored
+    expect(judgeOnline(both(), 'B', rep(false, [0, 1], T + 5_000), T + 5_000).doc?.reports.B).toBeUndefined();
+  });
+
   it('two winners: neither win pays', () => {
     const now = T + MIN_MATCH_MS;
     const a = judgeOnline(both(), 'A', rep(true, [5, 1]), now);

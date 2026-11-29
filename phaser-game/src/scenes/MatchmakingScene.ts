@@ -21,6 +21,8 @@ import type { GameSceneData, OpponentInfo } from './GameScene';
 
 /** How long a friendly duel waits for the friend to enter the private room. */
 const PRIVATE_WAIT_MS = 30_000;
+/** The device says it has no network (browsers and WebViews flip this at once; sockets lag). */
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 const CONNECT_TIMEOUT_MS = 6_000;
 /** Ratchet clicks per archer face that rolls past the matchmaking reel. */
@@ -262,6 +264,9 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   /** M1/M2: close the room first; if a human slipped in meanwhile, play them instead. */
   private async fallbackToBot() {
     if (this.state !== 'searching') return;
+    // Offline now (the match socket can take seconds to notice): a bot match would open on
+    // "reconnecting" and end as a loss by leaving without a shot fired (QA B6).
+    if (isOffline()) return this.showOffline();
     if (!this.net) return void this.startBot(); // never connected (Photon busy): nothing to close
     this.state = 'leaving';
     this.net.closeRoom();
@@ -318,6 +323,10 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.state = 'pickingBot';
     const server = await economy.startBotMatch();
     if (this.state !== 'pickingBot' || !this.scene.isActive()) return; // backed out meanwhile
+    if (isOffline()) {
+      this.state = 'searching'; // showOffline ignores a search that already found someone
+      return this.showOffline();
+    }
     let opponent: OpponentInfo;
     if (server?.bot) {
       const b = server.bot;

@@ -191,6 +191,22 @@ describe('online match: connection problems', () => {
     expect(env.vb.result).toEqual(expect.objectContaining({ winner: 0, reason: 'abandon' }));
   });
 
+  it('a deliberate LEAVE says bye: the one who stayed wins at once, no 15 s countdown (QA B1)', async () => {
+    const env = await setup();
+    env.guest.sayBye();
+    env.b.leave();
+    await env.step(1_000);
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 0, reason: 'forfeit' }));
+    expect(env.va.opp).not.toContain('reconnecting');
+  });
+
+  it('the host leaving on purpose: the guest wins at once too (QA B1)', async () => {
+    const env = await setup();
+    env.host.sayBye();
+    await env.step(1_000);
+    expect(env.vb.result).toEqual(expect.objectContaining({ winner: 1, reason: 'forfeit' }));
+  });
+
   it('the host leaving for good: the guest becomes host and wins by forfeit (C7)', async () => {
     const env = await setup();
     env.a.conditions.blackout = true;

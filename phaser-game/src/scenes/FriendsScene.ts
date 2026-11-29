@@ -13,6 +13,7 @@ import { buildShell } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
 import { bodyText, COLORS, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
 import { addPanel } from '../ui/paint';
+import { askText } from '../ui/askText';
 import { archerAvatar, hasOpenModal, makeButton, makeIconButton, tabStrip, toast } from '../ui/widgets';
 
 const ROWS = 5;
@@ -21,6 +22,15 @@ const MAX_ROW_Y = 860;
 const ROW_H = 112;
 const LEFT = GAME_W / 2 - 700;
 const W = 1400;
+/** A redraw within this long of a message shows it again. */
+const SAY_SURVIVES_MS = 1_500;
+
+/**
+ * The last message shown here. Every friends action answers with the updated friends data, which
+ * redraws this screen ~300 ms later and used to wipe the message with it — "Request sent", "No
+ * player with that code", "+20 coins" were all gone before they could be read (QA B18).
+ */
+let lastSay: { text: string; color: string; at: number } | null = null;
 
 /** FRIENDS: friends list, requests + your code, gift inbox (ECONOMY.md §10). */
 export class FriendsScene extends Phaser.Scene {
@@ -31,8 +41,14 @@ export class FriendsScene extends Phaser.Scene {
     super('Friends');
   }
 
+  private say(text: string, color: string = CSS.white) {
+    lastSay = { text, color, at: Date.now() };
+    toast(this, text, color);
+  }
+
   create(data?: { tab?: number; page?: number; noRefresh?: boolean }) {
     buildShell(this, 'Friends');
+    if (lastSay && Date.now() - lastSay.at < SAY_SURVIVES_MS) toast(this, lastSay.text, lastSay.color);
     this.tab = data?.tab ?? 0;
     this.page = data?.page ?? 0;
     // Header-row title: moves up with the header on screens narrower than 16:9.
@@ -107,8 +123,8 @@ export class FriendsScene extends Phaser.Scene {
 
       const canChallenge = online && !inMatch && crossDeviceOnline();
       const ch = makeButton(this, LEFT + W - 520, y, 240, 76, 'CHALLENGE', () => {
-        if (!crossDeviceOnline()) return toast(this, 'Friendly duels need internet play (coming soon)', CSS.danger);
-        if (!canChallenge) return toast(this, `${this.nameOf(uid)} isn't available`, CSS.danger);
+        if (!crossDeviceOnline()) return this.say('Friendly duels need internet play (coming soon)', CSS.danger);
+        if (!canChallenge) return this.say(`${this.nameOf(uid)} isn't available`, CSS.danger);
         Sfx.click();
         challengeFriend(this, uid, this.nameOf(uid));
       }, { skin: 'lime', size: 26 });
@@ -116,12 +132,12 @@ export class FriendsScene extends Phaser.Scene {
       const gifted = sent.includes(uid);
       const g = makeButton(this, LEFT + W - 260, y, 220, 76, gifted ? 'SENT' : 'GIFT', () => {
         if (gifted) return;
-        void social.gift(uid).then((r) => (r.ok ? toast(this, `Gift sent to ${this.nameOf(uid)}`, CSS.gold) : toast(this, r.reason, CSS.danger)));
+        void social.gift(uid).then((r) => (r.ok ? this.say(`Gift sent to ${this.nameOf(uid)}`, CSS.gold) : this.say(r.reason, CSS.danger)));
       }, { skin: 'gold', size: 26, icon: gifted ? undefined : 'coin' });
       if (gifted) g.setAlpha(0.45);
       makeIconButton(this, LEFT + W - 70, y, 'close', 56, () =>
         confirm(this, 'REMOVE FRIEND', `Remove ${this.nameOf(uid)} from your friends?`, 'REMOVE', () => {
-          void social.remove(uid).then((r) => !r.ok && toast(this, r.reason, CSS.danger));
+          void social.remove(uid).then((r) => !r.ok && this.say(r.reason, CSS.danger));
         }),
       );
     });
@@ -134,14 +150,15 @@ export class FriendsScene extends Phaser.Scene {
     this.add.text(LEFT + 40, 300, 'YOUR CODE', bodyText(24, CSS.secondary, 800)).setOrigin(0, 0.5);
     this.add.text(LEFT + 220, 300, v.code ? formatCode(v.code) : '…', gameLabel(46, CSS.gold)).setOrigin(0, 0.5);
     makeButton(this, LEFT + W - 520, 300, 220, 76, 'COPY', () => {
-      void navigator.clipboard?.writeText(formatCode(v.code)).then(() => toast(this, 'Code copied'), () => toast(this, formatCode(v.code)));
+      void navigator.clipboard?.writeText(formatCode(v.code)).then(() => this.say('Code copied'), () => this.say(formatCode(v.code)));
     }, { skin: 'primary', size: 26 });
     makeButton(this, LEFT + W - 230, 300, 320, 76, 'ADD BY CODE', () => {
-      const raw = window.prompt('Friend code (XXXX-XXXX)') ?? '';
-      if (!raw.trim()) return;
-      const code = normalizeCode(raw);
-      if (!code) return toast(this, "That isn't a friend code", CSS.danger);
-      void social.request({ code }).then((r) => toast(this, r.ok ? (r.friends ? "You're now friends!" : 'Request sent') : r.reason, r.ok ? CSS.gold : CSS.danger));
+      void askText(this, { title: 'ADD BY CODE', hint: "Enter your friend's code", placeholder: 'XXXX-XXXX', maxLength: 12, ok: 'SEND' }).then((raw) => {
+        if (!raw || !this.sys.isActive()) return;
+        const code = normalizeCode(raw);
+        if (!code) return this.say("That isn't a friend code", CSS.danger);
+        void social.request({ code }).then((r) => this.say(r.ok ? (r.friends ? "You're now friends!" : 'Request sent') : r.reason, r.ok ? CSS.gold : CSS.danger));
+      });
     }, { skin: 'lime', size: 26 });
 
     let y = 420;
@@ -153,7 +170,7 @@ export class FriendsScene extends Phaser.Scene {
       const p = social.presence[uid];
       archerAvatar(this, LEFT + 70, y, (p?.archer ?? 'adventurer') as ArcherId, 80);
       this.add.text(LEFT + 140, y, `${this.nameOf(uid)}${p?.level ? `  ·  LV ${p.level}` : ''}`, gameLabel(30)).setOrigin(0, 0.5);
-      makeButton(this, LEFT + W - 430, y, 220, 76, 'ACCEPT', () => void social.respond(uid, true).then((r) => toast(this, r.ok ? "You're now friends!" : r.reason, r.ok ? CSS.gold : CSS.danger)), { skin: 'lime', size: 26 });
+      makeButton(this, LEFT + W - 430, y, 220, 76, 'ACCEPT', () => void social.respond(uid, true).then((r) => this.say(r.ok ? "You're now friends!" : r.reason, r.ok ? CSS.gold : CSS.danger)), { skin: 'lime', size: 26 });
       makeButton(this, LEFT + W - 180, y, 220, 76, 'DECLINE', () => void social.respond(uid, false), { skin: 'primary', size: 26 });
       y += ROW_H;
     });
@@ -168,7 +185,7 @@ export class FriendsScene extends Phaser.Scene {
     recent.forEach((o) => {
       this.row(y, true);
       this.add.text(LEFT + 40, y, o.name || 'Archer', plainLabel(30)).setOrigin(0, 0.5);
-      makeButton(this, LEFT + W - 180, y, 220, 76, 'ADD', () => void social.request({ uid: o.uid }).then((r) => toast(this, r.ok ? 'Request sent' : r.reason, r.ok ? CSS.gold : CSS.danger)), { skin: 'lime', size: 26 });
+      makeButton(this, LEFT + W - 180, y, 220, 76, 'ADD', () => void social.request({ uid: o.uid }).then((r) => this.say(r.ok ? 'Request sent' : r.reason, r.ok ? CSS.gold : CSS.danger)), { skin: 'lime', size: 26 });
       y += ROW_H;
     });
   }
@@ -181,11 +198,11 @@ export class FriendsScene extends Phaser.Scene {
     const done = v.claimDay === Math.floor(now / DAY_MS) ? v.claimedToday : 0;
     this.add.text(LEFT, 300, `${done} / ${SOCIAL.claimsPerDay} collected today`, bodyText(26, CSS.secondary, 800)).setOrigin(0, 0.5);
     const btn = makeButton(this, LEFT + W - 210, 300, 380, 86, n ? `COLLECT ALL (${n})` : 'COLLECT ALL', () => {
-      if (!n) return toast(this, gifts.length ? 'Come back tomorrow for more' : 'No gifts yet');
+      if (!n) return this.say(gifts.length ? 'Come back tomorrow for more' : 'No gifts yet');
       void social.claim().then((r) => {
-        if (!r.ok) return toast(this, r.reason, CSS.danger);
+        if (!r.ok) return this.say(r.reason, CSS.danger);
         Sfx.coins();
-        toast(this, `+${r.coins} coins`, CSS.gold);
+        this.say(`+${r.coins} coins`, CSS.gold);
       });
     }, { skin: 'gold', size: 28, icon: 'coin' });
     if (!n) btn.setAlpha(0.5);

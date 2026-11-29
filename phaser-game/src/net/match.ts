@@ -244,6 +244,11 @@ export class OnlineMatch {
     this.net.send({ t: 'rematch', seat: this.mySeat, action: 'decline' });
   }
 
+  /** Leaving on purpose: tell the opponent, so they win at once rather than after the 15 s rejoin window (QA B1). */
+  sayBye() {
+    this.net.send({ t: 'bye', seat: this.mySeat });
+  }
+
   // ── frame tick ────────────────────────────────────────────────────────────
   /** Runs on every network tick (subscribed in the constructor); safe to call extra times. */
   update(_dtMs = 0) {
@@ -390,6 +395,11 @@ export class OnlineMatch {
         this.rematchDeadline = this.net.serverTime() + REMATCH_TIMEOUT_MS;
         this.view.rematch(this.rematchVotes[this.mySeat] ? 'starting' : 'requestedByThem');
         this.maybeStartRematch();
+        return;
+      case 'bye':
+        // Only the opponent can concede for themselves; it ends the match like a drop past the window.
+        if (msg.seat === this.mySeat) return;
+        this.onOpponentLeft(false);
         return;
       case 'hello':
         return;

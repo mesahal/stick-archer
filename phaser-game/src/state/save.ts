@@ -3,6 +3,8 @@ import { NAME_ADJ, NAME_NOUN } from './names';
 import { defaultEco, EcoState, MatchEvent, migrateEco } from '../economy/economy';
 import { guessCountry } from './country';
 import { STARTING } from '../economy/snapshot';
+import { ARCHERS } from '../economy/data';
+import { conform } from './conform';
 
 /**
  * Local profile + settings, persisted to localStorage. Every access is wrapped: storage can be
@@ -89,10 +91,11 @@ const DEFAULT_SETTINGS: Settings = { sfx: 1, vibration: true, muted: false, aimA
 function load<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return { ...fallback };
-    return { ...fallback, ...JSON.parse(raw) };
+    if (!raw) return conform(undefined, fallback);
+    // Valid JSON can still hold the wrong types (QA B4): fit it to the defaults' shape.
+    return conform(JSON.parse(raw), fallback);
   } catch {
-    return { ...fallback };
+    return conform(undefined, fallback);
   }
 }
 
@@ -108,6 +111,7 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 
 export const profile: Profile = load(PROFILE_KEY, DEFAULT_PROFILE);
+if (!(profile.character in ARCHERS)) profile.character = 'adventurer';
 // Saves from before the roster: owning whichever character was selected, plus the new fields.
 profile.eco = migrateEco(profile.eco, profile.character === 'soldier');
 // Saves from before totalXp existed: rebuild it from level + xp.
@@ -212,6 +216,17 @@ export function rememberOpponent(uid: string, name: string) {
 /** Mark an online match as running (cleared when its result is recorded). */
 export function markActiveMatch(matchId: string) {
   profile.activeMatchId = matchId;
+  commitProfile();
+}
+
+/**
+ * The match's result has been handed over (sent to the server, or queued for it). Signed in, the
+ * local engine never sees the report, so this is what clears the marker — without it a win the
+ * server was still holding turned into an abandoned loss on the next launch (QA B8).
+ */
+export function clearActiveMatch(matchId: string | undefined) {
+  if (!matchId || profile.activeMatchId !== matchId) return;
+  profile.activeMatchId = null;
   commitProfile();
 }
 

@@ -72,7 +72,14 @@ export function judgeOnline(doc: MatchDoc | null, me: string, report: MatchRepor
   const opp = other(doc, me);
   const a = doc.joined[me];
   const b = doc.joined[opp];
-  if (a === undefined || b === undefined || now - Math.max(a, b) < MIN_MATCH_MS) return { doc, verdict: 'stats' };
+  if (a === undefined || b === undefined || now - Math.max(a, b) < MIN_MATCH_MS) {
+    // Too short to pay — but a leaver's concession is still recorded, so the opponent's win can
+    // settle as soon as they report instead of waiting out the pending timeout (QA B9).
+    if (report.conceded && b !== undefined && a !== undefined && !doc.reports[me]) {
+      return { doc: { ...doc, reports: { ...doc.reports, [me]: report } }, verdict: 'stats' };
+    }
+    return { doc, verdict: 'stats' };
+  }
   const next: MatchDoc = doc.reports[me] ? doc : { ...doc, reports: { ...doc.reports, [me]: report } };
   const mine = next.reports[me]!;
   if (!mine.won) return { doc: next, verdict: 'payLoss' };

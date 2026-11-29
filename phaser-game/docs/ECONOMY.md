@@ -70,7 +70,7 @@ balance can go negative; every gem sink has a free route.
 |---|---|---|---|
 | Match played (online, bot) | 10 × tour | rewarded-match cap §7 | `coins_per_match` |
 | Match won (online, bot) | +25 × tour | same | `coins_per_win` |
-| Practice vs computer | 50% of the above | 10 rewarded practice matches/day | `practice_reward_mult` |
+| Practice vs computer | **0** — training only (owner decision 2026-11-29) | — | — |
 | Chests | 150 / 350 / 700 / 1,200 × tour | slots + timers §8 | `chest_coins_<tier>` |
 | Hourly chest | 100 | 60 min cooldown, server time | `coins_hourly` |
 | 12-hour chest | 600 | 12 h cooldown | `coins_12h` |
@@ -257,13 +257,14 @@ level** like cards do — the earlier linear table was paid off within days at t
 |---|---|---|---|---|
 | Online duel | 10 + 25 win, × tour | 25 + 75 win | ✅ | ✅ |
 | Disguised bot | same as online | same | ✅ | ✅ |
-| Practice vs computer | 50% | 50% | ❌ | only "practice" ones |
+| Practice vs computer | 0 | 0 | ❌ | ❌ — training only; not in the win/loss record either (2026-11-29) |
 | Friendly (private) duel | 0 | 25 + 75 win | ❌ | only "play a friend" |
 | Left / lost connection | 0 | 0 | ❌ | ❌ — and counts as a loss |
 
 **Rewarded-match cap:** 40 online/bot matches per day pay full rewards; after that, XP only.
-Practice: 10 rewarded per day. These stop scripted farming without touching a normal player
-(an engaged player plays ~20).
+This stops scripted farming without touching a normal player (an engaged player plays ~20).
+Practice pays nothing at all since 2026-11-29 (it used to pay 50%, capped at 10 a day), so it
+needs no cap.
 
 **Anti-cheat (built 2026-11-28, signed in only):** bot and practice matches run on the phone, so
 the server can't know who won — the goal is that a modified client earns no more than a dedicated
@@ -339,7 +340,9 @@ Three slots, new every day at 00:00 UTC, chosen by the server:
 | 2 | **Cards for an archer you choose** — Common 20 · Rare 6 · Epic 3 · Legendary 1 card | 400 · 1,000 · 1,500 · 3,000 coins |
 | 3 | Gem card bundle for a rolled archer — 10 / 10 / 5 / 2 cards | 2 / 6 / 15 / 40 gems per card |
 
-One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all three once a day.
+One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all three once a day:
+the sold marks clear and slot 3 always moves to a **different** archer (before 2026-11-29 it could
+re-roll the same one, ~1 in 6 — QA B14).
 **Slot 2 is the important one:** chests scatter cards across the roster; slot 2 is where coins
 become progress on the archer you actually want.
 
@@ -369,7 +372,7 @@ the GOALS tab holds the leaderboard and achievements. 3 daily (new at 00:00 UTC)
 | Land 30 headshots | 10 gems |
 | Open 10 chests | 10 gems + 20 cards |
 
-Rules: online and bot duels count; practice counts only for "play" challenges; friendly duels
+Rules: online and bot duels count; practice counts for nothing; friendly duels
 count only for "play a friend". One free re-roll per day.
 
 ### 9.4 Achievements
@@ -423,7 +426,8 @@ friend code is shown there rather than on the Account screen. Challenges pop up 
 for 60 s and are declined automatically during a match. A friendly duel runs in a private room
 keyed by the invite (no bot fallback; 30 s to join), goes through the same anti-cheat as online
 duels and counts toward the 40/day cap — past the cap it pays **no XP** either. Friend
-challenges ("Play a friend", "Send 3 gifts") are only rolled for players with accounts; the
+challenges ("Play a friend", "Send 3 gifts") are only rolled for players with accounts **and at
+least one friend** — also by the free swap (QA B5, 2026-11-29); the
 achievements "Add 5 friends" and "Win 10 friendly duels" are added. Presence is a Firestore
 heartbeat (every 60 s; offline after 150 s), not the Realtime Database.
 
@@ -632,7 +636,9 @@ a loss pays at once, a win waits for the opponent's report and pays when they ag
 mirrored scores) or after 5 min of silence; two claimed wins pay
 both as a loss. A player who left or dropped sends an **abandon** report (`abandon: true`, never
 with `won`): a loss on the record with no coins or XP, stored as a *conceding* report, so the
-opponent's win agrees whatever scores the leaver last saw and pays at once. Leaving a bot match
+opponent's win agrees whatever scores the leaver last saw and pays at once. A concession in the
+first 20 s is still stored on the match (it pays the leaver nothing either way), so it concedes too
+(QA B9, 2026-11-29). Leaving a bot match
 uses up its ticket without paying. A match the app was closed in is queued at the next launch
 and sent once signed in. Held wins live in `economy/{uid}.pendingWins` and settle on the player's next call. The action list and argument checks are in
 `src/economy/protocol.ts` (pure, unit-tested; the function wraps it in a Firestore transaction).
@@ -643,9 +649,9 @@ purchases are not built. Verified on the Firebase emulator (14 tests) and deploy
 
 ### 13.3 Offline play and refunds
 
-- Matches played offline (practice only — matchmaking needs a connection) count only in the
-  win/loss record when they reach the server: no coins, XP, chest or goal progress (owner decision
-  2026-11-28).
+- Matches played offline count only in the win/loss record when they reach the server: no coins,
+  XP, chest or goal progress (owner decision 2026-11-28). Offline practice counts for nothing,
+  like any practice (2026-11-29).
 - **Refunds / chargebacks:** a daily job reads Google Play's voided purchases and removes those
   gems; if they're already spent, the balance goes to 0 and the account is flagged — repeat
   cases lose purchasing.
@@ -694,7 +700,7 @@ call per player per day:
 ### 14.2 Remote Config keys (defaults are the numbers in this document)
 
 - **Match:** `coins_per_match` 10 · `coins_per_win` 25 · `xp_per_match` 25 · `xp_per_win` 75 ·
-  `practice_reward_mult` 0.5 · `daily_rewarded_matches` 40 · `daily_rewarded_practice` 10 ·
+  `daily_rewarded_matches` 40 ·
   `score_to_win` 5.
 - **Level:** `max_account_level` 50 · `coins_per_level_up` 50 · `gems_per_milestone_level` 10 ·
   `milestone_level_interval` 5 · `overflow_xp_to_coins` 1.

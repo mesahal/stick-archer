@@ -22,6 +22,7 @@ Before reporting any change as complete:
 - [ ] `npm run typecheck` and `npm test` pass in `phaser-game/`.
 - [ ] Gameplay rules that apply in both local and online play were changed in both places: the local referee in `src/scenes/GameScene.ts` and the online referee in `src/net/match.ts`.
 - [ ] Behavior checked in the browser (`npm run dev`; `?profile=<name>` gives a throwaway save slot) — describe what you observed, or say plainly that you couldn't verify and why.
+- [ ] The **Smoke** set and the touched area's P0/P1 cases in [`Documentation/QA_TEST_PLAN.md`](Documentation/QA_TEST_PLAN.md) pass; log the run there (§18) and any bug found (§17).
 - [ ] Relevant docs updated in the *same* change — see the contract below.
 - [ ] Status reporting is honest: use 🟡 partial when only part of a feature works. Don't round a partial result up to ✅.
 
@@ -33,6 +34,7 @@ Gameplay rules/formulas (damage, charge, wind, scoring) | `Documentation/PROJECT
 Economy numbers or rules | `phaser-game/docs/ECONOMY.md`
 Online protocol, match referee, accounts or cloud save | `phaser-game/docs/ONLINE_AND_ACCOUNTS.md`
 Code layout, commands or setup | `phaser-game/README.md`
+A feature's expected behaviour, or a new feature | Its cases in `Documentation/QA_TEST_PLAN.md`
 Feature completion status | `Documentation/PROJECT_DOCUMENTATION.md` §3 only — other docs link to it, not restate it
 A deliberate reversal of a prior approach, or an on/off default that isn't self-explanatory from the code | `Documentation/DECISIONS.md`
 

@@ -1,0 +1,384 @@
+# Stick Archer — QA Test Plan
+
+> The manual + automated test cases for every feature, and the log of each run. Expected
+> behaviour comes from [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md) §4–5,
+> [ECONOMY.md](../phaser-game/docs/ECONOMY.md) and
+> [ONLINE_AND_ACCOUNTS.md](../phaser-game/docs/ONLINE_AND_ACCOUNTS.md); if a case and those docs
+> disagree, the docs win and this file is fixed. Feature status lives only in
+> PROJECT_DOCUMENTATION.md §3 — this file records **test results**, not status.
+
+**Created:** 2026-11-29
+
+## 1. How to use this plan
+
+**What "passing QA" means here.** No test plan proves a game has no bugs. A release passes QA
+when every **P0** and **P1** case below has passed on the build being released, on the devices
+in §2, and every open bug is either fixed or written down in §17 as accepted.
+
+**Priorities**
+- **P0** — blocks release: crash, stuck screen, lost or duplicated currency, wrong match winner,
+  data loss, a cheat that pays.
+- **P1** — must pass before release: a main flow works but something visible is wrong.
+- **P2** — polish: layout, wording, sound, animation.
+
+**Where a case runs** (`Run` column)
+- **B** — browser (`npm run dev`, a fresh `?profile=<name>` slot per run). An agent can run these.
+- **E** — browser against the Firebase emulator (`npm run dev:emulator`, see README), needed for
+  anything server-authoritative: signed-in economy, anti-cheat, friends, leaderboard.
+- **P** — a real phone, by hand. Touch, feel, sound, vibration, rotation, mobile data.
+- **2** — needs two players (two tabs with different `?profile=`, or two devices).
+- **U** — already covered by an automated test (`npm test` / `test:emulator`); rerun by hand only
+  if that test changed or the area was touched.
+
+**Each run:** note the build (git commit), device, and pass / fail per case ID in §18. A failure
+gets a bug entry in §17 with steps to reproduce; once fixed, add a unit test that would have
+caught it where possible, and re-run the case.
+
+**When to run what**
+| When | Run |
+|---|---|
+| Every change | `npm run typecheck`, `npm test`, plus the **Smoke** set (§3) in the browser |
+| Change touching an area | All P0/P1 cases of that area |
+| Before a closed-test or store release | Every case, on every device in §2 |
+| Change to `functions/` or `firestore.rules` | `npm --prefix functions run test:emulator` + all **E** cases of the area |
+
+## 2. Device matrix
+
+| Device | Shape | Why | Mode |
+|---|---|---|---|
+| Desktop Chrome | 16:9, 4:3 resized | dev, quick runs | WebGL and `?canvas` |
+| Chrome device mode | 20:9, 21.6:9, 4:3 tablet, upright | screen shapes | WebGL |
+| Pixel emulator (Android Studio) | 20:9 | Android back button, native Google sign-in | debug APK |
+| Xiaomi 24129RT7CC (owner) | 2712×1220 | real touch, Wi-Fi + mobile data | debug APK |
+| A low-end Android (2–3 GB RAM) | any | frame rate, load time, memory | debug / release APK |
+| A tablet (if available) | 4:3 / 16:10 | big-screen layout | APK |
+
+## 3. Smoke set (every change, ~10 min)
+
+S1 Launch → HOME draws with no console errors · S2 Practice → Normal → play one match to the
+result → Continue back to HOME · S3 PLAY → Forest → matchmaking → bot match starts · S4 Open each
+bottom tab (HOME, ARCHERS, SHOP, GOALS, FRIENDS) and come back · S5 Settings opens and closes ·
+S6 Pause in a match → Resume → Quit · S7 Reload the page → coins, gems, XP and chests unchanged.
+
+---
+
+## 4. Launch, boot and save
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| L1 | P0 | B P | Fresh install / new `?profile=` | Boots to HOME, no login wall, no errors in console / logcat |
+| L2 | P0 | B | Play a match, reload | Coins, gems, XP, level, archers, chests unchanged |
+| L3 | P0 | E | Signed in: edit localStorage economy (more coins), reload | Server state restored; tampered coins gone |
+| L4 | P1 | B | Corrupt the local save JSON, reload | Game still boots (fresh or recovered), no blank screen |
+| L5 | P1 | P | Kill the app from recents mid-HOME, reopen | Opens to HOME with the same progress |
+| L6 | P1 | P | Cold start on the low-end phone | HOME within ~5 s; note the time |
+| L7 | P2 | P | Splash and launcher icon | Icon round and square shapes correct; splash shows |
+| L8 | P1 | B | `?canvas` | Every screen draws in Canvas mode with no errors |
+
+## 5. Core duel (local referee — `GameScene.ts`)
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| D1 | P0 | B P | Hold below the top bar, release | Bow draws while held; arrow fires at the current sway angle on release |
+| D2 | P0 | B P | Hold the FIRE button / Space | Same as D1 |
+| D3 | P1 | B | Tap very briefly | Weak arrow, no crash; power never above 1 or below 0 |
+| D4 | P1 | B | Hold for 5 s | Power caps at full; release still fires |
+| D5 | P0 | B | Hit the opponent's head | Instant kill whatever their health; "HEADSHOT!"; point to shooter |
+| D6 | P0 | B | Hit body / legs | 30 / 15 × damage stat off; health bar drops by that much |
+| D7 | P0 | B | Get a kill | Point scored; both respawn after ~2 s; new wind and gravity |
+| D8 | P0 | B | Reach 5 kills | Match ends at exactly 5, Result screen shows the right winner and score |
+| D9 | P1 | B | Arrows from both sides kill both archers at once | Draw round: no point, round replays (G1) |
+| D10 | P1 | B | Arrow still flying when a round ends | Ignored in the next round (G2) |
+| D11 | P1 | B | Shoot straight up / at your own feet | Spawn grace 0.15 s; after that, can you hit yourself? Record the actual behaviour |
+| D12 | P1 | B | Arrow leaves the screen / hits terrain | Removed; no stuck arrow, no endless round |
+| D13 | P2 | B | Hit a bird | Bird reacts; counts for "Hit a bird" challenge in a counted mode |
+| D14 | P1 | B | Aim Assist on / off in Settings | Dotted arc only while drawing when on; never when off |
+| D15 | P1 | B | Practice Easy / Normal / Hard, 2 matches each | Difficulty clearly differs (Hard rarely misses) |
+| D16 | P0 | B | Pause → Resume | Game freezes and resumes exactly; no input leaks while paused |
+| D17 | P0 | B | Pause → Quit in practice | Back to HOME; nothing paid |
+| D18 | P1 | B | Pause after the winning point | Can't pause / no double result |
+| D19 | P1 | B | Resize the window mid-match (20:9 ↔ 4:3) | HUD and arena refit, match continues |
+| D20 | P1 | P | Switch app / lock phone mid-practice, come back | Paused, resumes cleanly |
+| D21 | P2 | P | Vibration: shot, hit, headshot | Short / medium / long buzz; none when Vibration off or Mute all |
+| D22 | P2 | P | Sounds: draw creak, release "twoing", hits | Audible, not clipped, follow the Sound effects setting |
+
+## 6. Matchmaking and bot fallback
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| M-1 | P0 | B | PLAY → Forest, nobody else online | After a random 10–15 s a "player" (bot) is found; match starts (M1) |
+| M-2 | P0 | B | Cancel while searching | Back to menu; no penalty, nothing recorded (M3) |
+| M-3 | P0 | B | Back right after "Opponent found" | Back to menu; the match does **not** start on top of it (M8) |
+| M-4 | P1 | B | Offline (DevTools offline) → PLAY; also go offline during the search | "You're offline" + Play vs Computer (M6); never a bot match that starts on "reconnecting" |
+| M-5 | P0 | B | Bot match: pause | "LEAVE MATCH?"; bot keeps playing; leaving = loss, no rewards, FIND MATCH not REMATCH (M9) |
+| M-6 | P1 | E | Signed in, bot fallback | A server bot account (name + level near your Power) with a ticket |
+| M-7 | P1 | E | Bot match: drop network 5 s / 20 s | Reconnect banner, resumes / lost by leaving (M10) |
+| M-8 | P1 | E | Rematch a server bot | Same bot again (deployed live 2026-11-29; checked on the emulator, not yet on the live server) |
+| M-9 | P2 | B | Reel tick sound while searching | ~5 ticks/s, stops on found / cancel |
+
+## 7. Online duel (online referee — `src/net/match.ts`)
+
+Run on the local hub (`?net=local`) for speed, then over Photon before release.
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| O1 | P0 | B2 | Two tabs, same tour, PLAY | Paired; same arena seed on both; both see the same score throughout |
+| O2 | P0 | B2 | Play to 5 | Same winner on both; each paid once (E: server balances) |
+| O3 | P0 | B2 | Compare rules with D5–D10 | Damage, headshot, respawn, draw round identical to local play |
+| O4 | P0 | B2 | Guest drops 5 s | Host shows "Opponent reconnecting… 15"; guest rejoins; score kept (C1, C3) |
+| O5 | P0 | B2 | Host drops 5 s | Other side becomes host and continues (C7) |
+| O6 | P0 | B2 | One side gone 20 s | Remaining player wins by forfeit, full rewards; leaver gets a loss (C2, C4) |
+| O7 | P0 | E2 | Close the tab mid-match, reopen later | Leaver's loss reaches the server; opponent paid at once (C6) |
+| O8 | P1 | B2 | Both drop at once | Each side gets a loss (C8) |
+| O9 | P1 | B2 | Deliberate Leave from pause | Leaver: loss. Opponent: forfeit win within ~1 s, no "reconnecting" countdown |
+| O10 | P1 | B2 | 400 ms lag (DevTools throttling) | Play continues; host's hits win (G4); "⚠ Weak connection" shows under FIRST TO 5 and hides when the lag goes (C9) |
+| O11 | P0 | B2 | Rematch, both accept | New match, same opponent |
+| O12 | P1 | B2 | Rematch, one leaves | "Opponent left" within 15 s (P3) |
+| O13 | P0 | B2 | Charging when opponent drops | Charge cancelled; resumes after rejoin (G6) |
+| O14 | P0 | E2 | Signed in, levels | Archer levels come from signed loadouts; a forged one plays at level 1 |
+| O15 | P0 | P2 | Two real phones over mobile data (Photon) | Pair, play to 5, both paid. **Never run yet** |
+| O16 | P0 | P2 | Phone: Wi-Fi + data off 5 s mid-duel | "Connection lost — reconnecting…", rejoins, match finishes |
+| O17 | P1 | P2 | Phone: incoming call / app switch 10 s | Treated as a drop: back within 15 s continues (C5) |
+| O18 | P0 | E2 | Win by forfeit (opponent leaves early or closes the app), then reload / restart within 5 min | The win stays a win and pays once; no "left unfinished" loss on launch |
+
+## 8. Result screen and match rewards
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| R1 | P0 | B | Win a bot match (tour 1) | +35 coins, +100 XP, chest if a slot is free; WINNER over the right player |
+| R2 | P0 | B | Lose a bot match | +10 coins, +25 XP, no chest |
+| R3 | P0 | B | Win in Canyon / Fortress / Duel Grounds | Coins × 1.20 / 1.45 / 1.75 |
+| R4 | P0 | B | Practice win | 0 coins, 0 XP, no chest, not in the win/loss record |
+| R5 | P0 | B | Win with all 4 chest slots full | No chest; result says so; no crash |
+| R6 | P0 | E | Reload the result screen / go back and forth | Rewards paid **once** (P1) |
+| R7 | P0 | E | Finish a match in under 20 s (dev) | Recorded, not paid |
+| R8 | P1 | E | Play 41 rewarded matches in a day (script / dev) | Match 41 pays XP only |
+| R9 | P1 | B | Level up from a match | Level-up shown; +50 × new level coins; every 5th level +10 gems |
+| R10 | P1 | B | Reach level 3 / 6 / 10 | Tour unlock celebration naming the new tour |
+| R11 | P2 | B | Coins fly to the wallet; Continue / Rematch | Animations play, buttons work, no double tap issues |
+
+## 9. Chests
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| C-1 | P0 | B | Win → chest in a slot | Tier colour + name (Silver/Gold/Platinum/Epic), full timer on its band |
+| C-2 | P0 | B | Tap waiting chest → Unlock | Countdown starts; only one unlocks at a time |
+| C-3 | P0 | B | Tap a second chest while one unlocks | Popup offers Open now for the skip price, not Unlock |
+| C-4 | P0 | B | Open now with enough gems | Gems = `ceil(minutes left / 10)` taken; reveal opens |
+| C-5 | P0 | B | Open now without enough gems | Refused clearly; no gems lost, chest stays |
+| C-6 | P0 | B | Countdown reaches 0 | "Ready!" + green Open!; tap opens the reveal |
+| C-7 | P0 | B | Reveal: tap through all rewards | One reward per tap; summary matches what was added to the wallet / cards |
+| C-8 | P0 | B P | Close the reveal early (Android back) | Nothing lost — everything already paid |
+| C-9 | P0 | E | Change the device clock forward a day | Timers don't jump (server time) |
+| C-10 | P1 | B | `?` on a chest | Odds tables match ECONOMY.md §8 |
+| C-11 | P1 | B | Speed up! bubble | Toast "Video ads are coming soon"; nothing else |
+| C-12 | P1 | B | Reload during an unlock | Countdown continues from the right time |
+| C-13 | P1 | B | Cards for a maxed archer | Converted to bonus coins in the reveal |
+| C-14 | P2 | B | Chest glint and reveal at 20:9 and 4:3, WebGL and `?canvas` | Draw correctly |
+
+## 10. Free coins, daily rewards
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| F1 | P0 | B | Fresh save → FREE COINS → Collect now | +700 coins +5 gems once; timers start |
+| F2 | P0 | B | Collect again right away | Nothing paid; countdowns shown |
+| F3 | P0 | E | Hourly after 60 min / 12 h after 12 h | +100 / +600 +5 gems |
+| F4 | P0 | E | Move the clock forward | No early refill |
+| F5 | P1 | B | Double-tap Collect fast | Paid once |
+
+## 11. Archers
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| A-1 | P0 | B | Upgrade with enough coins + cards | Level +1; coins and cards taken per ECONOMY.md §4.4; power rises |
+| A-2 | P0 | B | Upgrade without enough | Button disabled or refused; nothing taken |
+| A-3 | P0 | B | Unlock by cards (Common 20 …) | Archer owned; cards spent |
+| A-4 | P0 | B | Select another archer, play | That archer is used in the match with its stats |
+| A-5 | P1 | B | Max an archer to level 10 | No further upgrade; achievement paid |
+| A-6 | P1 | E | Upgrade while offline (signed in) | "No connection", rolled back, nothing lost |
+| A-7 | P0 | B | Rapid double tap on Upgrade | Upgrades once per tap with exact cost; never goes negative |
+| A-8 | P2 | B | All 7 cards, locked and owned | Portraits, rarity frames, card bars draw correctly |
+
+## 12. Shop, challenges, achievements, leaderboard
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| S-1 | P0 | B | Buy each daily deal with enough currency | Item granted, price taken, slot shows "Sold" |
+| S-2 | P0 | B | Buy without enough | Refused; nothing taken |
+| S-3 | P0 | B | Buy the same slot twice / double tap | Bought once |
+| S-4 | P1 | E | Deals at 00:00 UTC | New deals; Sold resets |
+| S-5 | P1 | B | Refresh for 20 gems, twice in a day | Works once, then refused |
+| S-6 | P1 | B | Gem purchase tiles | Say "Google Play version"; nothing happens |
+| G-1 | P0 | B | Complete a daily challenge (e.g. Play 5 duels) | Progress counts only online/bot; Claim pays once; badge on HOME |
+| G-2 | P0 | B | Practice matches | Never advance a challenge |
+| G-3 | P1 | B | Free re-roll | Once per day |
+| G-4 | P1 | E | Weekly challenge on Monday | New weekly; old one gone |
+| G-5 | P0 | B | First win / first headshot / flawless 5–0 | Each achievement pays once |
+| G-6 | P1 | E | Weekly board: win public online / server-bot matches | Row appears; practice, client bot and friend wins never count |
+| G-7 | P2 | B | Board with 0, 5, 25 rows at 4:3 and 20:9 | Layout as specified; my row pinned only outside the top 20 |
+
+## 13. Friends, gifts, private duels (signed in)
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| FR1 | P0 | E2 | A adds B by code; B accepts | Both lists show each other; live badge |
+| FR2 | P1 | E | Add by a wrong / own code | Clear error; nothing sent |
+| FR3 | P0 | E2 | Gift → COLLECT ALL | +20 coins once; can't gift the same friend twice a day |
+| FR4 | P1 | E2 | Receive 11 gifts in a day | Only 10 collectable |
+| FR5 | P0 | E2 | Challenge → accept within 60 s | Private duel; XP only; winner +100, loser +25 XP |
+| FR6 | P1 | E2 | Challenge not answered for 60 s | Invite expires on both sides |
+| FR7 | P1 | E2 | Challenge arrives while the friend is in a match | Declined automatically |
+| FR8 | P0 | E2 | After a friend duel, press PLAY | Normal matchmaking, **not** the old private room |
+| FR9 | P1 | B | FRIENDS without an account / Firebase | Explains accounts are needed; no errors |
+| FR10 | P1 | E2 | Presence | Online / in a match / offline within ~150 s |
+
+## 14. Accounts, settings, profile, devices
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| AC1 | P0 | E | First launch | Guest account; Settings shows guest status |
+| AC2 | P0 | P | Android: Sign in with Google | Native picker; linked; email shown; +100 gems once |
+| AC3 | P0 | E | Google account that already has progress | Choice: keep account (default) / keep this device; both paths end with the right economy (A1) |
+| AC4 | P0 | E | Sign out | Fresh guest; local cache cleared (A2) |
+| AC5 | P0 | E | Delete account → confirm | Server economy, profile, friends links, board rows gone; fresh guest (A5) |
+| AC6 | P0 | E2 | Same account on two tabs / devices | Older one shows "Playing on another device"; PLAY HERE takes it back; a match there ends as a loss |
+| AC7 | P0 | E | Firebase unreachable | Practice works; spending refused with "No connection"; queued matches record unpaid on reconnect (A4) |
+| AC8 | P1 | B | Reset progress → confirm | Without an account: progress reset; cancel does nothing. Signed in: no Reset button, the row says "Use Delete account" |
+| AC9 | P1 | B | Mute all | Greys the volume rows; no sound or vibration |
+| AC10 | P1 | B | Player ID tap | "Player ID copied"; clipboard has the ID |
+| AC11 | P1 | B | Privacy / Terms / Contact rows | Open the right live pages |
+| AC12 | P1 | B | Profile: change country (A–Z, paging), name | Saved; survives reload; synced when signed in |
+| AC13 | P1 | P | Web popup Google link | **Never run live yet** |
+
+## 15. Android, screens and resilience
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| N1 | P0 | P | Back button on every screen and popup | Closes popup → pauses match → goes HOME → leaves app from HOME; never a blank screen |
+| N2 | P0 | P | Rotate to portrait and back | "Turn sideways" in portrait; refits in landscape, mid-match too |
+| N3 | P1 | B | 20:9, 21.6:9, 4:3, 2.8:1, near-square | Header, wallet, tabs, HUD hug the edges; bars only beyond 2.6:1 / near-square |
+| N4 | P1 | P | Notch / cutout and gesture bar | No button under the notch or gesture bar |
+| N5 | P0 | P | 30 min of play on the low-end phone | No crash, no growing lag (memory leak); note frame rate |
+| N6 | P1 | P | Background the app 10 min, return | Resumes to the same screen; timers correct |
+| N7 | P1 | P | Mobile data only, then airplane mode | Online works on data; airplane → offline screen, practice works |
+| N8 | P0 | P | Crash reporting | Force a test crash → it appears in the Firebase Crashlytics console |
+| N9 | P1 | P | Analytics | A match event appears in Firebase Analytics DebugView |
+| N10 | P1 | B | Spam-tap every button for 10 s on each screen | No duplicated screens, popups or payments |
+
+## 16. Automated coverage map
+
+Already covered by `npm test` (198) and `test:emulator` (20) — rerun by hand only if touched:
+AI accuracy (D15), ballistics/arena, economy rewards/caps/chests/unlocks/upgrades/deals/challenges/
+achievements (R1–R9, C-*, A-*, S-*, G-*), anti-cheat tickets and agreed reports (R6–R8, O14),
+friends/gifts/invites rules (FR1–FR6), leaderboard ranking (G-6), local hub + Photon client
+reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3–AC5).
+
+**Not automated yet (worth adding, in order):**
+1. Playwright smoke flows for §3 (boot, practice to result, bot match, tabs, settings, reload).
+2. A test that runs the same scripted shots through the local referee and `match.ts` and checks
+   identical outcomes (O3), so the two referees can't drift.
+3. Double-tap / spam tests on paying buttons (F5, S-3, A-7, N10).
+4. CI (GitHub Actions) running typecheck + unit + Playwright on every push.
+
+## 17. Bugs found
+
+| # | Case | Found | Description | Status |
+|---|---|---|---|---|
+| B1 | O9 | before 2026-11-29 | After a deliberate Leave the opponent still waits the 15 s countdown | Fixed 2026-11-29 — `bye` message; checked on the local hub (result in 0.5 s, paid at once) + 2 referee tests |
+| B2 | O10 | before 2026-11-29 | Weak-connection icon (C9) not built | Fixed 2026-11-29 — built; checked at ~940 ms RTT (shown) and ~90 ms (hidden) |
+| B3 | M-8 | 2026-11-28 | Bot-rematch fix not deployed to the live `eco` function | Fixed — deployed to `stick-archer-ea654` 2026-11-29 (`eco`); live rematch not yet played |
+| B4 | L4 | 2026-11-29 | **P1.** A save that is valid JSON but has wrong types (e.g. `eco.chests: "oops"`, `pendingMatches: null`) breaks HOME: `drawChestSlot` throws (`ui/chests.ts`), HOME stays half-drawn, and `flushQueueRaw` throws (`economy/remote.ts:98`). Only clearing site data recovers. `load()` in `state/save.ts` merges whatever it parses without checking types. Unparseable JSON is fine (falls back to defaults) | Fixed 2026-11-29 — `state/conform.ts`; the same save now opens HOME with no errors + 4 unit tests |
+| B5 | G-3 | 2026-11-29 | **P2.** A player with 0 friends can be rolled "Send 3 gifts" / "Play a friend" (the free re-roll gave it here), which can't be completed that day once the re-roll is spent | Fixed 2026-11-29 — needs ≥1 friend (also for the swap); 2 unit tests. Server side deployed 2026-11-29 |
+| B6 | M-4 | 2026-11-29 | **P1.** If the device goes offline during the search while the match socket is still open, the bot fallback starts a match anyway; it opens on "Connection lost — reconnecting…" and 15 s later is a loss by leaving ("No rewards") without the player ever being able to play. Matchmaking should show the offline screen instead of starting a bot match while `navigator.onLine` is false | Fixed 2026-11-29 — offline screen instead of the bot; checked in the browser (offline mid-search → "You're offline", no loss) |
+| B7 | AC9 | 2026-11-29 | **P2.** With Mute all on, the Vibration toggle still shows on (not greyed like Sound effects), though vibration is correctly silenced (`Sfx.vibrate` checks `muted`) | Fixed 2026-11-29 — the row greys out and its switch is locked while muted; checked in the browser |
+| B8 | O18 | 2026-11-29 | **P1.** Signed in, an online win that the server is still **holding** (opponent's report missing — e.g. a forfeit, see B9) becomes a **permanent loss** if the winner reloads / restarts the app before it settles. Cause: `profile.activeMatchId` is set by `markActiveMatch` but only the local engine clears it (`economy.ts` `reportMatch`); signed in, reports go to the server, so the marker is never cleared after an online match. On launch `settleAbandonedMatch` (`BootScene`) sees it, and because a held win isn't in `rewardedMatchIds`, records a loss and sends an abandon; when the held win comes due 5 min later the server's paid-once check drops it. Seen: match `996c7wlr`, tab a won by forfeit, ended at server `wins 2 / losses 1`, `pendingWins []`. A normally finished, paid win is safe (the id is already in `rewardedMatchIds`), but the stale marker stays | Fixed 2026-11-29 — marker cleared on report (a win at once); checked: held forfeit win, reload → no loss, paid after the 5 min timeout |
+| B9 | O6 | 2026-11-29 | **P2.** A player who leaves an online duel in its first 20 s (`MIN_MATCH_MS`) sends an abandon report that `judgeOnline` treats as stats-only and **doesn't store** on the match, so it can't concede: the opponent's forfeit win shows no rewards and is held for 5 min (and is lost entirely if B8 hits) | Fixed 2026-11-29 in `anticheat.ts` — 1 unit test, 22 emulator tests pass. Deployed to the live `eco` function 2026-11-29 |
+| B10 | AC8 | 2026-11-29 | **P2.** Signed in, Settings → "Reset progress on this device" wipes only the local cache: HOME shows a fresh account (250 coins, 0 losses) until the next reload, then everything returns from the server — while the dialog says "This cannot be undone". Until then the device's predictions disagree with the server. Should be hidden, or reset the server economy, when signed in | Fixed 2026-11-29 — signed in, the row says "Use Delete account"; checked in the browser |
+| B11 | AC5 | 2026-11-29 | **P2.** After Delete account, the Settings page still shows the old name (StormFalcon62) though the player is now a fresh guest (SwiftRanger99, new Player ID) — the Name row isn't refreshed | Fixed 2026-11-29 — Name row follows the account; checked (BraveBolt82 → GoldenFox57 after delete) |
+| B12 | AC6 | 2026-11-29 | **P2.** A launch can land on "Playing on another device" even though that launch just took the account. `account.ts` sends `claimDevice` at sign-in, but other calls go out at the same time; one whose answer still names the old device marks this one replaced (`remote.ts:310`) before the claim lands. Seen once (server `devices/{uid}` showed this device, screen showed Kicked); PLAY HERE recovers | Fixed 2026-11-29 — request sequence vs. the latest claim; 1 unit test (fails without the fix). Not reproduced in the browser |
+| B13 | R5 | 2026-11-29 | **P2.** Result screen at 4:3: "Chest slots full — open one to make room" overlaps the top edge of the Continue button, and crowds "+100 XP" | Fixed 2026-11-29 — moved just above Continue, smaller; checked at 4:3 (clear of the button and "+XP"). Not checked at 20:9 |
+| B14 | S-5 | 2026-11-29 | **P2.** "Refresh 20 💎" can re-roll the same gem-deal archer (`rollGemArcher` draws from all 6 non-starter archers, ~1 in 6 repeats) — seen: Knight before and after, 20 gems spent for an identical shop. Slot 1 and slot 2 never change on refresh, so it only helps when a deal was sold | Fixed 2026-11-29 — excludes the current archer; 1 unit test (200 days). Server side deployed 2026-11-29 |
+| B15 | A-6 | 2026-11-29 | **P2.** The first spend after the connection drops is accepted on the device: offline, Upgrade showed "now level 2" and took the coins, and stayed that way while offline; when the connection came back it silently reverted (no "No connection" message). `detRaw` only refuses once `down` is set by an earlier failed call, and a failed confirm (`r === null`) shows nothing | Fixed 2026-11-29 — rolls back every waiting prediction, one "No connection"; 2 unit tests + checked in the browser (COLLECT NOW with the server down: +700 shown, then back to 250) |
+| B16 | N10 | 2026-11-29 | **P2.** Quick repeated taps stack duplicate popups: 4 taps on Practice opened 4 Practice popups (the stacked dims turn the screen black), FREE COINS ×3, Profile ×3. Cause: every popup's dim starts at alpha 0 and fades in (`makeModal`, `widgets.ts:288`); Phaser doesn't hit-test invisible objects, so for ~150 ms taps fall through to the button underneath | Fixed 2026-11-29 — dim starts at alpha 0.01 and ignores taps for 250 ms; checked: 3–4 fast taps on Practice, FREE COINS, Profile, Settings each open one |
+| B17 | FR2 | 2026-11-29 | **P2 (check on a phone).** ADD BY CODE uses `window.prompt` with no fallback (`FriendsScene.ts:140`); in this browser it throws "prompt() is not supported" and nothing happens. Whether the Android WebView supports it is unverified — if not, friends can't be added by code in the app | Fixed 2026-11-29 — in-game popup with a real text box (`ui/askText.ts`); checked in the browser. **Keyboard on a phone not checked** |
+| B18 | FR2 | 2026-11-29 | **P2.** Every message on FRIENDS ("Request sent", "No player with that code", "Gift sent", "+20 coins") vanished ~0.3 s after it appeared: each friends action returns the updated friends data, which redraws the screen 300 ms later (`FriendsScene` `social.onChange`) and destroyed the toast. Found while re-checking B17 | Fixed 2026-11-29 — the last message is shown again after a redraw within 1.5 s; checked ("No player with that code" visible after 1 s) |
+
+**Observations (not bugs, worth a look):**
+- R8: past the 40-match daily cap a win still advances daily challenges ("Win 2 duels", "Flawless"), which then pay coins on claim. ECONOMY.md §7 says "XP only" for matches but doesn't say whether challenges keep counting.
+- S-6: the GEMS tab shows real prices ($0.99 … $49.99) that only toast "Gem purchases come with the Google Play release" — on the Play Store build a reviewer may treat non-working purchase buttons as misleading; consider hiding the tab until billing exists.
+- FR1: after sending a request, the sender's REQUESTS tab shows nothing pending (the recent opponent just disappears).
+- A-7: two quick taps on Upgrade do two upgrades (each charged correctly). Correct per tap, but an accidental double-tap spends twice.
+- A-3: unlocking an archer also selects it (`ArchersScene.ts:145`), so the player silently switches from a levelled archer to a level-1 one.
+- In the hidden browser pane, a click landing in the first frame after a screen change or a popup closing was sometimes ignored (Practice, ACHIEVEMENTS). Likely the hand-stepped frame loop of the test browser; recheck by hand on a phone (N10).
+
+## 18. Run log
+
+| Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
+|---|---|---|---|---|---|---|
+| 2026-11-29 | `ab5fa4e` + uncommitted practice-pays-nothing change | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3 + 20:9 + upright; Firebase emulator (`npm run dev:emulator`) | 51 | 46 (+2 partial) | 3 | Run 1 by Claude, details below |
+| 2026-11-29 | same | Same browser, two tabs on the local hub (`?net=local&autoplay=1`) + Firebase emulator | 24 | 20 (+1 partial) | 3 | Run 2 by Claude, details below |
+| 2026-11-29 | same | Same browser, up to three tabs + Firebase emulator; server state edited on the emulator to reach timers, caps and full slots | 33 | 31 | 2 | Run 3 by Claude, details below |
+| 2026-11-29 | uncommitted fixes for B1–B18 | Same browser + local hub + Firebase emulator (functions rebuilt) | fix checks | 16 bugs re-checked | 0 | Run 4 by Claude: fix verification, details below |
+
+### Run 1 — 2026-11-29 (browser + Firebase emulator)
+
+My side of each match was played by an `AIController` hooked into the scene, so real
+hold-and-release input (D1, D2) was **not** exercised.
+
+- **Pass (46):** S1, S2, S3, S4, S5, S7 · L1, L2, L3, L8 · D5, D6, D7, D8, D16 · M-1, M-2, M-3, M-5, M-6 · R1 (win +35 coins +100 XP, Gold chest), R4, R9 (level 2: +100 coins) · C-1, C-2, C-4 (6 gems once on a double tap), C-7, C-10, C-11 · F1, F2, F5 · A-1, A-2, A-3, A-7 · S-1, S-2, S-3 · G-1, G-2, G-3, G-5, G-6 · AC7 · N3 (20:9, upright)
+- **Partial (2):** S6 (Pause → Resume checked, Quit not) · D15 (Normal only)
+- **Fail (3):** L4 → B4 · M-4 → B6 · AC9 → B7. B5 is a design finding from G-3 (which itself passed).
+- **Couldn't verify here:** AC10 (clipboard blocked in the test browser). Every PLAY search fell back to a bot, because Photon refuses emulator sign-ins ("3101 NameServer authentication failed"), so online duels (§7) need a two-tab run on the local hub (`?net=local`).
+- **Not run yet:** D1–D4, D9–D14, D17–D22 · R2 (a played loss) · M-7–M-9 · all of §7 (online) · R3, R5–R8, R10, R11 · C-3, C-5, C-6, C-8, C-9, C-12–C-14 · F3, F4 · A-4–A-6, A-8 · S-4–S-6 · G-4, G-7 · all of §13 (friends) · AC1–AC6, AC8, AC11–AC13 · all P (phone) cases · N10
+
+### Run 2 — 2026-11-29 (two tabs on the local hub + Firebase emulator)
+
+Online duels: tabs `?profile=a` and `?profile=b` with `&net=local&autoplay=1` (the computer plays
+each side), drops simulated with the hub client's `conditions.blackout`, lag with
+`conditions.latencyMs`. Duel input cases used real `Space` key events.
+
+- **Pass (20):** O1 (same seed and wind on both) · O2 (5–4; winner +35 coins +100 XP + chest, loser +10 coins +25 XP, each once) · O4 (guest 5 s drop: host shows "Opponent reconnecting… 15", rejoin, score kept) · O5 (host 5 s drop: guest takes over as host, play continues) · O8 (both drop 20 s: each gets a loss) · O10 (400 ms each way, RTT ~900 ms: in sync) · O11 · O12 ("Left" + "Your opponent left") · R2 · D3 (tap fires a weak arrow) · D4 (5 s hold stays capped, fires at ~18 m/s) · D12 (no arrows left behind) · D14 (arc only while drawing with Aim Assist on) · D17 (Quit: HOME, nothing paid) · S6 (now complete) · C-3 ("Another chest is unlocking — this one waits its turn") · C-5 ("Not enough gems") · C-9 (clock +2 h: server says "Not ready yet") · C-12 · F4 (clock +2 h: device predicts +100, server rolls it back; balance unchanged)
+- **Partial (1):** O3 (arena and scores match; damage rules not compared shot by shot)
+- **Fail (3):** O6 → B9 (forfeit win paid nothing at once; held) · O9 → B1 confirmed (16 s wait, shows "Opponent reconnecting…" after a deliberate leave) · AC8 → B10. Found while checking O6: **B8** (new case O18)
+- **Not run yet:** D1, D2 (real touch), D9–D11, D13, D15 Easy/Hard, D18–D22 · M-7–M-9 · O7, O13–O18 · R3, R5–R8, R10, R11 · C-6, C-8, C-13, C-14 · F3 · A-4–A-6, A-8 · S-4–S-6 · G-4, G-7 · §13 friends · AC1–AC6, AC11–AC13 · all phone cases · N10
+
+### Run 3 — 2026-11-29 (friends, accounts, timers; browser + Firebase emulator)
+
+Friends ran between tabs `a` and `b`; a third tab (`profile=c`, and `profile=a` with a new device
+id) stood in for a second device. Timers, day/week resets, the daily cap and full chest slots were
+reached by editing `economy/{uid}` on the Firestore emulator (helper script, owner token), then
+reloading. `window.prompt` was stubbed for ADD BY CODE.
+
+- **Pass (31):** FR1 (request via recent opponent → live badge → accept → both lists) · FR2 ("No player with that code", "That's your own code", bad format rejected) · FR3 (double-tap Gift sends one; COLLECT ALL +20 once; second gift "Already sent today") · FR4 (11 waiting, 1 already taken: 9 collected to the 10 cap, 2 left) · FR5 (friendly 5–4: winner +100 XP and no chest — its +150 coins were the level-3 bonus; loser +25 XP) · FR6 (popup gone after 60 s; a new invite works) · FR7 (invite to a friend in a match cleared within 6 s) · FR8 (PLAY after a friend duel → public search) · FR10 ("Online", then "in a match" ~3 s after a match starts) · AC5 (economy, social, presence, profile docs gone; removed from the friend's list) · AC6 (older tab → "Playing on another device", its bot match a loss with no rewards; PLAY HERE takes it back and kicks the other) · AC12 (country saved, survives reload, in the cloud save) · C-6 · C-8 (chest coins already in the wallet before the reveal) · C-13 (2 maxed-archer cards → +10 coins) · F3 (+600 +5 gems, +100 hourly) · S-4 · S-5 · S-6 · G-4 · R3 (Canyon win +42) · R5 · R8 ("Daily reward limit reached — XP only today") · M-7 · M-8 (rematch → same server bot) · D19 · A-5 (L9→10 for 500 cards + 25,600 coins; MAX, no button) · D9 (rounds outnumbered points — draw rounds scored nothing) · D13 (bird hit counted for "Hit a bird") · A-4 · A-8
+- **Fail (2):** A-6 → B15 · N10 → B16. Also found: B11 (AC5), B12 (AC6), B13 (R5), B14 (S-5), B17 (FR2)
+
+### What's left after runs 1–3
+
+**Can't be tested in this browser (need a person or a different setup):**
+- Google sign-in flows AC2, AC3, AC4, AC13 — the emulator's sign-in page opened in place of the game instead of a popup, so the result never came back. Run by hand in a normal browser on `npm run dev:emulator`, and on the phone.
+- FR9 (FRIENDS with no Firebase config) — needs a build without `.env.local`.
+- AC10 (copy Player ID) — clipboard blocked here.
+- Every **P** (phone) case: D1, D2 real touch, D20–D22 feel/vibration/sound, L5–L7, O15–O17, N1, N2, N4–N9, plus the B17 prompt check and a re-check of the "first tap after a screen change ignored" observation.
+
+**Covered by automated tests, not repeated by hand:** D15 Easy/Hard (AI accuracy test), R6/R7/O14 (anti-cheat and signed-loadout emulator tests), O3 shot-by-shot rules (match referee tests).
+
+**Not run yet (could be done here):** D10, D11, D18 (read in code only), O7, O13, O18 after a fix, R10 (tour-unlock toast), C-14, G-7 with many board rows.
+
+### Run 4 — 2026-11-29 (fix verification)
+
+All bugs except B3 were fixed in one change. `npm run typecheck`, `npm test` (211 tests, 13 new)
+and `npm --prefix functions run test:emulator` (22) pass. Re-checked in the browser against the
+Firebase emulator with the rebuilt functions:
+
+- **Checked in the browser:** B1, B2, B4, B6, B7, B8 (end to end: held forfeit win → reload → no
+  loss → paid after the 5 min timeout), B10, B11, B13 (4:3), B15 (server stopped mid-claim), B16
+  (Practice, FREE COINS, Profile, Settings), B17, B18.
+- **Unit tests only:** B5, B9, B12 (the B12 test fails with the fix switched off), B14.
+- **Deployed 2026-11-29:** `firebase deploy --only functions:eco --project prod` (B3, and the server side of
+  B5/B9/B14). Live spot check: an unsigned call is refused ("Sign in first"); a throwaway guest signed
+  in and loaded its economy through the new function, then was deleted (the app then made one fresh,
+  empty guest); the function log shows those calls with no errors.
+- **Not done:** B13 at 20:9, B17's keyboard on a phone, and B1/B2/B6/B8 over
+  Photon (only the local hub was used) are unchecked.
+- **Smoke set:** S1, S2 (practice 5–4 to the result), S3, S5, S6 (pause → resume, pause → QUIT → HOME), S7 passed after the fixes; S4 only partly (HOME, ARCHERS, FRIENDS opened — SHOP and GOALS not re-opened).
+

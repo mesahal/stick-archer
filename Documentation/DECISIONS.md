@@ -1548,7 +1548,7 @@ the charge state in one place.
   Android app; the web build sends nothing. The web version is a test and share-link surface,
   and leaving it out avoids a cookie-consent banner and a second Analytics setup. Crash reports
   carry the player ID so a support email can be matched to crashes; analytics events use only
-  Firebase's app-instance ID (no `setUserId`), as the privacy policy says.
+  Firebase's app-instance ID (no `setUserId`). Firebase Analytics also collects the Android advertising ID (its library adds the `AD_ID` permission); the owner chose on 2026-11-29 to keep that and declare it (Play Console Advertising ID: yes, analytics; privacy policy and Data safety updated) rather than strip the permission.
 - **Version comes from `package.json`.** Gradle computes `versionCode` from it
   (MAJOR×10000 + MINOR×100 + PATCH), so one bump changes the app, the Play bundle and the Settings
   row together. This replaces the hand-set `versionCode 1`; minor and patch must stay ≤ 99.
@@ -1574,3 +1574,13 @@ again" must stay in the same private room). Don't call `scene.start` without dat
 Related: the FRIENDS screen redraws itself on every friends-data change, which used to destroy the
 CHALLENGE "Waiting for…" popup about a second after it opened (the invite's own write is such a
 change). The redraw now waits while any popup is open (`hasOpenModal`).
+
+## Practice pays nothing
+
+**Date:** 2026-11-29 (owner decision; reverses the earlier "practice pays 50%, 10 a day").
+
+Practice vs the computer is training only: no coins, XP or chest, no challenge or achievement
+progress, and it doesn't touch the win/loss record. Online duels and bot matches are where
+rewards come from. Practice paying anything made it the easiest place to farm (the result is the
+phone's word), so its daily cap and `practice_reward_mult` are gone. Don't add practice rewards
+back without a cap and a reason.

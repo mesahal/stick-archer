@@ -141,6 +141,78 @@ describe('EconomyFacade', () => {
     expect(server!.device).toBe('phone');
   });
 
+  it('a launch call that races the claim does not kick the new device (QA B12)', async () => {
+    let server: ReturnType<typeof runAction>['state'] | null = null;
+    const run = (req: EcoRequest) => {
+      const out = runAction(server, 'uid-1', req, T, makeRng(1), false);
+      server = out.state;
+      return { result: out.result, state: out.state };
+    };
+    const phone = setup();
+    phone.prof.localUid = 'phone';
+    phone.facade.setRemote({ call: async (r: EcoRequest) => run(r) } as EcoTransport, 'uid-1');
+    expect(await phone.facade.claimDevice()).toBe(true);
+
+    const tablet = setup();
+    tablet.prof.localUid = 'tablet';
+    let releaseLoad = () => {};
+    let delayed = false;
+    tablet.facade.setRemote({
+      call: async (r: EcoRequest) => {
+        const answer = run(r); // the server answers from its state at this moment
+        if (r.action === 'load' && !delayed) {
+          delayed = true;
+          await new Promise<void>((res) => (releaseLoad = res)); // ...but the answer arrives late
+        }
+        return answer;
+      },
+    } as EcoTransport, 'uid-1');
+    const load = tablet.facade.load(); // decided while the phone still held the account
+    await tick();
+    expect(await tablet.facade.claimDevice()).toBe(true);
+    releaseLoad();
+    await load;
+    expect(tablet.facade.kicked).toBe(false);
+
+    // A call made after the claim still counts: the phone taking it back kicks the tablet.
+    expect(await phone.facade.claimDevice()).toBe(true);
+    await tablet.facade.load();
+    expect(tablet.facade.kicked).toBe(true);
+  });
+
+  it('the first spend after the connection drops is undone at once with "No connection" (QA B15)', async () => {
+    const { prof, facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    const notes: string[] = [];
+    facade.onNotice((m) => notes.push(m));
+    transport.offline = true; // dropped, but no call has failed yet
+    expect(facade.claimTimedChest('hourly').ok).toBe(true); // predicted on the device
+    expect(prof.coins).toBe(350);
+    await tick();
+    await tick();
+    expect(prof.coins).toBe(250); // undone
+    expect(notes).toEqual([OFFLINE]);
+    expect(facade.claimTimedChest('hourly')).toEqual({ ok: false, reason: OFFLINE }); // and now refused up front
+  });
+
+  it('two spends in flight when the connection drops are both undone, with one notice (QA B15)', async () => {
+    const { prof, facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    const notes: string[] = [];
+    facade.onNotice((m) => notes.push(m));
+    transport.offline = true;
+    // COLLECT NOW: both timed rewards at once
+    expect(facade.claimTimedChest('hourly').ok).toBe(true);
+    expect(facade.claimTimedChest('twelve').ok).toBe(true);
+    expect(prof.coins).toBe(250 + 100 + 600);
+    for (let i = 0; i < 4; i++) await tick();
+    expect(prof.coins).toBe(250);
+    expect(prof.gems).toBe(5);
+    expect(notes).toEqual([OFFLINE]);
+  });
+
   it('offline: matches queue, spending is refused, the queue flushes on reconnect', async () => {
     const { prof, facade, transport } = setup();
     facade.setRemote(transport as EcoTransport, 'uid-1');

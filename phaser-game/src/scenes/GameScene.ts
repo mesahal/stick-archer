@@ -139,6 +139,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private preview!: Phaser.GameObjects.Graphics;
   private fireBtn!: Phaser.GameObjects.Container;
   private statusText!: Phaser.GameObjects.Text;
+  private weakNet!: Phaser.GameObjects.Text;
   private statusBg!: Phaser.GameObjects.Rectangle;
 
   constructor() {
@@ -490,6 +491,12 @@ export class GameScene extends Phaser.Scene implements MatchView {
     if (!this.me.charging) Sfx.cancelDraw();
     this.drawPreview();
     this.hpBars.forEach((_, i) => this.animateHp(i as Seat, dt));
+    if (this.net) {
+      // Show above 400 ms, hide below 300 ms, so it doesn't flicker at the line (C9).
+      const rtt = this.net.rtt();
+      const weak = !this.matchOver && (this.weakNet.visible ? rtt > 300 : rtt > 400);
+      if (weak !== this.weakNet.visible) this.weakNet.setVisible(weak);
+    }
   }
 
   /**
@@ -774,9 +781,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
     g.lineStyle(3, COLORS.gold, 0.7).strokeRoundedRect(GAME_W / 2 - 130, 22, 260, 92, 46);
     this.scoreText = this.add.text(GAME_W / 2, 64, '0  :  0', gameLabel(58)).setOrigin(0.5).setDepth(depth);
     const firstTo = this.add.text(GAME_W / 2, 132, `FIRST TO ${MATCH.scoreToWin}`, bodyText(18, CSS.tertiary, 800)).setOrigin(0.5).setDepth(depth);
+    // C9: a slow connection (round trip over 400 ms) gets a small notice; play continues.
+    this.weakNet = this.add.text(GAME_W / 2, 166, '⚠ Weak connection', bodyText(22, CSS.gold, 800)).setOrigin(0.5).setDepth(depth).setVisible(false);
 
     // No wind or gravity readout: players read the wind from the arrows' flight (owner request).
-    pinToEdge(this, 'top', g, this.scoreText, firstTo);
+    pinToEdge(this, 'top', g, this.scoreText, firstTo, this.weakNet);
 
     // Charge meter bottom-left, bow button bottom-right (owner request 2026-11-28: swapped sides).
     const mx = edge.left + 80;
@@ -972,9 +981,15 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private leaveOnline() {
     if (this.matchOver) return;
     const matchId = this.match!.matchId;
-    this.net!.leave();
-    this.net!.disconnect();
+    const net = this.net!;
+    // Say so first (QA B1), then give the message a moment to go out before the socket closes —
+    // otherwise the opponent sees a plain drop and waits out the 15 s rejoin window.
+    this.match!.sayBye();
     this.match!.dispose();
+    setTimeout(() => {
+      net.leave();
+      net.disconnect();
+    }, 400);
     this.finishMatch({ won: false, draw: false, reason: 'abandon', matchId, seatScores: this.scores, dropOnline: true });
   }
 

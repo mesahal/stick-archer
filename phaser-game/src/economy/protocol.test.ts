@@ -70,15 +70,15 @@ describe('runAction (server economy)', () => {
     expect(transferredState(guest, null).version).toBe(3);
   });
 
-  it('practice pays only with a ticket used after the minimum time', () => {
+  it('a bot match pays only with a ticket used after the minimum time', () => {
     const s = run(null, 'load').state;
-    const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'cpu' } }, T, rng(), false);
+    const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false);
     const id = (t.result as { matchId: string }).matchId;
-    const ev = { mode: 'cpu', won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 };
+    const ev = { mode: 'bot', won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 };
     const early = runAction(t.state, 'uid-1', { action: 'reportMatch', args: ev }, T + 1000, rng(), false);
     expect(early.result).toMatchObject({ coins: 0, statsOnly: true });
     expect(early.state.wins).toBe(1);
-    const t2 = runAction(early.state, 'uid-1', { action: 'startMatch', args: { mode: 'cpu' } }, T, rng(), false);
+    const t2 = runAction(early.state, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false);
     const id2 = (t2.result as { matchId: string }).matchId;
     const paid = runAction(t2.state, 'uid-1', { action: 'reportMatch', args: { ...ev, matchId: id2 } }, T + MIN_MATCH_MS, rng(), false);
     expect((paid.result as { coins: number }).coins).toBeGreaterThan(0);
@@ -208,7 +208,8 @@ describe('runAction (server economy)', () => {
       const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode } }, T, rng(), false);
       const id = (t.result as { matchId: string }).matchId;
       const out = runAction(t.state, 'uid-1', { action: 'reportMatch', args: { mode, won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
-      expect((out.result as { coins: number }).coins).toBeGreaterThan(0);
+      // A bot win pays (but doesn't rank without a server bot); practice pays nothing at all.
+      expect((out.result as { coins: number }).coins).toBe(mode === 'cpu' ? 0 : 35);
       expect(out.rankedWins).toBe(0);
     }
   });

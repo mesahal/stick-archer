@@ -36,7 +36,9 @@ a random 10–15 s with no opponent.
    as left: a loss with no rewards. The server refuses every other call from a replaced device
    (`otherDevice: true`) and counts its match reports as abandons; a plain reconnect only
    reloads, so two devices never steal it back and forth. Accounts no device has claimed yet
-   (older builds) play anywhere.
+   (older builds) play anywhere. At launch other calls race the claim, so only an answer to a call
+   sent after this device's latest claim finished can mark it replaced (`remote.ts`, QA B12) —
+   before 2026-11-29 the newest device could itself land on "Playing on another device".
 4. Signed in with Google, the header's square profile tile shows the Google account photo
    (`AccountState.photoURL`, read from the Google provider entry when a linked guest has none at
    the top level). It is display-only: never saved to our database, and guests or a photo that
@@ -52,7 +54,9 @@ a random 10–15 s with no opponent.
   Details: [ECONOMY.md](ECONOMY.md) §13.2.
 - On the device, `src/economy/remote.ts` keeps the same synchronous API for the screens:
   deterministic actions (upgrade, unlock, claim…) apply at once and the server confirms — a
-  refusal rolls back and shows a toast; rolls (match rewards, chest opens, challenge swaps) wait
+  refusal rolls back and shows a toast; a call that never reaches the server (the connection
+  had just dropped) rolls back every prediction still waiting and shows "No connection" once
+  (QA B15, 2026-11-29); rolls (match rewards, chest opens, challenge swaps) wait
   for the server. localStorage is only a cache of the server's state.
 - **Offline while signed in:** only practice is possible; its result queues (max 20) and counts
   only in the win/loss record on reconnect — offline matches pay nothing (anti-cheat). Spending
@@ -188,7 +192,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 | M3 | Player taps Cancel while searching | Leave the room; back to menu; no penalty |
 | M4 | Different game versions | Never matched (protocol version in Photon app version + room filter) |
 | M5 | Photon free plan full (20 players online) | Treat as "no opponent": bot match |
-| M6 | No internet | "You're offline" + **Play vs Computer** button |
+| M6 | No internet | "You're offline" + **Play vs Computer** button. Also when the device goes offline *during* the search: the bot fallback checks `navigator.onLine` first and shows this screen instead of starting a bot match that could only end as a loss by leaving (QA B6, 2026-11-29) |
 | M7 | Same account in two tabs/devices | Can't happen any more: one device per account (§1, step 3) — the older device is sent to the Kicked screen before it can search. Photon itself does *not* reject a duplicate user (never configured) |
 | M8 | Player taps back in the moment after "Opponent found" | Back to menu; the pending match start is dropped (it used to start anyway, leaving the menu and the match running together) |
 | M9 | Pause button in a disguised bot match | Same "LEAVE MATCH?" as online: the bot keeps playing, leaving is a loss with no rewards and offers FIND MATCH, not REMATCH |
@@ -197,14 +201,14 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 | # | Situation | Behaviour |
 |---|---|---|
 | C1 | Opponent's connection drops | Game pauses with "Opponent reconnecting… 15"; they can rejoin within 15 s |
-| C2 | Opponent doesn't come back in 15 s | You win by forfeit; full win rewards |
+| C2 | Opponent doesn't come back in 15 s | You win by forfeit; full win rewards. A **deliberate LEAVE** sends a `bye` message first (`OnlineMatch.sayBye`, then the socket closes 400 ms later), so the one who stays wins at once instead of watching a 15 s "reconnecting" countdown (QA B1, 2026-11-29) |
 | C3 | **Your** connection drops | Auto-reconnect and rejoin; state restored from room properties. Over Photon only a server refusal of the rejoin (seat expired, room gone) or a failed login ends it early; a transport error while the phone has no network keeps retrying until the 15 s window ends (before 2026-11-29 it counted as "seat gone" and a few seconds with Wi-Fi/data off lost the match at once — seen on Android) |
 | C4 | You can't get back in 15 s | Counted as a loss, no rewards (recorded on your next launch if the app died). Signed in, the loss is an `abandon` report to the server, which also concedes: the opponent's win pays at once instead of after 5 min (ECONOMY.md §13.2) |
 | C5 | App sent to background (call, app switch) | Same as a drop: 15 s to come back |
-| C6 | Player closes the app mid-match (rage quit) | Loss for the quitter, forfeit win for the other |
+| C6 | Player closes the app mid-match (rage quit) | Loss for the quitter, forfeit win for the other. The "match in progress" marker (`activeMatchId`) that turns into this loss on the next launch is cleared once the result screen reports the match — for a win the moment it is reported, so a win the server is still holding can't become a loss if the app is closed (QA B8, 2026-11-29) |
 | C7 | Host drops | Photon promotes the other player to host, who continues from room state |
 | C8 | Both drop | Each side sees its own connection lost → each gets a loss. Without a server nobody can tell who dropped first; "void" would let anyone dodge a loss by pulling the cable |
-| C9 | Very high ping (> 400 ms) | Small "weak connection" icon; play continues. **Icon not built yet** — play does continue (checked at 400 ms on the local hub, 2026-11-28) |
+| C9 | Very high ping (> 400 ms) | "⚠ Weak connection" under FIRST TO 5 (shown above 400 ms round trip, hidden below 300 ms); play continues. Built 2026-11-29, checked on the local hub at ~940 ms |
 
 ### Gameplay sync
 | # | Situation | Behaviour |

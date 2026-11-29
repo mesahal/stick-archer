@@ -283,10 +283,15 @@ export function makeModal(scene: Phaser.Scene, w: number, h: number, title: stri
   // Top-right corner, inside the panel — like Cricket League's popups.
   const closeBtn = closeButton(scene, w / 2 - 54, -h / 2 + 54, close, bare ? 52 : 48);
   content.add(closeBtn);
-  dim.on('pointerup', close);
+  // A double tap's second tap lands on the dim straight away: don't let it close what just opened.
+  const openedAt = scene.time.now;
+  dim.on('pointerup', () => scene.time.now - openedAt > 250 && close());
 
   content.setScale(0.9).setAlpha(0);
-  dim.setAlpha(0);
+  // Not 0: Phaser skips invisible objects when hit-testing, so a fully transparent dim let taps
+  // through to the button underneath for the whole fade-in — repeat taps stacked copies of the
+  // same popup (QA B16). 0.01 looks the same and blocks from the first frame.
+  dim.setAlpha(0.01);
   scene.tweens.add({ targets: content, scale: 1, alpha: 1, duration: 200, ease: 'Back.Out' });
   scene.tweens.add({ targets: dim, alpha: 1, duration: 160 });
   return { root, content, headerY, close };
@@ -321,7 +326,7 @@ export function makeSheet(scene: Phaser.Scene, title: string, onClosed?: () => v
   openModals.push(close);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => forget(close));
   root.add(backButton(scene, edge.left + 80, edge.bottom - 80, close));
-  root.setAlpha(0);
+  root.setAlpha(0.01); // not 0: an invisible page doesn't block taps while it fades in (QA B16)
   scene.tweens.add({ targets: root, alpha: 1, duration: 160 });
   return { root, content, headerY, close };
 }

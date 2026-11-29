@@ -53,7 +53,9 @@ export type NetMsg =
   | { t: 'hit'; shotId: string; victim: Seat; zone: ZoneName; dmg: number; hp: [number, number]; killed: boolean; round: number }
   | { t: 'roundEnd'; round: number; scores: [number, number]; draw: boolean; nextAt: number }
   | { t: 'matchEnd'; winner: Seat | null; reason: MatchEndReason; scores: [number, number]; matchId: string }
-  | { t: 'rematch'; seat: Seat; action: 'request' | 'accept' | 'decline' };
+  | { t: 'rematch'; seat: Seat; action: 'request' | 'accept' | 'decline' }
+  /** The sender left on purpose (LEAVE): the other side wins now instead of waiting out the rejoin window. */
+  | { t: 'bye'; seat: Seat };
 
 export type MatchEndReason = 'score' | 'forfeit' | 'abandon';
 

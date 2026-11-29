@@ -18,7 +18,7 @@ npm run dev        # http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
-| `npm test` | Vitest (198 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
+| `npm test` | Vitest (211 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 
@@ -91,8 +91,8 @@ src/
   social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
-  ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/odds (chests.ts), the full-screen chest reveal (chestReveal.ts), the periodic button glint (shine.ts — `makeButton(..., { shine: true })`)
-  state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve
+  ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/odds (chests.ts), the full-screen chest reveal (chestReveal.ts), the periodic button glint (shine.ts — `makeButton(..., { shine: true })`), a text-entry popup (askText.ts — ADD BY CODE; no `window.prompt`)
+  state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve; a loaded save is fitted to the defaults' shape by state/conform.ts
   audio/sfx.ts         Web Audio synth SFX (no audio files, no music)
 public/assets/         game art (the source of truth; add new art here)
   portraits/           archer card portraits (512 px JPEG), listed in src/ui/portraits.ts; full-size originals in designs/generated_portraits/

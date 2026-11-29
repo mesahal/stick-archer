@@ -88,11 +88,16 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   const setVolumeRowsEnabled = (on: boolean) =>
     volumeRows.forEach((row) => {
       row.setAlpha(on ? 1 : 0.45);
-      row.list.forEach((ch) => {
+      row.list.forEach((ch, i) => {
+        // Controls sit in the row directly (toggles) or one container down (sliders); i 0 is the row panel.
+        if (i > 0 && ch.input) ch.input.enabled = on;
         if (ch instanceof Phaser.GameObjects.Container) ch.list.forEach((g) => g.input && (g.input.enabled = on));
       });
     });
-  toggle(L.row('Vibration'), () => settings.vibration, (v) => (settings.vibration = v));
+  // Mute all silences vibration too (Sfx.vibrate), so its row greys out with the volumes (QA B7).
+  const vibrationRow = L.row('Vibration');
+  toggle(vibrationRow, () => settings.vibration, (v) => (settings.vibration = v));
+  volumeRows.push(vibrationRow);
   toggle(L.row('Mute all'), () => settings.muted, (v) => {
     settings.muted = v;
     applyVolumes();
@@ -110,16 +115,12 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
     void navigator.clipboard?.writeText(id).then(() => toast(scene, 'Player ID copied'), () => toast(scene, id));
   });
   valueText(R.row('Version'), __APP_VERSION__);
-  valueText(R.row('Name'), profile.displayName, CSS.white);
+  const nameText = valueText(R.row('Name'), profile.displayName, CSS.white);
 
   R.section('Progress');
   const resetRow = R.row('Reset progress on this device');
-  resetRow.add(makeButton(scene, right(200), 0, 200, 60, 'RESET', () =>
-    confirm(scene, 'RESET PROGRESS?', 'This erases your coins, gems, level and stats.\nThis cannot be undone.', 'RESET', () => {
-      resetProgress();
-      toast(scene, 'Progress reset');
-    }),
-  { skin: 'danger', size: 26 }));
+  const resetCtl = scene.add.container(0, 0);
+  resetRow.add(resetCtl);
   const deleteRow = R.row('Delete account');
   const deleteCtl = scene.add.container(0, 0);
   deleteRow.add(deleteCtl);
@@ -135,7 +136,10 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
     googleCtl.removeAll(true);
     saveCtl.removeAll(true);
     deleteCtl.removeAll(true);
+    resetCtl.removeAll(true);
     idText.setText(shortId(account.playerId()));
+    // After sign-out or Delete account the player is a new guest with a new name (QA B11).
+    nameText.setText(profile.displayName);
     const note = (ctl: Phaser.GameObjects.Container, text: string, color: string = CSS.secondary) =>
       ctl.add(scene.add.text(COL_W / 2 - 24, 0, text, plainLabel(24, color)).setOrigin(1, 0.5));
     switch (s.status) {
@@ -167,6 +171,16 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
         ),
       { skin: 'danger', size: 26 }));
     else note(deleteCtl, 'No account on this device');
+    // Signed in, progress lives on the server: a device reset would come back on the next sync
+    // (QA B10), so only Delete account starts over.
+    if (online) note(resetCtl, 'Use Delete account');
+    else
+      resetCtl.add(makeButton(scene, right(200), 0, 200, 60, 'RESET', () =>
+        confirm(scene, 'RESET PROGRESS?', 'This erases your coins, gems, level and stats.\nThis cannot be undone.', 'RESET', () => {
+          resetProgress();
+          toast(scene, 'Progress reset');
+        }),
+      { skin: 'danger', size: 26 }));
   };
   const off = account.on(render);
   m.root.once(Phaser.GameObjects.Events.DESTROY, () => off());

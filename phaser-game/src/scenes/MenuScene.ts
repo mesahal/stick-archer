@@ -89,12 +89,12 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  /** Practice vs the computer in the current tour's arena (half coins, no chests — ECONOMY.md §7). */
+  /** Practice vs the computer in the current tour's arena — training only, no rewards (ECONOMY.md §7). */
   private openPractice() {
     const m = makeModal(this, 760, 460, 'PRACTICE');
     const c = m.content;
     const y = m.headerY + 110;
-    c.add(this.add.text(0, y, `vs the computer in ${economy.tour.name}  ·  half coins, no chests`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
+    c.add(this.add.text(0, y, `vs the computer in ${economy.tour.name}  ·  training only, no rewards`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
     const ids: Difficulty[] = ['easy', 'normal', 'hard'];
     ids.forEach((d, i) => {
       c.add(makeButton(this, -220 + i * 220, y + 110, 200, 90, d.toUpperCase(), () => {
