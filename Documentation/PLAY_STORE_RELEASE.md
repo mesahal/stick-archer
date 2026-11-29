@@ -32,8 +32,8 @@ Contact email everywhere: **mdsahalofficial@gmail.com**.
 | 6 | Bump `phaser-game/package.json` `version` (1.0.0 for the first upload; higher every upload), then `npm run android:release` → `android/app/build/outputs/bundle/release/app-release.aab` | Owner (key needed) | ⬜ — preflight script built |
 | 7 | Upload the AAB to **Internal testing**; accept Play App Signing | Owner | ⬜ |
 | 8 | Play Console → App integrity: copy the **app signing** and **upload** SHA-1s into Firebase → Android app → SHA fingerprints, download `google-services.json` again into `phaser-game/android/app/`, rebuild. Without this, Google sign-in fails in store installs Also: App integrity → **Play Integrity API** → link the Google Cloud project `stick-archer-ea654` and enable the Play Integrity API there, so `integrity/{uid}` starts logging `ok`; switch `config/anticheat.integrity` to `enforce` only after closed-test installs show `ok` | Owner | ⬜ |
-| 9 | Fill in App content (§3–§6 below) and the store listing (§2) | Owner, text drafted here | 🟡 2026-11-29: saved in Play Console — privacy policy, sign-in details (no restriction), ads (no), target audience 13+, government/financial/health (none), advertising ID (yes, analytics), app-level trader status (yes) + Terms URL, Data safety, category Action, contact email + website, listing text (draft). **Still to do:** content rating (owner must accept IARC terms), listing graphics (icon, feature graphic, screenshots), redeploy `site/` for the advertising-ID line in the privacy policy |
-| 10 | **Closed testing**: new personal developer accounts must run a closed test with at least 12 testers opted in for 14 days in a row before applying for production. The game has no ads, so the ad-ban risk from last time can't happen; keep ECONOMY.md §11.7 in mind when ads are added | Owner | ⬜ |
+| 9 | Fill in App content (§3–§6 below) and the store listing (§2) | Owner, text drafted here | 🟡 2026-11-29: saved in Play Console — privacy policy, sign-in details (no restriction), **ads (yes)**, target audience 13+, government/financial/health (none), advertising ID (yes: analytics, advertising, fraud prevention), app-level trader status (yes) + Terms URL, Data safety (covers AdMob + Play purchases, §3), content rating (resubmitted with in-game purchases, §4), category Action, contact email + website, listing text (draft). `site/` privacy policy + terms cover AdMob and purchases, deployed 2026-11-29. Changes wait in Publishing overview to be sent for review. **Still to do:** listing graphics (icon, feature graphic, screenshots) |
+| 10 | **Closed testing**: new personal developer accounts must run a closed test with at least 12 testers opted in for 14 days in a row before applying for production. The current build has no ad code yet. When AdMob ships, ECONOMY.md §11.7 is mandatory (server `ads_live` off, tester allow-list, test devices) — testers must never see live ads | Owner | ⬜ |
 | 11 | Hand-test on two real phones over mobile data: tapping, aiming, an online duel, Google sign-in, Delete account | Owner | ⬜ |
 | 12 | Apply for production; roll out to a few countries first, watch Crashlytics | Owner | ⬜ |
 
@@ -69,9 +69,7 @@ well known, pick a subtitle or a different name so the listing isn't refused as 
 > 👥 FRIENDS — add friends by code, send gifts and challenge them to private duels.
 > ☁ CLOUD SAVE — link Google to keep your progress on a new phone.
 >
-> Chests come only from playing, and there are no ads. Play as a guest straight away.
-
-Change the last line's "no ads" when ads ship.
+> Chests come only from playing and are never sold. Play as a guest straight away.
 
 **Category:** Game → Action (or Casual). **Tags:** Archery, Duel, PvP, Multiplayer.
 **Contact:** mdsahalofficial@gmail.com, website https://stick-archer-ea654.web.app.
@@ -92,8 +90,10 @@ Matches the privacy policy and the code as of 2026-11-28 (`src/native/telemetry.
 - **Is all user data encrypted in transit?** Yes (Firebase and Photon use TLS).
 - **Do you provide a way for users to request deletion?** Yes — in the app (Settings → Delete
   account) and https://stick-archer-ea654.web.app/delete-account.
-- **Shared with third parties?** No. Firebase (Google) and Photon process data for us as service
-  providers, which Play doesn't count as sharing.
+- **Shared with third parties?** Yes — AdMob shares the ad data marked *shared* below with Google
+  for advertising (source: AdMob's Play data disclosure page, SDK 25.5.0). Firebase and Photon
+  process data for us as service providers, which Play doesn't count as sharing. Card and wallet
+  details stay with Google Play and aren't declared.
 
 | Data type (Play's names) | Collected | Required? | Purposes |
 |---|---|---|---|
@@ -101,17 +101,19 @@ Matches the privacy policy and the code as of 2026-11-28 (`src/native/telemetry.
 | Personal info → **Email address** (only when Google is linked) | Yes | Optional | Account management |
 | Personal info → **User IDs** (player ID) | Yes | Required | App functionality, Account management, Fraud prevention, Analytics |
 | Personal info → **Other info** (Google profile photo, chosen country) | Yes | Optional | App functionality |
-| App activity → **App interactions** (analytics events) | Yes | Required | Analytics |
+| App activity → **App interactions** (analytics events; AdMob ad views and taps) | Yes, **shared** (AdMob) | Required | Analytics, Advertising, Fraud prevention |
 | App activity → **Other actions** (game progress, matches, friends, gifts) | Yes | Required | App functionality, Fraud prevention |
-| App info and performance → **Crash logs** | Yes | Required | Analytics (stability) |
-| App info and performance → **Diagnostics** (non-fatal script errors) | Yes | Required | Analytics (stability) |
-| Device or other IDs (game device ID, Firebase app-instance ID, Android advertising ID — collected by Firebase Analytics, which adds the `AD_ID` permission) | Yes | Required | App functionality, Fraud prevention, Analytics |
+| App info and performance → **Crash logs** | Yes, **shared** (AdMob) | Required | Analytics, Advertising, Fraud prevention |
+| App info and performance → **Diagnostics** (non-fatal script errors; AdMob performance data) | Yes, **shared** (AdMob) | Required | Analytics, Advertising, Fraud prevention |
+| Device or other IDs (game device ID, Firebase app-instance ID, Android advertising ID — collected by Firebase Analytics and AdMob) | Yes, **shared** (AdMob) | Required | App functionality, Analytics, Advertising, Fraud prevention |
+| Location → **Approximate location** (AdMob estimates it from the IP address) | Yes, **shared** (AdMob) | Required | Analytics, Advertising, Fraud prevention |
+| Financial info → **Purchase history** (Play order ID, purchase token, item) | Yes | Optional | App functionality, Analytics, Fraud prevention |
 
-Not collected: location, contacts, photos/files, messages, audio, health, financial info, web
+Not collected: precise location, contacts, photos/files, messages, audio, health, financial info, web
 history. The country is picked by the player, not read from the device's location.
 
-When ads are added: AdMob collects device IDs and app interactions and **shares** them for
-advertising — the form, the privacy policy and the content rating's "contains ads" all change.
+Saved in Play Console 2026-11-29 ahead of the ads and Play Billing code, so the form already
+covers them. Advertising ID declaration: Analytics, Advertising, Fraud prevention.
 
 ---
 
@@ -127,9 +129,11 @@ Category: **Game**. Suggested answers (the questionnaire wording changes; answer
 - **Users can interact:** yes — online duels, friends by code and gifts. No chat, no
   user-written text other than the player name.
 - **Shares the user's location:** no.
-- **Digital purchases:** no (yet).
+- **Digital purchases:** yes — gems and fixed bundles through Google Play. Chests are never sold.
 
-Expect roughly 12+ / PEGI 12 / Teen. Answer again when purchases or ads are added.
+Also true: birds can be shot (violence against real-world animals, rarely, from a distance); no block,
+report or chat features. Result 2026-11-29: IARC 7+, PEGI 7, ESRB E10+, ClassInd 14+. Answer again
+if chat, trading or anything sold for random contents is added.
 
 ---
 
@@ -139,7 +143,7 @@ Expect roughly 12+ / PEGI 12 / Teen. Answer again when purchases or ads are adde
   program (ECONOMY.md §17).
 - **Could the app unintentionally appeal to children?** No: no child-targeted characters or
   themes. If Play asks, the store graphics shouldn't show cartoonish child-like art.
-- **Ads:** No, the app doesn't contain ads (change this when AdMob ships).
+- **Ads:** Yes (saved 2026-11-29). Store shows "Contains ads".
 - **App access:** all features work without login (guest); Google sign-in is optional. No
   test credentials needed.
 - **Government app, financial features, health:** No.
