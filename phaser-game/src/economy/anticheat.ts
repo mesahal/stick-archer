@@ -6,12 +6,16 @@ export const TICKET_TTL_MS = 30 * 60_000;
 export const MAX_OPEN_TICKETS = 3;
 export const PENDING_TIMEOUT_MS = 5 * 60_000;
 
+import type { IntegrityVerdict } from './guard';
+
 export interface Ticket {
   id: string;
   mode: 'cpu' | 'bot';
   issuedAt: number;
   /** Bot matches against a server bot: which one (its record takes the result). */
   botId?: string;
+  /** Play Integrity verdict for this match's start (anti-cheat v2); absent on old tickets. */
+  integrity?: IntegrityVerdict;
 }
 
 export interface MatchReport {
@@ -43,8 +47,8 @@ export type Verdict = 'stats' | 'payLoss' | 'payWin' | 'pending';
 
 const live = (t: Ticket, now: number) => now - t.issuedAt <= TICKET_TTL_MS;
 
-export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number, botId?: string): Ticket[] {
-  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now, ...(botId ? { botId } : {}) }].slice(-MAX_OPEN_TICKETS);
+export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number, botId?: string, integrity?: IntegrityVerdict): Ticket[] {
+  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now, ...(botId ? { botId } : {}), ...(integrity ? { integrity } : {}) }].slice(-MAX_OPEN_TICKETS);
 }
 
 /** Closes the ticket for this match; 'pay' only if it was open, the right mode, and the match was long enough. */

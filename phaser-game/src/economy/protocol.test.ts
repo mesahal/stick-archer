@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
 import { MatchDoc, MIN_MATCH_MS } from './anticheat';
-import { ArgError, matchIdsNeeded, runAction, transferredState } from './protocol';
+import { ArgError, matchIdsNeeded, matchKeyOf, runAction, transferredState } from './protocol';
+import { Bot, makeBot } from './bots';
 import { freshSnapshot } from './snapshot';
 
 const T = DAY_MS * 20_000 + 3_600_000;
@@ -260,5 +261,76 @@ describe('runAction (server economy)', () => {
   it('every write bumps the version', () => {
     const a = run(null, 'load').state;
     expect(run(a, 'selectTour', { i: 0 }).state.version).toBe(a.version + 1);
+  });
+});
+
+describe('anti-cheat v2 (runAction)', () => {
+  const bots: Bot[] = [makeBot(0, T)];
+  const startBot = (prev: ReturnType<typeof freshSnapshot> | null, at: number, ctx = {}) =>
+    runAction(prev, 'uid-1', { action: 'startMatch', args: { mode: 'bot', rematch: !!prev?.recentBots?.length, nonce: 'n1' } }, at, rng(), false, { bots, ...ctx });
+  const reportBot = (prev: ReturnType<typeof freshSnapshot>, id: string, at: number, scores: [number, number] = [5, 2], ctx = {}) =>
+    runAction(prev, 'uid-1', { action: 'reportMatch', args: { mode: 'bot', won: scores[0] > scores[1], matchId: id, scores, headshots: 1, birds: 0 } }, at, rng(), false, ctx);
+
+  it('the 4th paid match against the same bot on one day pays XP only', () => {
+    let s = run(null, 'load').state;
+    const coins: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const t0 = T + i * 300_000;
+      const st = startBot(i ? s : null, t0);
+      const id = (st.result as { matchId: string }).matchId;
+      const r = reportBot(st.state, id, t0 + MIN_MATCH_MS + 60_000);
+      coins.push((r.result as { coins: number }).coins);
+      if (i === 3) expect(r.result).toMatchObject({ limited: 'pair', xp: 100 });
+      s = r.state;
+    }
+    expect(coins).toEqual([35, 35, 35, 0]);
+    expect(s.pairs?.n[bots[0]!.id]).toBe(3);
+  });
+
+  it('20 straight fast 5-0 bot wins set a 7-day flag; flagged bot matches pay XP only', () => {
+    let s = run(null, 'load').state;
+    let flagOut: unknown = null;
+    for (let i = 0; i < 20; i++) {
+      const t0 = T + i * 3_600_000; // an hour apart: never the rate rule
+      const st = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, t0, rng(), false); // no server bot: no pair id
+      const id = (st.result as { matchId: string }).matchId;
+      const r = reportBot(st.state, id, t0 + MIN_MATCH_MS + 5_000, [5, 0]);
+      if (r.newFlag) flagOut = r.newFlag;
+      s = r.state;
+    }
+    expect(flagOut).toMatchObject({ reason: 'perfect' });
+    expect(s.flag?.reason).toBe('perfect');
+    const t0 = T + 21 * 3_600_000;
+    const st = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, t0, rng(), false);
+    const r = reportBot(st.state, (st.result as { matchId: string }).matchId, t0 + MIN_MATCH_MS + 60_000);
+    expect(r.result).toMatchObject({ coins: 0, limited: 'flag' });
+    // detect: 'log' records but doesn't cut pay
+    const st2 = runAction(r.state, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, t0 + 600_000, rng(), false);
+    const r2 = reportBot(st2.state, (st2.result as { matchId: string }).matchId, t0 + 600_000 + MIN_MATCH_MS + 60_000, [5, 2], { config: { integrity: 'log', detect: 'log', pairLimit: 3 } });
+    expect((r2.result as { coins: number }).coins).toBe(35);
+  });
+
+  it('a deleted flags/{uid} clears the flag on the next call', () => {
+    const s = { ...run(null, 'load').state, flag: { until: T + 86_400_000, reason: 'perfect' } };
+    const out = runAction(s, 'uid-1', { action: 'load' }, T, rng(), false, { flagCleared: true });
+    expect(out.state.flag).toBeUndefined();
+  });
+
+  it('integrity: logged on the ticket; enforce cuts a non-ok match to XP only', () => {
+    const s = run(null, 'load').state;
+    const st = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, T, rng(), false, { integrity: { verdict: 'fail', reason: 'app' } });
+    expect(st.state.tickets.at(-1)?.integrity).toBe('fail');
+    const id = (st.result as { matchId: string }).matchId;
+    const logged = reportBot(st.state, id, T + MIN_MATCH_MS + 1000);
+    expect((logged.result as { coins: number }).coins).toBe(35); // 'log' mode pays
+    const st2 = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, T, rng(), false, { integrity: { verdict: 'missing', reason: 'none' } });
+    const enforced = reportBot(st2.state, (st2.result as { matchId: string }).matchId, T + MIN_MATCH_MS + 1000, [5, 2], { config: { integrity: 'enforce', detect: 'enforce', pairLimit: 3 } });
+    expect(enforced.result).toMatchObject({ coins: 0, limited: 'integrity' });
+  });
+
+  it('matchKeyOf: online uses the match id, bot the nonce', () => {
+    expect(matchKeyOf({ action: 'startMatch', args: { mode: 'online', matchId: 'm1', opponentUid: 'x' } })).toBe('m1');
+    expect(matchKeyOf({ action: 'startMatch', args: { mode: 'bot', nonce: 'abc' } })).toBe('abc');
+    expect(matchKeyOf({ action: 'load' })).toBeNull();
   });
 });

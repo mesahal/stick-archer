@@ -1,6 +1,7 @@
 import { MATCH } from '../config';
 import { ARCHER_IDS, ArcherId, CHEST_SLOTS, TOURS } from './data';
-import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settlePending, takeTicket, Ticket } from './anticheat';
+import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
+import { activeFlag, AntiCheatConfig, countPair, DEFAULT_ANTICHEAT, detectCheat, Flag, FLAG_MS, IntegrityResult, Limit, logBotMatch, pairCapped, pairsToday } from './guard';
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
@@ -45,6 +46,12 @@ export interface ActionContext {
   matches?: Record<string, MatchDoc | null>;
   /** The server bots, for startMatch mode 'bot' (botsNeeded); absent = no server bots. */
   bots?: Bot[];
+  /** config/anticheat (guard.readConfig); absent = DEFAULT_ANTICHEAT. */
+  config?: AntiCheatConfig;
+  /** The Play Integrity verdict the function decoded for this startMatch. */
+  integrity?: IntegrityResult;
+  /** The owner deleted flags/{uid}: drop the snapshot's flag. */
+  flagCleared?: boolean;
 }
 
 /** One bot match result for the bot's own record (the function writes bots/{id}). */
@@ -65,6 +72,8 @@ export interface RunOutput extends EcoResponse {
   rankedWins: number;
   /** Finished matches against server bots, for the bots' own records. */
   botResults: BotResult[];
+  /** A cheat flag set by this call: the function writes flags/{uid}. */
+  newFlag?: Flag;
 }
 export type { LoadoutClaim };
 
@@ -116,6 +125,15 @@ const onlineId = (e: unknown) => {
   const r = rec(e);
   return (r.mode === 'online' || r.mode === 'friend') && typeof r.matchId === 'string' ? [r.matchId] : [];
 };
+
+/** What the integrity token's request hash binds to: the online match id, or the bot match's nonce. */
+export function matchKeyOf(req: EcoRequest): string | null {
+  if (req.action !== 'startMatch') return null;
+  const a = rec(req.args);
+  if ((a.mode === 'online' || a.mode === 'friend') && typeof a.matchId === 'string') return a.matchId;
+  if (a.mode === 'bot' && typeof a.nonce === 'string' && a.nonce.length <= 64) return a.nonce;
+  return null;
+}
 
 /** The matches/* docs the server must read before runAction. */
 export function matchIdsNeeded(prev: EcoSnapshot | null, req: EcoRequest): string[] {
@@ -170,13 +188,39 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const today = Math.floor(now / 86_400_000);
   let boardBot = base.boardBot?.day === today ? base.boardBot : { day: today, n: 0 };
 
+  // Anti-cheat v2 (guard.ts): config, per-opponent counts, bot log, flag, integrity.
+  const cfg = ctx.config ?? DEFAULT_ANTICHEAT;
+  let pairs = pairsToday(base.pairs, today);
+  let botLog = base.botLog ?? [];
+  let flag = ctx.flagCleared ? undefined : base.flag;
+  let newFlag: Flag | undefined;
+  let lastIntegrity = base.lastIntegrity;
+  const enforceIntegrity = cfg.integrity === 'enforce';
+  /** The limit for one paid match, in the spec's order; undefined = pay in full. */
+  const limitFor = (opp: string | undefined, bot: boolean, integrity: string | undefined): Limit | undefined => {
+    if (opp && pairCapped(pairs, opp, cfg.pairLimit)) return 'pair';
+    if (bot && cfg.detect === 'enforce' && activeFlag(flag, now)) return 'flag';
+    if (enforceIntegrity && integrity !== 'ok') return 'integrity';
+    return undefined;
+  };
+  const onlineIntegrity = () => (lastIntegrity && now - lastIntegrity.at < TICKET_TTL_MS ? lastIntegrity.verdict : undefined);
+  const opponentIn = (id: string) => matches[id]?.players.find((p) => p !== uid);
+  /** Pays one decided online match (payLoss/payWin) through the limits. */
+  const payOnline = (ev: MatchEvent, won: boolean): MatchReward => {
+    if (ev.mode !== 'online') return eco.reportMatch({ ...ev, won }); // friendly duels: XP only already
+    const opp = opponentIn(ev.matchId!);
+    const lim = limitFor(opp, false, onlineIntegrity());
+    if (!lim && opp) pairs = countPair(pairs, opp);
+    return eco.reportMatch({ ...ev, won }, lim ? { xpOnly: lim } : {});
+  };
+
   // Held online wins that can be decided now (anti-cheat spec §3).
   const settled: Record<string, MatchReward> = {};
   pendingWins = pendingWins.filter((p) => {
     const v = settlePending(p, matches[p.matchId] ?? null, uid, now);
     if (v === 'wait') return true;
     if (v === 'payWin' && p.event.mode === 'online') rankedWins++;
-    settled[p.matchId] = v === 'drop' ? eco.recordResult(p.matchId, true) : eco.reportMatch({ ...p.event, won: v === 'payWin' });
+    settled[p.matchId] = v === 'drop' ? eco.recordResult(p.matchId, true) : payOnline(p.event, v === 'payWin');
     return false;
   });
 
@@ -184,7 +228,8 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     const id = ev.matchId!;
     if (settled[id]) return settled[id]!;
     if (ev.mode !== 'online' && ev.mode !== 'friend') {
-      const botId = ev.mode === 'bot' ? tickets.find((x) => x.id === id && x.mode === 'bot')?.botId : undefined;
+      const ticket = ev.mode === 'bot' ? tickets.find((x) => x.id === id && x.mode === 'bot') : undefined;
+      const botId = ticket?.botId;
       const t = takeTicket(tickets, id, ev.mode, now);
       tickets = t.tickets;
       const pays = t.verdict === 'pay' && !ev.abandon;
@@ -195,7 +240,17 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         boardBot = { day: today, n: boardBot.n + 1 };
       }
       // Leaving a bot match: a loss, never paid (C4/C6), but the ticket is used up.
-      return pays ? eco.reportMatch(ev) : eco.recordResult(id, ev.won);
+      if (!pays) return eco.recordResult(id, ev.won);
+      if (ev.mode !== 'bot') return eco.reportMatch(ev); // practice: the engine pays nothing
+      botLog = logBotMatch(botLog, { at: now, won: ev.won, scores: ev.scores, ms: now - (ticket?.issuedAt ?? now), headshots: ev.headshots });
+      const why = detectCheat(botLog, now);
+      if (why && !activeFlag(flag, now)) {
+        flag = { until: now + FLAG_MS, reason: why };
+        newFlag = flag;
+      }
+      const lim = limitFor(botId, true, ticket?.integrity);
+      if (!lim && botId) pairs = countPair(pairs, botId);
+      return eco.reportMatch(ev, lim ? { xpOnly: lim } : {});
     }
     const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now, ...(ev.abandon ? { conceded: true as const } : {}) }, now);
     if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);
@@ -205,11 +260,11 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       case 'stats':
         return eco.recordResult(id, ev.won);
       case 'payLoss':
-        return eco.reportMatch({ ...ev, won: false });
+        return payOnline(ev, false);
       case 'payWin':
         pendingWins = pendingWins.filter((p) => p.matchId !== id);
         if (ev.mode === 'online') rankedWins++;
-        return eco.reportMatch({ ...ev, won: true });
+        return payOnline(ev, true);
       case 'pending':
         if (!pendingWins.some((p) => p.matchId === id)) pendingWins = [...pendingWins, { matchId: id, event: ev, at: now }];
         return { ...NO_REWARD, pending: true };
@@ -257,6 +312,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         if (opp === uid) throw new ArgError('bad opponent');
         const d = registerOnline(matches[id] ?? null, uid, opp, now);
         if (d) putMatch(id, d);
+        if (d && ctx.integrity) lastIntegrity = { verdict: ctx.integrity.verdict, at: now };
         result = d ? { ok: true, matchId: id } : { ok: false, reason: 'Not your match' };
       } else if (a.mode === 'cpu' || a.mode === 'bot') {
         // Unique per player: the version changes on every write; the random part hides the pattern.
@@ -270,7 +326,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
           : a.rematch === true
             ? ctx.bots.find((b) => b.id === last) ?? null
             : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level), recentBots, rng);
-        tickets = issueTicket(tickets, a.mode, id, now, bot?.id);
+        tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined);
         if (bot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
         result = { ok: true, matchId: id, ...(bot ? { bot: botOpponent(bot.doc) } : {}) };
       } else throw new ArgError('bad mode');
@@ -289,5 +345,12 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       throw new ArgError(`unknown action ${String(req.action)}`);
   }
   const boardOut = boardBot.n > 0 ? boardBot : undefined;
-  return { result, state: snapshotOf(prof, base.version + 1, { tickets, pendingWins, device, recentBots, boardBot: boardOut }), matchWrites, rankedWins, botResults };
+  return {
+    result,
+    state: snapshotOf(prof, base.version + 1, { tickets, pendingWins, device, recentBots, boardBot: boardOut, pairs, botLog, flag, lastIntegrity }),
+    matchWrites,
+    rankedWins,
+    botResults,
+    ...(newFlag ? { newFlag } : {}),
+  };
 }
