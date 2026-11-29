@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "157425847782-8amb73sdvjmfou6k82hmvejnr3tb7f7u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mdsahal.stickarcher",
+            "certificate_hash": "7233830fc389f0fd86d7d2ec782cd788f0a970c0"
+          }
+        },
+        {
+          "client_id": "157425847782-97mlapg8ndob52a9ri5kvqdmroo210ob.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mdsahal.stickarcher",
+            "certificate_hash": "2cb8ca062660d161f43198f53d3c0305cb6cc4c0"
+          }
+        },
+        {
           "client_id": "157425847782-a0pbjbpos542ppulov0d3nh9e9rmhord.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
