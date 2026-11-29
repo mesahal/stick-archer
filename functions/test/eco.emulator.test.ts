@@ -47,6 +47,18 @@ describe('eco callable (emulator)', () => {
     await deleteApp(appC);
   });
 
+  it('anti-cheat v2: integrity is logged as missing on the emulator and the match still starts', async () => {
+    const uid = auth.currentUser!.uid;
+    const st = await call('startMatch', { mode: 'bot', nonce: 'qa-nonce', integrity: 'not-a-real-token' });
+    expect(st.result.ok).toBe(true);
+    // integrity/{uid} is server-only (clients are denied), so read it with the emulator's admin access.
+    const res = await fetch(`http://127.0.0.1:8080/v1/projects/demo-stick-archer/databases/(default)/documents/integrity/${uid}`, { headers: { Authorization: 'Bearer owner' } });
+    const fields = ((await res.json()) as { fields?: Record<string, { integerValue?: string; stringValue?: string }> }).fields ?? {};
+    expect(Number(fields.missing?.integerValue ?? 0)).toBeGreaterThanOrEqual(1);
+    expect(fields.lastReason?.stringValue).toBe('emulator');
+    await expect(getDoc(doc(db, 'integrity', uid))).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
   it('load creates a fresh player', async () => {
     const r = await call('load');
     expect(r.state).toMatchObject({ coins: 250, gems: 5, level: 1 });

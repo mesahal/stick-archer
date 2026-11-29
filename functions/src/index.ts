@@ -10,7 +10,9 @@ import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, makeBot, recordBotMatch, 
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
 import { boardPhoto, LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
-import { ArgError, botsNeeded, EcoRequest, isStaleDevice, matchIdsNeeded, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
+import { ArgError, botsNeeded, EcoRequest, isStaleDevice, matchIdsNeeded, matchKeyOf, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
+import { readConfig } from '../../phaser-game/src/economy/guard';
+import { checkIntegrity } from './integrity';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
 import { powerOf } from '../../phaser-game/src/economy/stats';
@@ -160,16 +162,25 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
                 .then((u) => boardPhoto(u.providerData.find((p) => p.providerId === 'google.com')?.photoURL))
                 .catch(() => null),
           ));
+    // Anti-cheat v2: settings, and the Play Integrity verdict for a match start (decoded outside
+    // the transaction — it's a network call and must not be retried with it).
+    const cfg = readConfig((await db.doc('config/anticheat').get()).data());
+    const integrityArg = (req.args ?? {}) as { integrity?: string };
+    const integrity = req.action === 'startMatch' && cfg.integrity !== 'off'
+      ? await checkIntegrity(integrityArg.integrity, uid, matchKeyOf(req), Date.now())
+      : undefined;
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
+      // The owner clears a cheat flag by deleting flags/{uid}.
+      const flagCleared = prev?.flag ? !(await tx.get(db.doc(`flags/${uid}`))).exists : false;
       // Anti-cheat: the matches/* docs this call needs (held wins, online registration/reports).
       const ids = matchIdsNeeded(prev, req);
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
       const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? (docs[i]!.data() as MatchDoc) : null]));
       const bots = botsNeeded(req) ? await loadBots(tx) : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared });
       // Weekly leaderboard: verified online wins only (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
@@ -199,9 +210,16 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
         if (row) tx.set(db.doc(`leaderboards/${weekKey(now)}/players/${b.id}`), row);
       }
       for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
+      if (r.newFlag) tx.set(db.doc(`flags/${uid}`), { reason: r.newFlag.reason, at: now, until: r.newFlag.until });
       return { result: r.result, state: r.state };
     });
     await publishCard(uid, out.state);
+    if (integrity) {
+      await db.doc(`integrity/${uid}`).set(
+        { [integrity.verdict]: FieldValue.increment(1), lastReason: integrity.reason, lastAt: Date.now() },
+        { merge: true },
+      );
+    }
     if (req.action === 'issueLoadout') {
       const { claim } = out.result as { claim: LoadoutClaim };
       const token = await signLoadout(claim, JSON.parse(LOADOUT_KEY.value()) as JsonWebKey);

@@ -27,6 +27,16 @@ service cloud.firestore {
     match /matches/{id} {
       allow read, write: if false;
     }
+    // Anti-cheat v2 (eco function only): settings, cheat flags, integrity logs.
+    match /config/{id} {
+      allow read, write: if false;
+    }
+    match /flags/{uid} {
+      allow read, write: if false;
+    }
+    match /integrity/{uid} {
+      allow read, write: if false;
+    }
     // Friends and gifts (eco function only); the owner reads their own.
     match /social/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
