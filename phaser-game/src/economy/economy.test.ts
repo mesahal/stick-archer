@@ -43,6 +43,19 @@ describe('match rewards', () => {
     expect(prof.eco.chests.filter(Boolean)).toHaveLength(1);
   });
 
+  it('an XP-only payout keeps XP, record and challenges but pays no coins or chest', () => {
+    const { prof, eco } = setup();
+    eco.ensureDaily();
+    prof.eco.daily.challenges = [{ id: 'win2', progress: 0, claimed: false }];
+    const coins = prof.coins;
+    const r = eco.reportMatch(win(), { xpOnly: 'pair' });
+    expect(r).toMatchObject({ coins: 0, xp: 100, chest: null, limited: 'pair' });
+    expect(prof.coins).toBe(coins + r.levelUpCoins); // no match coins; a level-up from the XP still pays its bonus
+    expect(prof.wins).toBe(1);
+    expect(prof.eco.chests.filter(Boolean)).toHaveLength(0);
+    expect(prof.eco.daily.challenges[0].progress).toBe(1);
+  });
+
   it('practice is training only: no coins, XP or chest, and it leaves the record alone', () => {
     const { prof, eco } = setup();
     const before = { coins: prof.coins, xp: prof.xp, wins: prof.wins, losses: prof.losses };

@@ -1,4 +1,5 @@
 import { ECONOMY } from '../config';
+import type { Limit } from './guard';
 import { makeRng } from '../util/math';
 import {
   ACHIEVEMENTS,
@@ -122,6 +123,8 @@ export interface MatchReward {
   statsOnly?: boolean;
   /** Online win waiting for the opponent's report. */
   pending?: boolean;
+  /** Anti-cheat v2: why this paid match gave XP only (per-opponent limit, cheat flag, integrity). */
+  limited?: Limit;
 }
 
 export interface ChestContents {
@@ -303,7 +306,7 @@ export class Economy {
   }
 
   // ── matches ─────────────────────────────────────────────────────────────
-  reportMatch(ev: MatchEvent): MatchReward {
+  reportMatch(ev: MatchEvent, opts: { xpOnly?: Limit } = {}): MatchReward {
     this.ensureDaily();
     const p = this.prof;
     if (ev.abandon) {
@@ -333,7 +336,8 @@ export class Economy {
 
     const mult = this.tour.mult;
     // Friendly duels pay XP only, and nothing past the daily cap (stops friends farming level-ups).
-    const coins = capped || friendly ? 0 : matchCoins(mult, ev.won);
+    const xpOnly = opts.xpOnly;
+    const coins = capped || friendly || xpOnly ? 0 : matchCoins(mult, ev.won);
     const xp = friendly && capped ? 0 : MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0);
     p.coins += coins;
     const toursBefore = this.unlockedTours();
@@ -343,7 +347,7 @@ export class Economy {
     // Chest on a win (not a friendly duel, not past the daily cap).
     let chest: ChestTier | null = null;
     let chestSlotsFull = false;
-    if (ev.won && !friendly && !capped) {
+    if (ev.won && !friendly && !capped && !xpOnly) {
       const slot = this.e.chests.findIndex((c) => c === null);
       if (slot < 0) chestSlotsFull = true;
       else {
@@ -361,7 +365,7 @@ export class Economy {
       bump('friendDuels', 1);
       if (ev.won) this.e.totals.friendWins++;
       this.commit();
-      return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
+      return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour, ...(xpOnly ? { limited: xpOnly } : {}) };
     }
     bump('plays', 1);
     {
@@ -383,7 +387,7 @@ export class Economy {
       this.e.totals.birds += ev.birds;
     }
     this.commit();
-    return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour };
+    return { coins, xp, gems: lv.gems, levelsGained: lv.levels, levelUpCoins: lv.coins, chest, chestSlotsFull, capped, completed, newTour, ...(xpOnly ? { limited: xpOnly } : {}) };
   }
 
   // ── social side effects (the eco function's social actions) ─────────────
