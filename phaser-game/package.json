@@ -1,7 +1,7 @@
 {
   "name": "stick-archer-phaser",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

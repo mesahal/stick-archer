@@ -358,3 +358,5 @@ loss for the dropped player); bot fallback after 10 s searching alone.
    Console → App integrity) to that Firebase Android app
    (`firebase apps:android:sha:create <app id> <sha> --project prod`), or Google sign-in fails for
    store installs.
+
+**2026-12-01:** `eco` + `botsTick` redeployed to `stick-archer-ea654` with bows/arrows, Spin & Win and Target Smash (protocol `sa-3`; 1.0.x apps can't match 1.1.0 online). Live check: guest sign-in, gear deal, bot ticket, `spin` and `startSmash` answered; no errors in the log.
