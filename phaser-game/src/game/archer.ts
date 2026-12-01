@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { CharacterId, PPU, SWAY } from '../config';
-import { ARCHERS } from '../economy/data';
+import { ARCHERS, Gear, STARTER_GEAR } from '../economy/data';
 import { ArcherStats, statsFor } from '../economy/stats';
 import { lerp, sx, sy, Vec, viewSign } from '../util/math';
 import { HitZones, speedForCharge, velocityFor } from './ballistics';
-import { bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
+import { anchorsFor, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
  * Sprite geometry, measured from the imported 360×480 canvases (public/assets/characters):
@@ -18,6 +18,38 @@ const ORIGIN_X = 0.52;
 const ORIGIN_Y = 450 / CANVAS_H;
 
 export type Pose = 'idle' | 'charge' | 'fire';
+
+const BOW_TEX = 'bowlayer';
+const BOW_COLOR: Record<string, number> = { training: 0x9a6a38, oak: 0xb98a4e, falcon: 0x4fa3e0, storm: 0xa65bd8, dragonbone: 0xf0a020 };
+
+/** The relaxed bow, drawn once per bow id: grip at the texture centre, belly toward the target. */
+function ensureBowTexture(scene: Phaser.Scene, id: string): string {
+  const key = `${BOW_TEX}_${id}`;
+  if (scene.textures.exists(key)) return key;
+  const L = BOW_ANCHORS.length;
+  const B = BOW_ANCHORS.bulge;
+  const W = 120;
+  const g = scene.add.graphics();
+  const pts: Vec[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const y = (t - 0.5) * L;
+    pts.push({ x: W / 2 - B * (1 - (2 * t - 1) ** 2) * -1 - B, y: L / 2 + 10 + y });
+  }
+  // pts: tips at x=W/2-B, belly at x=W/2 (grip), centred vertically.
+  const stroke = (w: number, color: number) => {
+    g.lineStyle(w, color, 1).beginPath().moveTo(pts[0].x, pts[0].y);
+    for (const p of pts) g.lineTo(p.x, p.y);
+    g.strokePath();
+  };
+  stroke(19, 0x2b1a0c);
+  stroke(13, BOW_COLOR[id] ?? 0x9a6a38);
+  g.fillStyle(0x2b1a0c, 1).fillRoundedRect(W / 2 - 8, L / 2 + 10 - 26, 16, 52, 6);
+  g.fillStyle(0x6b4423, 1).fillRoundedRect(W / 2 - 5, L / 2 + 10 - 23, 10, 46, 4);
+  g.generateTexture(key, W, L + 20);
+  g.destroy();
+  return key;
+}
 
 export class Archer {
   /** World-space facing: seat 0 (left) faces +x. */
@@ -36,21 +68,33 @@ export class Archer {
   aimOverride: number | null = null;
   charging = false;
   chargeTime = 0;
+  /** Seconds held at full power in the current draw (timing feedback: LATE). */
+  heldAtFull = 0;
   private fireTimer = 0;
   private bobT = Math.random() * 10;
   private hitFlashT = 0;
 
   readonly sprite: Phaser.GameObjects.Image;
   private corpse?: Phaser.GameObjects.Image;
+  /** Bow layer (only for bow-less art): the bow image behind the hand, the string above. */
+  private bowImg?: Phaser.GameObjects.Image;
+  /** Canvas px per bow-image px. */
+  private bowUnit = 1;
+  /** String nock distance behind the grip, canvas px. */
+  private nock: number = BOW_ANCHORS.bulge;
+  private stringG?: Phaser.GameObjects.Graphics;
+  private pose: Pose = 'idle';
 
   constructor(
     private readonly scene: Phaser.Scene,
     readonly index: 0 | 1,
     readonly character: CharacterId,
     readonly level = 1,
+    /** Bow and arrow (ECONOMY.md §4.6). */
+    readonly gear: Gear = STARTER_GEAR,
   ) {
     this.facing = index === 0 ? 1 : -1;
-    this.stats = statsFor(character, level);
+    this.stats = statsFor(character, level, gear);
     this.hp = this.stats.maxHp;
     this.sprite = scene.add
       .image(0, 0, `${ARCHERS[character].art}_idle`)
@@ -59,6 +103,67 @@ export class Archer {
       .setFlipX(this.screenFacing === -1)
       .setDepth(20);
     this.applyBaseTint(this.sprite);
+    if (BOWLESS_ART.includes(ARCHERS[character].art)) {
+      const art = BOW_ART[gear.bow] ?? BOW_ART.training;
+      if (scene.textures.exists(art.key)) {
+        this.bowImg = scene.add.image(0, 0, art.key).setDepth(19.5).setOrigin(art.grip, 0.5);
+        this.bowUnit = BOW_ANCHORS.length / BOW_ART_H;
+        this.nock = art.tip;
+      } else {
+        this.bowImg = scene.add.image(0, 0, ensureBowTexture(scene, gear.bow)).setDepth(19.5);
+        this.bowImg.setOrigin(0.5, (BOW_ANCHORS.length / 2 + 10) / (BOW_ANCHORS.length + 20));
+      }
+      this.stringG = scene.add.graphics().setDepth(20.5);
+      this.layoutBow();
+    }
+  }
+
+  /** Canvas px (relative to the sprite's frame) → screen px. */
+  private canvasToScreen(cx: number, cy: number): Vec {
+    const sf = this.screenFacing;
+    return { x: this.sprite.x + (cx - ORIGIN_X * 360) * SPRITE_SCALE * sf, y: this.sprite.y + (cy - 450) * this.sprite.scaleY };
+  }
+
+  /** Place the bow at this pose's grip and redraw the string (bent toward the draw hand while charging). */
+  private layoutBow() {
+    if (!this.bowImg || !this.stringG) return;
+    const sf = this.screenFacing;
+    const pose = this.pose;
+    const A = anchorsFor(ARCHERS[this.character].art)[pose];
+    const grip = this.canvasToScreen(A.grip.x, A.grip.y);
+    const k = A.scale * SPRITE_SCALE;
+    const ki = k * this.bowUnit;
+    const tilt = Phaser.Math.DegToRad(A.tilt) * sf;
+    this.bowImg.setPosition(grip.x, grip.y).setScale(ki * sf, ki).setRotation(tilt);
+    this.bowImg.setVisible(!this.dead);
+    this.stringG.clear();
+    if (this.dead) return;
+    // Tips in screen space: along the bow's long axis, bulge behind the grip.
+    const L = BOW_ANCHORS.length / 2;
+    const B = this.nock;
+    const top = this.tipPoint(grip, -L, -B, k, tilt, sf);
+    const bot = this.tipPoint(grip, L, -B, k, tilt, sf);
+    let hand: Vec | null = null;
+    if (pose === 'charge') {
+      const d = anchorsFor(ARCHERS[this.character].art).draw;
+      const rest = this.tipPoint(grip, 0, -B, k, tilt, sf);
+      const full = this.canvasToScreen(d.x, d.y);
+      const t = this.charge01;
+      hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
+    }
+    this.stringG.lineStyle(3, 0xf5f0dc, 0.95).beginPath().moveTo(top.x, top.y);
+    if (hand) this.stringG.lineTo(hand.x, hand.y);
+    this.stringG.lineTo(bot.x, bot.y).strokePath();
+  }
+
+  /** A point at bow-local (along, behind) → screen, honouring tilt and mirroring. */
+  private tipPoint(grip: Vec, along: number, behind: number, k: number, tilt: number, sf: 1 | -1): Vec {
+    const lx = behind * sf; // toward the archer = away from facing
+    const ly = along;
+    return {
+      x: grip.x + (lx * Math.cos(tilt) - ly * Math.sin(tilt)) * k,
+      y: grip.y + (lx * Math.sin(tilt) + ly * Math.cos(tilt)) * k,
+    };
   }
 
   /** Facing on screen (flips when the view is mirrored). */
@@ -69,6 +174,7 @@ export class Archer {
   placeAt(feet: Vec) {
     this.feet = { ...feet };
     this.sprite.setPosition(sx(feet.x), sy(feet.y));
+    this.layoutBow();
   }
 
   bowPoint(): Vec {
@@ -104,7 +210,10 @@ export class Archer {
       const t = (Math.sin(this.phase) + 1) / 2;
       this.aimDeg = lerp(SWAY.minDeg, SWAY.maxDeg, t);
     }
-    if (this.charging) this.chargeTime = Math.min(this.stats.drawTime, this.chargeTime + dt);
+    if (this.charging) {
+      if (this.chargeTime >= this.stats.drawTime) this.heldAtFull += dt;
+      this.chargeTime = Math.min(this.stats.drawTime, this.chargeTime + dt);
+    }
 
     if (this.fireTimer > 0) {
       this.fireTimer -= dt;
@@ -121,17 +230,21 @@ export class Archer {
       this.sprite.setTint(0xff7070);
       if (this.hitFlashT <= 0) this.applyBaseTint(this.sprite);
     }
+    this.layoutBow();
 
   }
 
   setPose(pose: Pose) {
+    this.pose = pose;
     this.sprite.setTexture(`${ARCHERS[this.character].art}_${pose}`);
+    this.layoutBow();
   }
 
   beginCharge() {
     if (this.dead || this.charging) return false;
     this.charging = true;
     this.chargeTime = 0;
+    this.heldAtFull = 0;
     this.fireTimer = 0;
     this.setPose('charge');
     return true;
@@ -144,19 +257,20 @@ export class Archer {
   }
 
   /** Release: returns the launch, or null if not charging. */
-  release(): { origin: Vec; vel: Vec; power: number } | null {
+  release(): { origin: Vec; vel: Vec; power: number; heldAtFull: number } | null {
     if (!this.charging || this.dead) return null;
     const power = this.charge01;
+    const heldAtFull = this.heldAtFull;
     this.charging = false;
     this.chargeTime = 0;
     this.setPose('fire');
     this.fireTimer = 0.35;
     const dirDeg = this.aimDeg;
-    const vel = velocityFor(dirDeg, this.facing, speedForCharge(power));
+    const vel = velocityFor(dirDeg, this.facing, speedForCharge(power, this.stats.speedMul));
     const bow = this.bowPoint();
     const d = Math.hypot(vel.x, vel.y);
     const origin = { x: bow.x + (vel.x / d) * 0.25, y: bow.y + (vel.y / d) * 0.25 };
-    return { origin, vel, power };
+    return { origin, vel, power, heldAtFull };
   }
 
   /** Show a release without simulating one (an online opponent's shot arrived over the network). */
@@ -188,6 +302,8 @@ export class Archer {
     this.dead = true;
     this.charging = false;
     this.sprite.setVisible(false);
+    this.layoutBow();
+    this.dropBow(push);
     const c = this.scene.add
       .image(this.sprite.x, this.sprite.y - 0.6 * PPU, `${ARCHERS[this.character].art}_ragdoll`)
       .setScale(SPRITE_SCALE)
@@ -208,6 +324,16 @@ export class Archer {
     this.scene.tweens.add({ targets: c, alpha: 0, delay: 1400, duration: 500 });
   }
 
+  /** The bow leaves the hand and tumbles on its own. */
+  private dropBow(push: Vec) {
+    if (!this.bowImg) return;
+    const b = this.scene.add.image(this.bowImg.x, this.bowImg.y, this.bowImg.texture.key).setScale(this.bowImg.scaleX, this.bowImg.scaleY).setRotation(this.bowImg.rotation).setOrigin(this.bowImg.originX, this.bowImg.originY).setDepth(18);
+    const dir = (Math.sign(push.x) || -this.facing) * viewSign();
+    this.scene.tweens.add({ targets: b, x: b.x + dir * 1.9 * PPU, angle: b.angle + dir * 200, duration: 800, ease: 'Quad.Out' });
+    this.scene.tweens.add({ targets: b, y: sy(-5.2), delay: 150, duration: 800, ease: 'Quad.In' });
+    this.scene.tweens.add({ targets: b, alpha: 0, delay: 1400, duration: 500, onComplete: () => b.destroy() });
+  }
+
   respawn(feet: Vec) {
     this.corpse?.destroy();
     this.corpse = undefined;
@@ -219,11 +345,14 @@ export class Archer {
     this.setPose('idle');
     this.sprite.setVisible(true).setAlpha(0);
     this.applyBaseTint(this.sprite);
+    this.layoutBow();
     this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 250 });
   }
 
   destroy() {
     this.sprite.destroy();
+    this.bowImg?.destroy();
+    this.stringG?.destroy();
     this.corpse?.destroy();
   }
 }

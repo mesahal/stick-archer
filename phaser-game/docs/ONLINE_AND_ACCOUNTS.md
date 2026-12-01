@@ -66,8 +66,11 @@ a random 10–15 s with no opponent.
   timeout made every later match pay nothing). The first call that succeeds after a failure also
   sends the queued matches (a timeout fires no `online` event).
 - **Anti-cheat:** every match needs a server ticket and a realistic length (20 s); online results
-  pay only when both players' reports agree; archer levels in a duel come from server-signed
-  loadouts. Details: [ECONOMY.md](ECONOMY.md) §7, §13.2, §13.4.
+  pay only when both players' reports agree; archer levels **and the equipped bow and arrow**
+  (ECONOMY.md §4.6, since 2026-11-30) in a duel come from server-signed loadouts; a missing or
+  forged token means level 1 and Starter gear. The host's speed check allows each seat its bow's
+  top speed (`18.05 × speed ×`). A public online duel uses up 1 of each equipped item when it
+  registers (`startMatch`); a friendly one doesn't. Details: [ECONOMY.md](ECONOMY.md) §7, §13.2, §13.4.
 - **Anti-cheat v2 (2026-11-29):** `config/anticheat` (owner-edited in the Firebase console:
   `integrity` off / log / enforce, `detect` log / enforce, `pairLimit`), `flags/{uid}` (cheat flags;
   delete one to clear it) and `integrity/{uid}` (ok / fail / missing counts and the last reason) —
@@ -288,9 +291,10 @@ the next Monday, ranked by **verified online wins** this week. No rewards yet.
 
 **Photon** is used whenever `VITE_PHOTON_APP_ID` is set (`.env.local`). Every player connects to
 region **`in` (Chennai)** with app version = `PROTOCOL_VERSION`; public queues are join-random
-rooms filtered on the room property `v` (`sa-2:t<tour>`), a friend challenge is a hidden room
-named after its queue string (`sa-2:p:<invite>`); `sa-2` since 2026-11-28 (bigger archers =
-different hit zones, so sa-1 builds are never matched with it); player TTL 15 s with `reconnectAndRejoin`.
+rooms filtered on the room property `v` (`sa-3:t<tour>`), a friend challenge is a hidden room
+named after its queue string (`sa-3:p:<invite>`); `sa-3` since 2026-11-30 (bows and arrows change
+damage, draw, speed and wind, so sa-2 builds are never matched with it; `sa-2` was the bigger
+archers of 2026-11-28); player TTL 15 s with `reconnectAndRejoin`.
 Photon admits only players with a valid Firebase ID token: the client sends `token=<ID token>`,
 Photon adds the dashboard's `secret` and calls `photonAuth`, which answers with the Firebase uid
 as Photon's UserId. A refusal (player limit, login) sends a public duel to the bot.

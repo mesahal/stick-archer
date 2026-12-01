@@ -10,18 +10,22 @@ import { bodyText, CSS, gameLabel, plainLabel } from './theme';
 import { buttonCase } from './textCase';
 import { makeButton, trackOverlay } from './widgets';
 import { chestImage } from './chests';
+import { gearArt, gearDef, GearItem } from './gear';
 
 /** One thing that comes out of the chest, revealed on its own tap. */
 type Reward =
   | { kind: 'coins'; n: number; bonus: boolean }
   | { kind: 'gems'; n: number }
-  | { kind: 'card'; id: ArcherId; n: number };
+  | { kind: 'card'; id: ArcherId; n: number }
+  /** Bow or arrow uses (ECONOMY.md §8). */
+  | { kind: 'gear'; g: GearItem; n: number };
 
 /** Cards shown worst rarity first, so the best one is the last — and biggest — moment. */
 export function rewardQueue(c: ChestContents): Reward[] {
   const out: Reward[] = [];
   if (c.coins > 0) out.push({ kind: 'coins', n: c.coins, bonus: false });
   if (c.gems > 0) out.push({ kind: 'gems', n: c.gems });
+  if (c.gear && c.gear.n > 0) out.push({ kind: 'gear', g: c.gear.kind === 'bow' ? { kind: 'bow', id: c.gear.id } : { kind: 'arrow', id: c.gear.id }, n: c.gear.n });
   const cards = (Object.entries(c.cards) as [ArcherId, number][])
     .filter(([, n]) => n > 0)
     .sort((a, b) => RARITIES.indexOf(ARCHERS[a[0]].rarity) - RARITIES.indexOf(ARCHERS[b[0]].rarity));
@@ -39,7 +43,15 @@ const INFO_X = GAME_W / 2 - 40;
 /** The opened chest rests low on the screen, its glow spilling up into the band. */
 const CHEST_Y = 900;
 
-const rarityOf = (r: Reward) => (r.kind === 'card' ? ARCHERS[r.id].rarity : 'common');
+const rarityOf = (r: Reward) => {
+  if (r.kind === 'card') return ARCHERS[r.id].rarity;
+  if (r.kind === 'gear') {
+    const ra = gearDef(r.g).rarity;
+    return ra === 'starter' ? 'common' : ra;
+  }
+  return 'common';
+};
+const gearCount = (g: GearItem) => (g.kind === 'bow' ? economy.bowCount(g.id) : economy.arrowCount(g.id));
 
 /**
  * The chest-opening moment, full screen (Cricket League pack style): "Tap to open!", a burst of
@@ -204,7 +216,7 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
   const reveal = (r: Reward) => {
     const rarity = rarityOf(r);
     const rs = RARITY_STYLE[rarity];
-    const glowTint = r.kind === 'card' && rarity !== 'common' ? rs.color : 0x7fc0ff;
+    const glowTint = (r.kind === 'card' || r.kind === 'gear') && rarity !== 'common' ? rs.color : 0x7fc0ff;
     const big = r.kind === 'card' && (rarity === 'epic' || rarity === 'legendary');
     scene.tweens.add({ targets: band, alpha: 1, duration: 200 });
 
@@ -274,6 +286,10 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
       return;
     }
     card.add(scene.add.image(0, 0, rewardCardTexture(scene, CARD_W, CARD_H, false)));
+    if (r.kind === 'gear') {
+      card.add(gearArt(scene, r.g, 0, 0, 190));
+      return;
+    }
     const icon = r.kind === 'coins' ? scene.add.image(0, 10, coinStackTexture(scene)).fitSize(190) : scene.add.image(0, 10, 'gem').fitSize(150);
     card.add(icon);
   };
@@ -313,6 +329,13 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
         items.push(track, fill, txt);
         ticking.push(scene.tweens.addCounter({ from: start, to: Math.max(start, a.cards), duration: 700, delay: 150, ease: 'Cubic.Out', onUpdate: (t) => fill.active && draw(t.getValue() ?? 0) }));
       }
+    } else if (r.kind === 'gear') {
+      const def = gearDef(r.g);
+      const rs = RARITY_STYLE[rarityOf(r)];
+      items.push(scene.add.text(INFO_X, nameY, def.name, gameLabel(60)).setOrigin(0, 0.5));
+      items.push(scene.add.text(INFO_X, nameY + 56, def.rarity === 'common' ? 'COMMON' : rs.label, gameLabel(32, rs.css)).setOrigin(0, 0.5));
+      items.push(scene.add.text(INFO_X, BAND_Y + 20, 'Matches left:', plainLabel(34)).setOrigin(0, 0.5));
+      items.push(scene.add.text(INFO_X, BAND_Y + 84, formatNumber(gearCount(r.g)), gameLabel(48, CSS.gold)).setOrigin(0, 0.5));
     } else {
       const coins = r.kind === 'coins';
       items.push(scene.add.text(INFO_X, nameY, coins ? (r.bonus ? 'BONUS COINS' : 'COINS') : 'GEMS', gameLabel(60)).setOrigin(0, 0.5));
@@ -401,6 +424,11 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
         c.add(scene.add.image(0, 5, archerCardTexture(scene, r.id, w, h, false)));
         c.add(scene.add.text(0, h / 2 - CARD_STRIP / 2 - 14, ARCHERS[r.id].name, gameLabel(26)).setOrigin(0.5));
         c.add(scene.add.text(0, h / 2 - CARD_STRIP / 2 + 20, `x${r.n}`, gameLabel(28, RARITY_STYLE[ARCHERS[r.id].rarity].css)).setOrigin(0.5));
+      } else if (r.kind === 'gear') {
+        c.add(scene.add.image(0, 0, rewardCardTexture(scene, w, h, false)));
+        c.add(scene.add.text(0, -h / 2 + 30, gearDef(r.g).name.replace(/ (BOW|ARROW)$/, ''), gameLabel(24)).setOrigin(0.5).setStroke('#1f4fc0', 6));
+        c.add(gearArt(scene, r.g, 0, 0, 120));
+        c.add(scene.add.text(0, h / 2 - 34, `x${r.n}`, gameLabel(34)).setOrigin(0.5).setStroke('#1f4fc0', 6));
       } else {
         c.add(scene.add.image(0, 0, rewardCardTexture(scene, w, h, false)));
         c.add(scene.add.text(0, -h / 2 + 30, r.kind === 'coins' ? (r.bonus ? 'BONUS' : 'COINS') : 'GEMS', gameLabel(26)).setOrigin(0.5).setStroke('#1f4fc0', 6));

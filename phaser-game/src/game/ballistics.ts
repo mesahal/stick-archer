@@ -21,7 +21,11 @@ export function envFor(layout: ArenaLayout): Env {
   };
 }
 
-export const speedForCharge = (charge01: number) => lerp(CHARGE.minSpeed, CHARGE.maxSpeed, charge01);
+/** speedMul: the bow's arrow-speed factor (ECONOMY.md §4.6); it scales both ends of the range. */
+export const speedForCharge = (charge01: number, speedMul = 1) => lerp(CHARGE.minSpeed, CHARGE.maxSpeed, charge01) * speedMul;
+
+/** The round's env as one arrow feels it: the arrow's wind factor (ECONOMY.md §4.6) scales the wind. */
+export const envForArrow = (env: Env, windMul: number): Env => (windMul === 1 ? env : { ...env, wind: env.wind * windMul });
 
 export function velocityFor(angleDeg: number, facing: 1 | -1, speed: number): Vec {
   return { x: Math.cos(angleDeg * DEG) * speed * facing, y: Math.sin(angleDeg * DEG) * speed };

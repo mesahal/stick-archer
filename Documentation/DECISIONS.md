@@ -5,11 +5,32 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-11-28.
+**Last updated:** 2026-11-30.
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Bows and arrows change gameplay; the bow is drawn as its own layer
+**Date:** 2026-11-30. Owner decision. **Reverses** ECONOMY.md §1 "Equipment (bats, balls) ❌".
+
+After Cricket League's Bats/Balls tabs, the owner wants equipment with real strength, used up like
+CL's balls (Starter ∞, others counted, 1 use per bot/online match), in online duels too. The old
+objection (a second power curve doubles pay-to-win pressure) is handled by:
+- **Caps:** the Legendary pair is −12% draw, +8% speed, +15% damage, −40% wind, well under an
+  archer's level-10 +36% damage / −27% draw. Headshots still always kill.
+- **Power counts gear**, so bots are matched with it; the signed loadout carries it online.
+- **Money and gems never buy uses** (halal rule 2): chests, the free spin, Target Smash and a
+  coin-priced deal only.
+
+**The equipped bow must be visible in the duel** (owner choice over "card only"), so archers are
+re-drawn **without** a bow and the bow is a separate sprite at a per-pose hand anchor, with the
+string drawn in code. Archers still on old art keep their painted bow and get no bow layer
+(`ArcherDef.bowLayer`), so no one shows two bows during the switch. Spin & Win is **free only**:
+CL sells spins for money, which halal rule 2 forbids. Art is generated in Google Flow on the
+owner's mdsahal.info account.
 
 ---
 

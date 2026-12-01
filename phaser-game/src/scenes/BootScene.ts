@@ -30,8 +30,10 @@ export class BootScene extends Phaser.Scene {
     });
 
     this.load.setPath('assets/');
-    for (const ch of ['adventurer', 'soldier'])
+    for (const ch of ['adventurer', 'soldier', 'ranger', 'hunter', 'knight', 'shadow', 'phoenix'])
       for (const pose of ['idle', 'charge', 'fire', 'ragdoll']) this.load.image(`${ch}_${pose}`, `chars/${ch}_${pose}.png`);
+    for (const id of ['training', 'oak', 'falcon', 'storm', 'dragonbone']) this.load.image(`bowart_${id}`, `gear/bow_${id}.png`);
+    for (const id of ['wooden', 'iron', 'steel', 'obsidian', 'starfire']) this.load.image(`arrowart_${id}`, `gear/arrow_${id}.png`);
     for (const k of ['arrow', 'bird', 'crate', 'platform_top', 'platform_pillar']) this.load.image(k, `arena/${k}.png`);
     for (const k of ['menu_bg', 'bg_victory', 'bg_defeat', 'arena_canyon', 'arena_duel', 'arena_forest', 'arena_fortress'])
       this.load.image(k, `bg/${k}.jpg`);

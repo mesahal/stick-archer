@@ -1,5 +1,6 @@
 import { DAMAGE, MATCH } from '../config';
 import { statsFor } from '../economy/stats';
+import { Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import type { ZoneName } from '../game/ballistics';
 import type { Vec } from '../util/math';
 import { generateArena } from '../game/arena';
@@ -118,9 +119,15 @@ export class OnlineMatch {
     return this._opponent;
   }
 
-  /** The opponent's archer level after checking their signed loadout (MatchmakingScene). */
-  setOpponentLevel(level: number) {
-    if (this._opponent) this._opponent = { ...this._opponent, archerLevel: level };
+  /** The opponent's archer level and gear after checking their signed loadout (MatchmakingScene). */
+  setOpponentLevel(level: number, gear: Gear = STARTER_GEAR) {
+    if (this._opponent) this._opponent = { ...this._opponent, archerLevel: level, bow: gear.bow, arrow: gear.arrow };
+  }
+
+  /** The bow and arrow in a seat (Starter when unknown). */
+  gearOf(seat: Seat): Gear {
+    const p = this.profileOf(seat);
+    return { bow: isBowId(p?.bow) ? p.bow : STARTER_GEAR.bow, arrow: isArrowId(p?.arrow) ? p.arrow : STARTER_GEAR.arrow };
   }
 
   /** The profile (archer + level) sitting in a seat. */
@@ -130,7 +137,7 @@ export class OnlineMatch {
 
   statsOf(seat: Seat) {
     const p = this.profileOf(seat);
-    return statsFor(p?.character ?? 'adventurer', p?.archerLevel ?? 1);
+    return statsFor(p?.character ?? 'adventurer', p?.archerLevel ?? 1, this.gearOf(seat));
   }
 
   private fullHp(): [number, number] {
@@ -329,7 +336,7 @@ export class OnlineMatch {
   }
 
   private registerShot(msg: FireMsg): boolean {
-    const reason = validateFire(msg, this.bowOf(msg.seat), this.lastShotAt[msg.seat], this.state.round);
+    const reason = validateFire(msg, this.bowOf(msg.seat), this.lastShotAt[msg.seat], this.state.round, this.statsOf(msg.seat).speedMul);
     if (reason) return false;
     this.lastShotAt[msg.seat] = msg.firedAt;
     this.shots.set(msg.shotId, { seat: msg.seat, round: msg.round, firedAt: msg.firedAt, resolved: false });

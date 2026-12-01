@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ARENA, CHARGE } from '../config';
 import { solveShot } from './ai';
 import { generateArena } from './arena';
-import { envFor, segmentZones, shotError, speedForCharge, velocityFor } from './ballistics';
+import { envFor, envForArrow, segmentZones, shotError, speedForCharge, step, velocityFor } from './ballistics';
+import { validateFire } from '../net/protocol';
 import { bowPointFor, centerFor, zonesFor } from './geometry';
 
 const feetOf = (layout: ReturnType<typeof generateArena>, i: 0 | 1) => ({ x: layout.platforms[i].x, y: layout.surfaces[i] });
@@ -70,5 +71,90 @@ describe('AI solver', () => {
     const best = solveShot(origin, 1, centerFor(feetOf(L, 1)), zones, env, L.solids);
     const err = shotError(origin, velocityFor(best.angle, 1, speedForCharge(best.charge)), env, L.solids, centerFor(feetOf(L, 1)), zones);
     expect(err).toBe(0);
+  });
+
+  it('bows and arrows (ECONOMY.md §4.6): faster arrows, less wind, and the AI still hits with them', () => {
+    expect(speedForCharge(1, 1.08)).toBeCloseTo(CHARGE.maxSpeed * 1.08, 9);
+    expect(speedForCharge(0, 1.08)).toBeCloseTo(CHARGE.minSpeed * 1.08, 9);
+    const env = { gravity: 10, wind: 1 };
+    expect(envForArrow(env, 0.6)).toEqual({ gravity: 10, wind: 0.6 });
+    expect(envForArrow(env, 1)).toBe(env);
+    const drift = (windMul: number) => {
+      const p = { x: 0, y: 0 };
+      const v = { x: 0, y: 0 };
+      for (let i = 0; i < 120; i++) step(p, v, envForArrow(env, windMul), 1 / 120);
+      return p.x;
+    };
+    expect(drift(0.6)).toBeCloseTo(drift(1) * 0.6, 9);
+
+    let solved = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const L = generateArena(seed);
+      const e = envForArrow(envFor(L), 0.6);
+      const origin = bowPointFor(feetOf(L, 0), 1);
+      const zones = zonesFor(feetOf(L, 1), -1);
+      const best = solveShot(origin, 1, centerFor(feetOf(L, 1)), zones, e, L.solids, 1.08);
+      const err = shotError(origin, velocityFor(best.angle, 1, speedForCharge(best.charge, 1.08)), e, L.solids, centerFor(feetOf(L, 1)), zones);
+      if (err === 0) solved++;
+    }
+    expect(solved).toBeGreaterThanOrEqual(97);
+  });
+
+  it('the online host allows a fast bow its own top speed, and no more', () => {
+    const fire = (speed: number) => ({ t: 'fire' as const, seat: 0 as const, shotId: 's', origin: { x: 0, y: 0 }, vel: { x: speed, y: 0 }, firedAt: 0, round: 1 });
+    expect(validateFire(fire(19), { x: 0, y: 0 }, undefined, 1)).toBe('too fast');
+    expect(validateFire(fire(19), { x: 0, y: 0 }, undefined, 1, 1.08)).toBeNull();
+    expect(validateFire(fire(19.6), { x: 0, y: 0 }, undefined, 1, 1.08)).toBe('too fast');
+  });
+});
+
+describe('release timing label (feedback only)', () => {
+  it('EARLY / GOOD / PERFECT / LATE by charge and time held at full', async () => {
+    const { timingLabel } = await import('./timing');
+    expect(timingLabel(0.5, 0)).toBe('EARLY');
+    expect(timingLabel(0.8, 0)).toBe('GOOD');
+    expect(timingLabel(0.96, 0)).toBe('PERFECT');
+    expect(timingLabel(1, 0.3)).toBe('PERFECT');
+    expect(timingLabel(1, 0.7)).toBe('LATE');
+  });
+});
+
+describe('Target Smash cards', () => {
+  it('same day, same cards; every card path stays clear of the arena solids', async () => {
+    const { smashCards, smashCardPos, SMASH_CARD_RADIUS } = await import('./smashCards');
+    for (let seed = 1; seed <= 200; seed++) {
+      const L = generateArena(seed);
+      const cards = smashCards(seed, L.solids);
+      expect(cards).toEqual(smashCards(seed, L.solids));
+      for (const c of cards) {
+        for (let t = 0; t < 30; t += 0.5) {
+          const p = smashCardPos(c, t);
+          for (const s of L.solids) {
+            const clear = Math.abs(p.x - s.x) >= s.w / 2 + SMASH_CARD_RADIUS || Math.abs(p.y - s.y) >= s.h / 2 + SMASH_CARD_RADIUS;
+            expect(clear).toBe(true);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('Target Smash cards are hittable', () => {
+  it('a noise-free shot from the left platform reaches at least 95% of cards', async () => {
+    const { smashCards, smashCardPos, SMASH_CARD_RADIUS } = await import('./smashCards');
+    let ok = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const L = generateArena(seed);
+      const env = envFor(L);
+      const origin = bowPointFor(feetOf(L, 0), 1);
+      for (const c of smashCards(seed, L.solids)) {
+        const p = smashCardPos(c, 0);
+        const zones = { head: { c: p, r: SMASH_CARD_RADIUS }, body: { x: 999, y: 999, w: 0, h: 0 }, legs: { x: 999, y: 999, w: 0, h: 0 } };
+        n++;
+        if (solveShot(origin, 1, p, zones, env, L.solids).err === 0) ok++;
+      }
+    }
+    expect(ok / n).toBeGreaterThanOrEqual(0.95);
   });
 });

@@ -8,6 +8,21 @@ import {
   ARCHERS,
   ArcherId,
   archersOf,
+  ArrowId,
+  ARROWS,
+  BowId,
+  BOWS,
+  CHEST_GEAR_USES,
+  DailyPrize,
+  SMASH,
+  SMASH_PRIZES,
+  SPIN_PRIZES,
+  Gear,
+  gearOfRarity,
+  isArrowId,
+  isBowId,
+  STARTER_ARROW,
+  STARTER_BOW,
   CHEST_ODDS_FLAWLESS,
   CHEST_ODDS_WIN,
   CHEST_RARITY_SPLIT,
@@ -60,13 +75,31 @@ export interface ChallengeState {
   claimed: boolean;
 }
 
+/** Bows and arrows (ECONOMY.md §4.6): uses left per item; Starter items are unlimited and never stored. */
+export interface GearState {
+  bows: Partial<Record<BowId, number>>;
+  arrows: Partial<Record<ArrowId, number>>;
+  bow: BowId;
+  arrow: ArrowId;
+}
+
 export interface EcoState {
   archers: Record<ArcherId, ArcherState>;
+  gear: GearState;
   tour: number;
   chests: (ChestSlot | null)[];
   day: number;
-  deals: { sold: [boolean, boolean, boolean]; refreshes: number; gemArcher: ArcherId };
-  daily: { challenges: ChallengeState[]; rerolled: boolean; matches: number; practice: number };
+  deals: { sold: [boolean, boolean, boolean, boolean]; refreshes: number; gemArcher: ArcherId; gear: GearItemRef };
+  daily: {
+    challenges: ChallengeState[];
+    rerolled: boolean;
+    matches: number;
+    practice: number;
+    /** Spin & Win used today (ECONOMY.md §9.6). */
+    spun: boolean;
+    /** Today's Target Smash (§9.7): its 4 prizes, fixed when it starts; null = not started. */
+    smash: { startedAt: number; prizes: DailyPrize[]; claimed: boolean } | null;
+  };
   week: number;
   weekly: ChallengeState;
   totals: { wins: number; headshots: number; flawless: number; birds: number; chestsOpened: number; friends: number; friendWins: number };
@@ -132,7 +165,14 @@ export interface ChestContents {
   gems: number;
   cards: Partial<Record<ArcherId, number>>;
   overflowCoins: number;
+  /** Bow or arrow uses (ECONOMY.md §8); absent in chests rolled before bows and arrows existed. */
+  gear?: GearGrant;
 }
+
+/** One bow or arrow (no count). */
+export type GearItemRef = { kind: 'bow'; id: BowId } | { kind: 'arrow'; id: ArrowId };
+
+export type GearGrant = { kind: 'bow'; id: BowId; n: number } | { kind: 'arrow'; id: ArrowId; n: number };
 
 export const DAY_MS = 86_400_000;
 export const xpToAdvance = (level: number) => 100 + (level - 1) * 50;
@@ -142,11 +182,12 @@ export function defaultEco(): EcoState {
   for (const id of ARCHER_IDS) archers[id] = { owned: id === 'adventurer', level: 1, cards: 0 };
   return {
     archers,
+    gear: { bows: {}, arrows: {}, bow: STARTER_BOW, arrow: STARTER_ARROW },
     tour: 0,
     chests: Array(CHEST_SLOTS).fill(null),
     day: -1,
-    deals: { sold: [false, false, false], refreshes: 0, gemArcher: 'ranger' },
-    daily: { challenges: [], rerolled: false, matches: 0, practice: 0 },
+    deals: { sold: [false, false, false, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' } },
+    daily: { challenges: [], rerolled: false, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
     weekly: { id: WEEKLY_CHALLENGES[0].id, progress: 0, claimed: false },
     totals: { wins: 0, headshots: 0, flawless: 0, birds: 0, chestsOpened: 0, friends: 0, friendWins: 0 },
@@ -164,6 +205,15 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   e.totals = { ...d.totals, ...(raw?.totals ?? {}) };
   e.daily = { ...d.daily, ...(raw?.daily ?? {}) };
   e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
+  e.deals.sold = [0, 1, 2, 3].map((i) => !!e.deals.sold?.[i]) as EcoState['deals']['sold'];
+  if (!e.deals.gear || !(e.deals.gear.kind === 'bow' ? isBowId(e.deals.gear.id) : isArrowId(e.deals.gear.id))) e.deals.gear = d.deals.gear;
+  const g = raw?.gear;
+  e.gear = {
+    bows: { ...(g?.bows ?? {}) },
+    arrows: { ...(g?.arrows ?? {}) },
+    bow: isBowId(g?.bow) ? g.bow : STARTER_BOW,
+    arrow: isArrowId(g?.arrow) ? g.arrow : STARTER_ARROW,
+  };
   e.chests = Array.from({ length: CHEST_SLOTS }, (_, i) => e.chests?.[i] ?? null);
   return e;
 }
@@ -195,6 +245,72 @@ export class Economy {
     this.prof.character = id;
     this.commit();
     return { ok: true };
+  }
+
+  // ── bows and arrows (ECONOMY.md §4.6) ───────────────────────────────────
+  /** Uses left; Infinity for the Starter items. */
+  bowCount(id: BowId): number {
+    return BOWS[id].rarity === 'starter' ? Infinity : this.e.gear.bows[id] ?? 0;
+  }
+  arrowCount(id: ArrowId): number {
+    return ARROWS[id].rarity === 'starter' ? Infinity : this.e.gear.arrows[id] ?? 0;
+  }
+  /** The gear the next match uses: the equipped items, or Starter for any that ran out. */
+  get gear(): Gear {
+    const g = this.e.gear;
+    return { bow: this.bowCount(g.bow) > 0 ? g.bow : STARTER_BOW, arrow: this.arrowCount(g.arrow) > 0 ? g.arrow : STARTER_ARROW };
+  }
+  equipBow(id: BowId): Result {
+    if (!isBowId(id)) return { ok: false, reason: 'Unknown bow' };
+    if (this.bowCount(id) <= 0) return { ok: false, reason: 'None left' };
+    this.e.gear.bow = id;
+    this.commit();
+    return { ok: true };
+  }
+  equipArrow(id: ArrowId): Result {
+    if (!isArrowId(id)) return { ok: false, reason: 'Unknown arrow' };
+    if (this.arrowCount(id) <= 0) return { ok: false, reason: 'None left' };
+    this.e.gear.arrow = id;
+    this.commit();
+    return { ok: true };
+  }
+  /**
+   * A bot or online match starts: uses up 1 of each equipped non-Starter item and returns the gear
+   * the match is played with. An item that runs out falls back to Starter for the next match.
+   */
+  useGear(): Gear {
+    const used = this.gear;
+    const g = this.e.gear;
+    if (BOWS[used.bow].rarity !== 'starter') {
+      g.bows[used.bow] = Math.max(0, (g.bows[used.bow] ?? 0) - 1);
+      if (!g.bows[used.bow]) g.bow = STARTER_BOW;
+    }
+    if (ARROWS[used.arrow].rarity !== 'starter') {
+      g.arrows[used.arrow] = Math.max(0, (g.arrows[used.arrow] ?? 0) - 1);
+      if (!g.arrows[used.arrow]) g.arrow = STARTER_ARROW;
+    }
+    this.commit();
+    return used;
+  }
+  addGear(grant: GearGrant) {
+    const n = Math.max(0, Math.floor(grant.n));
+    if (grant.kind === 'bow') this.e.gear.bows[grant.id] = (this.e.gear.bows[grant.id] ?? 0) + n;
+    else this.e.gear.arrows[grant.id] = (this.e.gear.arrows[grant.id] ?? 0) + n;
+  }
+  /** n uses of a bow or arrow whose rarity is drawn from a chest tier's card split. */
+  rollGear(tier: ChestTier, n: number): GearGrant {
+    const g = gearOfRarity(this.rollRarity(tier), this.rng());
+    return { ...g, n };
+  }
+  private rollRarity(tier: ChestTier): Rarity {
+    const split = CHEST_RARITY_SPLIT[tier];
+    let r = this.rng();
+    for (const ra of RARITIES) {
+      const p = split[ra] ?? 0;
+      if (r < p) return ra;
+      r -= p;
+    }
+    return 'common';
   }
 
   /** Cards needed for the next step: the unlock if locked, else the next upgrade (null at max). */
@@ -505,15 +621,117 @@ export class Economy {
     const c = this.e.chests[i]!;
     const def = CHESTS[c.tier];
     const contents = this.rollChest(c.tier, c.mult);
-    this.prof.coins += contents.coins;
-    this.prof.gems += contents.gems;
-    for (const [id, n] of Object.entries(contents.cards)) contents.overflowCoins += this.addCards(id as ArcherId, n!);
+    this.pay(contents);
     this.e.chests[i] = null;
     this.e.totals.chestsOpened++;
     this.progress('chestsOpened', 1);
     this.commit();
     void def;
     return { ok: true, contents };
+  }
+
+  /** Pays out a bundle (chest, spin or Smash prize); overflow cards on maxed archers become coins. */
+  private pay(contents: ChestContents) {
+    this.prof.coins += contents.coins;
+    this.prof.gems += contents.gems;
+    for (const [id, n] of Object.entries(contents.cards)) contents.overflowCoins += this.addCards(id as ArcherId, n!);
+    if (contents.gear) this.addGear(contents.gear);
+  }
+
+  /** What a daily prize (spin / Smash) is worth right now, rolled; `chest` handled by the caller. */
+  private prizeContents(p: DailyPrize): ChestContents {
+    const out: ChestContents = { coins: 0, gems: 0, cards: {}, overflowCoins: 0 };
+    if (p.kind === 'coins') out.coins = Math.round(p.n * this.tour.mult);
+    else if (p.kind === 'gems') out.gems = p.n;
+    else if (p.kind === 'gear') out.gear = { ...gearOfRarity(p.rarity, this.rng()), n: p.n };
+    else if (p.kind === 'cards') {
+      // Gold-chest rarities (the `silver` key), archer uniform within the rarity.
+      for (let k = 0; k < p.n; k++) {
+        const pool = archersOf(this.rollRarity('silver'));
+        const id = pool[Math.floor(this.rng() * pool.length)];
+        out.cards[id] = (out.cards[id] ?? 0) + 1;
+      }
+    }
+    return out;
+  }
+
+  private rollPrize(table: { prize: DailyPrize; weight: number }[]): number {
+    const total = table.reduce((s, x) => s + x.weight, 0);
+    let r = this.rng() * total;
+    for (let i = 0; i < table.length; i++) {
+      if (r < table[i].weight) return i;
+      r -= table[i].weight;
+    }
+    return table.length - 1;
+  }
+
+  // ── Spin & Win (ECONOMY.md §9.6) ───────────────────────────────────────
+  get spinReady() {
+    this.ensureDaily();
+    return !this.e.daily.spun;
+  }
+
+  /**
+   * The free daily spin: the slice it lands on and what was paid. A chest prize goes into a free
+   * slot (chestTier set); with no free slot its contents are paid at once.
+   */
+  spin(): Result<{ slice: number; contents: ChestContents; chest: ChestTier | null }> {
+    this.ensureDaily();
+    if (this.e.daily.spun) return { ok: false, reason: 'Come back tomorrow for another spin' };
+    const slice = this.rollPrize(SPIN_PRIZES);
+    const prize = SPIN_PRIZES[slice].prize;
+    let contents: ChestContents = { coins: 0, gems: 0, cards: {}, overflowCoins: 0 };
+    let chest: ChestTier | null = null;
+    if (prize.kind === 'chest') {
+      const free = this.e.chests.findIndex((c) => c === null);
+      if (free >= 0) {
+        chest = 'silver';
+        this.e.chests[free] = { tier: 'silver', startedAt: 0, mult: this.tour.mult };
+      } else contents = this.rollChest('silver', this.tour.mult);
+    } else contents = this.prizeContents(prize);
+    this.pay(contents);
+    this.e.daily.spun = true;
+    this.commit();
+    return { ok: true, slice, contents, chest };
+  }
+
+  // ── Daily Target Smash (ECONOMY.md §9.7) ────────────────────────────────
+  /** 'ready' = not played today; 'started' = prizes rolled, not yet claimed; 'done' = claimed. */
+  get smashState(): 'ready' | 'started' | 'done' {
+    this.ensureDaily();
+    const s = this.e.daily.smash;
+    return !s ? 'ready' : s.claimed ? 'done' : 'started';
+  }
+
+  /** Starts today's run and fixes its 4 prizes; a second start the same day is refused. */
+  startSmash(): Result<{ prizes: DailyPrize[] }> {
+    this.ensureDaily();
+    if (this.e.daily.smash) return { ok: false, reason: 'Target Smash is once a day' };
+    const prizes = Array.from({ length: SMASH.cards }, () => SMASH_PRIZES[this.rollPrize(SMASH_PRIZES)].prize);
+    this.e.daily.smash = { startedAt: this.now(), prizes, claimed: false };
+    this.commit();
+    return { ok: true, prizes };
+  }
+
+  /** Pays the prizes on the cards hit (distinct indices 0–3), once, at least 15 s after the start. */
+  claimSmash(hits: number[]): Result<{ prizes: DailyPrize[]; contents: ChestContents[] }> {
+    this.ensureDaily();
+    const s = this.e.daily.smash;
+    if (!s) return { ok: false, reason: 'Not started' };
+    if (s.claimed) return { ok: false, reason: 'Already claimed today' };
+    const uniq = [...new Set(hits)].filter((i) => Number.isInteger(i) && i >= 0 && i < SMASH.cards);
+    if (uniq.length !== hits.length) return { ok: false, reason: 'Bad hits' };
+    // Too fast to be a real run: the run counts, nothing is paid.
+    const paid = this.now() - s.startedAt >= SMASH.minMs ? uniq : [];
+    const contents = paid.map((i) => {
+      const c = this.prizeContents(s.prizes[i]);
+      this.pay(c);
+      return c;
+    });
+    s.claimed = true;
+    if (paid.length) this.progress('smashCards', paid.length);
+    this.commit();
+    return { ok: true, prizes: s.prizes, contents };
   }
 
   /** Card rarity per card from the tier's split, archer uniform within the rarity (owned or not). */
@@ -536,7 +754,8 @@ export class Economy {
       const id = pool[Math.floor(this.rng() * pool.length)];
       cards[id] = (cards[id] ?? 0) + 1;
     }
-    return { coins: Math.round(def.coins * mult), gems: def.gems, cards, overflowCoins: 0 };
+    const gear = this.rollGear(tier, CHEST_GEAR_USES[tier]);
+    return { coins: Math.round(def.coins * mult), gems: def.gems, cards, overflowCoins: 0, gear };
   }
 
   // ── daily deals ─────────────────────────────────────────────────────────
@@ -546,8 +765,8 @@ export class Economy {
     const e = this.e;
     if (e.day !== day) {
       e.day = day;
-      e.deals = { sold: [false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0) };
-      e.daily = { challenges: this.rollDaily(day), rerolled: false, matches: 0, practice: 0 };
+      e.deals = { sold: [false, false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0), gear: this.rollGearDeal(day, 0) };
+      e.daily = { challenges: this.rollDaily(day), rerolled: false, matches: 0, practice: 0, spun: false, smash: null };
     }
     const week = Math.floor((day - 4) / 7); // weeks start Monday (epoch day 4 was a Monday)
     if (e.week !== week) {
@@ -564,6 +783,41 @@ export class Economy {
   }
 
   /** `not`: the archer on offer now — a paid refresh must change it (QA B14). */
+  /** Slot 4's bow or arrow for the day (rarity per DEALS.gearOdds). */
+  private rollGearDeal(day: number, refresh: number): GearItemRef {
+    const r = makeRng((day * 131 + refresh * 7919 + 17) ^ this.uidHash());
+    let x = r();
+    let rarity: Rarity = 'common';
+    for (const ra of RARITIES) {
+      if (x < DEALS.gearOdds[ra]) {
+        rarity = ra;
+        break;
+      }
+      x -= DEALS.gearOdds[ra];
+    }
+    return gearOfRarity(rarity, r());
+  }
+
+  /** Slot 4: uses of the day's bow or arrow, for coins (ECONOMY.md §9.2). */
+  gearDeal(): GearItemRef & { uses: number; coins: number } {
+    this.ensureDaily();
+    const g = this.e.deals.gear;
+    const rarity = (g.kind === 'bow' ? BOWS[g.id].rarity : ARROWS[g.id].rarity) as Rarity;
+    const [uses, coins] = DEALS.gear[rarity] ?? DEALS.gear.common;
+    return { ...g, uses, coins };
+  }
+
+  buyGearDeal(): Result<{ uses: number }> {
+    const d = this.gearDeal();
+    if (this.e.deals.sold[3]) return { ok: false, reason: 'Sold out today' };
+    if (this.prof.coins < d.coins) return { ok: false, reason: 'Not enough coins' };
+    this.prof.coins -= d.coins;
+    this.addGear(d.kind === 'bow' ? { kind: 'bow', id: d.id, n: d.uses } : { kind: 'arrow', id: d.id, n: d.uses });
+    this.e.deals.sold[3] = true;
+    this.commit();
+    return { ok: true, uses: d.uses };
+  }
+
   private rollGemArcher(day: number, refresh: number, not?: ArcherId): ArcherId {
     const r = makeRng((day * 31 + refresh * 977) ^ this.uidHash());
     const locked = ARCHER_IDS.filter((id) => id !== 'adventurer' && id !== not);
@@ -627,7 +881,7 @@ export class Economy {
     if (this.prof.gems < DEALS.refreshGems) return { ok: false, reason: 'Not enough gems' };
     this.prof.gems -= DEALS.refreshGems;
     const n = this.e.deals.refreshes + 1;
-    this.e.deals = { sold: [false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n, this.e.deals.gemArcher) };
+    this.e.deals = { sold: [false, false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n, this.e.deals.gemArcher), gear: this.rollGearDeal(this.e.day, n) };
     this.commit();
     return { ok: true };
   }

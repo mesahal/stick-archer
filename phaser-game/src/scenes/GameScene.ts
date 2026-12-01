@@ -2,15 +2,17 @@ import Phaser from 'phaser';
 import { ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
 import { economy } from '../economy';
 import { social } from '../social';
-import { TOURS } from '../economy/data';
+import { Gear, STARTER_GEAR, TOURS } from '../economy/data';
 import { loadoutNearPower, powerOf } from '../economy/stats';
 import { archerAvatar } from '../ui/widgets';
 import { Sfx } from '../audio/sfx';
 import { AIController } from '../game/ai';
+import { ARROW_TRAIL, arrowSprite } from '../ui/gear';
 import { Archer } from '../game/archer';
 import { ArenaLayout, generateArena } from '../game/arena';
-import { Env, envFor, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
+import { Env, envFor, envForArrow, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
+import { TIMING_COLOR, timingLabel, TimingLabel } from '../game/timing';
 import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
 import type { ConnectionState, NetClient } from '../net/types';
@@ -36,6 +38,8 @@ export interface OpponentInfo {
   character: CharacterId;
   /** The archer's upgrade level (sets its stats). */
   archerLevel: number;
+  /** Bow and arrow (ECONOMY.md §4.6); Starter when absent (bots, CPU). */
+  gear?: Gear;
 }
 
 export interface GameSceneData {
@@ -79,6 +83,8 @@ export interface MatchResult {
   online?: { match: OnlineMatch; net: NetClient };
   /** Signed in: the match has a server ticket / online registration, so its report can pay. */
   ticketed?: boolean;
+  /** My bow and arrow in this match (shown on the result screen). */
+  gear?: Gear;
   /** A private duel with a friend. */
   friendly?: boolean;
 }
@@ -185,7 +191,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     if (this.d.opponent) return this.d.opponent;
     // Practice: the computer brings an archer of about your Power.
     if (!this.cpuOpponent) {
-      const l = loadoutNearPower(powerOf(this.d.character, this.myLevel));
+      const l = loadoutNearPower(powerOf(this.d.character, this.myLevel, economy.gear));
       this.cpuOpponent = { name: `CPU · ${this.d.difficulty.toUpperCase()}`, level: 1, character: l.id, archerLevel: l.level };
     }
     return this.cpuOpponent;
@@ -219,7 +225,12 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.preview = this.add.graphics().setDepth(24);
     const chars: [CharacterId, CharacterId] = this.mySeat === 0 ? [this.d.character, this.opponent.character] : [this.opponent.character, this.d.character];
     const levels: [number, number] = this.mySeat === 0 ? [this.myLevel, this.opponent.archerLevel] : [this.opponent.archerLevel, this.myLevel];
-    this.archers = [new Archer(this, 0, chars[0], levels[0]), new Archer(this, 1, chars[1], levels[1])];
+    // My gear: what the online match told the opponent, else what's equipped now (before
+    // startMatch uses it up, so the match is played with it even if this was the last use).
+    const myGear = this.match ? this.match.gearOf(this.mySeat) : economy.gear;
+    const oppGear = this.opponent.gear ?? STARTER_GEAR;
+    const gears: [Gear, Gear] = this.mySeat === 0 ? [myGear, oppGear] : [oppGear, myGear];
+    this.archers = [new Archer(this, 0, chars[0], levels[0], gears[0]), new Archer(this, 1, chars[1], levels[1], gears[1])];
 
     if (this.mode === 'online') {
       this.match!.setView(this);
@@ -330,6 +341,14 @@ export class GameScene extends Phaser.Scene implements MatchView {
     L.crates.forEach((cr) => this.arenaLayer.add(rectImage('crate', cr)));
   }
 
+  /** EARLY / GOOD / PERFECT / LATE over my archer after a release — feedback only. */
+  private timingPop(seat: Seat, label: TimingLabel) {
+    const a = this.archers[seat];
+    const t = this.add.text(a.sprite.x, a.sprite.y - 3.1 * PPU, label, gameLabel(44, TIMING_COLOR[label])).setOrigin(0.5).setDepth(55).setScale(0.5);
+    this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: t.y - 50, alpha: 0, delay: 500, duration: 400, onComplete: () => t.destroy() });
+  }
+
   private banner(text: string, color: string) {
     const t = this.add.text(GAME_W / 2, GAME_H * 0.42, text, gameLabel(110, color)).setOrigin(0.5).setDepth(60).setScale(0.4).setAlpha(0);
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 280, ease: 'Back.Out' });
@@ -383,6 +402,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
     if (seat === this.mySeat) {
       this.stats.shots++;
+      this.timingPop(seat, timingLabel(shot.power, shot.heldAtFull));
       Sfx.release(shot.power);
       Sfx.vibrate(15);
     } else {
@@ -391,14 +411,18 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.spawnArrow(seat, shotId, shot.origin, shot.vel, this.nowMs(), 0);
   }
 
+  /** The round's env as this arrow feels it (its shooter's arrow wind factor). */
+  private arrowEnv(a: ArrowState): Env {
+    return envForArrow(this.env, this.archers[a.seat].stats.windMul);
+  }
+
   private spawnArrow(seat: Seat, shotId: string, origin: Vec, vel: Vec, firedAt: number, fastForwardMs: number) {
-    const sprite = this.add.image(sx(origin.x), sy(origin.y), 'arrow').setDepth(25);
-    sprite.setDisplaySize(ARROW.length * PPU, (ARROW.length * PPU * 47) / 320);
+    const sprite = arrowSprite(this, sx(origin.x), sy(origin.y), this.archers[seat].gear.arrow, ARROW.length * PPU).setDepth(25);
     const trail = this.add.graphics().setDepth(24);
     const a: ArrowState = { pos: { ...origin }, vel: { ...vel }, seat, shotId, firedAt, age: 0, stuck: false, stuckAge: 0, sprite, trail, history: [] };
     // Catch a remote arrow up to where it is "now" (latency), so it lands in sync.
     for (let t = 0; t < fastForwardMs / 1000; t += SIM_DT) {
-      step(a.pos, a.vel, this.env, SIM_DT);
+      step(a.pos, a.vel, this.arrowEnv(a), SIM_DT);
       a.age += SIM_DT;
     }
     this.arrows.push(a);
@@ -528,7 +552,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       if (a.stuck) continue;
       a.age += dt;
       const prev = { ...a.pos };
-      step(a.pos, a.vel, this.env, dt);
+      step(a.pos, a.vel, this.arrowEnv(a), dt);
 
       let bestT = Infinity;
       let resolve: (() => void) | null = null;
@@ -579,7 +603,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       a.trail.clear();
       for (let i = 1; i < a.history.length; i++) {
         const k = i / a.history.length;
-        a.trail.lineStyle(4 * k, 0xffffff, 0.35 * k);
+        a.trail.lineStyle(4 * k, ARROW_TRAIL[this.archers[a.seat].gear.arrow], 0.35 * k + (this.archers[a.seat].gear.arrow === 'wooden' ? 0 : 0.15));
         a.trail.lineBetween(sx(a.history[i - 1].x), sy(a.history[i - 1].y), sx(a.history[i].x), sy(a.history[i].y));
       }
     }
@@ -729,8 +753,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.preview.clear();
     const me = this.me;
     if (!settings.aimAssist || !me.charging || me.dead) return;
-    const vel = velocityFor(me.aimDeg, me.facing, speedForCharge(me.charge01));
-    const pts = tracePath(me.bowPoint(), vel, this.env, this.layout.solids, 0.9, 5);
+    const vel = velocityFor(me.aimDeg, me.facing, speedForCharge(me.charge01, me.stats.speedMul));
+    const pts = tracePath(me.bowPoint(), vel, envForArrow(this.env, me.stats.windMul), this.layout.solids, 0.9, 5);
     pts.forEach((p, i) => {
       if (i === 0) return;
       const k = 1 - i / pts.length;
@@ -1004,6 +1028,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       reason: r.reason,
       matchId: r.matchId ?? this.ticket ?? (this.mode === 'online' ? undefined : crypto.randomUUID()),
       ticketed: this.mode === 'online' ? this.registered !== null : this.ticket !== null,
+      gear: this.archers[this.mySeat].gear,
       friendly: this.d.friendly,
       scores: [r.seatScores[this.mySeat], r.seatScores[this.oppSeat]],
       character: this.me.character,

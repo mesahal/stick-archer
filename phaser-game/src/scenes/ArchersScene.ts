@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
-import { ARCHER_IDS, ARCHERS, ArcherId, MAX_ARCHER_LEVEL, RARITY_STYLE, UNLOCK_CARDS } from '../economy/data';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UNLOCK_CARDS } from '../economy/data';
 import { formatPower, powerOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
 import { buildShell } from '../ui/shell';
@@ -10,24 +10,84 @@ import { pinToEdge } from '../ui/view';
 import { bodyText, COLORS, CSS, gameLabel, INSET, plainLabel } from '../ui/theme';
 import { addPanel, archerCardTexture } from '../ui/paint';
 import { statFractions } from '../ui/paintMath';
-import { archerCard, CardState, makeButton, makeModal, progressPill, queueToast, rarityBarColor, toast } from '../ui/widgets';
+import { archerCard, CardState, makeButton, makeModal, progressPill, queueToast, rarityBarColor, tabStrip, toast } from '../ui/widgets';
+import { gearArt, gearCard, gearDef, gearEffects, GearItem, gearRarityLabel } from '../ui/gear';
 
-/** ARCHERS: the roster, card progress, upgrades and unlocks (docs/ECONOMY.md §4). */
+/** ARCHERS: the roster, card progress, upgrades and unlocks (docs/ECONOMY.md §4), plus the Bows and Arrows tabs (§4.6). */
 export class ArchersScene extends Phaser.Scene {
   constructor() {
     super('Archers');
   }
 
-  create() {
+  create(data?: { tab?: number }) {
     buildShell(this, 'Archers');
+    const tab = data?.tab ?? 0;
     // Header-row title: moves up with the header on screens narrower than 16:9.
     pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'ARCHERS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
-    const colW = 400;
+    tabStrip(this, 150, 200, ['ARCHERS', 'BOWS', 'ARROWS'], tab, (i) => this.scene.restart({ tab: i }));
+    if (tab === 0) this.roster();
+    else this.gearTab(tab === 1 ? 'bow' : 'arrow');
+  }
+
+  private roster() {
+    const colW = 380;
     const x0 = GAME_W / 2 - 1.5 * colW;
-    ARCHER_IDS.forEach((id, i) => this.card(id, x0 + (i % 4) * colW, 385 + Math.floor(i / 4) * 390));
+    ARCHER_IDS.forEach((id, i) => this.card(id, x0 + (i % 4) * colW, 425 + Math.floor(i / 4) * 360));
     // The 8th slot: roster grows as art lands.
-    addPanel(this, x0 + 3 * colW, 775, 340, 360, INSET);
-    this.add.text(x0 + 3 * colW, 775, 'More archers\ncoming soon', { ...bodyText(26, CSS.tertiary, 800), align: 'center' }).setOrigin(0.5);
+    addPanel(this, x0 + 3 * colW, 785, 300, 320, INSET);
+    this.add.text(x0 + 3 * colW, 785, 'More archers\ncoming soon', { ...bodyText(26, CSS.tertiary, 800), align: 'center' }).setOrigin(0.5);
+  }
+
+  // ── bows and arrows (ECONOMY.md §4.6) ────────────────────────────────────
+  private gearTab(kind: 'bow' | 'arrow') {
+    const items: GearItem[] = kind === 'bow' ? BOW_IDS.map((id) => ({ kind, id })) : ARROW_IDS.map((id) => ({ kind: 'arrow' as const, id }));
+    const equipped = economy.equipped;
+    const colW = 330;
+    const x0 = GAME_W / 2 - 2 * colW;
+    this.add
+      .text(GAME_W - 150, 200, 'Each match uses 1  ·  Starter is unlimited', bodyText(22, CSS.secondary, 800))
+      .setOrigin(1, 0.5);
+    items.forEach((g, i) => {
+      const count = g.kind === 'bow' ? economy.bowCount(g.id) : economy.arrowCount(g.id);
+      const on = g.kind === 'bow' ? equipped.bow === g.id : equipped.arrow === g.id;
+      const card = gearCard(this, x0 + i * colW, 540, 300, 400, g, { count, equipped: on && count > 0 });
+      card.hit.on('pointerup', () => {
+        Sfx.click();
+        this.gearDetail(g);
+      });
+    });
+    this.add
+      .text(GAME_W / 2, 820, 'Find more in chests, the daily spin, Target Smash and the shop.', bodyText(24, CSS.tertiary, 800))
+      .setOrigin(0.5);
+  }
+
+  /** What the item does, how many are left, and Equip. */
+  private gearDetail(g: GearItem) {
+    const def = gearDef(g);
+    const count = g.kind === 'bow' ? economy.bowCount(g.id) : economy.arrowCount(g.id);
+    const eq = economy.equipped;
+    const on = (g.kind === 'bow' ? eq.bow === g.id : eq.arrow === g.id) && count > 0;
+    const m = makeModal(this, 1100, 700, def.name, () => this.scene.restart({ tab: g.kind === 'bow' ? 1 : 2 }));
+    const c = m.content;
+    c.add(addPanel(this, -300, 0, 360, 420, INSET));
+    c.add(gearArt(this, g, -300, -30, 260));
+    c.add(this.add.text(-300, 160, gearRarityLabel(def.rarity), gameLabel(28, def.rarity === 'starter' ? CSS.secondary : RARITY_STYLE[def.rarity].css)).setOrigin(0.5));
+    gearEffects(g).forEach((e, k) => {
+      const y = -170 + k * 90;
+      c.add(this.add.text(-60, y, e.label, plainLabel(26, CSS.secondary)).setOrigin(0, 0.5));
+      c.add(this.add.text(440, y, e.value, gameLabel(40, e.better ? CSS.success : CSS.white)).setOrigin(1, 0.5));
+    });
+    c.add(this.add.text(-60, 20, count === Infinity ? 'Unlimited' : `${count} left`, gameLabel(34, count > 0 ? CSS.gold : CSS.tertiary)).setOrigin(0, 0.5));
+    c.add(this.add.text(-60, 70, def.rarity === 'starter' ? 'Always available.' : 'Each bot or online match uses 1. Practice and friend duels are free.', { ...bodyText(20, CSS.tertiary, 700), wordWrap: { width: 520 } }).setOrigin(0, 0.5));
+    const btn = makeButton(this, 190, 220, 420, 100, on ? 'EQUIPPED' : count > 0 ? 'EQUIP' : 'NONE LEFT', () => {
+      const r = g.kind === 'bow' ? economy.equipBow(g.id) : economy.equipArrow(g.id);
+      if (!r.ok) return toast(this, r.reason, CSS.danger);
+      Sfx.point();
+      queueToast(this, `${def.name} equipped`, CSS.gold);
+      m.close();
+    }, { skin: 'lime', size: 34 });
+    btn.setEnabled(!on && count > 0);
+    c.add(btn);
   }
 
   private card(id: ArcherId, x: number, y: number) {
@@ -36,7 +96,7 @@ export class ArchersScene extends Phaser.Scene {
     const unlockReady = !a.owned && a.cards >= UNLOCK_CARDS[def.rarity];
     const state: CardState = !a.owned ? 'locked' : economy.canUpgrade(id) ? 'upgradable' : 'owned';
     const goal = economy.nextCardGoal(id);
-    const card = archerCard(this, x, y, 340, 360, id, {
+    const card = archerCard(this, x, y, 300, 320, id, {
       state,
       level: a.level,
       cards: a.cards,
@@ -45,7 +105,7 @@ export class ArchersScene extends Phaser.Scene {
       footer: !a.owned && unlockReady ? 'UNLOCK!' : undefined,
     });
     if (state === 'upgradable' || unlockReady) {
-      const dot = this.add.circle(x + 170 + 2, y - 180 - 2, 16, COLORS.danger).setStrokeStyle(3, 0xffffff);
+      const dot = this.add.circle(x + 150 + 2, y - 160 - 2, 16, COLORS.danger).setStrokeStyle(3, 0xffffff);
       this.tweens.add({ targets: dot, scale: 1.2, duration: 500, yoyo: true, repeat: -1 });
     }
     card.hit.on('pointerup', () => {
@@ -75,6 +135,8 @@ export class ArchersScene extends Phaser.Scene {
       maxHp: Math.max(m.maxHp, s.maxHp),
       dmg: Math.max(m.dmg, s.dmg),
       drawTime: Math.min(m.drawTime, s.drawTime),
+      speedMul: 1,
+      windMul: 1,
     }));
     const f = statFractions(cur, top);
     const fn = nxt ? statFractions(nxt, top) : null;

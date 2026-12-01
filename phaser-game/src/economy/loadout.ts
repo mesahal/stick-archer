@@ -1,4 +1,4 @@
-import { ArcherId, ARCHER_IDS, MAX_ARCHER_LEVEL } from './data';
+import { ArcherId, ARCHER_IDS, ArrowId, BowId, isArrowId, isBowId, MAX_ARCHER_LEVEL, STARTER_ARROW, STARTER_BOW } from './data';
 
 /**
  * Server-signed archer loadouts for online duels (docs/superpowers/specs/2026-11-28-anti-cheat-design.md §4).
@@ -8,6 +8,9 @@ export interface LoadoutClaim {
   uid: string;
   archer: ArcherId;
   level: number;
+  /** Equipped bow and arrow (ECONOMY.md §4.6). Tokens from before bows existed carry neither: Starter. */
+  bow?: BowId;
+  arrow?: ArrowId;
   /** Epoch ms after which the token is refused. */
   exp: number;
 }
@@ -60,7 +63,9 @@ export async function verifyLoadout(
     const c = JSON.parse(new TextDecoder().decode(unb64url(parts[0]))) as LoadoutClaim;
     const sane = ARCHER_IDS.includes(c.archer) && Number.isInteger(c.level) && c.level >= 1 && c.level <= MAX_ARCHER_LEVEL;
     if (!sane || c.uid !== expect.uid || c.archer !== expect.archer || !(c.exp > now)) return null;
-    return c;
+    if (c.bow !== undefined && !isBowId(c.bow)) return null;
+    if (c.arrow !== undefined && !isArrowId(c.arrow)) return null;
+    return { ...c, bow: c.bow ?? STARTER_BOW, arrow: c.arrow ?? STARTER_ARROW };
   } catch {
     return null;
   }

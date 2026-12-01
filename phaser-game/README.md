@@ -86,12 +86,14 @@ src/
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
-  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Archers · Shop · Goals (leaderboard, achievements) · Friends · Matchmaking · Game · Result · Kicked (account opened on another device)
+    timing.ts          EARLY / GOOD / PERFECT / LATE release label (feedback only)
+    smashCards.ts      Daily Target Smash card paths (seeded, pure)
+  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Spin (Spin & Win) · Smash (Daily Target Smash) · Archers (+ Bows / Arrows tabs) · Shop · Goals (leaderboard, achievements) · Friends · Matchmaking · Game · Result · Kicked (account opened on another device)
   economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites), bots.ts (the 60 server bot accounts)
   social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
-  ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/odds (chests.ts), the full-screen chest reveal (chestReveal.ts), the periodic button glint (shine.ts — `makeButton(..., { shine: true })`), a text-entry popup (askText.ts — ADD BY CODE; no `window.prompt`)
+  ui/                  theme tokens (royal blue), paint.ts (baked gradient panels/cards), widgets (archer card, shop tile, tabs, currency bar), modals, bottom-nav shell, chest slots/odds (chests.ts), the full-screen chest reveal (chestReveal.ts), the periodic button glint (shine.ts — `makeButton(..., { shine: true })`), a text-entry popup (askText.ts — ADD BY CODE; no `window.prompt`), bow/arrow cards (gear.ts), daily prize icons and the "You won" popup (prizes.ts)
   state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve; a loaded save is fitted to the defaults' shape by state/conform.ts
   audio/sfx.ts         Web Audio synth SFX (no audio files, no music)
 public/assets/         game art (the source of truth; add new art here)

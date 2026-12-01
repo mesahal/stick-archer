@@ -32,7 +32,7 @@ never the only door; a match is still decided mostly by aim and timing.
 | Challenges, achievements, friends | ✅ (§9, §10) | owner decision |
 | — | **Headshot always kills**, whatever the target's health | the counterweight to strong power: skill can beat stats |
 | Leagues / trophies, Elite Pass | ⏸ not now | owner decision — later phases |
-| Equipment (bats, balls) | ❌ | archers already carry the power curve; a second one doubles pay-to-win pressure |
+| Equipment (bats, balls) | ✅ **bows and arrows** (§4.6), consumable, capped well below archer levels | owner decision 2026-11-30, reverses the earlier ❌ (DECISIONS "Bows and arrows change gameplay") |
 | Entry fees in some modes | ❌ off | punishes losing streaks — the players most likely to quit |
 | Friendly matches with rewards | **Friendly duels pay XP only** | stops two friends farming coins off each other |
 | Pack odds in small print | **Odds screen in-app** (§8) | Google Play and several countries require disclosure |
@@ -210,7 +210,46 @@ level** like cards do — the earlier linear table was paid off within days at t
   verifies the signature before the match starts.
 - `validateFire` (`src/net/protocol.ts`) keeps its speed check unchanged — arrow speed isn't a
   stat — and gains a draw-time check: a shot can't be released sooner after the previous one than
-  that archer can draw.
+  that archer can draw. *(Since §4.6 the speed check is per seat: `18.05 × the bow's speed ×`.)*
+
+### 4.6 Bows and arrows (equipment)
+
+**Owner decision 2026-11-30**, after Cricket League's bats and balls. Each player equips one bow
+and one arrow. They change the duel, in practice, bot and online play alike.
+
+| Bow | Rarity | Draw time × | Arrow speed × |
+|---|---|---|---|
+| Training Bow | Starter (∞) | 1.00 | 1.00 |
+| Oak Longbow | Common | 0.97 | 1.02 |
+| Falcon Bow | Rare | 0.94 | 1.04 |
+| Storm Bow | Epic | 0.91 | 1.06 |
+| Dragonbone Bow | Legendary | 0.88 | 1.08 |
+
+| Arrow | Rarity | Damage × | Wind × |
+|---|---|---|---|
+| Wooden Arrow | Starter (∞) | 1.00 | 1.00 |
+| Iron Arrow | Common | 1.04 | 0.90 |
+| Steel Arrow | Rare | 1.08 | 0.80 |
+| Obsidian Arrow | Epic | 1.12 | 0.70 |
+| Starfire Arrow | Legendary | 1.15 | 0.60 |
+
+- **Stacking:** these multiply the archer's own stats (§4.2). Arrow speed scales both ends of the
+  charge range (`6–18` → `6·s – 18·s`), so a fast bow also reaches further. Wind × scales the
+  wind's push on that arrow only. Headshots still always kill.
+- **Caps:** the Legendary pair is the ceiling: −12% draw, +8% speed, +15% damage, −40% wind. A
+  level-10 archer alone gives +36% damage and −27% draw, so archers stay the main curve.
+- **Consumable, as in CL:** Starter items are unlimited. Every other item has a count (`x12`), and
+  equipping it uses **1 per bot or online match** when the match starts (the server's
+  `startMatch`). Practice and friendly duels use the gear but don't use it up. At 0 the slot falls
+  back to the Starter item.
+- **Where counts come from:** chests (§8), the daily spin (§9.6), Target Smash (§9.7) and a daily
+  deal for coins (§9.2). **Money and gems never buy counts** (§11.6 rule 2 covers the random
+  sources; the coin deal has known contents).
+- **Power** (§4.3) includes the gear:
+  `Power × (arrow damage ×) × (1 / bow draw ×) × (bow speed ×) × (1 + 0.25 × (1 − arrow wind ×))`.
+  The Legendary pair is about +55% Power, so bots (§5) are matched with the gear counted.
+- **Online fairness:** the signed loadout token (§13.4) carries the bow and arrow too, so a
+  modified client can't claim gear it doesn't have.
 
 ---
 
@@ -327,6 +366,8 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 
   Within a rarity, the archer is drawn evenly across **all** archers of that rarity, owned or not.
   Tours multiply coins and gems, **not** cards.
+- **Gear uses inside a chest (§4.6):** Silver 2 · Gold 4 · Platinum 6 · Epic 10 uses of one bow or
+  arrow (even chance of either), its rarity drawn from the card-rarity table above.
 - **Odds screen:** every chest has an "odds" button showing both tables above. Chests can't be
   bought with money or gems — only earned, and only their timer can be skipped.
 
@@ -348,8 +389,9 @@ Three slots, new every day at 00:00 UTC, chosen by the server:
 | 1 | Coin bundle — 10,000 coins | 100 gems |
 | 2 | **Cards for an archer you choose** — Common 20 · Rare 6 · Epic 3 · Legendary 1 card | 400 · 1,000 · 1,500 · 3,000 coins |
 | 3 | Gem card bundle for a rolled archer — 10 / 10 / 5 / 2 cards | 2 / 6 / 15 / 40 gems per card |
+| 4 | **Gear pack** (§4.6) for a bow or arrow the server rolls (rarity: Common 55% · Rare 30% · Epic 12% · Legendary 3%; bow or arrow 50/50) — Common 5 · Rare 3 · Epic 2 · Legendary 1 uses | 600 · 1,500 · 4,000 · 9,000 coins (coins only) |
 
-One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all three once a day:
+One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all four once a day:
 the sold marks clear and slot 3 always moves to a **different** archer (before 2026-11-29 it could
 re-roll the same one, ~1 in 6 — QA B14).
 **Slot 2 is the important one:** chests scatter cards across the roster; slot 2 is where coins
@@ -407,10 +449,53 @@ One-time, no reset. Tracked by the server from match reports.
 
 ### 9.5 Not in scope now
 
-Login streaks, spin wheel, limited-time event modes, leagues/trophies with rewards, season pass.
+Login streaks, limited-time event modes, leagues/trophies with rewards, season pass. (The spin wheel
+and a daily mini-game moved into scope on 2026-11-30: §9.6, §9.7.)
 (A reward-free weekly leaderboard of verified online wins is built — ONLINE_AND_ACCOUNTS.md §3.1.) They slot in
 later without changing anything here. Cricket League's numbers for the spin wheel, leagues and
 season pass are recorded in Appendix A as a starting point.
+
+### 9.6 Spin & Win (free, once a day)
+
+**One free spin per UTC day.** Nothing (money, gems or coins) ever buys a spin, so there is no
+stake (§11.6 rule 2). An extra spin from a rewarded ad can come once those exist (§11.3); until
+then there is no second spin. The server rolls the prize (`spin` action) and the wheel turns to it.
+
+| Slice | Prize | Odds |
+|---|---|---|
+| 1 | 500 coins (× tour) | 24% |
+| 2 | 1,500 coins (× tour) | 12% |
+| 3 | 5 uses of a Common bow or arrow | 20% |
+| 4 | 3 uses of a Rare bow or arrow | 12% |
+| 5 | 2 uses of an Epic bow or arrow | 5% |
+| 6 | 1 use of a Legendary bow or arrow | 1% |
+| 7 | 10 archer cards (Gold-chest rarities, §8) | 15% |
+| 8 | A Gold chest (into a free slot; with no free slot its contents are paid at once) | 8% |
+| 9 | 5 gems | 3% |
+
+The odds button on the wheel shows this table.
+
+### 9.7 Daily Target Smash (mini-game)
+
+**Once per UTC day**, free. A solo arena from the day's seed, with no opponent: 4 face-down "?"
+cards drift on fixed paths, and the player has **10 arrows**. Each card hit flips and pays its
+prize; missed cards are shown greyed out at the end. Equipped gear applies, but Smash doesn't use
+any of it up. Every release shows a timing label (EARLY · GOOD · PERFECT · LATE, §5 of the
+project doc) — feedback only.
+
+The server rolls all 4 prizes when the run starts (`startSmash`), so quitting and restarting can't
+re-roll them, and pays only the cards reported hit (`claimSmash`, at most 4 distinct cards). A
+claim sooner than 15 s after the start pays nothing; the game waits out the 15 s before claiming.
+A run left unfinished (app closed) counts as played: the next visit closes it with no prize.
+Each hit counts for the `smashCards` metric (daily challenge "Hit 2 Target Smash cards", 100 coins).
+
+| Card prize | Odds |
+|---|---|
+| 300 coins (× tour) | 40% |
+| 3 uses of a Common bow or arrow | 25% |
+| 2 uses of a Rare bow or arrow | 15% |
+| 5 archer cards (Gold-chest rarities) | 15% |
+| 2 gems | 5% |
 
 ---
 
@@ -853,10 +938,15 @@ the art belongs to Miniclip. Prices are in BDT because the account is in Banglad
 | Mechanic | What it showed | Notes for us |
 |---|---|---|
 | **Tour entry fee and prize** | Tour 1 (Mumbai): entry 100 coins, prize 200 coins; "Players online: 1,750" | Entry fees are ❌ in §1. A "players online" count per tour is worth considering on Tour select (§16) |
-| **Spin & Win** | One free spin a day; prizes: Basic pack · Deluxe pack · Elite pack · 10,000 coins · 10 gems | Deferred (§9.5) |
+| **Spin & Win** | One free spin a day; prizes: Basic pack · Deluxe pack · Elite pack · 10,000 coins · 10 gems | Built as a free daily spin (§9.6); CL also sells spins for money (BDT 72 seen 2026-11-30), which we don't |
+| **Bats and balls tabs** | Starter bat/ball ∞, special ones with counts (x2, x87), rarity cards; each changes strength | Adopted as bows and arrows (§4.6) |
+| **Mystery-card timing mini-game** | Timing meter EARLY/LATE with "GOOD", four "?" cards that pay prizes | Adopted as Daily Target Smash (§9.7) |
 | **Season pass ("Super Over Season")** | ~3-week season; points per match; 30 points per tier; free track (e.g. 200 coins, a card, a ball item) and paid Elite track (an epic card, 15 gems per tier); Elite also makes packs unlock **2× faster** | Deferred (§1, §9.5). 2× faster unlocking would act on our chest timers (§8) |
 | **Upgrade-reward bar ("P" points)** | Every upgrade gives P points (e.g. +10); a bar (`0/30`, `90/150`) pays a reward when full | Not designed. Cheap to add: it rewards spending, which our coin sinks need (§12) |
 | **Weekly leagues** | Three tabs, ranked by coins earned this week, season ends weekly. **League** (Rookie tier, ~28 players): 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250 coins. **Country**: 1st 500 · 2nd 250 · 3rd–10th 75 · 11th–50th 15 gems. **World**: 1st 1,750 · 2nd 1,200 · 3rd–10th 700 · 11th–99th 300 gems. "Last week's result" button | Deferred (§1). Ranking by coins earned rewards grinding, not skill; if we add leagues, consider wins or a rating instead |
 | **Per-character skill and stat bars** | Card shows skill `35 (out of 45)` and +5 on upgrade; five stat bars (e.g. Accuracy, Planning, Timing, plus one per delivery type); a separate **Mastery** tab | We use three stats and Power (§4.2–4.3). Showing them as bars with the upgrade gain in green would read well on Archer detail |
 | **Upgrade cost at high level** | One upgrade at level 8 cost 150,000 coins | Ours, level 9 → 10: 25,600 (Common) to 256,000 (Legendary) (§4.4) |
 | **Profile stats** | Matches, wins, win rate, current and best win streak, coins earned, world best / country best; clubs unlock at level 6; level 1 needs 136 XP | Not designed. Win streak is also a natural challenge (§9.3) |
+
+### Gear on screen (2026-12-01)
+Matchmaking shows "Your gear: <bow> + <arrow>" once an opponent is found; the result screen shows what is left of each non-Starter item ("FALCON BOW 2 left"). A chest's info popup lists "xN Gear" (CHEST_GEAR_USES). A flying arrow's trail takes its arrow's colour (`ARROW_TRAIL` in `src/ui/gear.ts`).

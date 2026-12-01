@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
-import { CHEST_ODDS_FLAWLESS, CHEST_PLATE, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
+import { CHEST_GEAR_USES, CHEST_ODDS_FLAWLESS, CHEST_PLATE, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
 import { buttonCase } from './textCase';
@@ -95,12 +95,15 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
     { icon: (x) => scene.add.image(x, row1Y, 'coin').fitSize(44), n: `x${Math.round(def.coins * slot.mult).toLocaleString()}` },
   ];
   if (def.gems) items.push({ icon: (x) => scene.add.image(x, row1Y, 'gem').fitSize(44), n: `x${def.gems}` });
-  let x = -rowW / 2 + 260;
+  // Bow / arrow uses (ECONOMY.md §4.6) come in every chest; they are one item, rolled by rarity.
+  items.push({ icon: (x) => scene.add.image(x, row1Y, 'bow').fitSize(44), n: `x${CHEST_GEAR_USES[slot.tier]} Gear` });
+  const size = items.length > 3 ? 24 : 30;
+  let x = -rowW / 2 + (items.length > 3 ? 235 : 260);
   items.forEach((it) => {
     c.add(it.icon(x));
-    const t = scene.add.text(x + 32, row1Y, it.n, plainLabel(30)).setOrigin(0, 0.5);
+    const t = scene.add.text(x + 28, row1Y, it.n, plainLabel(size)).setOrigin(0, 0.5);
     c.add(t);
-    x += 32 + t.width + 56;
+    x += 28 + t.width + (items.length > 3 ? 30 : 48);
   });
 
   // Best rarity it can hold, in that rarity's colour.

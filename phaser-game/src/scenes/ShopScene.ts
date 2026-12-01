@@ -7,6 +7,7 @@ import { formatNumber, profile } from '../state/save';
 import { buildShell, untilUtcMidnight } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
 import { bodyText, CSS, gameLabel, RARITY_FRAME } from '../ui/theme';
+import { gearArt, gearDef, gearEffects, gearFrame, GearItem } from '../ui/gear';
 import { archerAvatar, makeButton, makeModal, restartWithToast, shopTile, tabStrip, toast } from '../ui/widgets';
 
 /** Gem packs (ECONOMY.md §11.2) — real purchases need Google Play, so they're shown, not sold. */
@@ -57,9 +58,9 @@ export class ShopScene extends Phaser.Scene {
     refresh.setEnabled(profile.eco.deals.refreshes < 1);
 
     const sold = profile.eco.deals.sold;
-    const xs = [GAME_W / 2 - 560, GAME_W / 2, GAME_W / 2 + 560];
+    const xs = [GAME_W / 2 - 660, GAME_W / 2 - 220, GAME_W / 2 + 220, GAME_W / 2 + 660];
     const y = 590;
-    const W = 500;
+    const W = 420;
     const H = 560;
     const buy = (fn: () => { ok: boolean; reason?: string }) => () => {
       const r = fn();
@@ -106,6 +107,24 @@ export class ShopScene extends Phaser.Scene {
       onBuy: buy(() => economy.buyGemCards()),
       flag: '2X VALUE',
       sold: sold[2],
+    });
+
+    // Slot 4: uses of the day's bow or arrow, coins only (ECONOMY.md §9.2, §4.6).
+    const gd = economy.gearDeal();
+    const item: GearItem = gd.kind === 'bow' ? { kind: 'bow', id: gd.id } : { kind: 'arrow', id: gd.id };
+    const gdef = gearDef(item);
+    shopTile(this, xs[3], y, W, H, {
+      title: gd.kind === 'bow' ? 'BOW PACK' : 'ARROW PACK',
+      titleTag: gearFrame(gdef.rarity),
+      amount: `${gdef.name.replace(/ (BOW|ARROW)$/, '')} x${gd.uses}`,
+      art: (c) => {
+        c.add(gearArt(this, item, 0, 10, 180));
+        c.add(this.add.text(0, 120, gearEffects(item).map((e) => `${e.label.toLowerCase()} ${e.value}`).join('  ·  '), bodyText(18, CSS.white, 800)).setOrigin(0.5));
+      },
+      price: formatNumber(gd.coins),
+      priceIcon: 'coin',
+      onBuy: buy(() => economy.buyGearDeal()),
+      sold: sold[3],
     });
   }
 

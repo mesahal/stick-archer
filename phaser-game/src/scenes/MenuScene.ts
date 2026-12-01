@@ -82,10 +82,29 @@ export class MenuScene extends Phaser.Scene {
     pinToEdge(this, 'top', practice, challenges);
     const ready = economy.pendingCounts().challenges;
     if (ready > 0) {
-      const dot = this.add.circle(challenges.x + 116, challenges.y - 32, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+      // Laid out from the 16:9 spot (290), not challenges.y: that's already pinned to the top edge.
+      const dot = this.add.circle(challenges.x + 116, 290 - 32, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
       const num = this.add.text(dot.x, dot.y - 1, String(ready), gameLabel(20)).setOrigin(0.5).setDepth(43);
       pinToEdge(this, 'left', dot, num);
       pinToEdge(this, 'top', dot, num);
+    }
+    // Free daily Spin & Win (ECONOMY.md §9.6); the dot shows while today's spin is unused.
+    const spin = makeButton(this, practice.x, 384, 260, 80, 'SPIN & WIN', () => goTo(this, 'Spin'), { skin: 'gold', size: 26, icon: 'sparkle' }).setDepth(40);
+    pinToEdge(this, 'left', spin);
+    pinToEdge(this, 'top', spin);
+    if (economy.spinReady) {
+      const dot = this.add.circle(spin.x + 116, 384 - 32, 14, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+      pinToEdge(this, 'left', dot);
+      pinToEdge(this, 'top', dot);
+    }
+    // Daily Target Smash (ECONOMY.md §9.7), once a day.
+    const smash = makeButton(this, practice.x, 478, 260, 80, 'TARGET SMASH', () => goTo(this, 'Smash'), { skin: 'primary', size: 24, icon: 'target' }).setDepth(40);
+    pinToEdge(this, 'left', smash);
+    pinToEdge(this, 'top', smash);
+    if (economy.smashState === 'ready') {
+      const dot = this.add.circle(smash.x + 116, 478 - 32, 14, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+      pinToEdge(this, 'left', dot);
+      pinToEdge(this, 'top', dot);
     }
   }
 

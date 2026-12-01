@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { ARCHERS, CHESTS, matchCoins, MAX_ARCHER_LEVEL, UNLOCK_CARDS, upgradeCards, upgradeCoins } from './data';
-import { DAY_MS, defaultEco, Economy, EcoProfile } from './economy';
+import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
 import { loadoutNearPower, powerOf, statsFor } from './stats';
 
 function setup(seed = 7) {
@@ -22,7 +22,7 @@ describe('stats and power (ECONOMY.md §4)', () => {
     expect(powerOf('adventurer', 1)).toBe(1000);
     expect(powerOf('adventurer', 10)).toBe(2701);
     expect(powerOf('phoenix', 10)).toBe(5355);
-    expect(statsFor('adventurer', 10)).toEqual({ maxHp: 145, dmg: expect.closeTo(1.36, 5), drawTime: expect.closeTo(1.095, 5) });
+    expect(statsFor('adventurer', 10)).toEqual({ speedMul: 1, windMul: 1, maxHp: 145, dmg: expect.closeTo(1.36, 5), drawTime: expect.closeTo(1.095, 5) });
   });
 
   it('bots are built within ±5% of the target power', () => {
@@ -312,5 +312,175 @@ describe('matchCoins (shown on the tour cards)', () => {
     expect(matchCoins(1.2, true)).toBe(42);
     expect(matchCoins(1.75, true)).toBe(61);
     expect(matchCoins(1.45 * 0.5, false)).toBe(7);
+  });
+});
+
+describe('bows and arrows (ECONOMY.md §4.6)', () => {
+  it('gear multiplies the archer stats and counts toward Power', () => {
+    const s = statsFor('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' });
+    expect(s.drawTime).toBeCloseTo(1.5 * 0.88, 5);
+    expect(s.dmg).toBeCloseTo(1.15, 5);
+    expect(s.speedMul).toBe(1.08);
+    expect(s.windMul).toBe(0.6);
+    // 1.15 × 1/0.88 × 1.08 × (1 + 0.25 × 0.4) ≈ 1.553
+    expect(powerOf('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' })).toBe(1553);
+    expect(powerOf('adventurer', 1, { bow: 'training', arrow: 'wooden' })).toBe(1000);
+  });
+
+  it('the Legendary pair stays under the archer level-10 bonuses', () => {
+    const top = statsFor('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' });
+    const lvl10 = statsFor('adventurer', 10);
+    expect(top.dmg).toBeLessThan(lvl10.dmg);
+    expect(top.drawTime).toBeGreaterThan(lvl10.drawTime);
+  });
+
+  it('equip needs a use left; Starter is always available', () => {
+    const { prof, eco } = setup();
+    expect(eco.equipBow('falcon').ok).toBe(false);
+    expect(eco.equipArrow('wooden').ok).toBe(true);
+    eco.addGear({ kind: 'bow', id: 'falcon', n: 2 });
+    expect(eco.equipBow('falcon').ok).toBe(true);
+    expect(prof.eco.gear.bow).toBe('falcon');
+    expect(eco.gear).toEqual({ bow: 'falcon', arrow: 'wooden' });
+  });
+
+  it('each match uses 1; at 0 the slot falls back to Starter', () => {
+    const { prof, eco } = setup();
+    eco.addGear({ kind: 'bow', id: 'falcon', n: 2 });
+    eco.addGear({ kind: 'arrow', id: 'steel', n: 1 });
+    eco.equipBow('falcon');
+    eco.equipArrow('steel');
+    expect(eco.useGear()).toEqual({ bow: 'falcon', arrow: 'steel' });
+    expect(eco.bowCount('falcon')).toBe(1);
+    expect(eco.arrowCount('steel')).toBe(0);
+    expect(prof.eco.gear.arrow).toBe('wooden');
+    expect(eco.useGear()).toEqual({ bow: 'falcon', arrow: 'wooden' });
+    expect(eco.gear).toEqual({ bow: 'training', arrow: 'wooden' });
+    expect(eco.useGear()).toEqual({ bow: 'training', arrow: 'wooden' });
+    expect(eco.bowCount('training')).toBe(Infinity);
+  });
+
+  it('every chest holds bow or arrow uses per its tier', () => {
+    const { prof, eco } = setup(11);
+    const uses = { basic: 2, silver: 4, gold: 6, epic: 10 } as const;
+    for (const tier of Object.keys(CHESTS) as (keyof typeof CHESTS)[]) {
+      const c = eco.rollChest(tier, 1);
+      expect(c.gear?.n).toBe(uses[tier]);
+    }
+    // Silver chests only hold Common cards, so only Common gear.
+    for (let i = 0; i < 20; i++) {
+      const g = eco.rollChest('basic', 1).gear!;
+      expect(g.kind === 'bow' ? ['oak'] : ['iron']).toContain(g.id);
+    }
+    void prof;
+  });
+
+  it('old saves get Starter gear', () => {
+    const { prof } = setup();
+    expect(prof.eco.gear).toEqual({ bows: {}, arrows: {}, bow: 'training', arrow: 'wooden' });
+  });
+});
+
+describe('gear deal (ECONOMY.md §9.2 slot 4)', () => {
+  it('sells the day\'s bow or arrow uses for coins, once a day', () => {
+    const { prof, eco } = setup();
+    const d = eco.gearDeal();
+    prof.coins = d.coins - 1;
+    expect(eco.buyGearDeal().ok).toBe(false);
+    prof.coins = d.coins;
+    expect(eco.buyGearDeal()).toEqual({ ok: true, uses: d.uses });
+    expect(prof.coins).toBe(0);
+    expect(d.kind === 'bow' ? eco.bowCount(d.id) : eco.arrowCount(d.id)).toBe(d.uses);
+    prof.coins = 1e6;
+    expect(eco.buyGearDeal().ok).toBe(false);
+  });
+
+  it('an old save with three deal slots and no gear gets a fourth slot and Starter gear', () => {
+    const old = { ...defaultEco(), deals: { sold: [true, false, true], refreshes: 0, gemArcher: 'ranger' } } as unknown as Parameters<typeof migrateEco>[0];
+    delete (old as { gear?: unknown }).gear;
+    const e = migrateEco(old, false);
+    expect(e.deals.sold).toEqual([true, false, true, false]);
+    expect(e.deals.gear.kind).toBe('bow');
+    expect(e.gear).toEqual({ bows: {}, arrows: {}, bow: 'training', arrow: 'wooden' });
+  });
+});
+
+describe('Spin & Win (ECONOMY.md §9.6)', () => {
+  it('one free spin per UTC day; the prize is paid', () => {
+    const { prof, eco, advance } = setup(5);
+    const before = { coins: prof.coins, gems: prof.gems };
+    const r = eco.spin();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const paid = prof.coins - before.coins + prof.gems - before.gems + Object.values(r.contents.cards).reduce((s, n) => s + n!, 0) + (r.contents.gear?.n ?? 0) + (r.chest ? 1 : 0);
+    expect(paid).toBeGreaterThan(0);
+    expect(eco.spin().ok).toBe(false);
+    expect(eco.spinReady).toBe(false);
+    advance(DAY_MS);
+    expect(eco.spinReady).toBe(true);
+  });
+
+  it('lands on every slice about as often as its odds say', () => {
+    const counts = Array(9).fill(0);
+    for (let s = 1; s <= 4000; s++) {
+      const { eco } = setup(s);
+      const r = eco.spin();
+      if (r.ok) counts[r.slice]++;
+    }
+    expect(counts[0] / 4000).toBeCloseTo(0.24, 1);
+    expect(counts[1] / 4000).toBeCloseTo(0.2, 1);
+    expect(counts[8]).toBeGreaterThan(0);
+  });
+
+  it('a chest prize with no free slot pays its contents at once', () => {
+    const { prof, eco } = setup();
+    prof.eco.chests = prof.eco.chests.map(() => ({ tier: 'basic' as const, startedAt: 0, mult: 1 }));
+    for (let s = 1; s < 500; s++) {
+      const t = setup(s);
+      t.prof.eco.chests = t.prof.eco.chests.map(() => ({ tier: 'basic' as const, startedAt: 0, mult: 1 }));
+      const r = t.eco.spin();
+      if (r.ok && r.slice === 5) {
+        expect(r.chest).toBeNull();
+        expect(r.contents.coins).toBe(CHESTS.silver.coins);
+        return;
+      }
+    }
+    void eco;
+    throw new Error('no chest slice in 500 seeds');
+  });
+});
+
+describe('Daily Target Smash (ECONOMY.md §9.7)', () => {
+  it('prizes are fixed at the start; only cards hit are paid, once a day', () => {
+    const { prof, eco, advance } = setup(9);
+    const s = eco.startSmash();
+    expect(s.ok).toBe(true);
+    expect(eco.startSmash().ok).toBe(false);
+    expect(eco.smashState).toBe('started');
+    advance(20_000);
+    const coins = prof.coins;
+    const r = eco.claimSmash([0, 2]);
+    expect(r.ok).toBe(true);
+    if (!r.ok || !s.ok) return;
+    expect(r.prizes).toEqual(s.prizes);
+    expect(r.contents).toHaveLength(2);
+    const coinsWon = r.contents.reduce((n, c) => n + c.coins, 0);
+    expect(prof.coins - coins).toBe(coinsWon);
+    expect(eco.claimSmash([1]).ok).toBe(false);
+    expect(eco.smashState).toBe('done');
+    advance(DAY_MS);
+    expect(eco.smashState).toBe('ready');
+  });
+
+  it('refuses duplicate or out-of-range cards; a claim under 15 s pays nothing', () => {
+    const { prof, eco, advance } = setup(9);
+    eco.startSmash();
+    expect(eco.claimSmash([1, 1]).ok).toBe(false);
+    expect(eco.claimSmash([4]).ok).toBe(false);
+    advance(5_000);
+    const before = JSON.stringify([prof.coins, prof.gems, prof.eco.gear, prof.eco.archers]);
+    const r = eco.claimSmash([0, 1, 2, 3]);
+    expect(r.ok && r.contents).toEqual([]);
+    expect(JSON.stringify([prof.coins, prof.gems, prof.eco.gear, prof.eco.archers])).toBe(before);
   });
 });

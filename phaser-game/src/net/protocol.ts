@@ -1,13 +1,15 @@
 import type { CharacterId } from '../config';
 import type { Vec } from '../util/math';
 import type { ZoneName } from '../game/ballistics';
+import type { ArrowId, BowId } from '../economy/data';
 
 /**
  * Online duel wire protocol (docs/ONLINE_AND_ACCOUNTS.md §2). Bump PROTOCOL_VERSION on any
  * incompatible change — players on different versions are never matched (edge case M4).
  */
 // sa-2 (2026-11-28): archers 20% bigger (geometry.ts FIGURE_UNITS) — hit zones differ from sa-1.
-export const PROTOCOL_VERSION = 'sa-2';
+// sa-3 (2026-11-30): bows and arrows (ECONOMY.md §4.6) change damage, draw, arrow speed and wind.
+export const PROTOCOL_VERSION = 'sa-3';
 
 /** Seconds a dropped player has to come back before forfeiting (C1–C5). */
 export const PLAYER_TTL_MS = 15_000;
@@ -38,6 +40,9 @@ export interface PeerProfile {
   /** The archer's upgrade level — sets its health and damage (ECONOMY.md §4). As claimed by the
    *  player; replaced by the verified level once their signed loadout is checked. */
   archerLevel?: number;
+  /** Equipped bow and arrow (ECONOMY.md §4.6), as claimed; replaced by the verified ones like archerLevel. */
+  bow?: BowId;
+  arrow?: ArrowId;
   /** Server-signed {uid, archer, level} (anti-cheat spec §4); absent without accounts. */
   loadout?: string;
 }
@@ -80,10 +85,12 @@ export function validateFire(
   bow: Vec,
   lastShotAt: number | undefined,
   round: number,
+  /** The shooter's bow speed factor (ECONOMY.md §4.6): a faster bow may shoot faster. */
+  speedMul = 1,
 ): string | null {
   if (msg.round !== round) return 'stale round';
   const speed = Math.hypot(msg.vel.x, msg.vel.y);
-  if (!Number.isFinite(speed) || speed > MAX_SHOT_SPEED) return 'too fast';
+  if (!Number.isFinite(speed) || speed > MAX_SHOT_SPEED * speedMul) return 'too fast';
   if (Math.hypot(msg.origin.x - bow.x, msg.origin.y - bow.y) > 0.6) return 'origin not at bow';
   if (lastShotAt !== undefined && msg.firedAt - lastShotAt < MIN_SHOT_INTERVAL_MS) return 'too frequent';
   return null;

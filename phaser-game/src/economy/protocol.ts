@@ -1,5 +1,5 @@
 import { MATCH } from '../config';
-import { ARCHER_IDS, ArcherId, CHEST_SLOTS, TOURS } from './data';
+import { ARCHER_IDS, ArcherId, CHEST_SLOTS, isArrowId, isBowId, TOURS } from './data';
 import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
 import { activeFlag, AntiCheatConfig, countPair, DEFAULT_ANTICHEAT, detectCheat, Flag, FLAG_MS, IntegrityResult, Limit, logBotMatch, pairCapped, pairsToday } from './guard';
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
@@ -12,6 +12,10 @@ export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
   | 'buyCoinBundle' | 'buyPickCards' | 'buyGemCards' | 'refreshDeals' | 'claimChallenge' | 'claimAchievement'
   | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge'
+  /** Bows and arrows (ECONOMY.md §4.6). */
+  | 'equipBow' | 'equipArrow' | 'buyGearDeal'
+  /** Spin & Win and Daily Target Smash (ECONOMY.md §9.6, §9.7). */
+  | 'spin' | 'startSmash' | 'claimSmash'
   /** Anti-cheat: a match ticket / online registration, and a claim for a signed loadout. */
   | 'startMatch' | 'issueLoadout'
   /** Friends, gifts, private-duel invites — socialServer.ts (the function routes them). */
@@ -37,7 +41,7 @@ export function isStaleDevice(prev: EcoSnapshot | null, req: EcoRequest) {
 export interface EcoResponse { result: unknown; state: EcoSnapshot }
 
 /** Actions whose outcome depends on a roll — the device never predicts these. */
-export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'skipChest', 'rerollChallenge']);
+export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'skipChest', 'rerollChallenge', 'spin', 'startSmash', 'claimSmash']);
 
 export class ArgError extends Error {}
 
@@ -283,6 +287,16 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       break;
     }
     case 'upgrade': result = eco.upgrade(archer(a.id)); break;
+    case 'equipBow': {
+      if (!isBowId(a.id)) throw new ArgError('bad bow');
+      result = eco.equipBow(a.id);
+      break;
+    }
+    case 'equipArrow': {
+      if (!isArrowId(a.id)) throw new ArgError('bad arrow');
+      result = eco.equipArrow(a.id);
+      break;
+    }
     case 'claimTimedChest': {
       if (a.kind !== 'hourly' && a.kind !== 'twelve') throw new ArgError('bad kind');
       result = eco.claimTimedChest(a.kind);
@@ -294,6 +308,14 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     case 'buyCoinBundle': result = eco.buyCoinBundle(); break;
     case 'buyPickCards': result = eco.buyPickCards(archer(a.id)); break;
     case 'buyGemCards': result = eco.buyGemCards(); break;
+    case 'buyGearDeal': result = eco.buyGearDeal(); break;
+    case 'spin': result = eco.spin(); break;
+    case 'startSmash': result = eco.startSmash(); break;
+    case 'claimSmash': {
+      if (!Array.isArray(a.hits) || a.hits.length > 4) throw new ArgError('bad hits');
+      result = eco.claimSmash(a.hits.map((h: unknown) => int(h, 0, 3, 'hit')));
+      break;
+    }
     case 'refreshDeals': result = eco.refreshDeals(); break;
     case 'claimChallenge': result = eco.claimChallenge(str(a.id, 40, 'challenge')); break;
     case 'rerollChallenge': result = eco.rerollChallenge(str(a.id, 40, 'challenge')); break;
@@ -312,6 +334,8 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         if (opp === uid) throw new ArgError('bad opponent');
         const d = registerOnline(matches[id] ?? null, uid, opp, now);
         if (d) putMatch(id, d);
+        // A public online duel uses up the equipped bow and arrow (ECONOMY.md §4.6); a friendly one doesn't.
+        if (d && a.mode === 'online') eco.useGear();
         if (d && ctx.integrity) lastIntegrity = { verdict: ctx.integrity.verdict, at: now };
         result = d ? { ok: true, matchId: id } : { ok: false, reason: 'Not your match' };
       } else if (a.mode === 'cpu' || a.mode === 'bot') {
@@ -325,7 +349,8 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
           ? null
           : a.rematch === true
             ? ctx.bots.find((b) => b.id === last) ?? null
-            : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level), recentBots, rng);
+            : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng);
+        if (a.mode === 'bot') eco.useGear();
         tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined);
         if (bot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
         result = { ok: true, matchId: id, ...(bot ? { bot: botOpponent(bot.doc) } : {}) };
@@ -337,7 +362,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       result = { ok: true };
       break;
     case 'issueLoadout': {
-      const claim: LoadoutClaim = { uid, archer: prof.character, level: eco.archer(prof.character).level, exp: now + LOADOUT_TTL_MS };
+      const claim: LoadoutClaim = { uid, archer: prof.character, level: eco.archer(prof.character).level, ...eco.gear, exp: now + LOADOUT_TTL_MS };
       result = { ok: true, claim };
       break;
     }

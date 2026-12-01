@@ -3,7 +3,7 @@ import { CharacterId, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import type { MatchResultInfo, MatchView } from '../net/match';
 import { economy, MatchReward } from '../economy';
-import { ARCHERS, ChestTier, CHESTS, TOURS } from '../economy/data';
+import { ARCHERS, ARROWS, BOWS, ChestTier, CHESTS, STARTER_GEAR, TOURS } from '../economy/data';
 import { clearActiveMatch, formatNumber, profile, recordAbandon } from '../state/save';
 import { flagEmoji } from '../state/country';
 import { account } from '../account/account';
@@ -78,6 +78,16 @@ export class ResultScene extends Phaser.Scene implements MatchView {
         strokeThickness: 4,
       })
       .setOrigin(0.5);
+
+    if (r.gear && (r.gear.bow !== STARTER_GEAR.bow || r.gear.arrow !== STARTER_GEAR.arrow) && r.mode !== 'cpu') {
+      // What the match was played with and what is left of it (Starter is unlimited).
+      const left = (n: number) => (Number.isFinite(n) ? `${n} left` : '');
+      const parts = [
+        r.gear.bow !== STARTER_GEAR.bow ? `${BOWS[r.gear.bow].name} ${left(economy.bowCount(r.gear.bow))}` : '',
+        r.gear.arrow !== STARTER_GEAR.arrow ? `${ARROWS[r.gear.arrow].name} ${left(economy.arrowCount(r.gear.arrow))}` : '',
+      ].filter(Boolean);
+      this.add.text(GAME_W / 2, SCORE_Y + 58, parts.join('  ·  '), { ...bodyText(22, CSS.white, 800), align: 'center', stroke: CSS.ink, strokeThickness: 4 }).setOrigin(0.5);
+    }
 
     // Signed in, the server decides the reward — show a placeholder until it answers.
     // An online win can take a few seconds: the server waits for the opponent's report too.

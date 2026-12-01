@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHARACTERS, CharacterId, Difficulty, GAME_H, GAME_W } from '../config';
-import { ARCHER_IDS } from '../economy/data';
+import { ARCHER_IDS, Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import { account } from '../account/account';
 import { economy } from '../economy';
 import { verifyLoadout } from '../economy/loadout';
@@ -12,7 +12,8 @@ import { MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { botFallbackMs, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION } from '../net/protocol';
 import type { NetClient } from '../net/types';
 import { profile, randomPlayerName, rememberOpponent } from '../state/save';
-import { CSS, gameLabel } from '../ui/theme';
+import { CSS, gameLabel, plainLabel } from '../ui/theme';
+import { gearLine } from '../ui/gear';
 import { addPanel, roundTexture } from '../ui/paint';
 import { coverBackground, pinToEdge, screenEdges } from '../ui/view';
 import { backButton, currencyBar, makeButton, toast } from '../ui/widgets';
@@ -68,16 +69,22 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       level: profile.level,
       character: profile.character,
       archerLevel: economy.archer(profile.character).level,
+      ...economy.gear,
       ...(this.loadout ? { loadout: this.loadout } : {}),
     };
   }
 
-  /** The opponent's level from their signed loadout; level 1 if it's missing or forged. Unchecked without a key. */
-  private async opponentLevel(p: PeerProfile): Promise<number> {
+  /**
+   * The opponent's level and gear from their signed loadout; level 1 and Starter gear if it's
+   * missing or forged. Unchecked without a key.
+   */
+  private async opponentLevel(p: PeerProfile): Promise<{ level: number; gear: Gear }> {
     const raw = import.meta.env.VITE_LOADOUT_PUBLIC_JWK as string | undefined;
-    if (!raw || !economy.serverMode) return p.archerLevel ?? 1;
+    if (!raw || !economy.serverMode) {
+      return { level: p.archerLevel ?? 1, gear: { bow: isBowId(p.bow) ? p.bow : STARTER_GEAR.bow, arrow: isArrowId(p.arrow) ? p.arrow : STARTER_GEAR.arrow } };
+    }
     const claim = await verifyLoadout(p.loadout, JSON.parse(raw) as JsonWebKey, { uid: p.uid, archer: p.character }, Date.now());
-    return claim?.level ?? 1;
+    return claim ? { level: claim.level, gear: { bow: claim.bow ?? STARTER_GEAR.bow, arrow: claim.arrow ?? STARTER_GEAR.arrow } } : { level: 1, gear: STARTER_GEAR };
   }
 
   create(data?: { privateRoom?: string; friendUid?: string }) {
@@ -292,9 +299,9 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.showOpponent(p.name, p.level, p.character);
     const match = new OnlineMatch(this.net, this.me(), this);
     this.match = match;
-    void this.opponentLevel(p).then((lvl) => {
+    void this.opponentLevel(p).then(({ level, gear }) => {
       if (this.match !== match) return;
-      match.setOpponentLevel(lvl);
+      match.setOpponentLevel(level, gear);
       match.begin(); // host starts round 1 with the checked level; the guest waits for it
     });
   }
@@ -302,6 +309,12 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   private showOpponent(name: string, level: number, character: CharacterId) {
     Sfx.point();
     this.status.setText('Opponent found! Get ready');
+    const g = economy.gear;
+    if (g.bow !== STARTER_GEAR.bow || g.arrow !== STARTER_GEAR.arrow) {
+      const t = this.add.text(GAME_W / 2, this.status.y - 78, `Your gear: ${gearLine(g)}`, { ...plainLabel(28, CSS.white), stroke: CSS.ink, strokeThickness: 5 }).setOrigin(0.5).setAlpha(0);
+      this.tweens.add({ targets: t, alpha: 1, duration: 300 });
+      this.ui.push(t);
+    }
     this.spinner.setVisible(false);
     // Stop the reel on their archer, centred, with a little bounce.
     this.reeling = false;
@@ -334,7 +347,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     } else {
       const level = Math.max(1, profile.level + Phaser.Math.Between(-1, 1));
       // The bot brings an archer within ±5% of your Power (ECONOMY.md §5).
-      const loadout = loadoutNearPower(powerOf(profile.character, economy.archer(profile.character).level));
+      const loadout = loadoutNearPower(powerOf(profile.character, economy.archer(profile.character).level, economy.gear));
       opponent = { name: randomPlayerName(), level, character: loadout.id, archerLevel: loadout.level };
     }
     this.state = 'found';
@@ -405,7 +418,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       difficulty: 'normal',
       character: profile.character,
       // archerLevel from the match: the level checked against the opponent's signed loadout.
-      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: this.match.opponent?.archerLevel ?? 1 },
+      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: this.match.opponent?.archerLevel ?? 1, gear: this.match.gearOf(this.match.mySeat === 0 ? 1 : 0) },
       tour: economy.tourIndex,
       online: { match: this.match, net: this.net, firstRound: info },
       friendly: this.privateRoom !== null,

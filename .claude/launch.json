@@ -49,6 +49,15 @@
       "port": 5001
     },
     {
+      "name": "emulators-no-firestore",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 JAVA_HOME=$(/usr/libexec/java_home -v 21) PATH=\"$(/usr/libexec/java_home -v 21)/bin:$PATH\" firebase emulators:start --only auth,functions --project demo-stick-archer"
+      ],
+      "port": 5001
+    },
+    {
       "name": "phaser-game-emulator",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

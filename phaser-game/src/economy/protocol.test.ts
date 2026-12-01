@@ -251,6 +251,50 @@ describe('runAction (server economy)', () => {
     expect(run(s, 'issueLoadout').result).toMatchObject({ ok: true, claim: { uid: 'uid-1', archer: 'adventurer', level: 3 } });
   });
 
+  it('equipBow / equipArrow: need a use left; unknown ids are bad arguments', () => {
+    const s = run(null, 'load').state;
+    expect(run(s, 'equipBow', { id: 'falcon' }).result).toMatchObject({ ok: false });
+    s.eco.gear.bows.falcon = 3;
+    const ok = run(s, 'equipBow', { id: 'falcon' });
+    expect(ok.result).toMatchObject({ ok: true });
+    expect(ok.state.eco.gear.bow).toBe('falcon');
+    expect(() => run(s, 'equipArrow', { id: 'laser' })).toThrow(ArgError);
+  });
+
+  it('a bot or public online match uses 1 of each equipped item; practice and friendly duels do not', () => {
+    const s = run(null, 'load').state;
+    s.eco.gear = { bows: { falcon: 3 }, arrows: { steel: 3 }, bow: 'falcon', arrow: 'steel' };
+    const bot = run(s, 'startMatch', { mode: 'bot' }).state;
+    expect(bot.eco.gear.bows.falcon).toBe(2);
+    expect(bot.eco.gear.arrows.steel).toBe(2);
+    expect(run(s, 'startMatch', { mode: 'cpu' }).state.eco.gear.bows.falcon).toBe(3);
+    const matches = { m1: null, m2: null };
+    const online = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'online', matchId: 'm1', opponentUid: 'B' } }, T, rng(), false, { matches });
+    expect(online.state.eco.gear.bows.falcon).toBe(2);
+    const friend = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'friend', matchId: 'm2', opponentUid: 'B' } }, T, rng(), false, { matches });
+    expect(friend.state.eco.gear.bows.falcon).toBe(3);
+  });
+
+  it('issueLoadout carries the gear the next match uses', () => {
+    const s = run(null, 'load').state;
+    s.eco.gear = { bows: { storm: 1 }, arrows: {}, bow: 'storm', arrow: 'steel' };
+    expect(run(s, 'issueLoadout').result).toMatchObject({ claim: { bow: 'storm', arrow: 'wooden' } });
+  });
+
+  it('spin and Smash run on the server: once a day, hits checked', () => {
+    const s = run(null, 'load').state;
+    const a = run(s, 'spin');
+    expect(a.result).toMatchObject({ ok: true });
+    expect(run(a.state, 'spin').result).toMatchObject({ ok: false });
+    const st = run(s, 'startSmash');
+    expect(st.result).toMatchObject({ ok: true });
+    expect(() => run(st.state, 'claimSmash', { hits: [0, 9] }, T + 20_000)).toThrow(ArgError);
+    expect(() => run(st.state, 'claimSmash', { hits: 'all' }, T + 20_000)).toThrow(ArgError);
+    const c = run(st.state, 'claimSmash', { hits: [3] }, T + 20_000);
+    expect(c.result).toMatchObject({ ok: true });
+    expect(run(c.state, 'claimSmash', { hits: [2] }, T + 21_000).result).toMatchObject({ ok: false });
+  });
+
   it('names the match docs a call needs', () => {
     const s = { ...run(null, 'load').state, pendingWins: [{ matchId: 'p1', at: T, event: {} as never }] };
     expect(matchIdsNeeded(s, { action: 'reportMatch', args: { mode: 'online', matchId: 'm2' } })).toEqual(['p1', 'm2']);

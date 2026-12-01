@@ -1,6 +1,6 @@
 import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
 import type { BotOpponent } from './bots';
-import type { ArcherId } from './data';
+import type { ArcherId, ArrowId, BowId } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
 import { applySnapshot, snapshotOf } from './snapshot';
 import { integrityToken } from '../native/integrity';
@@ -149,6 +149,12 @@ export class EconomyFacade {
   archer(id: ArcherId) { return this.engine.archer(id); }
   nextCardGoal(id: ArcherId) { return this.engine.nextCardGoal(id); }
   upgradeCost(id: ArcherId) { return this.engine.upgradeCost(id); }
+  bowCount(id: BowId) { return this.engine.bowCount(id); }
+  arrowCount(id: ArrowId) { return this.engine.arrowCount(id); }
+  /** The bow and arrow the next match uses (Starter for any that ran out). */
+  get gear() { return this.engine.gear; }
+  /** The equipped ids as chosen, even if one has run out (the UI's check mark). */
+  get equipped() { return { bow: this.p().eco.gear.bow, arrow: this.p().eco.gear.arrow }; }
   canUpgrade(id: ArcherId) { return this.engine.canUpgrade(id); }
   unlockedTours(level?: number) { return this.engine.unlockedTours(level); }
   get tourIndex() { return this.engine.tourIndex; }
@@ -158,6 +164,7 @@ export class EconomyFacade {
   skipCost(i: number) { return this.engine.skipCost(i); }
   ensureDaily() { this.engine.ensureDaily(); }
   gemDeal() { return this.engine.gemDeal(); }
+  gearDeal() { return this.engine.gearDeal(); }
   challengeDef(id: string) { return this.engine.challengeDef(id); }
   achievementValue(...a: Parameters<Economy['achievementValue']>) { return this.engine.achievementValue(...a); }
   pendingCounts(linked?: boolean) { return this.engine.pendingCounts(linked); }
@@ -167,11 +174,14 @@ export class EconomyFacade {
   selectTour(i: number) { return this.det(() => this.engine.selectTour(i), { action: 'selectTour', args: { i } }); }
   unlock(id: ArcherId, route: 'coins' | 'gems' | 'cards') { return this.det(() => this.engine.unlock(id, route), { action: 'unlock', args: { id, route } }); }
   upgrade(id: ArcherId) { return this.det(() => this.engine.upgrade(id), { action: 'upgrade', args: { id } }); }
+  equipBow(id: BowId) { return this.det(() => this.engine.equipBow(id), { action: 'equipBow', args: { id } }); }
+  equipArrow(id: ArrowId) { return this.det(() => this.engine.equipArrow(id), { action: 'equipArrow', args: { id } }); }
   claimTimedChest(kind: 'hourly' | 'twelve') { return this.det(() => this.engine.claimTimedChest(kind), { action: 'claimTimedChest', args: { kind } }); }
   startChest(i: number) { return this.det(() => this.engine.startChest(i), { action: 'startChest', args: { i } }); }
   buyCoinBundle() { return this.det(() => this.engine.buyCoinBundle(), { action: 'buyCoinBundle' }); }
   buyPickCards(id: ArcherId) { return this.det(() => this.engine.buyPickCards(id), { action: 'buyPickCards', args: { id } }); }
   buyGemCards() { return this.det(() => this.engine.buyGemCards(), { action: 'buyGemCards' }); }
+  buyGearDeal() { return this.det(() => this.engine.buyGearDeal(), { action: 'buyGearDeal' }); }
   refreshDeals() { return this.det(() => this.engine.refreshDeals(), { action: 'refreshDeals' }); }
   claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
   claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }
@@ -185,7 +195,12 @@ export class EconomyFacade {
   // ── anti-cheat (docs/superpowers/specs/2026-11-28-anti-cheat-design.md) ──
   /** A server match ticket (practice/bot) or online registration. null = local economy or no connection. */
   async startMatch(mode: 'cpu' | 'bot' | 'online' | 'friend', online?: { matchId: string; opponentUid: string }, rematch = false): Promise<string | null> {
-    if (!this.remote || !(await this.reconnectIfDown())) return null;
+    // Local economy: the device uses up the gear itself (signed in, the server does it here).
+    if (!this.remote) {
+      if (mode === 'bot' || mode === 'online') this.engine.useGear();
+      return null;
+    }
+    if (!(await this.reconnectIfDown())) return null;
     // rematch (bot): the server reuses the bot it handed out last instead of picking a new one.
     const extra = mode === 'bot' || mode === 'online' || mode === 'friend' ? await this.integrityArgs(online?.matchId ?? null) : {};
     const r = (await this.send({ action: 'startMatch', args: { mode, ...online, ...(rematch ? { rematch: true } : {}), ...extra } })) as { ok?: boolean; matchId?: string } | null;
@@ -246,6 +261,11 @@ export class EconomyFacade {
   }
   openChest(i: number) { return this.rnd(() => this.engine.openChest(i), { action: 'openChest', args: { i } }); }
   skipChest(i: number) { return this.rnd(() => this.engine.skipChest(i), { action: 'skipChest', args: { i } }); }
+  spin() { return this.rnd(() => this.engine.spin(), { action: 'spin' }); }
+  startSmash() { return this.rnd(() => this.engine.startSmash(), { action: 'startSmash' }); }
+  claimSmash(hits: number[]) { return this.rnd(() => this.engine.claimSmash(hits), { action: 'claimSmash', args: { hits } }); }
+  get spinReady() { return this.engine.spinReady; }
+  get smashState() { return this.engine.smashState; }
   rerollChallenge(id: string) { return this.rnd(() => this.engine.rerollChallenge(id), { action: 'rerollChallenge', args: { id } }); }
 
   // ── internals ───────────────────────────────────────────────────────────

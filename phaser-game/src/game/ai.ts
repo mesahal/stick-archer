@@ -1,7 +1,7 @@
 import { AI_TUNING, Difficulty } from '../config';
 import { rand } from '../util/math';
 import type { Archer } from './archer';
-import { Env, HitZones, shotError, speedForCharge, velocityFor } from './ballistics';
+import { Env, envForArrow, HitZones, shotError, speedForCharge, velocityFor } from './ballistics';
 import type { Rect, Vec } from '../util/math';
 
 /**
@@ -70,7 +70,7 @@ export class AIController {
   fire?: () => void;
 
   private solve(): { angle: number; charge: number } {
-    const best = solveShot(this.me.bowPoint(), this.me.facing, this.foe.center(), this.foe.zones(), this.getEnv(), this.getSolids());
+    const best = solveShot(this.me.bowPoint(), this.me.facing, this.foe.center(), this.foe.zones(), envForArrow(this.getEnv(), this.me.stats.windMul), this.getSolids(), this.me.stats.speedMul);
     const tune = AI_TUNING[this.difficulty];
     let angle = best.angle + rand(-tune.aimNoise, tune.aimNoise);
     let charge = best.charge;
@@ -89,8 +89,11 @@ export function solveShot(
   facing: 1 | -1,
   target: Vec,
   zones: HitZones,
+  /** Already scaled by the shooter's arrow wind factor (envForArrow). */
   env: Env,
   solids: Rect[],
+  /** The shooter's bow speed factor (ECONOMY.md §4.6). */
+  speedMul = 1,
 ): { angle: number; charge: number; err: number } {
   // Sweep in 0.5° steps. Where a run of angles all land on the opponent, aim at the middle of
   // the longest run: the first hitting angle only grazes the feet (15 dmg), and the middle
@@ -100,7 +103,7 @@ export function solveShot(
     let run: number[] = [];
     let bestRun: number[] = [];
     for (let a = -20; a <= 80; a += 0.5) {
-      const v = velocityFor(a, facing, speedForCharge(charge));
+      const v = velocityFor(a, facing, speedForCharge(charge, speedMul));
       const err = shotError(origin, v, env, solids, target, zones);
       if (err < best.err) best = { angle: a, err };
       if (err === 0) {

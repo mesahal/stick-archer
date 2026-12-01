@@ -20,7 +20,7 @@ export interface ArcherDef {
   name: string;
   rarity: Rarity;
   /** Sprite set to draw with (new archers reuse the two painted sets until their art exists). */
-  art: 'adventurer' | 'soldier';
+  art: 'adventurer' | 'soldier' | 'ranger' | 'hunter' | 'knight' | 'shadow' | 'phoenix';
   /** Placeholder colour tint for archers without their own art; null = original colours. */
   tint: number | null;
   avatar: 'avatar_p1' | 'avatar_p2';
@@ -28,15 +28,15 @@ export interface ArcherDef {
   unlockGems: number | null;
 }
 
-/** ECONOMY.md §4.1. Ids 2–6 are placeholders (tinted) until their art lands. */
+/** ECONOMY.md §4.1. Every archer has its own bow-less art (the bow is a separate layer). */
 export const ARCHERS: Record<ArcherId, ArcherDef> = {
   adventurer: { id: 'adventurer', name: 'ADVENTURER', rarity: 'common', art: 'adventurer', tint: null, avatar: 'avatar_p1', unlockCoins: 0, unlockGems: null },
   soldier: { id: 'soldier', name: 'SOLDIER', rarity: 'common', art: 'soldier', tint: null, avatar: 'avatar_p2', unlockCoins: 500, unlockGems: null },
-  ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'adventurer', tint: 0x9cf09c, avatar: 'avatar_p1', unlockCoins: 2500, unlockGems: null },
-  hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'adventurer', tint: 0xffb08a, avatar: 'avatar_p1', unlockCoins: 4000, unlockGems: null },
-  knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'soldier', tint: 0xffe08a, avatar: 'avatar_p2', unlockCoins: 6000, unlockGems: null },
-  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'soldier', tint: 0xc9a2ff, avatar: 'avatar_p2', unlockCoins: 12000, unlockGems: 450 },
-  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'adventurer', tint: 0xff8a5c, avatar: 'avatar_p1', unlockCoins: 30000, unlockGems: 1200 },
+  ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'ranger', tint: null, avatar: 'avatar_p1', unlockCoins: 2500, unlockGems: null },
+  hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'hunter', tint: null, avatar: 'avatar_p1', unlockCoins: 4000, unlockGems: null },
+  knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'knight', tint: null, avatar: 'avatar_p2', unlockCoins: 6000, unlockGems: null },
+  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 12000, unlockGems: 450 },
+  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 30000, unlockGems: 1200 },
 };
 export const ARCHER_IDS = Object.keys(ARCHERS) as ArcherId[];
 export const archersOf = (r: Rarity) => ARCHER_IDS.filter((id) => ARCHERS[id].rarity === r);
@@ -50,6 +50,96 @@ export const RARITY_BASE: Record<Rarity, { hp: number; dmg: number; draw: number
 };
 export const UPGRADE_STEP = { hp: 0.05, dmg: 0.04, draw: 0.03 };
 export const MAX_ARCHER_LEVEL = 10;
+
+// ── Bows and arrows (ECONOMY.md §4.6) ───────────────────────────────────────
+/** 'starter' = the unlimited default item. */
+export type GearRarity = 'starter' | Rarity;
+export type BowId = 'training' | 'oak' | 'falcon' | 'storm' | 'dragonbone';
+export type ArrowId = 'wooden' | 'iron' | 'steel' | 'obsidian' | 'starfire';
+
+export interface BowDef {
+  id: BowId;
+  name: string;
+  rarity: GearRarity;
+  /** Multiplies the archer's draw time. */
+  draw: number;
+  /** Multiplies both ends of the arrow speed range. */
+  speed: number;
+}
+export interface ArrowDef {
+  id: ArrowId;
+  name: string;
+  rarity: GearRarity;
+  /** Multiplies body/leg damage. */
+  dmg: number;
+  /** Multiplies the wind's push on this arrow. */
+  wind: number;
+}
+
+export const BOWS: Record<BowId, BowDef> = {
+  training: { id: 'training', name: 'TRAINING BOW', rarity: 'starter', draw: 1, speed: 1 },
+  oak: { id: 'oak', name: 'OAK LONGBOW', rarity: 'common', draw: 0.97, speed: 1.02 },
+  falcon: { id: 'falcon', name: 'FALCON BOW', rarity: 'rare', draw: 0.94, speed: 1.04 },
+  storm: { id: 'storm', name: 'STORM BOW', rarity: 'epic', draw: 0.91, speed: 1.06 },
+  dragonbone: { id: 'dragonbone', name: 'DRAGONBONE BOW', rarity: 'legendary', draw: 0.88, speed: 1.08 },
+};
+export const ARROWS: Record<ArrowId, ArrowDef> = {
+  wooden: { id: 'wooden', name: 'WOODEN ARROW', rarity: 'starter', dmg: 1, wind: 1 },
+  iron: { id: 'iron', name: 'IRON ARROW', rarity: 'common', dmg: 1.04, wind: 0.9 },
+  steel: { id: 'steel', name: 'STEEL ARROW', rarity: 'rare', dmg: 1.08, wind: 0.8 },
+  obsidian: { id: 'obsidian', name: 'OBSIDIAN ARROW', rarity: 'epic', dmg: 1.12, wind: 0.7 },
+  starfire: { id: 'starfire', name: 'STARFIRE ARROW', rarity: 'legendary', dmg: 1.15, wind: 0.6 },
+};
+export const BOW_IDS = Object.keys(BOWS) as BowId[];
+export const ARROW_IDS = Object.keys(ARROWS) as ArrowId[];
+export const STARTER_BOW: BowId = 'training';
+export const STARTER_ARROW: ArrowId = 'wooden';
+
+/** What one archer carries into a duel. */
+export interface Gear {
+  bow: BowId;
+  arrow: ArrowId;
+}
+export const STARTER_GEAR: Gear = { bow: STARTER_BOW, arrow: STARTER_ARROW };
+export const isBowId = (x: unknown): x is BowId => typeof x === 'string' && (BOW_IDS as string[]).includes(x);
+export const isArrowId = (x: unknown): x is ArrowId => typeof x === 'string' && (ARROW_IDS as string[]).includes(x);
+/** The non-Starter bow or arrow of a rarity, picked by a [0,1) roll (even chance bow vs arrow). */
+export function gearOfRarity(rarity: Rarity, r: number): { kind: 'bow'; id: BowId } | { kind: 'arrow'; id: ArrowId } {
+  return r < 0.5
+    ? { kind: 'bow', id: BOW_IDS.find((b) => BOWS[b].rarity === rarity)! }
+    : { kind: 'arrow', id: ARROW_IDS.find((a) => ARROWS[a].rarity === rarity)! };
+}
+// ── Spin & Win (ECONOMY.md §9.6) — free, once per UTC day ───────────────────
+export type DailyPrize =
+  | { kind: 'coins'; n: number }
+  | { kind: 'gear'; rarity: Rarity; n: number }
+  | { kind: 'cards'; n: number }
+  | { kind: 'chest' }
+  | { kind: 'gems'; n: number };
+/** Wheel slices in drawing order (clockwise from the top); weights sum to 100. */
+export const SPIN_PRIZES: { prize: DailyPrize; weight: number }[] = [
+  { prize: { kind: 'coins', n: 500 }, weight: 24 },
+  { prize: { kind: 'gear', rarity: 'common', n: 5 }, weight: 20 },
+  { prize: { kind: 'cards', n: 10 }, weight: 15 },
+  { prize: { kind: 'gear', rarity: 'rare', n: 3 }, weight: 12 },
+  { prize: { kind: 'coins', n: 1500 }, weight: 12 },
+  { prize: { kind: 'chest' }, weight: 8 },
+  { prize: { kind: 'gear', rarity: 'epic', n: 2 }, weight: 5 },
+  { prize: { kind: 'gems', n: 5 }, weight: 3 },
+  { prize: { kind: 'gear', rarity: 'legendary', n: 1 }, weight: 1 },
+];
+/** Prize cards in Daily Target Smash (ECONOMY.md §9.7). */
+export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
+  { prize: { kind: 'coins', n: 300 }, weight: 40 },
+  { prize: { kind: 'gear', rarity: 'common', n: 3 }, weight: 25 },
+  { prize: { kind: 'gear', rarity: 'rare', n: 2 }, weight: 15 },
+  { prize: { kind: 'cards', n: 5 }, weight: 15 },
+  { prize: { kind: 'gems', n: 2 }, weight: 5 },
+];
+export const SMASH = { cards: 4, arrows: 10, minMs: 15_000 };
+
+/** Bow/arrow uses inside a chest (ECONOMY.md §8). */
+export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', number> = { basic: 2, silver: 4, gold: 6, epic: 10 };
 
 // ── Costs (ECONOMY.md §4.4) — index = current level − 1 ──────────────────────
 export const UPGRADE_CARDS: Record<Rarity, number[]> = {
@@ -129,10 +219,14 @@ export const DEALS = {
   pickCards: { common: [20, 400], rare: [6, 1000], epic: [3, 1500], legendary: [1, 3000] } as Record<Rarity, [number, number]>,
   gemCards: { common: [10, 2], rare: [10, 6], epic: [5, 15], legendary: [2, 40] } as Record<Rarity, [number, number]>,
   refreshGems: 20,
+  /** Slot 4 (ECONOMY.md §9.2): [uses, coins] of the day's rolled bow or arrow; coins only. */
+  gear: { common: [5, 600], rare: [3, 1500], epic: [2, 4000], legendary: [1, 9000] } as Record<Rarity, [number, number]>,
+  /** The day's gear-deal rarity. */
+  gearOdds: { common: 0.55, rare: 0.3, epic: 0.12, legendary: 0.03 } as Record<Rarity, number>,
 };
 
 // ── Challenges (ECONOMY.md §9.3) — friend/gift ones are rolled only with accounts (server mode) ──
-export type ChallengeMetric = 'wins' | 'headshots' | 'headshotsOneMatch' | 'flawless' | 'winTopTour' | 'birds' | 'chestsOpened' | 'plays' | 'winRarePlus' | 'friendDuels' | 'giftsSent';
+export type ChallengeMetric = 'wins' | 'headshots' | 'headshotsOneMatch' | 'flawless' | 'winTopTour' | 'birds' | 'chestsOpened' | 'plays' | 'winRarePlus' | 'friendDuels' | 'giftsSent' | 'smashCards';
 /** Challenges that need friends: only rolled when social features are on. */
 export const SOCIAL_METRICS: ReadonlySet<ChallengeMetric> = new Set<ChallengeMetric>(['friendDuels', 'giftsSent']);
 export interface ChallengeDef {
@@ -157,6 +251,7 @@ export const DAILY_CHALLENGES: ChallengeDef[] = [
   { id: 'rarewin', text: 'Win with a Rare-or-better archer', metric: 'winRarePlus', target: 1, coins: 150 },
   { id: 'friend1', text: 'Play a friend', metric: 'friendDuels', target: 1, coins: 100 },
   { id: 'gift3', text: 'Send 3 gifts', metric: 'giftsSent', target: 3, coins: 50 },
+  { id: 'smash2', text: 'Hit 2 Target Smash cards', metric: 'smashCards', target: 2, coins: 100 },
 ];
 export const WEEKLY_CHALLENGES: ChallengeDef[] = [
   { id: 'w_win15', text: 'Win 15 duels', metric: 'wins', target: 15, coins: 0, gems: 10 },

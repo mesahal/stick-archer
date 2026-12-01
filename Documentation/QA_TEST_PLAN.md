@@ -198,6 +198,19 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | A-6 | P1 | E | Upgrade while offline (signed in) | "No connection", rolled back, nothing lost |
 | A-7 | P0 | B | Rapid double tap on Upgrade | Upgrades once per tap with exact cost; never goes negative |
 | A-8 | P2 | B | All 7 cards, locked and owned | Portraits, rarity frames, card bars draw correctly |
+| E-1 | P0 | B | Archers → Bows / Arrows tab, equip a non-Starter item with count ≥ 1 | Check moves to it; detail shows its stats per ECONOMY.md §4.6 |
+| E-2 | P0 | B | Play a bot match with an equipped item | Count drops by exactly 1 at match start; draw/speed/damage/wind change in the duel |
+| E-3 | P0 | B | Practice and friendly duels with an equipped item | Gear applies; count unchanged |
+| E-4 | P0 | B | Use an item down to 0 | Slot falls back to the Starter item; card shows x0 |
+| E-5 | P0 | E | Online duel, players with different gear (two tabs, emulator) | Both screens show the same HP after every hit; fast bow's shots never refused |
+| E-6 | P1 | B | Open chests of each tier | Gear uses per ECONOMY.md §8 appear in the reveal and in the counts |
+| E-7 | P1 | B | Bow layer: each of the 7 archers (all have bow-less art), all 4 poses, both sides | Bow sits in the hand; string draws back while charging; bow tumbles on death; arrows still hit the painted body |
+| SP-1 | P0 | B | HOME → Spin & Win, spin | Wheel stops on the prize the server sent; it is paid once |
+| SP-2 | P0 | B | Spin again the same UTC day / double tap | Refused; countdown to 00:00 UTC |
+| SP-3 | P1 | B | Odds button | Shows the §9.6 table |
+| TS-1 | P0 | B | HOME → Target Smash, hit 2 of 4 cards | Exactly those 2 prizes paid; missed cards shown greyed |
+| TS-2 | P0 | B | Start Smash, quit, start again the same day | Refused (once a day); a restart can't re-roll prizes |
+| TS-3 | P1 | B | Release at different charges in Smash and a duel | EARLY / GOOD / PERFECT / LATE label matches the charge |
 
 ## 12. Shop, challenges, achievements, leaderboard
 
@@ -304,6 +317,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | B18 | FR2 | 2026-11-29 | **P2.** Every message on FRIENDS ("Request sent", "No player with that code", "Gift sent", "+20 coins") vanished ~0.3 s after it appeared: each friends action returns the updated friends data, which redraws the screen 300 ms later (`FriendsScene` `social.onChange`) and destroyed the toast. Found while re-checking B17 | Fixed 2026-11-29 — the last message is shown again after a redraw within 1.5 s; checked ("No player with that code" visible after 1 s) |
 | B19 | FR3 | 2026-11-30 | **P2.** A quick double tap on GIFTS → COLLECT ALL credits the gift once (385 → 405) but the message reads "+0 coins": the second tap sends another claim before the redraw, and its empty answer replaces the first one's "+20" | Fixed 2026-11-30 — one claim at a time, no message for 0 coins (`FriendsScene.ts`). Not re-checked on a device |
 | B20 | O6, O7 | 2026-11-30 | **P0.** Over Photon, an opponent who drops for good (signal lost > 15 s, app closed or killed) never ends the match: the remaining player sits on "Opponent reconnecting… 0" forever, and the only way out (Leave) counts as a loss. Cause: photon-realtime calls `onActorLeave(actor, false)` for a real departure (including the server dropping an inactive seat after the player TTL) and `onActorLeave(actor, true)` only for its own room cleanup when *our* socket dies; `photonClient.ts` read the flag the other way round, so the final leave was treated as "inactive" again and ignored. The local hub never showed it, and the unit test encoded the same wrong assumption. A deliberate Leave still worked through the `bye` message (B1) | Fixed 2026-11-30 — `cleanup = true` ignored, every other leave is final; unit tests corrected + 1 new. Checked on the Android emulator: browser tab closed mid friend duel → Pixel counts down, then WINNER "Your opponent left the match" |
+| B21 | S1 | 2026-11-30 | **P2.** On screens taller than 16:9 (4:3 tablet), the red badge on HOME's left-column buttons (Challenges, and the new Spin & Win / Target Smash) sits ~180 px too high — on the button above. The dot was placed from the button's already top-pinned `y` and then pinned to the top edge again | Fixed 2026-11-30 — dots laid out from the 16:9 spot; checked in the browser at 4:3 (Target Smash dot on its own button) |
 
 **Observations (not bugs, worth a look):**
 - R8: past the 40-match daily cap a win still advances daily challenges ("Win 2 duels", "Flawless"), which then pay coins on claim. ECONOMY.md §7 says "XP only" for matches but doesn't say whether challenges keep counting.
@@ -322,6 +336,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | 2026-11-29 | same | Same browser, up to three tabs + Firebase emulator; server state edited on the emulator to reach timers, caps and full slots | 33 | 31 | 2 | Run 3 by Claude, details below |
 | 2026-11-29 | uncommitted fixes for B1–B18 | Same browser + local hub + Firebase emulator (functions rebuilt) | fix checks | 16 bugs re-checked | 0 | Run 4 by Claude: fix verification, details below |
 | 2026-11-30 | 1.0.2 debug APK (`e5ecc8a`), then + B19/B20 fixes | Android emulator (Pixel 9, Android 17 image) vs the web build in the app browser; **live** Firebase + **live Photon** | 17 | 15 | 2 | Run 5 by Claude, details below |
+| 2026-11-30 | uncommitted bows/arrows, Spin & Win, Target Smash (on `061b5c8`) | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3; Firebase emulator (Auth + Functions, reusing a running Firestore emulator; functions rebuilt) | 14 | 13 | 0 | Run 6 by Claude, details below; B21 found and fixed |
 
 ### Run 1 — 2026-11-29 (browser + Firebase emulator)
 
@@ -415,3 +430,31 @@ Two emulators at once ran the 16 GB Mac out of memory, hence emulator + browser.
   account's progress (SwiftArcher65) and the fresh guest after sign-out (GoldenArrow12) — no way
   to sign back into either; RedFalcon57 (B) was deleted in-app.
 
+### Run 6 — 2026-11-30 (bows and arrows, Spin & Win, Target Smash; emulator)
+
+- **Pass (13):** S1 (HOME, no new console errors) · S2 (practice 5–0 to Result, my side played by
+  the AI, frames stepped) · S4 (every tab plus Spin and Smash opened and back) · S7 (reload: coins
+  48,500 kept from the server) · E-1 (Falcon equipped from the Bows tab; server `gear.bow` =
+  falcon) · E-2 (server-ticketed bot match: Falcon 3 → 2; duel draw 1.41 s, full-power arrow
+  18.72 m/s) · E-3 (Target Smash used the gear, count unchanged) · S-1 for slot 4 (Falcon ×3 for
+  1,500 coins, slot shows sold) · SP-1 (wheel stopped on 500, 500 paid) · SP-2 ("Done" + countdown)
+  · TS-1 (2 of 4 hit → 300 coins + Steel Arrow ×2, missed cards greyed) · TS-2 (second run: "You
+  played today's Target Smash") · TS-3 (EARLY / GOOD / PERFECT / LATE in a duel)
+- **Partial (1):** E-4 — fallback to Starter at 0 covered by unit and server tests only, not run
+  in the browser.
+- **Fail:** none. **Bug:** B21 (HOME badges at 4:3), fixed.
+- **Not covered:** E-5 (online duel with different gear, two tabs), E-6 (chest reveal showing
+  gear — no chest opened), E-7 (bow layer — built 2026-12-01, see Run 7 note below; not run in full), SP-3 odds
+  popup, S3 matchmaking UI, S5, S6, phones and touch. The first tap after a scene change was
+  sometimes ignored in the hidden pane (also on existing buttons); not seen as a game bug.
+- **Left on the emulator:** player `gearqa` (aJKon1B2…) with edited coins.
+
+
+### Run 7 — 2026-12-01 (gear art, bow layer, online duel with different gear; emulator + local hub)
+
+Two tabs `?profile=a` / `?profile=b` with `&net=local&autoplay=1` on the Firebase emulator (functions rebuilt first). Gear was set in the server docs (`economy/{uid}.eco.gear`): A = Dragonbone bow + Starfire arrow, B = Falcon bow + Obsidian arrow, 5 of each. Frames stepped by hand in both tabs.
+
+- **Pass:** E-5 (online duel, different gear) — both tabs showed the same gear on both seats; the HP-change logs were identical (seat 1 −35 → 65, seat 0 −34 → 66 → 0, then the new round at 100) and the final score 3–5 was the same on both; no shot was refused (Dragonbone shoots 1.08× faster); the server used 1 bow and 1 arrow on each account (5 → 4); winner 250 → 385 coins (+135) and a chest, loser 250 → 260 (+10). · E-6 — the server paid Oak Longbow ×2 from a basic chest (count 0 → 2); the reveal screen showed "OAK LONGBOW · COMMON · Matches left: 2" with the painted bow. · Archers tab (Bows, Arrows): all painted art, counts, equipped tick.
+- **Found and fixed:** the chest info popup did not list the bow/arrow uses a chest holds (now "x2 Gear" in "Contains"); the arrow cards drew the arrows too small (now larger and tilted).
+- **Later the same day (all pass):** E-4 against the emulator server — Falcon/Obsidian 2 → 1 → 0, the gear then falls back to Training/Wooden and stays at 0. · SP-3 (odds popup, 9 rows, "ODDS ?" button made bigger). · Matchmaking shows "Your gear: FALCON BOW + OBSIDIAN ARROW"; the result screen shows "FALCON BOW 2 left · OBSIDIAN ARROW 2 left". · Epic chest info with 4 items ("x10 Gear") fits. · Arrow trail colour per arrow (Starfire orange). · Phone-size browser check (812×375 landscape; the game refuses portrait): Home, Spin & Win, odds, matchmaking, result, a duel with bows — layout fits, text is small but legible.
+- **Not run:** E-7 for every pose of every archer (bot duels seen for each archer in the charge pose only), a real touch device (only a resized browser window), Smash at phone size.
