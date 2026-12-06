@@ -29,16 +29,16 @@ export function bustCrop(texW: number, texH: number) {
 export interface StatLine {
   maxHp: number;
   dmg: number;
-  drawTime: number;
+  speedMul: number;
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-/** Stat-bar fill (0..1) against the strongest archer in the game. Speed = 1 / draw time. */
+/** Stat-bar fill (0..1) against the strongest archer in the game. Speed = arrow speed. */
 export function statFractions(cur: StatLine, top: StatLine) {
   return {
     health: clamp01(cur.maxHp / top.maxHp),
     damage: clamp01(cur.dmg / top.dmg),
-    speed: clamp01(top.drawTime / cur.drawTime),
+    speed: clamp01(cur.speedMul / top.speedMul),
   };
 }

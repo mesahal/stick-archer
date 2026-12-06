@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DAMAGE } from '../config';
 import { ARROWS, ArrowId, BOWS, BowId, GearRarity, RARITY_STYLE } from '../economy/data';
 import { addPanel } from './paint';
 import { COLORS, CSS, gameLabel, plainLabel, RARITY_FRAME, RARITY_GRADIENT } from './theme';
@@ -15,18 +16,22 @@ export const gearGradient = (r: GearRarity): [string, string] => (r === 'starter
 export const gearFrame = (r: GearRarity) => (r === 'starter' ? '#ffffff' : RARITY_FRAME[r]);
 export const gearRarityLabel = (r: GearRarity) => (r === 'starter' ? 'STARTER' : RARITY_STYLE[r].label);
 
-/** "×0.94 draw · ×1.04 speed" style lines: what the item changes, in plain words. */
+/**
+ * What the item changes, in whole numbers on the same scales as the archer's stats: arrow speed in
+ * index points (the archer's 100 scale), damage in HP on a body hit (for a 30-damage archer; a
+ * stronger archer gains a little more), draw time and wind as whole percentages.
+ */
 export function gearEffects(g: GearItem): { label: string; value: string; better: boolean }[] {
   if (g.kind === 'bow') {
     const b = BOWS[g.id];
     return [
       { label: 'DRAW TIME', value: b.draw === 1 ? '—' : `−${Math.round((1 - b.draw) * 100)}%`, better: b.draw < 1 },
-      { label: 'ARROW SPEED', value: b.speed === 1 ? '—' : `+${Math.round((b.speed - 1) * 100)}%`, better: b.speed > 1 },
+      { label: 'ARROW SPEED', value: b.speed === 1 ? '—' : `+${Math.round((b.speed - 1) * 100)}`, better: b.speed > 1 },
     ];
   }
   const a = ARROWS[g.id];
   return [
-    { label: 'DAMAGE', value: a.dmg === 1 ? '—' : `+${Math.round((a.dmg - 1) * 100)}%`, better: a.dmg > 1 },
+    { label: 'DAMAGE', value: a.dmg === 1 ? '—' : `+${Math.round(DAMAGE.body * a.dmg + 1e-9) - DAMAGE.body} HP`, better: a.dmg > 1 },
     { label: 'WIND DRIFT', value: a.wind === 1 ? '—' : `−${Math.round((1 - a.wind) * 100)}%`, better: a.wind < 1 },
   ];
 }

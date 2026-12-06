@@ -175,6 +175,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | C-12 | P1 | B | Reload during an unlock | Countdown continues from the right time |
 | C-13 | P1 | B | Cards for a maxed archer | Converted to bonus coins in the reveal |
 | C-14 | P2 | B | Chest glint and reveal at 20:9 and 4:3, WebGL and `?canvas` | Draw correctly |
+| C-15 | P1 | B | Tap to open in the reveal, for a Silver/Gold chest and for an Epic chest | Chest swaps to the lid-open art (tier-coloured, light pouring out) under the flash; no squash or stretch; rewards rise out of it |
 
 ## 10. Free coins, daily rewards
 
@@ -198,6 +199,9 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | A-6 | P1 | E | Upgrade while offline (signed in) | "No connection", rolled back, nothing lost |
 | A-7 | P0 | B | Rapid double tap on Upgrade | Upgrades once per tap with exact cost; never goes negative |
 | A-8 | P2 | B | All 7 cards, locked and owned | Portraits, rarity frames, card bars draw correctly |
+| A-9 | P2 | B | Open an owned archer's and a locked archer's detail | Photo card left with only the card count under the photo; Upgrade / Use (or Unlock routes) under the card; right side: name, kind, `SKILL: n +gain (out of max)`, `Level n`, "Upgrade available" (or the cards + coins still needed), STATS panel beside the card with icon, name, green next-level gain, value and bar; no green gain at Lv 10 |
+| A-11 | P2 | B | Equip a non-Starter bow and arrow, open an archer's detail; open Bows and Arrows tabs | Detail tags `+n arrow` on Damage and `+n bow` on Arrow speed; item cards show arrow speed as `+2…+8`, damage as `+n HP`, draw time and wind as `−n%` |
+| A-10 | P0 | B | Play a bot duel (any archer; dev: a higher level) | HP starts at the Health shown; a body hit takes exactly the Damage shown (30 at Common L1, 39 at L10) and a leg hit half; a full-power arrow leaves at 18 × Arrow speed/100 m/s; both local and online referees agree |
 | E-1 | P0 | B | Archers → Bows / Arrows tab, equip a non-Starter item with count ≥ 1 | Check moves to it; detail shows its stats per ECONOMY.md §4.6 |
 | E-2 | P0 | B | Play a bot match with an equipped item | Count drops by exactly 1 at match start; draw/speed/damage/wind change in the duel |
 | E-3 | P0 | B | Practice and friendly duels with an equipped item | Gear applies; count unchanged |
@@ -331,6 +335,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-06 | uncommitted Archer-detail redesign + whole-number stats / arrow speed / Skill (on `1038a79`) | Desktop browser pane, hidden, frames stepped by hand | A-9 (Adventurer Lv 1) | 1 | 0 | Typecheck + 256 unit tests pass (stats, Skill, bot band updated). **A-10 not run**: no duel played with the new numbers in the browser, no online duel; Smoke set NOT run; the old Power values stored in `presence/{uid}` stay stale until each player's next update |
 | 2026-11-29 | `ab5fa4e` + uncommitted practice-pays-nothing change | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3 + 20:9 + upright; Firebase emulator (`npm run dev:emulator`) | 51 | 46 (+2 partial) | 3 | Run 1 by Claude, details below |
 | 2026-11-29 | same | Same browser, two tabs on the local hub (`?net=local&autoplay=1`) + Firebase emulator | 24 | 20 (+1 partial) | 3 | Run 2 by Claude, details below |
 | 2026-11-29 | same | Same browser, up to three tabs + Firebase emulator; server state edited on the emulator to reach timers, caps and full slots | 33 | 31 | 2 | Run 3 by Claude, details below |

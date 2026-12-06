@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { ARCHERS, CHESTS, matchCoins, MAX_ARCHER_LEVEL, UNLOCK_CARDS, upgradeCards, upgradeCoins } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
-import { loadoutNearPower, powerOf, statsFor } from './stats';
+import { archerPoints, loadoutNearPower, powerOf, statsFor } from './stats';
 
 function setup(seed = 7) {
   let t = DAY_MS * 20_000 + 3_600_000; // a fixed UTC day
@@ -19,17 +19,21 @@ const win = (extra = {}) => ({ mode: 'online' as const, won: true, scores: [5, 2
 
 describe('stats and power (ECONOMY.md §4)', () => {
   it('matches the design tables', () => {
-    expect(powerOf('adventurer', 1)).toBe(1000);
-    expect(powerOf('adventurer', 10)).toBe(2701);
-    expect(powerOf('phoenix', 10)).toBe(5355);
-    expect(statsFor('adventurer', 10)).toEqual({ speedMul: 1, windMul: 1, maxHp: 145, dmg: expect.closeTo(1.36, 5), drawTime: expect.closeTo(1.095, 5) });
+    expect(powerOf('adventurer', 1)).toBe(100);
+    expect(powerOf('adventurer', 2)).toBe(103);
+    expect(powerOf('adventurer', 10)).toBe(127);
+    expect(powerOf('phoenix', 10)).toBe(150);
+    expect(statsFor('adventurer', 10)).toEqual({ speedMul: expect.closeTo(1.09, 5), windMul: 1, maxHp: 145, dmg: expect.closeTo(1.3, 5), drawTime: 1.5 });
+    expect(archerPoints('adventurer', 1)).toEqual({ health: 100, damage: 30, speed: 100 });
+    expect(archerPoints('adventurer', 10)).toEqual({ health: 145, damage: 39, speed: 109 });
+    expect(archerPoints('phoenix', 10)).toEqual({ health: 193, damage: 46, speed: 115 });
   });
 
-  it('bots are built within ±5% of the target power', () => {
+  it('bots are built within ±2% of the target power', () => {
     const r = makeRng(3);
-    for (const target of [1000, 1700, 2700, 4300]) {
+    for (const target of [100, 115, 130, 145]) {
       const l = loadoutNearPower(target, r);
-      expect(Math.abs(powerOf(l.id, l.level) - target) / target).toBeLessThanOrEqual(0.05);
+      expect(Math.abs(powerOf(l.id, l.level) - target) / target).toBeLessThanOrEqual(0.02);
     }
   });
 });
@@ -322,16 +326,16 @@ describe('bows and arrows (ECONOMY.md §4.6)', () => {
     expect(s.dmg).toBeCloseTo(1.15, 5);
     expect(s.speedMul).toBe(1.08);
     expect(s.windMul).toBe(0.6);
-    // 1.15 × 1/0.88 × 1.08 × (1 + 0.25 × 0.4) ≈ 1.553
-    expect(powerOf('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' })).toBe(1553);
-    expect(powerOf('adventurer', 1, { bow: 'training', arrow: 'wooden' })).toBe(1000);
+    // gear factor 1.15 × 1/0.88 × 1.08 × (1 + 0.25 × 0.4) ≈ 1.553; Skill takes its cube root: 100 × ∛1.553 ≈ 116
+    expect(powerOf('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' })).toBe(116);
+    expect(powerOf('adventurer', 1, { bow: 'training', arrow: 'wooden' })).toBe(100);
   });
 
   it('the Legendary pair stays under the archer level-10 bonuses', () => {
     const top = statsFor('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' });
     const lvl10 = statsFor('adventurer', 10);
     expect(top.dmg).toBeLessThan(lvl10.dmg);
-    expect(top.drawTime).toBeGreaterThan(lvl10.drawTime);
+    expect(top.speedMul).toBeLessThan(lvl10.speedMul);
   });
 
   it('equip needs a use left; Starter is always available', () => {

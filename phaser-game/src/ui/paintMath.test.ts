@@ -27,14 +27,14 @@ describe('bustCrop', () => {
 });
 
 describe('statFractions', () => {
-  const top = { maxHp: 200, dmg: 2, drawTime: 1 };
+  const top = { maxHp: 200, dmg: 2, speedMul: 2 };
   it('is 1 for the strongest archer', () => {
     expect(statFractions(top, top)).toEqual({ health: 1, damage: 1, speed: 1 });
   });
-  it('scales health and damage linearly and speed by inverse draw time', () => {
-    expect(statFractions({ maxHp: 100, dmg: 1, drawTime: 2 }, top)).toEqual({ health: 0.5, damage: 0.5, speed: 0.5 });
+  it('scales health, damage and arrow speed linearly', () => {
+    expect(statFractions({ maxHp: 100, dmg: 1, speedMul: 1 }, top)).toEqual({ health: 0.5, damage: 0.5, speed: 0.5 });
   });
   it('clamps to 0..1', () => {
-    expect(statFractions({ maxHp: 400, dmg: 4, drawTime: 0.5 }, top)).toEqual({ health: 1, damage: 1, speed: 1 });
+    expect(statFractions({ maxHp: 400, dmg: 4, speedMul: 4 }, top)).toEqual({ health: 1, damage: 1, speed: 1 });
   });
 });

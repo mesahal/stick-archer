@@ -1605,3 +1605,22 @@ progress, and it doesn't touch the win/loss record. Online duels and bot matches
 rewards come from. Practice paying anything made it the easiest place to farm (the result is the
 phone's word), so its daily cap and `practice_reward_mult` are gone. Don't add practice rewards
 back without a cap and a reason.
+
+## Whole-number stats, arrow speed instead of draw time
+
+**Date:** 2026-12-06 (owner decision; reverses "arrow speed is not an archer stat" from ECONOMY.md §4.2).
+
+The Archers screen is modelled on Cricket League's player popup, whose stats are whole numbers on
+one scale with a shown maximum. Ours were multipliers and seconds (`×1.04`, `1.50s`) with a
+1,000-point Power, which players couldn't read. Now: Health in HP, Damage = HP per body hit, Arrow
+speed on an index (100 = Common level 1), and **Skill** (the old Power) = the cube root of their
+product × 100, shown as `100 +3 (out of 127)`.
+
+- **Draw time is no longer an archer stat** — 1.5 s for everyone, only bows change it. It was hard
+  to feel (1.50 s vs 1.46 s). Arrow speed is easy to feel (flatter, farther, less wind).
+- **Why a cube root:** it keeps the old Power's ordering, so matchmaking order and bot picking are
+  unchanged, but it shrinks percentages: the matchmaking band went ±15% → ±5% and the bot band ±5%
+  → ±2% to mean the same thing. If queues look wrong, tune those, not the formula.
+- **Referees untouched:** both already compute `round(30 × stats.dmg)`; the multiplier is now
+  `damage stat / 30`, so the rounded number is exactly the one shown.
+- The per-level steps (+1 damage, +1 arrow speed; Health +5 to +7) are first guesses; tune after play.

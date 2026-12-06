@@ -25,7 +25,7 @@ never the only door; a match is still decided mostly by aim and timing.
 |---|---|---|
 | Coins, gems, player cards | ✅ same three resources | proven loop |
 | Cards + coins unlock and upgrade characters | ✅ same | collection is the long-term spine |
-| **Strong stat growth from upgrades** | ✅ adopted — up to +45% health, +36% damage, −27% draw time (§4) | owner decision: upgrades must feel powerful |
+| **Strong stat growth from upgrades** | ✅ adopted — up to +45% health, +30% damage, +9% arrow speed at Common level 10 (§4) | owner decision: upgrades must feel powerful |
 | Cities (tours) gated by level, higher = more coins | ✅ 8 tours (§5) | |
 | Timed card packs | ✅ 4 chest tiers, 4 slots (§8) | |
 | Daily deals, rotating offers, gem IAP ladder | ✅ (§9, §11) | |
@@ -140,48 +140,63 @@ also grants 1 card of that archer.
 
 ### 4.2 Stats
 
-Three stats per archer, replacing today's fixed values (`MAX_HP = 100`, `DAMAGE`,
-`CHARGE.maxTime = 1.5` in `src/config.ts`):
+Three stats per archer, all **whole numbers** (changed 2026-12-06 to read like Cricket League's
+stat bars; before that they were multipliers and seconds). They replace the fixed values
+(`MAX_HP = 100`, `DAMAGE`) in `src/config.ts`:
 
-| Rarity | Health | Damage × | Draw time (to full power) |
+| Stat | Meaning |
+|---|---|
+| **Health** | HP at the start of a round |
+| **Damage** | HP a **body** hit takes off (a leg hit is half) |
+| **Arrow speed** | Index where 100 = the Common level-1 arrow; the bow's speed stacks on top (§4.6) |
+
+| Rarity | Health (+ per level) | Damage (+ per level) | Arrow speed (+ per level) |
 |---|---|---|---|
-| Common | 100 | 1.00 | 1.50 s |
-| Rare | 110 | 1.08 | 1.40 s |
-| Epic | 120 | 1.15 | 1.30 s |
-| Legendary | 130 | 1.22 | 1.20 s |
+| Common | 100 (+5) | 30 (+1) | 100 (+1) |
+| Rare | 110 (+6) | 32 (+1) | 102 (+1) |
+| Epic | 120 (+6) | 35 (+1) | 104 (+1) |
+| Legendary | 130 (+7) | 37 (+1) | 106 (+1) |
 
-**Each upgrade level (1 → 10)** adds +5% health, +4% damage and −3% draw time (linear, from the
-level-1 value): **+45% / +36% / −27% at level 10.**
+At level 10: Common 145 / 39 / 109, Rare 164 / 41 / 111, Epic 174 / 44 / 113, Legendary
+193 / 46 / 115. The numbers live in `RARITY_BASE` (`src/economy/data.ts`).
 
-Damage × multiplies body (30) and leg (15) hits. **A headshot always kills**, whatever the
-target's health — the rule that keeps a skilled shot stronger than any stat line. Arrow speed is
-**not** a stat: draw time only changes how fast you reach full power, so flight physics, the
-trajectory preview and the AI stay the same for every archer.
+**A headshot always kills**, whatever the target's health — the rule that keeps a skilled shot
+stronger than any stat line. **Draw time is no longer an archer stat**: every archer takes 1.5 s
+to full power and only a bow changes it (§4.6). Arrow speed scales both ends of the charge range
+(`6–18` → `6·s – 18·s`), so a faster arrow flies flatter, drops less and feels less wind. The
+trajectory preview, the host's speed check and the AI already read the per-player factor.
 
-### 4.3 Power
+### 4.3 Skill
 
-Shown on every archer card and in matchmaking:
+Shown on every archer card and used in matchmaking (it was called Power, on a 1,000-point scale,
+before 2026-12-06; the code still calls it `powerOf`):
 
 ```
-Power = round(1000 × health/100 × damage × (1.5 / drawTime))
+Skill = round(100 × ∛( health/100 × damage/30 × arrowSpeed/100 × gear factor ))
 ```
+
+The cube root (a geometric mean) keeps the old product's ordering but reads like an average of the
+three stats: a Common level 1 with Starter gear is **100**. The Archers screen shows it as
+`SKILL: 100 +3 (out of 127)` — the gain for the next level, and the archer's level-10 value.
 
 | Rarity | Level 1 | Level 5 | Level 10 |
 |---|---|---|---|
-| Common | 1,000 | 1,582 | 2,701 |
-| Rare | 1,273 | 2,013 | 3,438 |
-| Epic | 1,592 | 2,519 | 4,301 |
-| Legendary | 1,982 | 3,136 | 5,355 |
+| Common | 100 | 112 | 127 |
+| Rare | 106 | 119 | 136 |
+| Epic | 113 | 126 | 142 |
+| Legendary | 119 | 133 | 150 |
 
-What that means in a duel (body hits to kill, full-power shots, no misses):
+What that means in a duel (body hits to kill, full-power shots, no misses; every draw is 1.5 s):
 
 | | vs Common L1 | vs Common L10 | vs Legendary L10 |
 |---|---|---|---|
-| **Common L1** | 4 hits (6.0 s) | 5 hits (7.5 s) | 7 hits (10.5 s) |
-| **Common L10** | 3 hits (3.3 s) | — | — |
-| **Legendary L10** | 3 hits (2.6 s) | — | — |
+| **Common L1** (30 dmg) | 4 hits (6.0 s) | 5 hits (7.5 s) | 7 hits (10.5 s) |
+| **Common L10** (39 dmg) | 3 hits (4.5 s) | — | — |
+| **Legendary L10** (46 dmg) | 3 hits (4.5 s) | — | — |
 
-Strong, as intended — which is why matchmaking matches on Power (§5) and headshots ignore it.
+Strong, as intended — which is why matchmaking matches on Skill (§5) and headshots ignore it.
+Because the scale is about 100–150, a band of ±15% on the old scale is about **±5%** now (the cube
+root shrinks percentages by a third); the bot band is **±2%** (§5).
 
 ### 4.4 Unlock and upgrade costs
 
@@ -233,11 +248,16 @@ and one arrow. They change the duel, in practice, bot and online play alike.
 | Obsidian Arrow | Epic | 1.12 | 0.70 |
 | Starfire Arrow | Legendary | 1.15 | 0.60 |
 
+- **Shown as whole numbers (2026-12-06), on the archer's scales:** a bow's arrow speed is index points
+  (Oak `+2` … Dragonbone `+8`, on the archer's 100 scale); an arrow's damage is HP on a body hit
+  (Iron `+1`, Steel `+2`, Obsidian `+4`, Starfire `+5`, for a 30-damage archer — a stronger archer gains
+  a little more); draw time and wind stay whole percentages. The numbers stored and multiplied are
+  unchanged. The archer popup tags the real effect for that archer, e.g. `Arrow speed +8 bow`.
 - **Stacking:** these multiply the archer's own stats (§4.2). Arrow speed scales both ends of the
   charge range (`6–18` → `6·s – 18·s`), so a fast bow also reaches further. Wind × scales the
   wind's push on that arrow only. Headshots still always kill.
 - **Caps:** the Legendary pair is the ceiling: −12% draw, +8% speed, +15% damage, −40% wind. A
-  level-10 archer alone gives +36% damage and −27% draw, so archers stay the main curve.
+  level-10 archer alone gives +30% damage and +9% arrow speed, so archers stay the main curve.
 - **Consumable, as in CL:** Starter items are unlimited. Every other item has a count (`x12`), and
   equipping it uses **1 per bot or online match** when the match starts (the server's
   `startMatch`). Practice and friendly duels use the gear but don't use it up. At 0 the slot falls
@@ -246,8 +266,9 @@ and one arrow. They change the duel, in practice, bot and online play alike.
   deal for coins (§9.2). **Money and gems never buy counts** (§11.6 rule 2 covers the random
   sources; the coin deal has known contents).
 - **Power** (§4.3) includes the gear:
-  `Power × (arrow damage ×) × (1 / bow draw ×) × (bow speed ×) × (1 + 0.25 × (1 − arrow wind ×))`.
-  The Legendary pair is about +55% Power, so bots (§5) are matched with the gear counted.
+  the gear factor `(arrow damage ×) × (1 / bow draw ×) × (bow speed ×) × (1 + 0.25 × (1 − arrow wind ×))`
+  goes inside the Skill cube root (§4.3). The Legendary pair is a gear factor of about 1.55, which is
+  +16 Skill points, so bots (§5) are matched with the gear counted.
 - **Online fairness:** the signed loadout token (§13.4) carries the bow and arrow too, so a
   modified client can't claim gear it doesn't have.
 
@@ -270,11 +291,11 @@ and one arrow. They change the duel, in practice, bot and online play alike.
   HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
   won match pays there (`matchCoins`, the same helper the engine pays with) and its level lock.
   Practice (HOME → Practice → Easy/Normal/Hard) uses the last picked tour's arena.
-- **Matchmaking:** same tour, **Power within ±15%**, widening by 10 points of percentage every
+- **Matchmaking:** same tour, **Skill within ±5%** (was ±15% on the old Power scale), widening by about 3 points of percentage every
   3 s. After a random 10–15 s, a disguised bot (owner decision) takes the seat — signed in, one of
   the 60 server bot accounts near your Power, whose own record takes the result
   (ONLINE_AND_ACCOUNTS.md §2.1).
-- **The bot is generated at your Power ±5%** (rarity + level picked to land there) and plays at
+- **The bot is generated at your Skill ±2%** (was ±5% on the old scale) (rarity + level picked to land there) and plays at
   a difficulty matched to your recent win rate (aim noise from `AI_TUNING`), so a new player
   never meets a maxed roster and a maxed player never farms a weak bot.
 - Tours 5–8 ship when their arena art lands; until then the table ends at 4.
@@ -812,8 +833,8 @@ call per player per day:
   `achievements`.
 - **Social:** `gift_coins` 20 · `gift_receive_cap` 10 · `gift_expiry_days` 7 · `max_friends` 100 ·
   `friend_requests_per_day` 20 · `invite_seconds` 60.
-- **Matchmaking:** `mm_power_band` 0.15 · `mm_band_widen` 0.10 · `mm_widen_seconds` 3 ·
-  `mm_bot_seconds` 10 · `bot_power_band` 0.05.
+- **Matchmaking:** `mm_power_band` 0.05 · `mm_band_widen` 0.03 · `mm_widen_seconds` 3 ·
+  `mm_bot_seconds` 10 · `bot_power_band` 0.02.
 - **Ads & IAP:** `rewarded_daily_cap` 6 · `rewarded_cap_<placement>` · `rewarded_coins` 35 ·
   `rewarded_gems` 2 · `interstitial_every_n` 3 · `interstitial_min_seconds` 90 ·
   `interstitial_grace_hours` 24 · `starter_bundle_enabled` · `gems_account_link` 100.
@@ -857,7 +878,7 @@ on `match_end`, `currency_spent`, card events, friend/gift events, ads and IAP e
 |---|---|
 | Shop | gem packs, starter bundle, limited offer, daily deals |
 | Roster | all archers, owned/locked, card bars (`17 / 50`), Power |
-| Archer detail | stats, upgrade button with card + coin cost, next-level preview |
+| Archer detail | Cricket League's player popup, rotated for landscape (built 2026-12-06): the photo card on the left with only the card count (`0 / 2`) under the photo, and Upgrade / Use (or the Unlock routes) stacked beneath it; on the right the name, kind, `POWER: n +gain (out of max at Lv 10)`, `Level n`, "Upgrade available", and a STATS panel (icon, name, green next-level gain, value, bar scaled against the best archer at Lv 10) |
 | Chest bar (on the menu) | 4 slots, timers, skip / ad-skip / open |
 | Chest opening | full-screen, one reward per tap, then a summary (§8) |
 | Chest odds | the §8 tables |

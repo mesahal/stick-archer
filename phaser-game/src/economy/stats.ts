@@ -1,4 +1,5 @@
-import { ARCHER_IDS, ARCHERS, ArcherId, ARROWS, BOWS, Gear, MAX_ARCHER_LEVEL, RARITY_BASE, STARTER_GEAR, UPGRADE_STEP } from './data';
+import { DAMAGE } from '../config';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROWS, BASE_DRAW_TIME, BOWS, Gear, MAX_ARCHER_LEVEL, RARITY_BASE, STARTER_GEAR } from './data';
 
 export interface ArcherStats {
   maxHp: number;
@@ -12,19 +13,26 @@ export interface ArcherStats {
   windMul: number;
 }
 
-/** ECONOMY.md §4.2: linear steps from the level-1 value, then the gear's factors (§4.6). */
+/** ECONOMY.md §4.2: whole-number steps per level, then the gear's factors (§4.6). */
 export function statsFor(id: ArcherId, level: number, gear: Gear = STARTER_GEAR): ArcherStats {
   const b = RARITY_BASE[ARCHERS[id].rarity];
   const k = Math.max(0, Math.min(MAX_ARCHER_LEVEL, level) - 1);
   const bow = BOWS[gear.bow] ?? BOWS.training;
   const arrow = ARROWS[gear.arrow] ?? ARROWS.wooden;
   return {
-    maxHp: Math.round(b.hp * (1 + UPGRADE_STEP.hp * k)),
-    dmg: b.dmg * (1 + UPGRADE_STEP.dmg * k) * arrow.dmg,
-    drawTime: b.draw * (1 - UPGRADE_STEP.draw * k) * bow.draw,
-    speedMul: bow.speed,
+    maxHp: b.hp + b.hpStep * k,
+    // The archer's body-hit damage as a multiplier of the base 30, so Math.round(30 × dmg) is the whole number shown.
+    dmg: ((b.body + b.bodyStep * k) / DAMAGE.body) * arrow.dmg,
+    drawTime: BASE_DRAW_TIME * bow.draw,
+    speedMul: ((b.speed + b.speedStep * k) / 100) * bow.speed,
     windMul: arrow.wind,
   };
+}
+
+/** The three whole numbers the Archers screen shows (archer only, no gear). */
+export function archerPoints(id: ArcherId, level: number) {
+  const s = statsFor(id, level);
+  return { health: s.maxHp, damage: Math.round(DAMAGE.body * s.dmg), speed: Math.round(s.speedMul * 100) };
 }
 
 /** The gear's share of Power (ECONOMY.md §4.6); 1 for Starter gear. */
@@ -34,12 +42,14 @@ export function gearPowerFactor(gear: Gear = STARTER_GEAR): number {
   return arrow.dmg * (1 / bow.draw) * bow.speed * (1 + 0.25 * (1 - arrow.wind));
 }
 
-/** ECONOMY.md §4.3 — 1,000 for a level-1 Common with Starter gear. */
+/**
+ * ECONOMY.md §4.3 — "Skill": the geometric mean of Health, Damage and Arrow speed (each as a
+ * multiple of the Common level-1 archer) × 100, so a level-1 Common with Starter gear is 100.
+ * The gear's factor counts too. A geometric mean keeps the old product's ordering.
+ */
 export function powerOf(id: ArcherId, level: number, gear: Gear = STARTER_GEAR): number {
   const s = statsFor(id, level);
-  const b = RARITY_BASE[ARCHERS[id].rarity];
-  const exactHp = b.hp * (1 + UPGRADE_STEP.hp * (Math.max(1, Math.min(MAX_ARCHER_LEVEL, level)) - 1)); // unrounded, as in the design tables
-  return Math.round(1000 * (exactHp / 100) * s.dmg * (1.5 / s.drawTime) * gearPowerFactor(gear));
+  return Math.round(100 * Math.cbrt((s.maxHp / 100) * s.dmg * s.speedMul * gearPowerFactor(gear)));
 }
 
 /**
@@ -47,7 +57,7 @@ export function powerOf(id: ArcherId, level: number, gear: Gear = STARTER_GEAR):
  * player's Power). Falls back to the closest one when nothing is inside the band. Bots carry
  * Starter gear; the gear is already counted in the player's Power target.
  */
-export function loadoutNearPower(target: number, rng: () => number = Math.random, band = 0.05): { id: ArcherId; level: number } {
+export function loadoutNearPower(target: number, rng: () => number = Math.random, band = 0.02): { id: ArcherId; level: number } {
   const all: { id: ArcherId; level: number; p: number }[] = [];
   for (const id of ARCHER_IDS) for (let level = 1; level <= MAX_ARCHER_LEVEL; level++) all.push({ id, level, p: powerOf(id, level) });
   const inBand = all.filter((x) => Math.abs(x.p - target) / target <= band);

@@ -42,13 +42,18 @@ export const ARCHER_IDS = Object.keys(ARCHERS) as ArcherId[];
 export const archersOf = (r: Rarity) => ARCHER_IDS.filter((id) => ARCHERS[id].rarity === r);
 
 // ── Stats (ECONOMY.md §4.2) ─────────────────────────────────────────────────
-export const RARITY_BASE: Record<Rarity, { hp: number; dmg: number; draw: number }> = {
-  common: { hp: 100, dmg: 1.0, draw: 1.5 },
-  rare: { hp: 110, dmg: 1.08, draw: 1.4 },
-  epic: { hp: 120, dmg: 1.15, draw: 1.3 },
-  legendary: { hp: 130, dmg: 1.22, draw: 1.2 },
+/**
+ * Whole numbers, like Cricket League: Health in HP, Damage = HP taken by a body hit (a leg hit is
+ * half), Arrow speed on an index where 100 is the Common level-1 arrow. Each level adds the step.
+ */
+export const RARITY_BASE: Record<Rarity, { hp: number; hpStep: number; body: number; bodyStep: number; speed: number; speedStep: number }> = {
+  common: { hp: 100, hpStep: 5, body: 30, bodyStep: 1, speed: 100, speedStep: 1 },
+  rare: { hp: 110, hpStep: 6, body: 32, bodyStep: 1, speed: 102, speedStep: 1 },
+  epic: { hp: 120, hpStep: 6, body: 35, bodyStep: 1, speed: 104, speedStep: 1 },
+  legendary: { hp: 130, hpStep: 7, body: 37, bodyStep: 1, speed: 106, speedStep: 1 },
 };
-export const UPGRADE_STEP = { hp: 0.05, dmg: 0.04, draw: 0.03 };
+/** Seconds to full power for every archer; only a bow changes it (ECONOMY.md §4.6). */
+export const BASE_DRAW_TIME = 1.5;
 export const MAX_ARCHER_LEVEL = 10;
 
 // ── Bows and arrows (ECONOMY.md §4.6) ───────────────────────────────────────

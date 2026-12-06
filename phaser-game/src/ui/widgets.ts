@@ -51,7 +51,7 @@ export function makeButton(
   h: number,
   label: string,
   onClick: () => void,
-  opts: { skin?: ButtonSkin; size?: number; icon?: string; iconScale?: number; price?: { text: string; icon?: string }; shine?: boolean } = {},
+  opts: { skin?: ButtonSkin; size?: number; icon?: string; iconScale?: number; price?: { text: string; icon?: string; inline?: boolean }; shine?: boolean } = {},
 ): Button {
   const skin = opts.skin ?? 'lime';
   const c = scene.add.container(x, y) as Button;
@@ -61,7 +61,7 @@ export function makeButton(
   const plate = scene.add.image(0, 0, buttonTexture(scene, w, h, BUTTON_COLORS[skin]));
   // Sentence-case labels have short lowercase letters, so they run ~20% larger than the old CAPS.
   const size = Math.min(Math.round((opts.size ?? h * 0.4) * 1.2), Math.round(h * 0.5));
-  const text = scene.add.text(0, faceY, buttonCase(label), buttonLabel(opts.price ? Math.round(size * 0.8) : size, BUTTON_COLORS[skin].line)).setOrigin(0.5);
+  const text = scene.add.text(0, faceY, buttonCase(label), buttonLabel(opts.price && !opts.price.inline ? Math.round(size * 0.8) : size, BUTTON_COLORS[skin].line)).setOrigin(0.5);
   c.add([plate, text]);
   const extras: Phaser.GameObjects.GameObject[] = [];
   const layoutRow = (icon: Phaser.GameObjects.Image, t: Phaser.GameObjects.Text, rowY: number, iconSize: number) => {
@@ -69,7 +69,25 @@ export function makeButton(
     icon.setPosition(-total / 2 + iconSize / 2, rowY);
     t.setPosition(icon.x + iconSize / 2 + 10 + t.width / 2, rowY);
   };
-  if (opts.price) {
+  if (opts.price?.inline) {
+    // One row: label, icon, amount — shrunk to fit the plate.
+    const amount = scene.add.text(0, faceY, opts.price.text, buttonLabel(size, BUTTON_COLORS[skin].line)).setOrigin(0.5);
+    const iconSize = size * 1.05;
+    const icon = opts.price.icon ? scene.add.image(0, faceY, opts.price.icon).fitSize(iconSize) : null;
+    c.add(icon ? [amount, icon] : [amount]);
+    const gap = 18;
+    const parts = [text, ...(icon ? [icon] : []), amount];
+    const widths = parts.map((o) => (o === icon ? iconSize : (o as Phaser.GameObjects.Text).width));
+    const total = widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1) * 0.6;
+    const k = Math.min(1, (w - 32) / total);
+    let left = (-total * k) / 2;
+    parts.forEach((o, i) => {
+      const wi = widths[i] * k;
+      const g = o as Phaser.GameObjects.Image | Phaser.GameObjects.Text;
+      g.setScale(g.scaleX * k).setPosition(left + wi / 2, faceY);
+      left += wi + gap * 0.6 * k;
+    });
+  } else if (opts.price) {
     // Two lines: label on top, icon + amount below.
     const lineH = (h - lipH) * 0.26;
     text.setY(faceY - lineH);
@@ -91,7 +109,7 @@ export function makeButton(
     layoutRow(icon, text, faceY, iconSize);
   }
   // Never spill past the plate: shrink a long label (and its icon) to fit.
-  const content = extras.length && !opts.price ? text.width + h * 0.48 * (opts.iconScale ?? 1) + 10 : text.width;
+  const content = opts.price?.inline ? 0 : extras.length && !opts.price ? text.width + h * 0.48 * (opts.iconScale ?? 1) + 10 : text.width;
   const room = w - 32;
   if (content > room) [text, ...(opts.price ? [] : extras)].forEach((o) => {
     const k = room / content;

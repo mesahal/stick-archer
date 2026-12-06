@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { GAME_W } from '../config';
+import { DAMAGE, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UNLOCK_CARDS } from '../economy/data';
-import { formatPower, powerOf, statsFor } from '../economy/stats';
+import { archerPoints, formatPower, powerOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
 import { buildShell } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
@@ -114,77 +114,130 @@ export class ArchersScene extends Phaser.Scene {
     });
   }
 
-  /** Stats now → next level, upgrade / unlock / select. */
+  /** Stats now → next level, upgrade / unlock / select. Laid out like Cricket League's player popup, rotated for landscape. */
   private detail(id: ArcherId) {
     const def = ARCHERS[id];
     const a = economy.archer(id);
     const rs = RARITY_STYLE[def.rarity];
-    const m = makeModal(this, 1300, 860, def.name, () => this.scene.restart());
+    const m = makeModal(this, 1300, 760, '', () => this.scene.restart(), 100, true);
     const c = m.content;
-
-    // Portrait card, left
-    const big = this.add.image(-380, 20, archerCardTexture(this, id, 400, 520, !a.owned)).setOrigin(0.5, 260 / 530);
-    c.add(big);
-    c.add(this.add.text(-380, 20 + 260 - 62, def.name, gameLabel(40)).setOrigin(0.5));
-    c.add(this.add.text(-380, 20 + 260 - 22, `${rs.label}${a.owned ? `  ·  LV ${a.level}` : '  ·  LOCKED'}`, gameLabel(24, rs.css)).setOrigin(0.5));
-
-    // Power + stat bars, right
     const cur = statsFor(id, a.level);
     const nxt = a.owned && a.level < MAX_ARCHER_LEVEL ? statsFor(id, a.level + 1) : null;
-    const top = ARCHER_IDS.map((k) => statsFor(k, MAX_ARCHER_LEVEL)).reduce((m, s) => ({
-      maxHp: Math.max(m.maxHp, s.maxHp),
-      dmg: Math.max(m.dmg, s.dmg),
-      drawTime: Math.min(m.drawTime, s.drawTime),
-      speedMul: 1,
+    const goal = economy.nextCardGoal(id);
+    const locked = !a.owned;
+    const cost = a.owned ? economy.upgradeCost(id) : null;
+
+    // Left: the photo card with only the card count under the photo (like "452/200"), buttons below it.
+    const cw = 340;
+    const ch = 340;
+    const cx = -440;
+    const cy = -165;
+    c.add(this.add.image(cx, cy, archerCardTexture(this, id, cw, ch, locked, true)).setOrigin(0.5, ch / 2 / (ch + 10)));
+    if (profile.character === id) {
+      const ring = this.add.graphics();
+      ring.lineStyle(6, COLORS.gold, 1).strokeRoundedRect(cx - cw / 2 - 5, cy - ch / 2 - 5, cw + 10, ch + 10, 26);
+      c.add(ring);
+    }
+    if (!locked) {
+      const badge = this.add.graphics();
+      badge.fillStyle(COLORS.ink, 0.92).fillRoundedRect(cx + cw / 2 - 92, cy - ch / 2 + 6, 86, 64, { tl: 0, tr: 16, bl: 18, br: 0 });
+      c.add([badge, this.add.text(cx + cw / 2 - 49, cy - ch / 2 + 37, String(a.level), gameLabel(46)).setOrigin(0.5)]);
+    } else {
+      c.add(this.add.image(cx, cy - 20, 'lock').fitSize(90));
+    }
+    c.add(progressPill(this, cx, cy + ch / 2 - 30, cw - 40, 40, a.cards, goal, locked ? `${a.cards} / ${goal} TO UNLOCK` : undefined, rarityBarColor(def.rarity)));
+
+    // Right: name, kind, Power (like "SKILL: 35 +5 (out of 45)"), level, upgrade state.
+    const x0 = -230;
+    c.add(this.add.text(x0, -300, def.name, gameLabel(64)).setOrigin(0, 0.5));
+    c.add(this.add.text(x0, -240, `${rs.label[0]}${rs.label.slice(1).toLowerCase()} archer`, bodyText(28, CSS.white, 700)).setOrigin(0, 0.5));
+    const power = powerOf(id, a.level);
+    const parts: [string, Phaser.Types.GameObjects.Text.TextStyle][] = [
+      ['SKILL:', gameLabel(40, CSS.gold)],
+      [formatPower(power), gameLabel(40)],
+    ];
+    if (nxt) parts.push([`+${formatPower(powerOf(id, a.level + 1) - power)}`, gameLabel(36, CSS.success)]);
+    parts.push([`(out of ${formatPower(powerOf(id, MAX_ARCHER_LEVEL))})`, bodyText(24, CSS.secondary, 700)]);
+    let px = x0;
+    for (const [txt, st] of parts) {
+      const t = this.add.text(px, -180, txt, st).setOrigin(0, 0.5);
+      c.add(t);
+      px += t.width + 14;
+    }
+    c.add(this.add.text(x0, -118, locked ? 'Locked' : `Level ${a.level}`, gameLabel(44)).setOrigin(0, 0.5));
+    let status: [string, Phaser.Types.GameObjects.Text.TextStyle];
+    if (locked) status = ['Unlock with any one of these', bodyText(28, CSS.secondary, 800)];
+    else if (!cost) status = ['Max level', gameLabel(40, CSS.gold)];
+    else if (economy.canUpgrade(id)) status = ['Upgrade available', gameLabel(40, CSS.success)];
+    else status = [`Needs ${cost.cards} cards + ${formatNumber(cost.coins)} coins`, bodyText(28, CSS.secondary, 800)];
+    c.add(this.add.text(x0, -58, status[0], status[1]).setOrigin(0, 0.5));
+    c.add(this.add.text(x0 + 600, -58, 'Headshots always kill.', bodyText(20, CSS.tertiary, 700)).setOrigin(0, 0.5));
+
+    // Stats panel beside the card: icon, name, next-level gain (green) and value, then the bar.
+    const top = ARCHER_IDS.map((k) => statsFor(k, MAX_ARCHER_LEVEL)).reduce((acc, st) => ({
+      maxHp: Math.max(acc.maxHp, st.maxHp),
+      dmg: Math.max(acc.dmg, st.dmg),
+      drawTime: acc.drawTime,
+      speedMul: Math.max(acc.speedMul, st.speedMul),
       windMul: 1,
     }));
     const f = statFractions(cur, top);
     const fn = nxt ? statFractions(nxt, top) : null;
-    c.add(this.add.text(-60, -250, 'POWER', plainLabel(28, CSS.secondary)).setOrigin(0, 0.5));
-    c.add(this.add.text(120, -250, formatPower(powerOf(id, a.level)), gameLabel(44, CSS.gold)).setOrigin(0, 0.5));
-    if (nxt) c.add(this.add.text(360, -250, `+${formatPower(powerOf(id, a.level + 1) - powerOf(id, a.level))}`, gameLabel(34, CSS.success)).setOrigin(0, 0.5));
-    const rows: [string, string, number, number | null, string | null][] = [
-      ['HEALTH', String(cur.maxHp), f.health, fn?.health ?? null, nxt ? `+${nxt.maxHp - cur.maxHp}` : null],
-      ['DAMAGE', `×${cur.dmg.toFixed(2)}`, f.damage, fn?.damage ?? null, nxt ? `+${(nxt.dmg - cur.dmg).toFixed(2)}` : null],
-      ['DRAW SPEED', `${cur.drawTime.toFixed(2)}s`, f.speed, fn?.speed ?? null, nxt ? `−${(cur.drawTime - nxt.drawTime).toFixed(2)}s` : null],
+    const PL = x0;
+    const PW = 840;
+    c.add(addPanel(this, PL + PW / 2, 162, PW, 380, { top: '#16306b', bottom: '#102552', radius: 18, border: 2, borderColor: 'rgba(255,255,255,0.25)', shadow: false }));
+    c.add(addPanel(this, PL + PW / 2, 0, PW, 56, { top: '#4f9bf5', bottom: '#2f78e0', radius: 16, border: 0, borderColor: 'rgba(0,0,0,0)', shadow: false }));
+    c.add(this.add.text(PL + PW / 2, -1, 'STATS', gameLabel(32)).setOrigin(0.5));
+    const pts = archerPoints(id, a.level);
+    // What the equipped bow and arrow add for this archer, in the same whole numbers.
+    const withGear = statsFor(id, a.level, economy.gear);
+    const plus = (n: number, what: string) => (n > 0 ? `+${n} ${what}` : null);
+    const bowBonus = plus(Math.round(withGear.speedMul * 100) - pts.speed, 'bow');
+    const arrowBonus = plus(Math.round(DAMAGE.body * withGear.dmg) - pts.damage, 'arrow');
+    const ptsNext = nxt ? archerPoints(id, a.level + 1) : null;
+    const gainOf = (now: number, next: number | undefined) => (next === undefined ? null : `+${next - now}`);
+    const rows: { label: string; icon: string; value: string; gain: string | null; bonus: string | null; now: number; next: number | null }[] = [
+      { label: 'Health', icon: 'heart', value: String(pts.health), gain: gainOf(pts.health, ptsNext?.health), bonus: null, now: f.health, next: fn?.health ?? null },
+      { label: 'Damage', icon: 'target', value: String(pts.damage), gain: gainOf(pts.damage, ptsNext?.damage), bonus: arrowBonus, now: f.damage, next: fn?.damage ?? null },
+      { label: 'Arrow speed', icon: 'bow', value: String(pts.speed), gain: gainOf(pts.speed, ptsNext?.speed), bonus: bowBonus, now: f.speed, next: fn?.speed ?? null },
     ];
-    rows.forEach(([label, v, now, next, gain], k) => {
-      const y = -170 + k * 78;
-      const bw = 520;
-      c.add(this.add.text(-60, y - 18, label, plainLabel(24, CSS.secondary)).setOrigin(0, 0.5));
-      c.add(this.add.text(-60 + bw, y - 18, v, gameLabel(26)).setOrigin(1, 0.5));
-      if (gain) c.add(this.add.text(-60 + bw + 14, y - 18, gain, gameLabel(24, CSS.success)).setOrigin(0, 0.5));
+    const bx = PL + 110;
+    const bw = PW - 110 - 36;
+    rows.forEach((r, k) => {
+      const y = 50 + k * 96;
+      const tile = this.add.graphics();
+      tile.fillStyle(0x0e1a3d, 1).fillRoundedRect(PL + 28, y + 2, 66, 66, 14);
+      tile.lineStyle(2, 0xffffff, 0.35).strokeRoundedRect(PL + 28, y + 2, 66, 66, 14);
+      c.add(tile);
+      c.add(this.add.image(PL + 61, y + 35, r.icon).fitSize(40));
+      const lt = this.add.text(bx, y + 14, r.label, gameLabel(30)).setOrigin(0, 0.5);
+      c.add(lt);
+      if (r.bonus) c.add(this.add.text(bx + lt.width + 16, y + 15, r.bonus, gameLabel(24, CSS.gold)).setOrigin(0, 0.5));
+      const val = this.add.text(bx + bw, y + 14, r.value, gameLabel(32)).setOrigin(1, 0.5);
+      c.add(val);
+      if (r.gain) c.add(this.add.text(bx + bw - val.width - 24, y + 14, r.gain, gameLabel(30, CSS.success)).setOrigin(1, 0.5));
       const bar = this.add.graphics();
-      bar.fillStyle(0x0e1a3d, 1).fillRoundedRect(-60, y + 4, bw, 24, 12);
-      if (next !== null) bar.fillStyle(COLORS.success, 1).fillRoundedRect(-60, y + 4, Math.max(24, bw * next), 24, 12);
-      bar.fillStyle(COLORS.gold, 1).fillRoundedRect(-60, y + 4, Math.max(24, bw * now), 24, 12);
+      bar.fillStyle(0x0e1a3d, 1).fillRoundedRect(bx, y + 40, bw, 22, 11);
+      if (r.next !== null) bar.fillStyle(COLORS.success, 1).fillRoundedRect(bx, y + 40, Math.max(22, bw * r.next), 22, 11);
+      bar.fillStyle(COLORS.gold, 1).fillRoundedRect(bx, y + 40, Math.max(22, bw * r.now), 22, 11);
       c.add(bar);
     });
-    c.add(this.add.text(-60, 60, 'Headshots always kill, whatever the health.', bodyText(20, CSS.tertiary, 700)).setOrigin(0, 0.5));
 
-    // Cards
-    const goal = economy.nextCardGoal(id);
-    c.add(this.add.text(-60, 110, a.owned ? 'CARDS FOR NEXT LEVEL' : 'CARDS TO UNLOCK', gameLabel(24, CSS.gold)).setOrigin(0, 0.5));
-    c.add(progressPill(this, 220, 151, 560, 34, a.cards, goal, undefined, rarityBarColor(def.rarity)));
-
-    // Actions
-    const by = 300;
+    // Actions, stacked under the card
     if (a.owned) {
-      const cost = economy.upgradeCost(id);
       if (cost) {
-        const btn = makeButton(this, -60 + 280, by - 64, 560, 104, 'UPGRADE', () => {
+        const btn = makeButton(this, cx, 90, cw, 96, 'Upgrade', () => {
           const r = economy.upgrade(id);
           if (!r.ok) return toast(this, r.reason, CSS.danger);
           Sfx.point();
           queueToast(this, `${def.name} is now level ${r.level}!`, CSS.gold);
           m.close();
-        }, { skin: 'lime', size: 34, price: { text: formatNumber(cost.coins), icon: 'coin' } });
+        }, { skin: 'lime', size: 38, price: { text: formatNumber(cost.coins), icon: 'coin', inline: true } });
         btn.setEnabled(economy.canUpgrade(id));
         c.add(btn);
-        c.add(this.add.text(220, by - 6, `needs ${cost.cards} cards + ${formatNumber(cost.coins)} coins`, bodyText(18, CSS.secondary, 800)).setOrigin(0.5));
       }
       const inUse = profile.character === id;
-      const sel = makeButton(this, 220, by + 60, 360, 84, inUse ? 'IN USE' : 'USE THIS ARCHER', () => {
+      const sel = makeButton(this, cx, cost ? 205 : 90, cw, 84, inUse ? 'IN USE' : 'USE THIS ARCHER', () => {
         economy.selectArcher(id);
         Sfx.click();
         m.close();
@@ -195,12 +248,10 @@ export class ArchersScene extends Phaser.Scene {
       const routes: [string, 'coins' | 'gems' | 'cards', string][] = [[`${formatNumber(def.unlockCoins)}`, 'coins', 'coin']];
       if (def.unlockGems !== null) routes.push([`${formatNumber(def.unlockGems)}`, 'gems', 'gem']);
       routes.push([`${UNLOCK_CARDS[def.rarity]} cards`, 'cards', 'star']);
-      const bw = routes.length === 3 ? 260 : 320;
       routes.forEach(([label, route, icon], k) => {
-        const x = -60 + bw / 2 + k * (bw + 20);
         const afford =
           route === 'coins' ? profile.coins >= def.unlockCoins : route === 'gems' ? profile.gems >= (def.unlockGems ?? Infinity) : a.cards >= UNLOCK_CARDS[def.rarity];
-        const b = makeButton(this, x, by, bw, 108, 'UNLOCK', () => {
+        const bt = makeButton(this, cx, 70 + k * 100, cw, 84, 'UNLOCK', () => {
           const r = economy.unlock(id, route);
           if (!r.ok) return toast(this, r.reason, CSS.danger);
           Sfx.victory();
@@ -208,10 +259,9 @@ export class ArchersScene extends Phaser.Scene {
           queueToast(this, `${def.name} unlocked!`, CSS.gold);
           m.close();
         }, { skin: route === 'gems' ? 'primary' : 'lime', size: 28, price: { text: label, icon } });
-        b.setEnabled(afford);
-        c.add(b);
+        bt.setEnabled(afford);
+        c.add(bt);
       });
-      c.add(this.add.text(220, by + 72, 'Unlock with any one of these', bodyText(18, CSS.secondary, 800)).setOrigin(0.5));
     }
   }
 }

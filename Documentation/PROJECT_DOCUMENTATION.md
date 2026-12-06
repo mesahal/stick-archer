@@ -99,8 +99,8 @@ What stands between today and a store release, roughly in order. Status per item
    the chest earned with its name and tour — then Continue, and Rematch under the opponent.
 
 ### Combat
-- **Health:** 100 × the archer's health stat (rarity + level, `src/economy/stats.ts`).
-- **Damage:** body **30**, legs **15**, each × the shooter's damage stat (archer × arrow, ECONOMY.md §4.6). **A headshot always
+- **Health:** the archer's health stat in HP, 100 to 193 (rarity + level, `src/economy/stats.ts`, ECONOMY.md §4.2).
+- **Damage:** body = the archer's damage stat (30 to 46), legs half of it, × the arrow's damage factor (ECONOMY.md §4.6). **A headshot always
   kills**, whatever the health (DECISIONS "strong upgrade power").
 - **Spawn grace:** an arrow ignores its own shooter for **0.15 s** after release.
 
@@ -122,13 +122,13 @@ are metres, y up, 11 units visible vertically.
 
 ```
 sway       angle = lerp(−30°, +58°, (sin(phase) + 1) / 2), 0.48 Hz, random start phase
-charge     power = clamp01(holdTime / drawTime)          // drawTime 1.5 s base, per archer × bow draw
-speed      = lerp(6, 18, power) × bow speed m/s           // bow speed 1.00–1.08 (ECONOMY.md §4.6)
+charge     power = clamp01(holdTime / drawTime)          // drawTime 1.5 s for every archer × bow draw
+speed      = lerp(6, 18, power) × archer speed × bow speed m/s  // archer 1.00–1.15, bow 1.00–1.08 (ECONOMY.md §4.2, §4.6)
 wind/arrow = round wind × arrow wind                      // arrow wind 1.00–0.60
 timing     EARLY < 75% charge ≤ GOOD < 95% ≤ PERFECT; held at full > 0.6 s = LATE (label only)
 arrow      gravity × 1.2, lifetime 4 s
 round env  gravity = 9.81 × random(0.5, 1.5); wind = random(−8, +8) × 0.12 m/s²
-power      = round(1000 × hp/100 × damage × 1.5/drawTime × gear factor)   // ECONOMY.md §4.3, §4.6
+skill      = round(100 × cbrt(hp/100 × damage/30 × arrowSpeed/100 × gear factor))   // ECONOMY.md §4.3, §4.6
 archer     2.4 units tall (geometry.ts FIGURE_UNITS; 2.0 before 2026-11-28); hit zones and bow
            point scale with it (K = 2.4/1.8): head r 0.25K at 1.6K, body 0.5K×0.8K, legs 0.45K×0.66K
 ```

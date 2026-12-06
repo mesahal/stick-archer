@@ -163,10 +163,11 @@ function drawTinted(ctx: CanvasRenderingContext2D, src: ReturnType<typeof portra
  * Baked archer card: rarity gradient, portrait filling the top, dark name strip, white border.
  * Text (name, level, progress) is added on top by widgets.archerCard.
  */
-export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, h: number, locked: boolean) {
+/** `bare`: no name strip — the portrait fills the plate (the detail popup puts its own progress bar on it). */
+export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, h: number, locked: boolean, bare = false) {
   const W = Math.round(w);
   const H = Math.round(h);
-  const key = `card_${id}_${W}x${H}_${locked ? 'L' : 'O'}`;
+  const key = `card_${id}_${W}x${H}_${locked ? 'L' : 'O'}${bare ? 'B' : ''}`;
   return canvasTexture(scene, key, W, H + SHADOW, (ctx) => {
     const rarity = ARCHERS[id].rarity;
     const [top, bottom] = RARITY_GRADIENT[rarity];
@@ -209,8 +210,10 @@ export function archerCardTexture(scene: Phaser.Scene, id: ArcherId, w: number, 
       ctx.fillRect(0, 0, W, H - CARD_STRIP);
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = 'rgba(14,26,61,0.88)';
-    ctx.fillRect(0, H - CARD_STRIP, W, CARD_STRIP);
+    if (!bare) {
+      ctx.fillStyle = 'rgba(14,26,61,0.88)';
+      ctx.fillRect(0, H - CARD_STRIP, W, CARD_STRIP);
+    }
     ctx.restore();
   });
 }
