@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Difficulty, GAME_W } from '../config';
 import { economy } from '../economy';
 import { ARCHERS, CHEST_SLOTS } from '../economy/data';
-import { commitProfile, hasClaimableChest, profile } from '../state/save';
+import { canClaim, commitProfile, hasClaimableChest, profile } from '../state/save';
 import { drawChestSlot, showOdds, SLOT_H, SLOT_W } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
 import { coinStackTexture } from '../ui/paint';
@@ -28,11 +28,14 @@ export class MenuScene extends Phaser.Scene {
     const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: coinStackTexture(this), iconScale: 1.45, shine: true });
     pinToEdge(this, 'right', daily);
     pinToEdge(this, 'top', daily);
-    if (hasClaimableChest()) {
-      const dot = this.add.circle(daily.x + 136, daily.y - 30, 14, COLORS.danger).setStrokeStyle(3, 0xffffff);
-      this.tweens.add({ targets: dot, scale: 1.25, duration: 500, yoyo: true, repeat: -1 });
-      pinToEdge(this, 'right', dot);
-      pinToEdge(this, 'top', dot);
+    const freeReady = (['hourly', 'twelve'] as const).filter((k) => canClaim(k)).length;
+    if (freeReady > 0) {
+      // One count for how many kinds of free coins can be collected right now (hourly, every 12 hours).
+      const dot = this.add.circle(edge.right - 200 + 136, 156 - 30, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+      const num = this.add.text(dot.x, dot.y - 1, String(freeReady), gameLabel(20)).setOrigin(0.5).setDepth(43);
+      this.tweens.add({ targets: [dot, num], scale: 1.2, duration: 500, yoyo: true, repeat: -1 });
+      pinToEdge(this, 'right', dot, num);
+      pinToEdge(this, 'top', dot, num);
     }
     // The title sits in the header row, so it moves up with it on screens narrower than 16:9.
     pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'STICK ARCHER', gameLabel(92, CSS.goldTitle)).setOrigin(0.5));
@@ -75,37 +78,33 @@ export class MenuScene extends Phaser.Scene {
    *  sits just below the profile tile, in the left column, with Challenges under it. */
   private drawPlayCard() {
     makeButton(this, GAME_W / 2, 704, 520, 132, 'PLAY', () => this.playOnline(), { skin: 'lime', size: 64, icon: 'play', shine: true });
-    const practice = makeButton(this, screenEdges(this).left + 144, 196, 260, 80, 'PRACTICE', () => this.openPractice(), { skin: 'primary', size: 30, icon: 'target' }).setDepth(40);
-    // Daily/weekly challenges, right under Practice; the badge counts rewards ready to claim.
-    const challenges = makeButton(this, practice.x, 290, 260, 80, 'CHALLENGES', () => goTo(this, 'Challenges'), { skin: 'gold', size: 26, icon: 'star' }).setDepth(40);
-    pinToEdge(this, 'left', practice, challenges);
-    pinToEdge(this, 'top', practice, challenges);
-    const ready = economy.pendingCounts().challenges;
-    if (ready > 0) {
-      // Laid out from the 16:9 spot (290), not challenges.y: that's already pinned to the top edge.
-      const dot = this.add.circle(challenges.x + 116, 290 - 32, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
-      const num = this.add.text(dot.x, dot.y - 1, String(ready), gameLabel(20)).setOrigin(0.5).setDepth(43);
-      pinToEdge(this, 'left', dot, num);
-      pinToEdge(this, 'top', dot, num);
-    }
-    // Free daily Spin & Win (ECONOMY.md §9.6); the dot shows while today's spin is unused.
-    const spin = makeButton(this, practice.x, 384, 260, 80, 'SPIN & WIN', () => goTo(this, 'Spin'), { skin: 'gold', size: 26, icon: 'sparkle' }).setDepth(40);
-    pinToEdge(this, 'left', spin);
-    pinToEdge(this, 'top', spin);
-    if (economy.spinReady) {
-      const dot = this.add.circle(spin.x + 116, 384 - 32, 14, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
-      pinToEdge(this, 'left', dot);
-      pinToEdge(this, 'top', dot);
-    }
-    // Daily Target Smash (ECONOMY.md §9.7), once a day.
-    const smash = makeButton(this, practice.x, 478, 260, 80, 'TARGET SMASH', () => goTo(this, 'Smash'), { skin: 'primary', size: 24, icon: 'target' }).setDepth(40);
-    pinToEdge(this, 'left', smash);
-    pinToEdge(this, 'top', smash);
-    if (economy.smashState === 'ready') {
-      const dot = this.add.circle(smash.x + 116, 478 - 32, 14, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
-      pinToEdge(this, 'left', dot);
-      pinToEdge(this, 'top', dot);
-    }
+    const practice = makeButton(this, screenEdges(this).left + 169, 196, 310, 80, 'PRACTICE', () => this.openPractice(), { skin: 'primary', size: 30, icon: 'target' }).setDepth(40);
+    pinToEdge(this, 'left', practice);
+    pinToEdge(this, 'top', practice);
+    // Three daily activities as distinct icon tiles (own colour + icon each), a red count badge on each when something is waiting.
+    const tile = (x: number, y: number, label: string, icon: string, skin: 'primary' | 'gold' | 'danger', go: () => void, count: number) => {
+      const t = makeButton(this, x, y, 150, 170, '', go, { skin }).setDepth(40);
+      const img = this.add.image(x, y - 28, icon).fitSize(88).setDepth(41);
+      const txt = this.add.text(x, y + 44, label, gameLabel(21)).setOrigin(0.5).setDepth(41);
+      if (txt.width > 138) txt.setScale(138 / txt.width);
+      const objs: (Phaser.GameObjects.GameObject & { x: number; y: number })[] = [t, img, txt];
+      if (count > 0) {
+        const dot = this.add.circle(x + 64, y - 70, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
+        const num = this.add.text(dot.x, dot.y - 1, String(count), gameLabel(20)).setOrigin(0.5).setDepth(43);
+        objs.push(dot, num);
+      }
+      pinToEdge(this, 'left', ...objs);
+      pinToEdge(this, 'top', ...objs);
+      return img;
+    };
+    // Laid out from the 16:9 spot, not practice.x: that's already pinned to the edge, and tile() pins again.
+    const colX = screenEdges(this).left + 169;
+    const lx = colX - 80;
+    const rx = colX + 80;
+    tile(lx, 350, 'Challenges', 'trophy', 'primary', () => goTo(this, 'Challenges'), economy.pendingCounts().challenges);
+    const wheel = tile(rx, 350, 'Spin & Win', 'sparkle', 'gold', () => goTo(this, 'Spin'), economy.spinReady ? 1 : 0);
+    this.tweens.add({ targets: wheel, angle: 360, duration: 6000, repeat: -1 });
+    tile(lx, 540, 'Target Smash', 'target', 'danger', () => goTo(this, 'Smash'), economy.smashState === 'ready' ? 1 : 0);
   }
 
   /** Practice vs the computer in the current tour's arena — training only, no rewards (ECONOMY.md §7). */

@@ -128,12 +128,12 @@ A data table (`ArcherDef[]`), so adding an archer is a row plus art.
 | # | Archer | Rarity | Unlock | Art |
 |---|---|---|---|---|
 | 0 | Adventurer | Common | owned at install | ✅ |
-| 1 | Soldier | Common | 500 coins **or** 20 cards | ✅ |
-| 2 | TBD | Rare | 2,500 coins **or** 50 cards | needs art |
-| 3 | TBD | Rare | 4,000 coins **or** 50 cards | needs art |
-| 4 | TBD | Rare | 6,000 coins **or** 50 cards | needs art |
-| 5 | TBD | Epic | 12,000 coins **or** 450 gems **or** 125 cards | needs art |
-| 6 | TBD | Legendary | 30,000 coins **or** 1,200 gems **or** 250 cards | needs art |
+| 1 | Soldier | Common | 500 coins | ✅ |
+| 2 | TBD | Rare | 2,500 coins | needs art |
+| 3 | TBD | Rare | 4,000 coins | needs art |
+| 4 | TBD | Rare | 6,000 coins | needs art |
+| 5 | TBD | Epic | 12,000 coins **or** 450 gems | needs art |
+| 6 | TBD | Legendary | 30,000 coins **or** 1,200 gems | needs art |
 
 Buying with coins keeps any cards already collected; they go into the upgrade track. Each unlock
 also grants 1 card of that archer.
@@ -162,7 +162,7 @@ At level 10: Common 145 / 39 / 109, Rare 164 / 41 / 111, Epic 174 / 44 / 113, Le
 
 **A headshot always kills**, whatever the target's health — the rule that keeps a skilled shot
 stronger than any stat line. **Draw time is no longer an archer stat**: every archer takes 1.5 s
-to full power and only a bow changes it (§4.6). Arrow speed scales both ends of the charge range
+to full power, with any bow (a bow now gives extra health instead, §4.6). Arrow speed scales both ends of the charge range
 (`6–18` → `6·s – 18·s`), so a faster arrow flies flatter, drops less and feels less wind. The
 trajectory preview, the host's speed check and the AI already read the per-player factor.
 
@@ -207,7 +207,8 @@ cards  (step L→L+1)  Common 2·4·8·15·30·60·120·250·500   = 989
                      Legendary 1·1·1·2·4·8·15·30·60      = 122
 coins  (step L→L+1)  base × 2^(L−1), base Common 100 · Rare 250 · Epic 500 · Legendary 1,000
                      totals: 51,100 · 127,750 · 255,500 · 511,000
-unlock by cards      Common 20 · Rare 50 · Epic 125 · Legendary 250
+unlock by cards      removed (2026-12-06): archers are unlocked with coins or gems only. The engine and
+                     server reject the route ("Bad route"); locked cards show LOCKED, no progress bar
 ```
 
 Card tables are carried over from the Unity design (Legendary added). Coin costs now **double each
@@ -232,32 +233,37 @@ level** like cards do — the earlier linear table was paid off within days at t
 **Owner decision 2026-11-30**, after Cricket League's bats and balls. Each player equips one bow
 and one arrow. They change the duel, in practice, bot and online play alike.
 
-| Bow | Rarity | Draw time × | Arrow speed × |
+| Bow | Rarity | Extra health | Arrow speed |
 |---|---|---|---|
-| Training Bow | Starter (∞) | 1.00 | 1.00 |
-| Oak Longbow | Common | 0.97 | 1.02 |
-| Falcon Bow | Rare | 0.94 | 1.04 |
-| Storm Bow | Epic | 0.91 | 1.06 |
-| Dragonbone Bow | Legendary | 0.88 | 1.08 |
+| Training Bow | Starter (∞) | — | — |
+| Oak Longbow | Common | +3 HP | +2 |
+| Falcon Bow | Rare | +6 HP | +4 |
+| Storm Bow | Epic | +9 HP | +6 |
+| Dragonbone Bow | Legendary | +12 HP | +8 |
 
-| Arrow | Rarity | Damage × | Wind × |
+| Arrow | Rarity | Damage (body hit, for a 30-damage archer) | Wind resistance |
 |---|---|---|---|
-| Wooden Arrow | Starter (∞) | 1.00 | 1.00 |
-| Iron Arrow | Common | 1.04 | 0.90 |
-| Steel Arrow | Rare | 1.08 | 0.80 |
-| Obsidian Arrow | Epic | 1.12 | 0.70 |
-| Starfire Arrow | Legendary | 1.15 | 0.60 |
+| Wooden Arrow | Starter (∞) | — | — |
+| Iron Arrow | Common | +1 HP | +10 |
+| Steel Arrow | Rare | +2 HP | +20 |
+| Obsidian Arrow | Epic | +4 HP | +30 |
+| Starfire Arrow | Legendary | +5 HP | +40 |
 
-- **Shown as whole numbers (2026-12-06), on the archer's scales:** a bow's arrow speed is index points
-  (Oak `+2` … Dragonbone `+8`, on the archer's 100 scale); an arrow's damage is HP on a body hit
-  (Iron `+1`, Steel `+2`, Obsidian `+4`, Starfire `+5`, for a 30-damage archer — a stronger archer gains
-  a little more); draw time and wind stay whole percentages. The numbers stored and multiplied are
-  unchanged. The archer popup tags the real effect for that archer, e.g. `Arrow speed +8 bow`.
-- **Stacking:** these multiply the archer's own stats (§4.2). Arrow speed scales both ends of the
-  charge range (`6–18` → `6·s – 18·s`), so a fast bow also reaches further. Wind × scales the
-  wind's push on that arrow only. Headshots still always kill.
-- **Caps:** the Legendary pair is the ceiling: −12% draw, +8% speed, +15% damage, −40% wind. A
-  level-10 archer alone gives +30% damage and +9% arrow speed, so archers stay the main curve.
+Whole numbers, more is better (changed 2026-12-06; before that a bow cut draw time by 3–12% and an
+arrow's wind showed as `−10%`, which players couldn't read). Extra health is HP added to the
+archer's Health for the match. Arrow speed is index points on the archer's 100 scale (stored as a
+×1.02–×1.08 multiplier). Damage is the arrow's ×1.04–×1.15 on a body hit, shown as HP. **Wind
+resistance +10 means the wind pushes this arrow 10% less** (stored as a wind × of 0.90); the
+popup says so in words under the number. The archer popup tags the real effect for that archer,
+e.g. `Arrow speed +8 bow`.
+
+- **Stacking:** extra health adds to the archer's Health; arrow speed, damage and wind multiply the
+  archer's own stats (§4.2). Arrow speed scales both ends of the charge range (`6–18` → `6·s – 18·s`),
+  so a fast bow also reaches further. Wind resistance scales the wind's push on that arrow only.
+  Headshots still always kill.
+- **Caps:** the Legendary pair is the ceiling: +12 HP, +8 arrow speed, +5 damage, +40 wind
+  resistance. A level-10 archer alone gives +93 HP, +9 damage and +9 arrow speed, so archers stay
+  the main curve.
 - **Consumable, as in CL:** Starter items are unlimited. Every other item has a count (`x12`), and
   equipping it uses **1 per bot or online match** when the match starts (the server's
   `startMatch`). Practice and friendly duels use the gear but don't use it up. At 0 the slot falls
@@ -265,10 +271,10 @@ and one arrow. They change the duel, in practice, bot and online play alike.
 - **Where counts come from:** chests (§8), the daily spin (§9.6), Target Smash (§9.7) and a daily
   deal for coins (§9.2). **Money and gems never buy counts** (§11.6 rule 2 covers the random
   sources; the coin deal has known contents).
-- **Power** (§4.3) includes the gear:
-  the gear factor `(arrow damage ×) × (1 / bow draw ×) × (bow speed ×) × (1 + 0.25 × (1 − arrow wind ×))`
-  goes inside the Skill cube root (§4.3). The Legendary pair is a gear factor of about 1.55, which is
-  +16 Skill points, so bots (§5) are matched with the gear counted.
+- **Skill** (§4.3) includes the gear: the bow's extra health and speed and the arrow's damage go into
+  the Skill cube root with the archer's stats, plus a wind value of `1 + 0.25 × (1 − arrow wind ×)`.
+  The Legendary pair adds about +15 Skill points to a level-1 Common, so bots (§5) are matched with
+  the gear counted.
 - **Online fairness:** the signed loadout token (§13.4) carries the bow and arrow too, so a
   modified client can't claim gear it doesn't have.
 
@@ -458,7 +464,7 @@ One-time, no reset. Tracked by the server from match reports.
 | Win 10 / 100 / 1,000 duels | 10 / 25 / 50 gems |
 | 100 / 1,000 headshots | 10 / 25 gems |
 | Flawless win (5–0) | 10 gems |
-| Unlock your first new archer | 20 cards (that archer) |
+| Unlock your first new archer | 20 cards (that archer) — still pays once the archer is bought |
 | Unlock every Rare | 25 gems |
 | Max an archer to level 10 | 25 gems |
 | Reach tour 4 / tour 8 | 10 / 25 gems |
@@ -472,7 +478,7 @@ One-time, no reset. Tracked by the server from match reports.
 
 Login streaks, limited-time event modes, leagues/trophies with rewards, season pass. (The spin wheel
 and a daily mini-game moved into scope on 2026-11-30: §9.6, §9.7.)
-(A reward-free weekly leaderboard of verified online wins is built — ONLINE_AND_ACCOUNTS.md §3.1.) They slot in
+(A reward-free weekly leaderboard of coins won in verified online wins is built — ONLINE_AND_ACCOUNTS.md §3.1.) They slot in
 later without changing anything here. Cricket League's numbers for the spin wheel, leagues and
 season pass are recorded in Appendix A as a starting point.
 
@@ -808,7 +814,7 @@ call per player per day:
 | `social/{uid}` (built) | code, friends, requests in/out, daily request/gift/collect counters, gift inbox, open challenge | server; owner reads |
 | `codes/{code}` (built) | uid | server only |
 | `invites/{id}` (built) | from, fromName, to, room, expiresAt (60 s), status | server; its two players read |
-| `leaderboards/{week}/players/{uid}` (built) | name, wins (verified online wins + up to 10 server-bot wins a day, this week), level, archer, at, photo (Google photo URL of a Google-linked winner, else null) — server bots have rows too | server; any signed-in player reads, owner may delete |
+| `leaderboards/{week}/players/{uid}` (built) | name, coins (coins paid by counted wins this week — the rank), wins (verified online wins + up to 10 server-bot wins a day), level, archer, at, photo (Google photo URL of a Google-linked winner, else null) — server bots have rows too | server; any signed-in player reads, owner may delete |
 | `bots/{id}` (built) | a server bot account: name, country, level, xp, archer + level, wins, losses, style, skill, play window, weekly wins | server only |
 | `presence/{uid}` (built) | name, state (online / match), at — by the player; level, archer, power — by the server | any signed-in player reads |
 
@@ -884,7 +890,7 @@ on `match_end`, `currency_spent`, card events, friend/gift events, ads and IAP e
 | Chest odds | the §8 tables |
 | Tour select | tours, lock levels, multipliers |
 | Challenges (from HOME) | 3 daily + weekly, progress, claim, re-roll |
-| Goals: leaderboard | this week's top 20 by online wins (server bots included) + my rank |
+| Goals: leaderboard | this week's top 20 by coins won online (server bots included) + my rank |
 | Goals: achievements | list with progress |
 | Friends | list, presence, challenge, gift, add by code, requests |
 | Gift inbox | collect gifts |

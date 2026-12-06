@@ -43,7 +43,6 @@ import {
   SKIP_MINUTES_PER_GEM,
   TOURS,
   matchCoins,
-  UNLOCK_CARDS,
   upgradeCards,
   upgradeCoins,
   WEEKLY_CHALLENGES,
@@ -313,15 +312,15 @@ export class Economy {
     return 'common';
   }
 
-  /** Cards needed for the next step: the unlock if locked, else the next upgrade (null at max). */
+  /** Cards needed for the next upgrade (null while locked: unlocking costs coins/gems, not cards; null at max). */
   nextCardGoal(id: ArcherId): number | null {
     const a = this.archer(id);
     const r = ARCHERS[id].rarity;
-    if (!a.owned) return UNLOCK_CARDS[r];
+    if (!a.owned) return null;
     return a.level >= MAX_ARCHER_LEVEL ? null : upgradeCards(r, a.level);
   }
 
-  unlock(id: ArcherId, route: 'coins' | 'gems' | 'cards'): Result {
+  unlock(id: ArcherId, route: 'coins' | 'gems'): Result {
     const a = this.archer(id);
     const def = ARCHERS[id];
     if (a.owned) return { ok: false, reason: 'Already unlocked' };
@@ -333,9 +332,7 @@ export class Economy {
       if (this.prof.gems < def.unlockGems) return { ok: false, reason: 'Not enough gems' };
       this.prof.gems -= def.unlockGems;
     } else {
-      const need = UNLOCK_CARDS[def.rarity];
-      if (a.cards < need) return { ok: false, reason: 'Not enough cards' };
-      a.cards -= need;
+      return { ok: false, reason: 'Bad route' };
     }
     a.owned = true;
     a.cards += 1; // an unlock starts the archer's upgrade track
@@ -993,7 +990,7 @@ export class Economy {
     this.ensureDaily();
     const challenges = [...this.e.daily.challenges, this.e.weekly].filter((c) => !c.claimed && c.progress >= this.challengeDef(c.id).target).length;
     const achievements = ACHIEVEMENTS.filter((a) => !this.e.claimedAchievements.includes(a.id) && this.achievementValue(a, linked) >= a.target).length;
-    const upgrades = ARCHER_IDS.filter((id) => this.canUpgrade(id) || (!this.archer(id).owned && this.archer(id).cards >= UNLOCK_CARDS[ARCHERS[id].rarity])).length;
+    const upgrades = ARCHER_IDS.filter((id) => this.canUpgrade(id)).length;
     const chests = this.e.chests.filter((_, i) => this.chestState(i) === 'ready').length;
     // GOALS (tab) badges achievements; challenges badge HOME's CHALLENGES button.
     return { goals: achievements, challenges, archers: upgrades, chests };

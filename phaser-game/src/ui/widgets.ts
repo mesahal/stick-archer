@@ -588,8 +588,8 @@ export function archerCard(
     const up = addPanel(scene, 0, stripY + 68, w - 40, 34, { top: '#7be35a', bottom: '#2f9e2a', radius: 17, border: 2, borderColor: '#ffffff', shadow: false });
     c.add([up, scene.add.text(0, stripY + 67, 'UPGRADE ▲', gameLabel(22)).setOrigin(0.5)]);
   } else if (locked) {
-    const label = o.footer ?? (o.goal === null ? undefined : `${o.cards} / ${o.goal} TO UNLOCK`);
-    c.add(progressPill(scene, 0, stripY + 68, w - 40, 30, o.cards, o.goal, label, rarityHex));
+    // Locked archers are bought with coins/gems; cards don't unlock them, so there is no progress to show.
+    c.add(scene.add.text(0, stripY + 67, o.footer ?? 'LOCKED', gameLabel(22, CSS.gold)).setOrigin(0.5));
   } else {
     // "LV n" on the left, card progress in the rarity colour on the right
     c.add(scene.add.text(-w / 2 + 20, stripY + 67, `LV ${o.level}`, gameLabel(22, CSS.gold)).setOrigin(0, 0.5));

@@ -77,6 +77,11 @@ function noise(dur: number, vol: number, filterFreq: number, type: BiquadFilterT
 
 export const Sfx = {
   click() { tone(660, 0.06, 'triangle', 0.25, 880); },
+  /** One peg of the Spin & Win wheel flicking the pointer; `pitch` 0..1 rises a little as the wheel slows. */
+  tick(pitch = 0) {
+    tone(900 + pitch * 500, 0.035, 'square', 0.14, 500 + pitch * 200);
+    noise(0.02, 0.12, 3000, 'highpass');
+  },
   /**
    * Wooden bow creaking under tension, lasting `drawTime` seconds (it stops at full draw). A
    * one-shot that ends by itself — never a loop — so no code path that forgets to stop it can

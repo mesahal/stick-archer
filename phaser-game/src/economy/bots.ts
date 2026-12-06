@@ -8,7 +8,7 @@
  * Pure: shared by the eco Cloud Function (functions/src/index.ts), which stores them in
  * `bots/{id}` (server-only) and their weekly rows in `leaderboards/{week}/players/{id}`.
  */
-import { ARCHERS, ARCHER_IDS, ArcherId, MATCH_REWARDS, MAX_ARCHER_LEVEL, Rarity } from './data';
+import { ARCHERS, ARCHER_IDS, ArcherId, MATCH_REWARDS, MAX_ARCHER_LEVEL, matchCoins, Rarity, TOURS } from './data';
 import { xpToAdvance } from './economy';
 import { LeaderRow, weekKey } from './league';
 import { powerOf } from './stats';
@@ -46,6 +46,8 @@ export interface BotDoc {
   /** Weekly board: which week `weekWins` belongs to, and when its latest win was. */
   week: string;
   weekWins: number;
+  /** Coins this week's wins paid (the board's score); absent on bots saved before coin ranking. */
+  weekCoins?: number;
   lastWinAt: number;
 }
 
@@ -134,6 +136,7 @@ export function makeBot(n: number, now: number): Bot {
       lastSeen: now - Math.floor(r() * 36) * 3_600_000,
       week: weekKey(now),
       weekWins: 0,
+      weekCoins: 0,
       lastWinAt: 0,
     },
   };
@@ -154,6 +157,12 @@ export function pickBot(bots: Bot[], playerPower: number, recent: readonly strin
   return near[Math.floor(rng() * near.length)] ?? null;
 }
 
+/** Coins a win pays a bot of this level: the same formula as a player on the best tour they'd have unlocked. */
+export function botWinCoins(level: number): number {
+  const tour = [...TOURS].reverse().find((t) => t.level <= level) ?? TOURS[0]!;
+  return matchCoins(tour.mult, true);
+}
+
 /** One finished match on the bot's record, exactly as a real player's would progress. */
 export function recordBotMatch(d: BotDoc, botWon: boolean, now: number): BotDoc {
   const b: BotDoc = { ...d };
@@ -161,10 +170,12 @@ export function recordBotMatch(d: BotDoc, botWon: boolean, now: number): BotDoc 
   if (b.week !== week) {
     b.week = week;
     b.weekWins = 0;
+    b.weekCoins = 0;
   }
   if (botWon) {
     b.wins++;
     b.weekWins++;
+    b.weekCoins = (b.weekCoins ?? 0) + botWinCoins(b.level);
     b.lastWinAt = now;
     // Cards from winning slowly upgrade the main archer.
     if (b.wins % 20 === 0 && b.archerLevel < MAX_ARCHER_LEVEL) b.archerLevel++;
@@ -200,5 +211,5 @@ export function tickBot(d: BotDoc, now: number, rng: () => number): BotDoc | nul
 /** The bot's row on the current week's board (null = no wins this week). */
 export function botBoardRow(d: BotDoc, now: number): LeaderRow | null {
   if (d.week !== weekKey(now) || d.weekWins <= 0) return null;
-  return { name: d.name, wins: d.weekWins, level: d.level, archer: d.character, at: d.lastWinAt };
+  return { name: d.name, coins: d.weekCoins ?? 0, wins: d.weekWins, level: d.level, archer: d.character, at: d.lastWinAt };
 }

@@ -17,22 +17,24 @@ export const gearFrame = (r: GearRarity) => (r === 'starter' ? '#ffffff' : RARIT
 export const gearRarityLabel = (r: GearRarity) => (r === 'starter' ? 'STARTER' : RARITY_STYLE[r].label);
 
 /**
- * What the item changes, in whole numbers on the same scales as the archer's stats: arrow speed in
- * index points (the archer's 100 scale), damage in HP on a body hit (for a 30-damage archer; a
- * stronger archer gains a little more), draw time and wind as whole percentages.
+ * What the item changes, as whole "more is better" numbers on the archer's scales: extra health
+ * in HP, arrow speed in index points (the archer's 100 scale), damage in HP on a body hit (for a
+ * 30-damage archer; a stronger archer gains a little more), and wind resistance (+10 = the wind
+ * pushes the arrow 10% less). `help` is the plain-words line shown under each.
  */
-export function gearEffects(g: GearItem): { label: string; value: string; better: boolean }[] {
+export function gearEffects(g: GearItem): { label: string; value: string; better: boolean; help: string }[] {
   if (g.kind === 'bow') {
     const b = BOWS[g.id];
     return [
-      { label: 'DRAW TIME', value: b.draw === 1 ? '—' : `−${Math.round((1 - b.draw) * 100)}%`, better: b.draw < 1 },
-      { label: 'ARROW SPEED', value: b.speed === 1 ? '—' : `+${Math.round((b.speed - 1) * 100)}`, better: b.speed > 1 },
+      { label: 'EXTRA HEALTH', value: b.hp === 0 ? '—' : `+${b.hp} HP`, better: b.hp > 0, help: 'adds to your health for the whole match' },
+      { label: 'ARROW SPEED', value: b.speed === 1 ? '—' : `+${Math.round((b.speed - 1) * 100)}`, better: b.speed > 1, help: 'your arrows fly faster and flatter' },
     ];
   }
   const a = ARROWS[g.id];
+  const resist = Math.round((1 - a.wind) * 100);
   return [
-    { label: 'DAMAGE', value: a.dmg === 1 ? '—' : `+${Math.round(DAMAGE.body * a.dmg + 1e-9) - DAMAGE.body} HP`, better: a.dmg > 1 },
-    { label: 'WIND DRIFT', value: a.wind === 1 ? '—' : `−${Math.round((1 - a.wind) * 100)}%`, better: a.wind < 1 },
+    { label: 'DAMAGE', value: a.dmg === 1 ? '—' : `+${Math.round(DAMAGE.body * a.dmg + 1e-9) - DAMAGE.body} HP`, better: a.dmg > 1, help: 'more health lost on a body hit' },
+    { label: 'WIND RESISTANCE', value: resist === 0 ? '—' : `+${resist}`, better: resist > 0, help: resist === 0 ? 'wind pushes this arrow fully' : `wind pushes this arrow ${resist}% less` },
   ];
 }
 
@@ -49,7 +51,7 @@ export function gearArt(scene: Phaser.Scene, g: GearItem, x: number, y: number, 
   return scene.add.image(x, y, 'arrow').setDisplaySize(size * 1.1, (size * 1.1 * 47) / 320).setAngle(-35).setTint(0xffffff, 0xffffff, tint, tint);
 }
 
-/** Collectible card: rarity plate, art, name, count (∞ / x12), check when equipped. */
+/** Collectible card: rarity plate, art, name, count (∞ / x12), check when equipped. An item you have none of still shows in full colour (x0), like Cricket League's balls. */
 export function gearCard(
   scene: Phaser.Scene,
   x: number,
@@ -60,16 +62,15 @@ export function gearCard(
   o: { count: number; equipped: boolean },
 ) {
   const def = gearDef(g);
-  const empty = o.count <= 0;
   const [top, bottom] = gearGradient(def.rarity);
   const c = scene.add.container(x, y) as Phaser.GameObjects.Container & { hit: Phaser.GameObjects.Rectangle };
   c.add(addPanel(scene, 0, 0, w, h, { top, bottom, radius: 26, border: 5, borderColor: o.equipped ? '#7be35a' : gearFrame(def.rarity) }));
   c.add(scene.add.text(0, -h / 2 + 38, def.name.replace(/ (BOW|ARROW)$/, ''), gameLabel(30)).setOrigin(0.5));
-  const art = gearArt(scene, g, 0, -12, Math.min(w, h) * 0.5);
-  if (empty) art.setAlpha(0.45);
+  // Bows are tall and thin, arrows long and flat: size each to fill the card's art area.
+  const art = gearArt(scene, g, 0, -20, g.kind === 'bow' ? h * 0.45 : w * 0.5);
   c.add(art);
   c.add(scene.add.text(0, h / 2 - 82, gearRarityLabel(def.rarity), plainLabel(20, def.rarity === 'starter' ? CSS.secondary : RARITY_STYLE[def.rarity].css)).setOrigin(0.5));
-  c.add(scene.add.text(0, h / 2 - 40, o.count === Infinity ? '∞' : `x${o.count}`, gameLabel(40, empty ? CSS.tertiary : CSS.white)).setOrigin(0.5));
+  c.add(scene.add.text(0, h / 2 - 40, o.count === Infinity ? '∞' : `x${o.count}`, gameLabel(40)).setOrigin(0.5));
   if (o.equipped) {
     const chk = scene.add.graphics();
     chk.fillStyle(COLORS.success, 1).fillRoundedRect(w / 2 - 66, h / 2 - 66, 60, 60, { tl: 18, tr: 0, bl: 0, br: 22 });

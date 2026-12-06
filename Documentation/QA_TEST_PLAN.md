@@ -193,14 +193,16 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 |---|---|---|---|---|
 | A-1 | P0 | B | Upgrade with enough coins + cards | Level +1; coins and cards taken per ECONOMY.md §4.4; power rises |
 | A-2 | P0 | B | Upgrade without enough | Button disabled or refused; nothing taken |
-| A-3 | P0 | B | Unlock by cards (Common 20 …) | Archer owned; cards spent |
+| A-3 | P0 | B | Locked archer's popup | Only coin (and gem, where priced) unlock buttons; no cards button; no "UNLOCK!" badge from cards alone |
 | A-4 | P0 | B | Select another archer, play | That archer is used in the match with its stats |
 | A-5 | P1 | B | Max an archer to level 10 | No further upgrade; achievement paid |
+| A-12 | P0 | B | Signed in, go offline (airplane mode), open an owned archer, tap USE THIS ARCHER | Red "No connection" strip along the top; a "No connection" toast; popup stays open; archer unchanged. Back online → strip disappears, button works |
+| A-13 | P1 | B | Online duel ends (also via rematch); watch the loser's screen | Both phones reach the result screen within ~2 s of the last kill; a stalled fade never leaves the game frozen (console shows `[match] over`) |
 | A-6 | P1 | E | Upgrade while offline (signed in) | "No connection", rolled back, nothing lost |
 | A-7 | P0 | B | Rapid double tap on Upgrade | Upgrades once per tap with exact cost; never goes negative |
 | A-8 | P2 | B | All 7 cards, locked and owned | Portraits, rarity frames, card bars draw correctly |
 | A-9 | P2 | B | Open an owned archer's and a locked archer's detail | Photo card left with only the card count under the photo; Upgrade / Use (or Unlock routes) under the card; right side: name, kind, `SKILL: n +gain (out of max)`, `Level n`, "Upgrade available" (or the cards + coins still needed), STATS panel beside the card with icon, name, green next-level gain, value and bar; no green gain at Lv 10 |
-| A-11 | P2 | B | Equip a non-Starter bow and arrow, open an archer's detail; open Bows and Arrows tabs | Detail tags `+n arrow` on Damage and `+n bow` on Arrow speed; item cards show arrow speed as `+2…+8`, damage as `+n HP`, draw time and wind as `−n%` |
+| A-11 | P2 | B | Equip a non-Starter bow and arrow, open an archer's detail; open Bows and Arrows tabs | Detail tags `+n arrow` on Damage and `+n bow` on Arrow speed; bow popup shows EXTRA HEALTH `+n HP` and ARROW SPEED `+n`; arrow popup shows DAMAGE `+n HP` and WIND RESISTANCE `+n` with "wind pushes this arrow n% less"; the arrow art sits inside its frame; an equipped bow adds its HP to the match start HP |
 | A-10 | P0 | B | Play a bot duel (any archer; dev: a higher level) | HP starts at the Health shown; a body hit takes exactly the Damage shown (30 at Common L1, 39 at L10) and a leg hit half; a full-power arrow leaves at 18 × Arrow speed/100 m/s; both local and online referees agree |
 | E-1 | P0 | B | Archers → Bows / Arrows tab, equip a non-Starter item with count ≥ 1 | Check moves to it; detail shows its stats per ECONOMY.md §4.6 |
 | E-2 | P0 | B | Play a bot match with an equipped item | Count drops by exactly 1 at match start; draw/speed/damage/wind change in the duel |
@@ -211,7 +213,8 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | E-7 | P1 | B | Bow layer: each of the 7 archers (all have bow-less art), all 4 poses, both sides | Bow sits in the hand; string draws back while charging; bow tumbles on death; arrows still hit the painted body |
 | SP-1 | P0 | B | HOME → Spin & Win, spin | Wheel stops on the prize the server sent; it is paid once |
 | SP-2 | P0 | B | Spin again the same UTC day / double tap | Refused; countdown to 00:00 UTC |
-| SP-3 | P1 | B | Odds button | Shows the §9.6 table |
+| SP-3 | P1 | B | Tap the "Win Better Prizes! ?" bar under the wheel | Shows the §9.6 table |
+| SP-4 | P1 | B | Look at Spin & Win at 4:3 and ~2.6:1 | Sunburst backdrop fills the screen, marquee title, top half of the lit wheel above the ribbed base, prize art + amount on each wedge; centre button reads SPIN / FREE when ready and DONE + countdown when spent — **never a price** (free-only rule) |
 | TS-1 | P0 | B | HOME → Target Smash, hit 2 of 4 cards | Exactly those 2 prizes paid; missed cards shown greyed |
 | TS-2 | P0 | B | Start Smash, quit, start again the same day | Refused (once a day); a restart can't re-roll prizes |
 | TS-3 | P1 | B | Release at different charges in Smash and a duel | EARLY / GOOD / PERFECT / LATE label matches the charge |
@@ -231,7 +234,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | G-3 | P1 | B | Free re-roll | Once per day |
 | G-4 | P1 | E | Weekly challenge on Monday | New weekly; old one gone |
 | G-5 | P0 | B | First win / first headshot / flawless 5–0 | Each achievement pays once |
-| G-6 | P1 | E | Weekly board: win public online / server-bot matches | Row appears; practice, client bot and friend wins never count |
+| G-6 | P1 | E | Weekly board: win public online / server-bot matches | Row appears with the coins the win paid; ranking is by coins, not wins (a lower-tour win with more total coins outranks more wins); practice, client bot and friend wins never count |
 | G-7 | P2 | B | Board with 0, 5, 25 rows at 4:3 and 20:9 | Layout as specified; my row pinned only outside the top 20 |
 
 ## 13. Friends, gifts, private duels (signed in)
@@ -463,3 +466,12 @@ Two tabs `?profile=a` / `?profile=b` with `&net=local&autoplay=1` on the Firebas
 - **Found and fixed:** the chest info popup did not list the bow/arrow uses a chest holds (now "x2 Gear" in "Contains"); the arrow cards drew the arrows too small (now larger and tilted).
 - **Later the same day (all pass):** E-4 against the emulator server — Falcon/Obsidian 2 → 1 → 0, the gear then falls back to Training/Wooden and stays at 0. · SP-3 (odds popup, 9 rows, "ODDS ?" button made bigger). · Matchmaking shows "Your gear: FALCON BOW + OBSIDIAN ARROW"; the result screen shows "FALCON BOW 2 left · OBSIDIAN ARROW 2 left". · Epic chest info with 4 items ("x10 Gear") fits. · Arrow trail colour per arrow (Starfire orange). · Phone-size browser check (812×375 landscape; the game refuses portrait): Home, Spin & Win, odds, matchmaking, result, a duel with bows — layout fits, text is small but legible.
 - **Not run:** E-7 for every pose of every archer (bot duels seen for each archer in the charge pose only), a real touch device (only a resized browser window), Smash at phone size.
+
+
+### Run 8 — 2026-12-06 (archer unlock without cards, match-end hardening; local, unit + one browser tab)
+
+Dev server on :5173, `?profile=qa` (local save, no account), frames stepped by hand; profile removed afterwards.
+
+- **Pass:** A-3 (locked Ranger popup: one "Unlock 🪙 2,500" button, label and price on one line, no cards button; the card badge reads LOCKED, no "0 / N TO UNLOCK"); console clean. Unit: typecheck, 266 tests (unlock by cards now returns "Bad route"; 8 real-time edge cases and the host-cut-off case in `net/match.test.ts`; `isDown` listener test in `remote.test.ts`).
+- **Not run (need two signed-in accounts / the emulator):** A-12 (offline archer switch and the red "No connection" strip), A-13 (both phones reach the result screen), O-cases with the network cut mid-match, the Friends tab-switch flicker, chest reveal for a locked archer (now shows "Unlock with coins", no bar). The Smoke set was not re-run for this change.
+- **Found and fixed:** the locked card still showed a card-progress pill after the cards route was removed (it read "0 / … TO UNLOCK"); replaced by a LOCKED label.

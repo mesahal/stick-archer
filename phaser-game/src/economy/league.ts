@@ -2,8 +2,8 @@
  * Weekly world leaderboard (docs/ONLINE_AND_ACCOUNTS.md "Leaderboard"). Pure helpers shared by
  * the eco Cloud Function (which writes rows) and the client (which reads them).
  *
- * Counts verified online wins plus capped wins against server bots (economy/bots.ts), and the
- * server bots have rows of their own. Practice, client-side bot matches and private friend duels
+ * Ranks by coins earned this week from verified online wins plus capped wins against server bots
+ * (economy/bots.ts); the server bots have rows of their own. Practice, client-side bot matches and private friend duels
  * never count. Weeks run Monday 00:00 UTC → next Monday 00:00 UTC.
  */
 import type { ArcherId } from './data';
@@ -39,6 +39,9 @@ export function untilWeekEnd(now = Date.now()): string {
 /** One row of `leaderboards/{week}/players/{uid}` — written only by the eco function. */
 export interface LeaderRow {
   name: string;
+  /** Coins the counted wins paid this week — the ranking score. */
+  coins: number;
+  /** Counted wins this week (shown for context; not ranked). */
   wins: number;
   level: number;
   archer: ArcherId;
@@ -59,9 +62,9 @@ export interface Leaderboard {
   me: (LeaderEntry & { rank: number }) | null;
 }
 
-/** Display order: most wins first, then whoever got there first. */
+/** Display order: most coins first, then whoever got there first. */
 export function compareRows(a: LeaderRow, b: LeaderRow): number {
-  return b.wins - a.wins || a.at - b.at;
+  return b.coins - a.coins || a.at - b.at;
 }
 
 /**

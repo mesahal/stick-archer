@@ -256,7 +256,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 ### 3.1 Weekly leaderboard (GOALS tab)
 
 Built 2026-11-28 (owner decision, DECISIONS.md). One world board per week, Monday 00:00 UTC to
-the next Monday, ranked by **verified online wins** this week. No rewards yet.
+the next Monday, ranked by **coins earned** this week from counted wins (2026-12-06, owner request; it was wins before). No rewards yet.
 
 - **What counts:** a public online duel (`mode: 'online'`) the server pays as a win — both
   players' reports agree, or the opponent never reported within 5 minutes (anti-cheat
@@ -264,9 +264,12 @@ the next Monday, ranked by **verified online wins** this week. No rewards yet.
   (`BOT_BOARD_DAILY_CAP`; bot results are the device's word, so they're capped). Practice
   (`cpu`), bot matches without a server bot and private friend duels (`friend`) never count;
   neither do held, forged or offline-only wins. The server bots have rows of their own, written
-  when they win (§2.1). `runAction` returns `rankedWins`
-  (`economy/protocol.ts`); the `eco` function adds them to the row in the same transaction.
-- **Storage:** `leaderboards/{weekKey}/players/{uid}` = `{ name, wins, level, archer, at, photo }`
+  when they win (§2.1). `runAction` returns `rankedWins` and `rankedCoins` — the coins
+  (`MatchReward.coins`) those wins paid, so a win that pays XP only (per-opponent limit, cheat flag,
+  integrity) or sits past the daily rewarded-match cap adds a win but no coins
+  (`economy/protocol.ts`); the `eco` function adds both to the row in the same transaction. A
+  server bot's win adds `botWinCoins(level)` (the formula of its best unlocked tour).
+- **Storage:** `leaderboards/{weekKey}/players/{uid}` = `{ name, coins, wins, level, archer, at, photo }`
   (`economy/league.ts`; `weekKey` = `w` + weeks since 1970 counted from Mondays). Name is the
   player's presence name at the time of their latest win. `photo` is the Google profile photo of a
   Google-linked winner (the ID token's `picture`, else the Google provider entry via the Admin
@@ -278,10 +281,12 @@ the next Monday, ranked by **verified online wins** this week. No rewards yet.
   columns above that). Each row's picture is the same tile as the HOME profile tile: the row's
   Google photo, else its archer; my own rows use my live photo / current archer. My row is
   pinned under the board with my rank only when I'm outside the top 20 (rank = 1 + players with
-  more wins, so ties share a rank; a Firestore count query).
+  more coins, so ties share a rank; a Firestore count query). Rows show coins; `wins` is stored
+  but not displayed or ranked. Rows written before this change have no `coins` and drop off the
+  query (they were last week's anyway).
   Without accounts, or offline, it says so instead.
 - Tested: unit tests (`league.test.ts`, `protocol.test.ts`: which wins rank) and 2 emulator tests
-  (an agreed duel writes `wins: 1` for the winner only; rules).
+  (an agreed duel writes `wins` and `coins` for the winner only; rules).
 
 ---
 
@@ -323,6 +328,17 @@ Verified on the local hub on 2026-11-27: pairing; a full match to 5–2 with ide
 on both tabs; rematch (request → accept → new match at 0:0); a 7 s drop (both sides show the
 reconnect banner, round replays at the same score); a drop past 15 s (forfeit win for the host,
 loss for the dropped player); bot fallback after 10 s searching alone.
+
+**Match end is repeated (2026-12-06).** After deciding a match the host re-sends `matchEnd` every 1 s
+for 30 s (`endResend` in `net/match.ts`); the receiver ignores repeats by match id. A phone that
+blinked out at the final kill used to miss the one message and sit in a dead game screen — a blip
+shorter than the 3.5 s silence limit never triggers a rejoin/resync. Leaving the result screen also
+clears any open rematch vote, so a late REMATCH can't start a match against someone who has gone.
+The host also shows a decided result only after the guest confirms it (`matchEndAck`, or 5 s while the
+host itself is connected). A host cut off at the final kill therefore never declares a win alone: the
+guest takes over refereeing, the ex-host resyncs on rejoin, and the match carries on and ends the same
+on both phones. The cost is the confirmation round trip before the host's result screen.
+Tests: `net/match.test.ts` › "real-time edge cases".
 
 ### Original plan
 - All networking goes through one `Transport` interface with two implementations: **Photon**, and

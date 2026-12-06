@@ -29,6 +29,9 @@ export interface SocialDeps {
   };
 }
 
+/** Structural equality for the small JSON docs this client holds. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 const OFFLINE: { ok: false; reason: string } = { ok: false, reason: 'No connection' };
 
 export class SocialClient {
@@ -139,7 +142,7 @@ export class SocialClient {
   private async act<T extends object = object>(action: string, args?: unknown): Promise<Result<T>> {
     const r = (await this.deps.call(action, args)) as (Result<T> & { social?: SocialDoc }) | null;
     if (!r) return OFFLINE;
-    if (r.social) {
+    if (r.social && !same(this.view, r.social)) {
       this.view = r.social;
       this.changed();
     }
@@ -151,7 +154,10 @@ export class SocialClient {
     const r = await this.act('social');
     if (!r.ok || !this.view) return;
     const uids = [...Object.keys(this.view.friends), ...Object.keys(this.view.requestsIn), ...this.view.inbox.map((g) => g.from)];
-    this.presence = await this.deps.account.readPresence([...new Set(uids)]);
+    const presence = await this.deps.account.readPresence([...new Set(uids)]);
+    // Nothing new → no change event: listeners (the Friends screen) redraw on every one.
+    if (same(this.presence, presence)) return;
+    this.presence = presence;
     this.changed();
   }
 

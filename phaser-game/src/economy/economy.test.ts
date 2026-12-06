@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHESTS, matchCoins, MAX_ARCHER_LEVEL, UNLOCK_CARDS, upgradeCards, upgradeCoins } from './data';
+import { ARCHERS, CHESTS, matchCoins, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
 import { archerPoints, loadoutNearPower, powerOf, statsFor } from './stats';
 
@@ -108,15 +108,15 @@ describe('match rewards', () => {
 });
 
 describe('archers', () => {
-  it('unlock by coins, gems or cards; upgrade needs both cards and coins', () => {
+  it('unlock by coins or gems only; upgrade needs both cards and coins', () => {
     const { prof, eco } = setup();
     expect(eco.unlock('soldier', 'coins')).toEqual({ ok: false, reason: 'Not enough coins' });
     prof.coins = 500;
     expect(eco.unlock('soldier', 'coins').ok).toBe(true);
     expect(prof.coins).toBe(0);
-    prof.eco.archers.ranger.cards = UNLOCK_CARDS.rare;
-    expect(eco.unlock('ranger', 'cards').ok).toBe(true);
-    expect(prof.eco.archers.ranger.cards).toBe(1);
+    prof.eco.archers.ranger.cards = 999;
+    expect(eco.unlock('ranger', 'cards' as never)).toEqual({ ok: false, reason: 'Bad route' }); // cards never unlock
+    expect(prof.eco.archers.ranger.owned).toBe(false);
     prof.gems = 450;
     expect(eco.unlock('shadow', 'gems').ok).toBe(true);
     expect(eco.unlock('knight', 'gems').ok).toBe(false); // rares aren't sold for gems
@@ -322,12 +322,13 @@ describe('matchCoins (shown on the tour cards)', () => {
 describe('bows and arrows (ECONOMY.md §4.6)', () => {
   it('gear multiplies the archer stats and counts toward Power', () => {
     const s = statsFor('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' });
-    expect(s.drawTime).toBeCloseTo(1.5 * 0.88, 5);
+    expect(s.drawTime).toBe(1.5);
+    expect(s.maxHp).toBe(112);
     expect(s.dmg).toBeCloseTo(1.15, 5);
     expect(s.speedMul).toBe(1.08);
     expect(s.windMul).toBe(0.6);
-    // gear factor 1.15 × 1/0.88 × 1.08 × (1 + 0.25 × 0.4) ≈ 1.553; Skill takes its cube root: 100 × ∛1.553 ≈ 116
-    expect(powerOf('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' })).toBe(116);
+    // 112 HP, ×1.15 damage, ×1.08 speed and a wind value of 1.1 → 100 × ∛(1.12 × 1.15 × 1.08 × 1.1) ≈ 115
+    expect(powerOf('adventurer', 1, { bow: 'dragonbone', arrow: 'starfire' })).toBe(115);
     expect(powerOf('adventurer', 1, { bow: 'training', arrow: 'wooden' })).toBe(100);
   });
 

@@ -97,10 +97,7 @@ export function buttonTexture(scene: Phaser.Scene, w: number, h: number, c: Butt
     ctx.clip();
     ctx.fillStyle = c.body;
     ctx.fillRect(o, o, W - 2 * o, bodyH);
-    ctx.fillStyle = c.top;
-    ctx.fillRect(o, o, W - 2 * o, bodyH * 0.5);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(o, o + 2, W - 2 * o, 3);
+    // One flat shade (owner request 2026-12-06): the old lighter top half and white highlight strip are gone.
     ctx.restore();
   });
 }
@@ -536,7 +533,7 @@ export function tierChestTexture(scene: Phaser.Scene, base: string, tier: string
   const W = src.width;
   const H = src.height;
   return canvasTexture(scene, `chest_${base}_${tier}`, W, H, (ctx) => {
-    ctx.filter = 'grayscale(1) brightness(1.35) contrast(1.15)';
+    ctx.filter = 'grayscale(1) brightness(1.55) contrast(1.2)';
     ctx.drawImage(src, 0, 0);
     ctx.filter = 'none';
     ctx.globalCompositeOperation = 'multiply';

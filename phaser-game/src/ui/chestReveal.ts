@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
-import { ARCHERS, ArcherId, CHESTS, ChestTier, RARITIES, RARITY_STYLE, UNLOCK_CARDS } from '../economy/data';
+import { ARCHERS, ArcherId, CHESTS, ChestTier, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatNumber, profile } from '../state/save';
 import { BLEED_X, BLEED_Y, screenEdges } from './view';
 import { archerCardTexture, CARD_STRIP, coinStackTexture, rewardCardTexture, twinkleTexture } from './paint';
@@ -313,8 +313,8 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
       // Progress toward unlocking / the next level, filling up by the cards just won.
       const a = economy.archer(r.id);
       const cost = economy.upgradeCost(r.id);
-      const need = !a.owned ? UNLOCK_CARDS[def.rarity] : cost ? cost.cards : 0;
-      const lbl = !a.owned ? 'Cards to unlock:' : need ? 'Cards to upgrade:' : 'Max level';
+      const need = !a.owned ? 0 : cost ? cost.cards : 0;
+      const lbl = !a.owned ? 'Unlock with coins' : need ? 'Cards to upgrade:' : 'Max level';
       items.push(scene.add.text(INFO_X, BAND_Y + 20, lbl, plainLabel(34)).setOrigin(0, 0.5));
       if (need) {
         const barW = 460;

@@ -59,7 +59,7 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   // ── left column: account, controls, sound
   const L = column(540);
   L.section('Account');
-  const googleRow = L.row('Google account');
+  const googleRow = L.row('Google');
   const saveRow = L.row('Cloud save');
   const googleCtl = scene.add.container(0, 0);
   const saveCtl = scene.add.container(0, 0);
@@ -109,7 +109,7 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   const R = column(1380);
   R.section('Info');
   const idRow = R.row('Player ID');
-  const idText = valueText(idRow, '');
+  const idText = valueText(idRow, '', CSS.white);
   idRow.list[0].setInteractive(new Phaser.Geom.Rectangle(-COL_W / 2, -36, COL_W, 72), Phaser.Geom.Rectangle.Contains).on('pointerup', () => {
     const id = account.playerId();
     void navigator.clipboard?.writeText(id).then(() => toast(scene, 'Player ID copied'), () => toast(scene, id));
@@ -159,7 +159,14 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
         googleCtl.add(makeButton(scene, right(200), 0, 200, 60, 'SIGN OUT', () =>
           confirm(scene, 'SIGN OUT?', 'Your progress stays in your Google account.\nThis device starts over as a new guest.', 'SIGN OUT', () => void account.signOut()),
         { skin: 'danger', size: 26 }));
-        if (s.email) googleCtl.add(scene.add.text(right(200) - 124, 0, s.email, plainLabel(22, CSS.secondary)).setOrigin(1, 0.5));
+        if (s.email) {
+          // Sits between the row label and the Sign out button; long addresses lose the middle, not the domain.
+          const maxW = COL_W / 2 - 24 - 200 - 24 - (-COL_W / 2 + 24 + 130);
+          const t = scene.add.text(right(200) - 124, 0, s.email, plainLabel(22, CSS.white)).setOrigin(1, 0.5);
+          const [user, domain = ''] = s.email.split('@');
+          for (let n = user.length; t.width > maxW && n > 3; n--) t.setText(`${user.slice(0, n)}…@${domain}`);
+          googleCtl.add(t);
+        }
         break;
     }
     const online = s.status === 'guest' || s.status === 'google';
@@ -187,8 +194,8 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   return m;
 }
 
-/** "88a31a65-043b-4b56…" — long ids shortened for a row; the full id is copied on tap. */
-const shortId = (id: string) => (id.length > 22 ? `${id.slice(0, 20)}…` : id);
+/** Ids fit the row whole (a Firebase uid is 28 chars, a local one 36); only a freak-long one is shortened. Tap copies it. */
+const shortId = (id: string) => (id.length > 40 ? `${id.slice(0, 38)}…` : id);
 
 export function confirm(scene: Phaser.Scene, title: string, body: string, okLabel: string, onOk: () => void, onClosed?: () => void) {
   const m = makeModal(scene, 760, 460, title, onClosed, 200);

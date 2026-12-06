@@ -164,15 +164,15 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
       const week = weekKey(Date.now());
       const players = collection(db, 'leaderboards', week, 'players');
       const [top, mine] = await Promise.all([
-        getDocs(query(players, orderBy('wins', 'desc'), limit(LEADERBOARD_SIZE))),
+        getDocs(query(players, orderBy('coins', 'desc'), limit(LEADERBOARD_SIZE))),
         uid ? getDoc(doc(players, uid)) : Promise.resolve(null),
       ]);
       const rows = top.docs.map((d) => ({ uid: d.id, ...(d.data() as LeaderRow) })).sort(compareRows);
       let me: Leaderboard['me'] = null;
       if (mine?.exists()) {
         const row = mine.data() as LeaderRow;
-        // Ties share a rank: 1 + everyone with more wins.
-        const ahead = await getCountFromServer(query(players, where('wins', '>', row.wins)));
+        // Ties share a rank: 1 + everyone with more coins.
+        const ahead = await getCountFromServer(query(players, where('coins', '>', row.coins ?? 0)));
         me = { uid: uid!, ...row, rank: ahead.data().count + 1 };
       }
       return { week, top: rows, me };

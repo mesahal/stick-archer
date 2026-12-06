@@ -21,10 +21,10 @@ describe('weekly leaderboard weeks', () => {
     expect(untilWeekEnd(utc('2026-11-29T21:30:00'))).toBe('2h 30m');
   });
 
-  it('ranks more wins first, then the earlier finisher', () => {
-    const a = { name: 'a', wins: 3, level: 1, archer: 'adventurer' as const, at: 50 };
-    const b = { ...a, name: 'b', wins: 5, at: 90 };
-    const c = { ...a, name: 'c', wins: 5, at: 10 };
+  it('ranks more coins first (not wins), then the earlier finisher', () => {
+    const a = { name: 'a', coins: 300, wins: 9, level: 1, archer: 'adventurer' as const, at: 50 };
+    const b = { ...a, name: 'b', coins: 500, wins: 2, at: 90 };
+    const c = { ...a, name: 'c', coins: 500, wins: 2, at: 10 };
     expect([a, b, c].sort(compareRows).map((r) => r.name)).toEqual(['c', 'b', 'a']);
   });
 

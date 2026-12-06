@@ -58,6 +58,26 @@ describe('EconomyFacade', () => {
     expect(server().coins).toBe(350); // confirmed
   });
 
+  it('isDown flips with the connection and tells listeners once per change (offline banner)', async () => {
+    const { facade, transport } = setup();
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    let flips = 0;
+    facade.onConnection(() => flips++);
+    expect(facade.isDown).toBe(false);
+    transport.offline = true;
+    facade.claimTimedChest('hourly'); // the call fails → down
+    await tick();
+    expect(facade.isDown).toBe(true);
+    expect(flips).toBe(1);
+    expect(facade.selectArcher('adventurer')).toEqual({ ok: false, reason: OFFLINE }); // refused, with a reason to show
+    expect(flips).toBe(1);
+    transport.offline = false;
+    await facade.load();
+    expect(facade.isDown).toBe(false);
+    expect(flips).toBe(2);
+  });
+
   it('a server refusal rolls back and raises a notice', async () => {
     const { prof, facade, transport } = setup();
     facade.setRemote(transport as EcoTransport, 'uid-1');

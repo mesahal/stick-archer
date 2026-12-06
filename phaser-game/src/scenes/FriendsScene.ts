@@ -57,7 +57,7 @@ export class FriendsScene extends Phaser.Scene {
       this.add.text(GAME_W / 2, 480, 'Friends need accounts — not set up in this build', bodyText(30, CSS.secondary, 800)).setOrigin(0.5);
       return;
     }
-    tabStrip(this, 150, 200, ['FRIENDS', 'REQUESTS', 'GIFTS'], this.tab, (i) => this.scene.restart({ tab: i }));
+    tabStrip(this, 150, 200, ['FRIENDS', 'REQUESTS', 'GIFTS'], this.tab, (i) => this.scene.restart({ tab: i, noRefresh: true }));
 
     const v = social.view;
     if (!v) this.add.text(GAME_W / 2, 480, 'Loading…', bodyText(30, CSS.secondary)).setOrigin(0.5);

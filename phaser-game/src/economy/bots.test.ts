@@ -133,6 +133,8 @@ describe('bot matches on the server (runAction)', () => {
     const r = report(s.state, matchId, true, T + MIN_MATCH_MS);
     expect(r.botResults).toEqual([{ botId, botWon: false }]);
     expect(r.rankedWins).toBe(1);
+    expect(r.rankedCoins).toBeGreaterThan(0);
+    expect(r.rankedCoins).toBe((r.result as { coins: number }).coins); // the board's score is what the win paid
     expect(r.state.boardBot).toMatchObject({ n: 1 });
   });
 

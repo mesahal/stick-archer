@@ -52,7 +52,7 @@ export const RARITY_BASE: Record<Rarity, { hp: number; hpStep: number; body: num
   epic: { hp: 120, hpStep: 6, body: 35, bodyStep: 1, speed: 104, speedStep: 1 },
   legendary: { hp: 130, hpStep: 7, body: 37, bodyStep: 1, speed: 106, speedStep: 1 },
 };
-/** Seconds to full power for every archer; only a bow changes it (ECONOMY.md §4.6). */
+/** Seconds to full power — the same for every archer and bow (it was a stat until 2026-12-06). */
 export const BASE_DRAW_TIME = 1.5;
 export const MAX_ARCHER_LEVEL = 10;
 
@@ -66,8 +66,8 @@ export interface BowDef {
   id: BowId;
   name: string;
   rarity: GearRarity;
-  /** Multiplies the archer's draw time. */
-  draw: number;
+  /** Extra HP on top of the archer's Health, for the whole match. */
+  hp: number;
   /** Multiplies both ends of the arrow speed range. */
   speed: number;
 }
@@ -82,11 +82,11 @@ export interface ArrowDef {
 }
 
 export const BOWS: Record<BowId, BowDef> = {
-  training: { id: 'training', name: 'TRAINING BOW', rarity: 'starter', draw: 1, speed: 1 },
-  oak: { id: 'oak', name: 'OAK LONGBOW', rarity: 'common', draw: 0.97, speed: 1.02 },
-  falcon: { id: 'falcon', name: 'FALCON BOW', rarity: 'rare', draw: 0.94, speed: 1.04 },
-  storm: { id: 'storm', name: 'STORM BOW', rarity: 'epic', draw: 0.91, speed: 1.06 },
-  dragonbone: { id: 'dragonbone', name: 'DRAGONBONE BOW', rarity: 'legendary', draw: 0.88, speed: 1.08 },
+  training: { id: 'training', name: 'TRAINING BOW', rarity: 'starter', hp: 0, speed: 1 },
+  oak: { id: 'oak', name: 'OAK LONGBOW', rarity: 'common', hp: 3, speed: 1.02 },
+  falcon: { id: 'falcon', name: 'FALCON BOW', rarity: 'rare', hp: 6, speed: 1.04 },
+  storm: { id: 'storm', name: 'STORM BOW', rarity: 'epic', hp: 9, speed: 1.06 },
+  dragonbone: { id: 'dragonbone', name: 'DRAGONBONE BOW', rarity: 'legendary', hp: 12, speed: 1.08 },
 };
 export const ARROWS: Record<ArrowId, ArrowDef> = {
   wooden: { id: 'wooden', name: 'WOODEN ARROW', rarity: 'starter', dmg: 1, wind: 1 },
@@ -195,7 +195,7 @@ export const CHEST_TIERS: ChestTier[] = ['basic', 'silver', 'gold', 'epic'];
 export const CHEST_SLOTS = 4;
 /** Slot-card gradient per tier (top, bottom) so each chest reads by colour at a glance. */
 export const CHEST_PLATE: Record<ChestTier, [string, string]> = {
-  basic: ['#dfe6f2', '#7f8ca6'],
+  basic: ['#8fb2ea', '#34508f'], // deeper blue than the pale silver chest, so the metal stands out
   silver: ['#ffdb6e', '#c27a0c'],
   gold: ['#c8f6f8', '#3e98ad'],
   epic: ['#c98cff', '#5e22a8'],
@@ -203,9 +203,9 @@ export const CHEST_PLATE: Record<ChestTier, [string, string]> = {
 export const CHESTS: Record<ChestTier, { label: string; minutes: number; coins: number; gems: number; cards: number; color: number }> = {
   // Shown names are one step up from the keys (owner request 2026-11-28): basic → SILVER,
   // silver → GOLD, gold → PLATINUM. Keys stay as they are — saves and the server use them.
-  basic: { label: 'SILVER', minutes: 15, coins: 150, gems: 0, cards: 8, color: 0xc9d3e3 },
+  basic: { label: 'SILVER', minutes: 15, coins: 150, gems: 0, cards: 8, color: 0xd4e2fa },
   silver: { label: 'GOLD', minutes: 60, coins: 350, gems: 0, cards: 20, color: 0xffc933 },
-  gold: { label: 'PLATINUM', minutes: 180, coins: 700, gems: 3, cards: 45, color: 0x8fe6ee },
+  gold: { label: 'PLATINUM', minutes: 180, coins: 700, gems: 3, cards: 45, color: 0x3fe4f5 },
   epic: { label: 'EPIC', minutes: 480, coins: 1200, gems: 15, cards: 100, color: 0xb35cff },
 };
 export const CHEST_ODDS_WIN: Record<ChestTier, number> = { basic: 0.55, silver: 0.3, gold: 0.13, epic: 0.02 };

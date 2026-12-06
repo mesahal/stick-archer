@@ -128,6 +128,7 @@ describe('eco callable (emulator)', () => {
     const board = (uid: string) => getDoc(doc(db, 'leaderboards', weekKey(Date.now()), 'players', uid));
     const rowA = await board(uidA);
     expect(rowA.get('wins')).toBe(2);
+    expect(rowA.get('coins')).toBeGreaterThan(0);
     expect(rowA.get('level')).toBe(a2.state.level);
     expect(rowA.get('photo')).toBeNull(); // a guest has no Google photo: the archer is shown
     expect((await board(uidB)).exists()).toBe(false);

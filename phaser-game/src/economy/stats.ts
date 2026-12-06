@@ -20,10 +20,10 @@ export function statsFor(id: ArcherId, level: number, gear: Gear = STARTER_GEAR)
   const bow = BOWS[gear.bow] ?? BOWS.training;
   const arrow = ARROWS[gear.arrow] ?? ARROWS.wooden;
   return {
-    maxHp: b.hp + b.hpStep * k,
+    maxHp: b.hp + b.hpStep * k + bow.hp,
     // The archer's body-hit damage as a multiplier of the base 30, so Math.round(30 × dmg) is the whole number shown.
     dmg: ((b.body + b.bodyStep * k) / DAMAGE.body) * arrow.dmg,
-    drawTime: BASE_DRAW_TIME * bow.draw,
+    drawTime: BASE_DRAW_TIME,
     speedMul: ((b.speed + b.speedStep * k) / 100) * bow.speed,
     windMul: arrow.wind,
   };
@@ -35,21 +35,17 @@ export function archerPoints(id: ArcherId, level: number) {
   return { health: s.maxHp, damage: Math.round(DAMAGE.body * s.dmg), speed: Math.round(s.speedMul * 100) };
 }
 
-/** The gear's share of Power (ECONOMY.md §4.6); 1 for Starter gear. */
-export function gearPowerFactor(gear: Gear = STARTER_GEAR): number {
-  const bow = BOWS[gear.bow] ?? BOWS.training;
-  const arrow = ARROWS[gear.arrow] ?? ARROWS.wooden;
-  return arrow.dmg * (1 / bow.draw) * bow.speed * (1 + 0.25 * (1 - arrow.wind));
-}
+/** Wind resistance is worth a little Skill: a quarter of the share of wind it removes. */
+const windValue = (gear: Gear) => 1 + 0.25 * (1 - (ARROWS[gear.arrow] ?? ARROWS.wooden).wind);
 
 /**
  * ECONOMY.md §4.3 — "Skill": the geometric mean of Health, Damage and Arrow speed (each as a
  * multiple of the Common level-1 archer) × 100, so a level-1 Common with Starter gear is 100.
- * The gear's factor counts too. A geometric mean keeps the old product's ordering.
+ * The gear counts too: a bow's extra health and speed, an arrow's damage and wind resistance. A geometric mean keeps the old product's ordering.
  */
 export function powerOf(id: ArcherId, level: number, gear: Gear = STARTER_GEAR): number {
-  const s = statsFor(id, level);
-  return Math.round(100 * Math.cbrt((s.maxHp / 100) * s.dmg * s.speedMul * gearPowerFactor(gear)));
+  const s = statsFor(id, level, gear);
+  return Math.round(100 * Math.cbrt((s.maxHp / 100) * s.dmg * s.speedMul * windValue(gear)));
 }
 
 /**

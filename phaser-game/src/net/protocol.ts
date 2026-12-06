@@ -60,6 +60,7 @@ export type NetMsg =
   | { t: 'matchEnd'; winner: Seat | null; reason: MatchEndReason; scores: [number, number]; matchId: string }
   | { t: 'rematch'; seat: Seat; action: 'request' | 'accept' | 'decline' }
   /** The sender left on purpose (LEAVE): the other side wins now instead of waiting out the rejoin window. */
+  | { t: 'matchEndAck'; matchId: string }
   | { t: 'bye'; seat: Seat };
 
 export type MatchEndReason = 'score' | 'forfeit' | 'abandon';

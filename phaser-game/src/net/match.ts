@@ -53,6 +53,15 @@ interface ShotRecord {
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
+/** After a match is decided the host repeats matchEnd this often, for this long. */
+const END_RESEND_EVERY_MS = 1_000;
+const END_RESEND_FOR_MS = 30_000;
+/**
+ * The host shows the result only once the guest confirms it got matchEnd (or this long has passed
+ * while the host itself is connected). A host cut off at the final kill would otherwise declare a
+ * win alone while the guest took over refereeing and played on — two different matches.
+ */
+const END_ACK_WAIT_MS = 5_000;
 
 /**
  * Online duel rules on top of a NetClient (docs/ONLINE_AND_ACCOUNTS.md).
@@ -77,6 +86,16 @@ export class OnlineMatch {
   private finished = false;
   private offs: (() => void)[] = [];
   private seenMsgs = new Set<string>();
+  /**
+   * Host: after the match is decided, keep repeating matchEnd for a while. A phone that blinked
+   * out at the final kill otherwise never hears the match is over and sits in a dead game screen
+   * (it only resyncs after a full reconnect, which a short blip never triggers).
+   */
+  private endResend: { until: number; next: number; msg: NetMsg } | null = null;
+  /** The last match this side finished, so a repeated matchEnd is ignored. */
+  private lastEndedId: string | null = null;
+  /** Host: the match is decided but not yet shown — waiting for the guest's matchEndAck. */
+  private pendingEnd: { winner: Seat | null; reason: MatchEndReason; deadline: number } | null = null;
 
   constructor(
     private readonly net: NetClient,
@@ -270,6 +289,18 @@ export class OnlineMatch {
       this.state.phase = 'live';
     }
 
+    if (this.pendingEnd) {
+      if (!this.isHost) this.pendingEnd = null; // refereeing moved to the other phone: its state wins (resync)
+      else if (now >= this.pendingEnd.deadline && this.net.connection === 'online') this.settleEnd();
+    }
+    if (this.endResend) {
+      if (this.state.phase !== 'over' || !this.isHost || now >= this.endResend.until) this.endResend = null;
+      else if (now >= this.endResend.next) {
+        this.endResend.next = now + END_RESEND_EVERY_MS;
+        this.net.send(this.endResend.msg);
+      }
+    }
+
     if (!this.isHost || this.finished) {
       if (this.state.phase === 'over' && this.rematchDeadline && now > this.rematchDeadline && !this.rematchStarted) {
         this.rematchDeadline = 0;
@@ -291,6 +322,7 @@ export class OnlineMatch {
     const seed = (Math.random() * 2 ** 31) | 0;
     const startAt = this.net.serverTime() + ROUND_LEAD_MS;
     this.state = { ...this.state, phase: 'countdown', round, seed, startAt, hp: this.fullHp() };
+    this.endResend = null;
     this.ending = null;
     this.shots.clear();
     this.lastShotAt = [undefined, undefined];
@@ -320,17 +352,30 @@ export class OnlineMatch {
   }
 
   private endMatch(winner: Seat | null, reason: MatchEndReason) {
-    if (this.finished) return;
+    if (this.finished || this.pendingEnd) return;
     this.state = { ...this.state, phase: 'over', winner, reason };
     const msg: NetMsg = { t: 'matchEnd', winner, reason, scores: this.state.scores, matchId: this.state.matchId };
     this.net.send(msg);
+    const at = this.net.serverTime();
+    this.endResend = { until: at + END_RESEND_FOR_MS, next: at + END_RESEND_EVERY_MS, msg };
     this.publish();
-    this.finish(winner, reason);
+    // A decided score is shown once the guest has it too; a forfeit has nobody left to ask.
+    if (reason === 'score') this.pendingEnd = { winner, reason, deadline: at + END_ACK_WAIT_MS };
+    else this.finish(winner, reason);
+  }
+
+  /** The guest confirmed (or the wait ran out while we were connected): show the result. */
+  private settleEnd() {
+    const p = this.pendingEnd;
+    if (!p) return;
+    this.pendingEnd = null;
+    this.finish(p.winner, p.reason);
   }
 
   private finish(winner: Seat | null, reason: MatchEndReason) {
     if (this.finished) return;
     this.finished = true;
+    this.lastEndedId = this.state.matchId;
     this.state = { ...this.state, phase: 'over', winner, reason };
     this.view.matchEnd({ matchId: this.state.matchId, winner, reason, scores: this.state.scores, mySeat: this.mySeat });
   }
@@ -389,6 +434,9 @@ export class OnlineMatch {
         this.view.roundEnd({ scores: msg.scores, draw: msg.draw, nextAt: msg.nextAt });
         return;
       case 'matchEnd':
+        this.net.send({ t: 'matchEndAck', matchId: msg.matchId });
+        if (msg.matchId === this.lastEndedId) return; // a repeat (see endResend)
+        this.lastEndedId = msg.matchId;
         this.state.scores = msg.scores;
         this.state.matchId = msg.matchId;
         this.finish(msg.winner, msg.reason);
@@ -402,6 +450,9 @@ export class OnlineMatch {
         this.rematchDeadline = this.net.serverTime() + REMATCH_TIMEOUT_MS;
         this.view.rematch(this.rematchVotes[this.mySeat] ? 'starting' : 'requestedByThem');
         this.maybeStartRematch();
+        return;
+      case 'matchEndAck':
+        if (this.isHost && msg.matchId === this.state.matchId) this.settleEnd();
         return;
       case 'bye':
         // Only the opponent can concede for themselves; it ends the match like a drop past the window.
@@ -427,9 +478,15 @@ export class OnlineMatch {
   }
 
   private onOpponentLeft(inactive: boolean) {
+    console.info('[match] opponent left', { inactive, phase: this.state.phase });
     if (this.state.phase === 'over') {
+      if (!inactive) this.settleEnd(); // gone for good: nobody left to confirm
       // Opponent left the result screen: no rematch possible (P3).
-      if (!inactive) this.view.rematch('declined');
+      if (!inactive) {
+        this.rematchVotes = [false, false];
+        this.rematchDeadline = 0;
+        this.view.rematch('declined');
+      }
       return;
     }
     if (inactive) {
@@ -456,7 +513,7 @@ export class OnlineMatch {
 
   private onSelfConnection(s: ConnectionState) {
     this.view.selfConnection(s);
-    if (s === 'lost' && this.state.phase !== 'over') {
+    if (s === 'lost' && !this.finished) {
       // Could not get back in within the TTL: it counts as a loss (C4).
       this.finish((1 - this.mySeat) as Seat, 'abandon');
     }
@@ -466,6 +523,9 @@ export class OnlineMatch {
   private resync() {
     const s = this.net.roomProps().match as RoomMatchState | undefined;
     if (!s) return;
+    this.pendingEnd = null;
+    this.endResend = null;
+    this.ending = null;
     this.state = { ...s };
     if (s.phase === 'over') this.finish(s.winner, s.reason ?? 'score');
     // The host replays the round on actorRejoined; if *we* are host now (C7), restart it ourselves.

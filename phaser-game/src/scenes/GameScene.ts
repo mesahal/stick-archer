@@ -1037,8 +1037,20 @@ export class GameScene extends Phaser.Scene implements MatchView {
       ...this.stats,
       online: this.match && !r.dropOnline ? { match: this.match, net: this.net! } : undefined,
     };
-    this.cameras.main.fadeOut(400, 10, 14, 28);
-    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Result', result));
+    console.info('[match] over', { mode: this.mode, reason: r.reason, won: r.won, scores: result.scores });
+    // Leave for the result screen no matter what. A fade that is already running (force replaces
+    // it) or a stalled game loop used to leave the scene frozen with input off; the timer below
+    // runs outside the game loop as a last resort.
+    let left = false;
+    const toResult = (forced: boolean) => {
+      if (left || !this.scene.isActive()) return;
+      left = true;
+      if (forced) console.warn('[match] result transition was forced after the fade stalled');
+      this.scene.start('Result', result);
+    };
+    this.cameras.main.fade(400, 10, 14, 28, true);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => toResult(false));
+    setTimeout(() => toResult(true), 1500);
   }
 
 }

@@ -53,6 +53,32 @@ export function buildShell(scene: Phaser.Scene, active: Tab) {
   // A server refusal of a predicted action (rolled back already) — say why.
   const offNotice = economy.onNotice((msg) => toast(scene, msg, CSS.danger));
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offNotice);
+  offlineBanner(scene);
+}
+
+/**
+ * A thin red strip along the top edge while the device is offline or the server is unreachable, so
+ * a button that can't work (switching archer, claiming, upgrading) isn't a silent no-op.
+ */
+function offlineBanner(scene: Phaser.Scene) {
+  if (!economy.serverMode) return;
+  const bar = scene.add.rectangle(GAME_W / 2, 15, GAME_W + 2 * BLEED_X, 30, 0xc62828, 0.95).setDepth(60);
+  const label = scene.add.text(GAME_W / 2, 15, 'No connection — changes need internet', gameLabel(20)).setOrigin(0.5).setDepth(61);
+  pinToEdge(scene, 'top', bar, label);
+  const sync = () => {
+    const off = economy.isDown || navigator.onLine === false;
+    bar.setVisible(off);
+    label.setVisible(off);
+  };
+  sync();
+  const offConn = economy.onConnection(sync);
+  window.addEventListener('online', sync);
+  window.addEventListener('offline', sync);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    offConn();
+    window.removeEventListener('online', sync);
+    window.removeEventListener('offline', sync);
+  });
 }
 
 /** The bottom tab bar, laid out across the current screen width. */

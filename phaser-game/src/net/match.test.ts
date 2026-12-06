@@ -268,3 +268,144 @@ describe('online match: rematch', () => {
     expect(env.vb.rematchStates.at(-1)).toBe('declined');
   });
 });
+
+describe('online match: real-time edge cases', () => {
+  type Env = Awaited<ReturnType<typeof setup>>;
+  const roundGap = DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + ROUND_LEAD_MS + 300;
+
+  /** Host scores `n` rounds in a row (seat 0 kills seat 1), leaving the next round live. */
+  async function lead(env: Env, n: number) {
+    for (let i = 0; i < n; i++) {
+      await kill(env, 0, 1);
+      await env.step(roundGap);
+    }
+  }
+
+  it('the loser drops during the final kill and returns in time: still gets the result (resync)', async () => {
+    const env = await setup();
+    await lead(env, MATCH.scoreToWin - 1);
+    env.b.conditions.blackout = true; // the guest misses the last kill and the matchEnd message
+    await kill(env, 0, 1);
+    await env.step(DRAW_WINDOW_MS + 500);
+    expect(env.vb.result).toBeNull(); // the guest missed it; the host is still waiting for its confirmation
+    env.b.conditions.blackout = false;
+    await env.step(6_000);
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 0, reason: 'score' }));
+    expect(env.vb.result).toEqual(expect.objectContaining({ winner: 0, reason: 'score', scores: [MATCH.scoreToWin, 0] }));
+    expect(env.vb.result!.matchId).toBe(env.va.result!.matchId);
+  });
+
+  it('the loser drops during the final kill and never returns: they still end (abandon), never hang', async () => {
+    const env = await setup();
+    await lead(env, MATCH.scoreToWin - 1);
+    env.b.conditions.blackout = true;
+    await kill(env, 0, 1);
+    await env.step(PLAYER_TTL_MS + 6_000);
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 0 }));
+    expect(env.vb.result).not.toBeNull();
+    expect(env.vb.result!.winner).toBe(0);
+  });
+
+  it('the winner drops during the final kill and returns: the loser still gets the result', async () => {
+    const env = await setup();
+    await lead(env, MATCH.scoreToWin - 1);
+    env.a.conditions.blackout = true; // the host: decides the kill, but its matchEnd never leaves
+    await kill(env, 0, 1);
+    await env.step(DRAW_WINDOW_MS + 500); // a blip shorter than the 3.5 s silence limit: no reconnect
+    env.a.conditions.blackout = false;
+    await env.step(5_000);
+    expect(env.va.result).not.toBeNull();
+    expect(env.vb.result).not.toBeNull();
+    expect(env.vb.result!.matchId).toBe(env.va.result!.matchId);
+  });
+
+  it('the guest drops during a round countdown and returns: the round replays for both', async () => {
+    const env = await setup();
+    await lead(env, 1);
+    env.b.conditions.blackout = true;
+    await env.step(5_000);
+    env.b.conditions.blackout = false;
+    await env.step(6_000);
+    expect(env.va.opp.at(-1)).toBe('here');
+    expect(env.vb.rounds.at(-1)!.scores).toEqual([1, 0]);
+    expect(env.vb.result).toBeNull();
+    expect(env.va.result).toBeNull();
+  });
+
+  it('both phones drop together and come back: the match carries on, nobody is declared the winner', async () => {
+    const env = await setup();
+    await lead(env, 1);
+    env.a.conditions.blackout = true;
+    env.b.conditions.blackout = true;
+    await env.step(5_000);
+    env.a.conditions.blackout = false;
+    env.b.conditions.blackout = false;
+    await env.step(8_000);
+    expect(env.va.result).toBeNull();
+    expect(env.vb.result).toBeNull();
+  });
+
+  it('a duplicate matchEnd (or one after a bye) never reports a second result', async () => {
+    const env = await setup();
+    await lead(env, MATCH.scoreToWin);
+    const first = env.vb.result;
+    expect(first).not.toBeNull();
+    env.host.sayBye();
+    await env.step(1_000);
+    expect(env.vb.result).toBe(first);
+  });
+
+  it('the opponent drops while the rematch vote is open: no rematch starts, the waiting side is told', async () => {
+    const env = await setup();
+    await lead(env, MATCH.scoreToWin);
+    env.guest.requestRematch();
+    await env.step(200);
+    env.b.conditions.blackout = true;
+    await env.step(PLAYER_TTL_MS + 6_000);
+    env.host.requestRematch();
+    await env.step(ROUND_LEAD_MS + 500);
+    expect(env.va.rounds.at(-1)!.scores).toEqual([MATCH.scoreToWin - 1, 0]); // no new 0:0 round was started
+  });
+
+  it('leaving on purpose in the middle of a round hands the other player the win once', async () => {
+    const env = await setup();
+    await lead(env, 2);
+    env.guest.sayBye();
+    env.b.leave();
+    await env.step(500);
+    env.guest.sayBye(); // pressed twice
+    await env.step(500);
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 0, reason: 'forfeit' }));
+  });
+});
+
+describe('online match: host cut off at the final kill (no split match)', () => {
+  it('the ex-host shows no result alone; the match carries on under the new host and ends the same on both', async () => {
+    const env = await setup();
+    const gap = DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + ROUND_LEAD_MS + 300;
+    for (let i = 0; i < MATCH.scoreToWin - 1; i++) {
+      await kill(env, 0, 1);
+      await env.step(gap);
+    }
+    env.a.conditions.blackout = true;
+    await kill(env, 0, 1); // decided on the cut-off host only
+    await env.step(8_000);
+    expect(env.va.result).toBeNull(); // not declared alone
+    expect(env.guest.isHost).toBe(true);
+    env.a.conditions.blackout = false;
+    await env.step(8_000);
+    expect(env.va.result).toBeNull();
+    expect(env.vb.result).toBeNull();
+    expect(env.vb.rounds.at(-1)!.scores).toEqual([MATCH.scoreToWin - 1, 0]);
+    // the guest (new host) finishes the round: seat 0 scores again → both phones agree on the end
+    await env.step(ROUND_LEAD_MS + 200);
+    const id = env.host.localFire(BOWS[0], { x: 15, y: 2 })!;
+    await env.step(150);
+    env.guest.reportHit(id, 1, 'head');
+    await env.step(DRAW_WINDOW_MS + 500);
+    await env.step(6_000);
+    expect(env.va.result).toEqual(expect.objectContaining({ winner: 0, reason: 'score' }));
+    expect(env.vb.result).toEqual(expect.objectContaining({ winner: 0, reason: 'score' }));
+    expect(env.va.result!.matchId).toBe(env.vb.result!.matchId);
+  });
+});

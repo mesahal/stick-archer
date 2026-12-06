@@ -10,17 +10,24 @@ import { makeButton, makeModal, toast } from './widgets';
 import { playChestReveal } from './chestReveal';
 import { addShine } from './shine';
 
-/** Chest art: two painted chests recoloured per tier (silver / gold / platinum / epic) until tier art exists. */
-export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: ChestTier, w: number) {
+/**
+ * Chest art: two painted chests recoloured per tier (gold / platinum / epic). Silver ('basic') has
+ * its own painted art — a recolour of the wooden chest never read as metal.
+ */
+function chestKey(scene: Phaser.Scene, tier: ChestTier, open: boolean) {
+  if (tier === 'basic' && scene.textures.exists(open ? 'chest_silver_open' : 'chest_silver')) return open ? 'chest_silver_open' : 'chest_silver';
   const big = tier === 'gold' || tier === 'epic';
-  const base = big ? 'chest_mega' : 'chest_hourly';
-  return scene.add.image(x, y, tierChestTexture(scene, base, tier, CHESTS[tier].color)).setDisplaySize(w, w * 0.86);
+  const base = `${big ? 'chest_mega' : 'chest_hourly'}${open ? '_open' : ''}`;
+  return tierChestTexture(scene, base, tier, CHESTS[tier].color);
+}
+
+export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: ChestTier, w: number) {
+  return scene.add.image(x, y, chestKey(scene, tier, false)).setDisplaySize(w, w * 0.86);
 }
 
 /** The same tier chest with its lid thrown open, for the reveal (same recolour as the closed art). */
 export function chestOpenTexture(scene: Phaser.Scene, tier: ChestTier) {
-  const big = tier === 'gold' || tier === 'epic';
-  return tierChestTexture(scene, big ? 'chest_mega_open' : 'chest_hourly_open', tier, CHESTS[tier].color);
+  return chestKey(scene, tier, true);
 }
 
 /** A chest open waiting on the server — a second tap mustn't send another. */

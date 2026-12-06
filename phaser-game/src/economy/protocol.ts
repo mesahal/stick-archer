@@ -74,6 +74,8 @@ export interface RunOutput extends EcoResponse {
   /** Wins paid by this call that the weekly leaderboard counts (league.ts): verified online wins,
    * and wins against server bots up to a daily cap. */
   rankedWins: number;
+  /** Coins those ranked wins paid: the weekly board's score. */
+  rankedCoins: number;
   /** Finished matches against server bots, for the bots' own records. */
   botResults: BotResult[];
   /** A cheat flag set by this call: the function writes flags/{uid}. */
@@ -167,7 +169,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const stale = isStaleDevice(prev, req);
   if (stale && req.action !== 'reportMatch' && req.action !== 'reportMatches') {
     // Replaced by a newer device: nothing changes; the answer carries the state so it can tell.
-    return { result: { ok: false, reason: OTHER_DEVICE, otherDevice: true }, state: prev!, matchWrites: {}, rankedWins: 0, botResults: [] };
+    return { result: { ok: false, reason: OTHER_DEVICE, otherDevice: true }, state: prev!, matchWrites: {}, rankedWins: 0, rankedCoins: 0, botResults: [] };
   }
   // A replaced device's match ended when the account moved: a loss, no rewards, conceding.
   const parse = (e: unknown): MatchEvent => {
@@ -187,6 +189,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   // The weekly board counts public online duels and (capped) wins against server bots — never
   // practice or friend duels.
   let rankedWins = 0;
+  let rankedCoins = 0;
   const botResults: BotResult[] = [];
   let recentBots: string[] = base.recentBots ?? [];
   const today = Math.floor(now / 86_400_000);
@@ -223,8 +226,12 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   pendingWins = pendingWins.filter((p) => {
     const v = settlePending(p, matches[p.matchId] ?? null, uid, now);
     if (v === 'wait') return true;
-    if (v === 'payWin' && p.event.mode === 'online') rankedWins++;
-    settled[p.matchId] = v === 'drop' ? eco.recordResult(p.matchId, true) : payOnline(p.event, v === 'payWin');
+    const paid = v === 'drop' ? eco.recordResult(p.matchId, true) : payOnline(p.event, v === 'payWin');
+    if (v === 'payWin' && p.event.mode === 'online') {
+      rankedWins++;
+      rankedCoins += paid.coins;
+    }
+    settled[p.matchId] = paid;
     return false;
   });
 
@@ -239,8 +246,10 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       const pays = t.verdict === 'pay' && !ev.abandon;
       // A server bot's record takes every real result, a player leaving included (the bot won).
       if (botId && (pays || ev.abandon)) botResults.push({ botId, botWon: !ev.won });
+      let botRanked = false;
       if (botId && pays && ev.won && boardBot.n < BOT_BOARD_DAILY_CAP) {
         rankedWins++;
+        botRanked = true;
         boardBot = { day: today, n: boardBot.n + 1 };
       }
       // Leaving a bot match: a loss, never paid (C4/C6), but the ticket is used up.
@@ -254,7 +263,9 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       }
       const lim = limitFor(botId, true, ticket?.integrity);
       if (!lim && botId) pairs = countPair(pairs, botId);
-      return eco.reportMatch(ev, lim ? { xpOnly: lim } : {});
+      const paid = eco.reportMatch(ev, lim ? { xpOnly: lim } : {});
+      if (botRanked) rankedCoins += paid.coins;
+      return paid;
     }
     const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now, ...(ev.abandon ? { conceded: true as const } : {}) }, now);
     if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);
@@ -267,8 +278,14 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         return payOnline(ev, false);
       case 'payWin':
         pendingWins = pendingWins.filter((p) => p.matchId !== id);
-        if (ev.mode === 'online') rankedWins++;
-        return payOnline(ev, true);
+        {
+          const paid = payOnline(ev, true);
+          if (ev.mode === 'online') {
+            rankedWins++;
+            rankedCoins += paid.coins;
+          }
+          return paid;
+        }
       case 'pending':
         if (!pendingWins.some((p) => p.matchId === id)) pendingWins = [...pendingWins, { matchId: id, event: ev, at: now }];
         return { ...NO_REWARD, pending: true };
@@ -282,7 +299,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     case 'selectArcher': result = eco.selectArcher(archer(a.id)); break;
     case 'selectTour': result = eco.selectTour(int(a.i, 0, TOURS.length - 1, 'tour')); break;
     case 'unlock': {
-      if (a.route !== 'coins' && a.route !== 'gems' && a.route !== 'cards') throw new ArgError('bad route');
+      if (a.route !== 'coins' && a.route !== 'gems') throw new ArgError('bad route');
       result = eco.unlock(archer(a.id), a.route);
       break;
     }
@@ -375,6 +392,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     state: snapshotOf(prof, base.version + 1, { tickets, pendingWins, device, recentBots, boardBot: boardOut, pairs, botLog, flag, lastIntegrity }),
     matchWrites,
     rankedWins,
+    rankedCoins,
     botResults,
     ...(newFlag ? { newFlag } : {}),
   };

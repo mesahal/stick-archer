@@ -30,10 +30,10 @@ export class GoalsScene extends Phaser.Scene {
     else this.achievements();
   }
 
-  // ── weekly world leaderboard: verified online wins (economy/league.ts) ──
+  // ── weekly world leaderboard: coins from verified online wins (economy/league.ts) ──
   private leaderboard() {
     this.add.text(GAME_W / 2 + 700, 202, `Resets in ${untilWeekEnd()}`, bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
-    this.add.text(GAME_W / 2, 262, 'Online wins this week · whole world', bodyText(22, CSS.tertiary, 800)).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 262, 'Coins won online this week · whole world', bodyText(22, CSS.tertiary, 800)).setOrigin(0.5);
     const status = this.add.text(GAME_W / 2, 560, 'Loading…', bodyText(28, CSS.secondary, 800)).setOrigin(0.5);
     void account.readLeaderboard().then((board) => {
       if (!this.sys.isActive() || !status.active) return;
@@ -41,7 +41,7 @@ export class GoalsScene extends Phaser.Scene {
         status.setText(account.state.status === 'disabled' ? 'The leaderboard needs an account (not set up in this build)' : 'Couldn’t load the leaderboard — check your connection');
         return;
       }
-      if (!board.top.length) status.setText('No ranked wins yet this week.\nWin an online match to top the board!').setAlign('center');
+      if (!board.top.length) status.setText('No ranked coins yet this week.\nWin an online match to top the board!').setAlign('center');
       else status.destroy();
       this.drawBoard(board);
     });
@@ -56,10 +56,10 @@ export class GoalsScene extends Phaser.Scene {
     // Up to 10 rows: one centred column; more: two columns side by side.
     const twoCols = board.top.length > perCol;
     const colW = 690;
-    // Ties share a rank (1 + players with more wins).
+    // Ties share a rank (1 + players with more coins).
     let rank = 0;
     board.top.forEach((r, i) => {
-      if (i === 0 || r.wins !== board.top[i - 1]!.wins) rank = i + 1;
+      if (i === 0 || r.coins !== board.top[i - 1]!.coins) rank = i + 1;
       const x = twoCols ? GAME_W / 2 - 355 + Math.floor(i / perCol) * 710 : GAME_W / 2;
       const y = top + (i % perCol) * (rowH + gap) + rowH / 2;
       this.boardRow(x, y, colW, rowH, rank, r, r.uid === myUid);
@@ -83,7 +83,7 @@ export class GoalsScene extends Phaser.Scene {
     this.rowAvatar(l + 112, y, h - 10, mine ? profile.character : r.archer, mine ? account.state.photoURL : (r.photo ?? null));
     this.add.text(l + 154, y, r.name, plainLabel(24, CSS.white)).setOrigin(0, 0.5).setCrop(0, 0, w - 380, 60);
     this.add.text(x + w / 2 - 150, y, `Lv ${r.level}`, bodyText(20, CSS.tertiary, 800)).setOrigin(1, 0.5);
-    this.add.text(x + w / 2 - 24, y, `${r.wins} ${r.wins === 1 ? 'win' : 'wins'}`, gameLabel(26, CSS.gold)).setOrigin(1, 0.5);
+    this.add.text(x + w / 2 - 24, y, `${(r.coins ?? 0).toLocaleString('en-US')} coins`, gameLabel(26, CSS.gold)).setOrigin(1, 0.5);
   }
 
   /** Same tile as the header: the Google photo when there is one (swapped in once loaded), else the archer. */

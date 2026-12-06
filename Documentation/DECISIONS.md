@@ -1624,3 +1624,26 @@ product × 100, shown as `100 +3 (out of 127)`.
 - **Referees untouched:** both already compute `round(30 × stats.dmg)`; the multiplier is now
   `damage stat / 30`, so the rounded number is exactly the one shown.
 - The per-level steps (+1 damage, +1 arrow speed; Health +5 to +7) are first guesses; tune after play.
+
+## Bows give extra health; wind shown as wind resistance
+
+**Date:** 2026-12-06 (owner decision, follows "Whole-number stats, arrow speed instead of draw time").
+
+With draw time gone from archers, a bow's draw-time cut had nothing to line up with and was hard to
+feel. A bow now gives **extra health** (+3 to +12 HP) and **arrow speed** (+2 to +8); an arrow gives
+**damage** (+1 to +5 HP) and **wind resistance** (+10 to +40). Wind resistance replaces "wind drift
+−10%": a rising number, with "wind pushes this arrow 10% less" under it. Stored multipliers for
+speed, damage and wind are unchanged; the bow's `draw` field became `hp`. Every draw is 1.5 s now.
+The Skill gear value dropped `1 / bow draw` for the bow's HP, so a Legendary pair on a level-1
+Common is 115, not 116. If 1.1.0 had already shipped, the stats change would need a new protocol
+tag so old and new builds aren't matched; it hasn't (not uploaded to Play).
+
+## Weekly leaderboard ranks by coins, not wins
+
+**Date:** 2026-12-06 (owner request; reverses the 2026-11-28 "rank by verified online wins").
+
+Rows now carry `coins` (what the counted wins paid that week) next to `wins`, and the board orders
+and ranks by `coins`. A counted win that pays XP only (per-opponent limit, cheat flag, integrity
+check) or lands past the daily rewarded-match cap adds a win but **no coins**, so those can't climb
+the board. Server bots earn `botWinCoins(level)` per win, so they stay comparable. `wins` is still
+stored; the UI shows coins only. Old-week rows without `coins` are ignored by the new query.

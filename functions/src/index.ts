@@ -181,14 +181,15 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const bots = botsNeeded(req) ? await loadBots(tx) : undefined;
       const now = Date.now();
       const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared });
-      // Weekly leaderboard: verified online wins only (economy/league.ts). Reads before any write.
+      // Weekly leaderboard: ranked by the coins verified online wins (and capped bot wins) paid (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
         const bRef = db.doc(`leaderboards/${weekKey(now)}/players/${uid}`);
         const [row, pres, pic] = await Promise.all([tx.get(bRef), tx.get(db.doc(`presence/${uid}`)), boardPhotoOf()]);
         const name = ((pres.get('name') as string | undefined) ?? '').slice(0, 24) || 'Archer';
         const wins = ((row.get('wins') as number | undefined) ?? 0) + r.rankedWins;
-        board = { ref: bRef, row: { name, wins, level: r.state.level, archer: r.state.character, at: now, photo: pic } };
+        const coins = ((row.get('coins') as number | undefined) ?? 0) + r.rankedCoins;
+        board = { ref: bRef, row: { name, coins, wins, level: r.state.level, archer: r.state.character, at: now, photo: pic } };
       }
       // Server bots this call finished matches with: their records move exactly like a player's.
       const botIds = [...new Set(r.botResults.map((b) => b.botId))].filter((id) => BOT_IDS.includes(id));

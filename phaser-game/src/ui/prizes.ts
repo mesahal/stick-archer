@@ -3,7 +3,8 @@ import type { ChestContents } from '../economy';
 import { ARCHERS, ArcherId, DailyPrize, RARITY_STYLE } from '../economy/data';
 import { formatNumber } from '../state/save';
 import { chestImage } from './chests';
-import { gearArt, gearDef, GearItem } from './gear';
+import { gearArt, gearDef, gearFrame, gearGradient, GearItem } from './gear';
+import { addPanel } from './paint';
 import { bodyText, CSS, gameLabel } from './theme';
 import { makeButton, makeModal } from './widgets';
 
@@ -47,31 +48,47 @@ export function prizeIcon(scene: Phaser.Scene, p: DailyPrize, x: number, y: numb
 /** One line per thing actually paid: [icon builder, text]. */
 export function contentsLines(c: ChestContents, chest: boolean): { icon: (s: Phaser.Scene, x: number, y: number) => Phaser.GameObjects.GameObject; text: string }[] {
   const out: { icon: (s: Phaser.Scene, x: number, y: number) => Phaser.GameObjects.GameObject; text: string }[] = [];
-  if (chest) out.push({ icon: (s, x, y) => chestImage(s, x, y, 'silver', 90), text: 'Gold chest — in your chest slots' });
-  if (c.coins > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'coin').fitSize(64), text: `${formatNumber(c.coins)} coins` });
-  if (c.gems > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'gem').fitSize(64), text: `${c.gems} gems` });
+  if (chest) out.push({ icon: (s, x, y) => chestImage(s, x, y, 'silver', 170), text: 'Gold chest — in your chest slots' });
+  if (c.coins > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'coin').fitSize(130), text: `${formatNumber(c.coins)} coins` });
+  if (c.gems > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'gem').fitSize(130), text: `${c.gems} gems` });
   if (c.gear) {
     const g: GearItem = c.gear.kind === 'bow' ? { kind: 'bow', id: c.gear.id } : { kind: 'arrow', id: c.gear.id };
-    out.push({ icon: (s, x, y) => gearArt(s, g, x, y, 72), text: `${gearDef(g).name} ×${c.gear.n}` });
+    // The painted bows and arrows are dark and thin: on a rarity-coloured plate (as on the gear cards) they read on the dark popup.
+    out.push({
+      icon: (s, x, y) => {
+        const def = gearDef(g);
+        const [top, bottom] = gearGradient(def.rarity);
+        const plate = s.add.container(x, y);
+        plate.add(addPanel(s, 0, 0, 170, 170, { top, bottom, radius: 16, border: 4, borderColor: gearFrame(def.rarity) }));
+        plate.add(gearArt(s, g, 0, 0, g.kind === 'bow' ? 120 : 72));
+        return plate;
+      },
+      text: `${gearDef(g).name} ×${c.gear.n}`,
+    });
   }
   for (const [id, n] of Object.entries(c.cards) as [ArcherId, number][]) {
-    if (n > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'star').fitSize(56), text: `${n} ${ARCHERS[id].name} card${n > 1 ? 's' : ''}` });
+    if (n > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'star').fitSize(110), text: `${n} ${ARCHERS[id].name} card${n > 1 ? 's' : ''}` });
   }
-  if (c.overflowCoins > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'coin').fitSize(56), text: `${formatNumber(c.overflowCoins)} bonus coins (maxed archers)` });
+  if (c.overflowCoins > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'coin').fitSize(110), text: `${formatNumber(c.overflowCoins)} bonus coins (maxed archers)` });
   return out;
 }
 
 /** "YOU WON" popup listing what was paid. */
 export function prizePopup(scene: Phaser.Scene, title: string, bundles: { contents: ChestContents; chest?: boolean }[], onClose?: () => void) {
   const lines = bundles.flatMap((b) => contentsLines(b.contents, !!b.chest));
-  const h = Math.max(420, 260 + lines.length * 84);
+  // Rows shrink (pitch and art together) so a long list still fits the 1080-high screen.
+  const pitch = Math.min(190, Math.max(100, (1000 - 270) / Math.max(1, lines.length)));
+  const k = pitch / 190;
+  const h = Math.max(520, 270 + lines.length * pitch);
   const m = makeModal(scene, 900, h, title, onClose);
   const c = m.content;
   if (!lines.length) c.add(scene.add.text(0, -20, 'No prizes this time.', bodyText(28, CSS.secondary, 800)).setOrigin(0.5));
   lines.forEach((l, i) => {
-    const y = -h / 2 + 170 + i * 84;
-    c.add(l.icon(scene, -300, y));
-    c.add(scene.add.text(-230, y, l.text, gameLabel(32)).setOrigin(0, 0.5));
+    const y = -h / 2 + 200 - (190 - pitch) / 2 + i * pitch;
+    const icon = l.icon(scene, -290, y) as Phaser.GameObjects.Image;
+    icon.setScale(icon.scaleX * k, icon.scaleY * k);
+    c.add(icon);
+    c.add(scene.add.text(-170, y, l.text, { ...gameLabel(Math.round(46 * Math.max(k, 0.8))), wordWrap: { width: 520 } }).setOrigin(0, 0.5));
   });
   c.add(makeButton(scene, 0, h / 2 - 70, 320, 90, 'OK', () => m.close(), { skin: 'lime', size: 34 }));
   return m;

@@ -30,6 +30,7 @@ export class EconomyFacade {
   private remote: EcoTransport | null = null;
   private uid: string | null = null;
   private down = false;
+  private connFns = new Set<() => void>();
   /** Highest server version applied; older answers that arrive late are ignored. */
   private version = -1;
   private lastRetry = -Infinity;
@@ -49,9 +50,26 @@ export class EconomyFacade {
   setRemote(t: EcoTransport | null, uid: string | null) {
     this.remote = t;
     this.uid = t ? uid : null;
-    this.down = false;
+    this.setDown(false);
     this.version = -1;
     this.replaced = false;
+  }
+
+  /** The last server call failed (no connection / timeout) and none has succeeded since. */
+  get isDown() {
+    return this.down;
+  }
+
+  /** Called whenever isDown flips; returns an unsubscribe. */
+  onConnection(fn: () => void) {
+    this.connFns.add(fn);
+    return () => this.connFns.delete(fn);
+  }
+
+  private setDown(v: boolean) {
+    if (this.down === v) return;
+    this.down = v;
+    this.connFns.forEach((fn) => fn());
   }
 
   onNotice(fn: (msg: string) => void) {
@@ -172,7 +190,7 @@ export class EconomyFacade {
   // ── deterministic actions: predict, then confirm ────────────────────────
   selectArcher(id: ArcherId) { return this.det(() => this.engine.selectArcher(id), { action: 'selectArcher', args: { id } }); }
   selectTour(i: number) { return this.det(() => this.engine.selectTour(i), { action: 'selectTour', args: { i } }); }
-  unlock(id: ArcherId, route: 'coins' | 'gems' | 'cards') { return this.det(() => this.engine.unlock(id, route), { action: 'unlock', args: { id, route } }); }
+  unlock(id: ArcherId, route: 'coins' | 'gems') { return this.det(() => this.engine.unlock(id, route), { action: 'unlock', args: { id, route } }); }
   upgrade(id: ArcherId) { return this.det(() => this.engine.upgrade(id), { action: 'upgrade', args: { id } }); }
   equipBow(id: BowId) { return this.det(() => this.engine.equipBow(id), { action: 'equipBow', args: { id } }); }
   equipArrow(id: ArrowId) { return this.det(() => this.engine.equipArrow(id), { action: 'equipArrow', args: { id } }); }
@@ -367,7 +385,7 @@ export class EconomyFacade {
       // Back after a failed call (a timeout, not only a lost network — so no 'online' event):
       // send the matches queued meanwhile.
       if (this.down && req.action !== 'reportMatches') queueMicrotask(() => void this.flushQueue());
-      this.down = false;
+      this.setDown(false);
       // Another device took the account over (newest wins): this one stops playing. Only an answer
       // to a call sent after our latest claim finished counts — at launch, calls race the claim and
       // can come back with the old device, which used to show "Playing on another device" (QA B12).
@@ -380,7 +398,7 @@ export class EconomyFacade {
       }
       return res.result;
     } catch {
-      if (this.remote === t) this.down = true;
+      if (this.remote === t) this.setDown(true);
       return null;
     } finally {
       clearTimeout(timer);
