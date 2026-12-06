@@ -17,6 +17,12 @@ export function chestImage(scene: Phaser.Scene, x: number, y: number, tier: Ches
   return scene.add.image(x, y, tierChestTexture(scene, base, tier, CHESTS[tier].color)).setDisplaySize(w, w * 0.86);
 }
 
+/** The same tier chest with its lid thrown open, for the reveal (same recolour as the closed art). */
+export function chestOpenTexture(scene: Phaser.Scene, tier: ChestTier) {
+  const big = tier === 'gold' || tier === 'epic';
+  return tierChestTexture(scene, big ? 'chest_mega_open' : 'chest_hourly_open', tier, CHESTS[tier].color);
+}
+
 /** A chest open waiting on the server — a second tap mustn't send another. */
 let opening = false;
 

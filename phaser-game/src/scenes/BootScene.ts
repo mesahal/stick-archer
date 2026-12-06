@@ -8,7 +8,7 @@ import { COLORS } from '../ui/theme';
 import { PORTRAIT_IDS } from '../ui/portraits';
 
 const ICONS = [
-  'avatar_p1', 'avatar_p2', 'back', 'bow', 'check', 'chest_hourly', 'chest_mega', 'close', 'coin', 'exit', 'gear',
+  'avatar_p1', 'avatar_p2', 'back', 'bow', 'check', 'chest_hourly', 'chest_hourly_open', 'chest_mega', 'chest_mega_open', 'close', 'coin', 'exit', 'gear',
   'gem', 'globe', 'heart', 'home', 'lock', 'pause', 'play', 'retry', 'robot', 'sound', 'sparkle', 'star', 'target',
   'trophy', 'warning', 'xp',
 ];

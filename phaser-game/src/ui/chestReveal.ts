@@ -9,7 +9,7 @@ import { archerCardTexture, CARD_STRIP, coinStackTexture, rewardCardTexture, twi
 import { bodyText, CSS, gameLabel, plainLabel } from './theme';
 import { buttonCase } from './textCase';
 import { makeButton, trackOverlay } from './widgets';
-import { chestImage } from './chests';
+import { chestImage, chestOpenTexture } from './chests';
 import { gearArt, gearDef, GearItem } from './gear';
 
 /** One thing that comes out of the chest, revealed on its own tap. */
@@ -182,11 +182,16 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
       repeat: 5,
       onComplete: () => {
         chest.setAngle(0);
+        // Lid flies open under the flash: swap to the opened art, keeping its own proportions.
+        const openKey = chestOpenTexture(scene, tier);
+        chest.setTexture(openKey);
+        const openRatio = chest.height / chest.width;
+        chest.setDisplaySize(400, 400 * openRatio);
         flash(0.55);
         Sfx.headshot();
         Sfx.vibrate(40);
         sparkleBurst(chest.x, chest.y - 40, 40, 0xbfe0ff, 520);
-        scene.tweens.add({ targets: chest, y: CHEST_Y, displayWidth: 300, displayHeight: 300 * 0.86, duration: 420, ease: 'Back.Out' });
+        scene.tweens.add({ targets: chest, y: CHEST_Y, displayWidth: 340, displayHeight: 340 * openRatio, duration: 420, ease: 'Back.Out' });
         scene.tweens.add({ targets: mouthGlow, alpha: 0.95, duration: 420 });
         scene.tweens.add({ targets: mouthGlow, scale: mouthGlow.scale * 1.12, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 420 });
         scene.time.delayedCall(460, next);
