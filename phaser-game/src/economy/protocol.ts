@@ -6,6 +6,7 @@ import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
 import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS } from './bots';
+import { isAdPlacement } from './ads';
 import { isProductId, PurchaseDoc } from './purchases';
 import { powerOf } from './stats';
 
@@ -19,6 +20,8 @@ export type EcoAction =
   | 'buyWildCard' | 'buyCoinPack' | 'buyGearPack'
   /** Real-money purchases (docs/superpowers/specs/2026-12-07-play-billing-design.md). */
   | 'redeemPurchase' | 'ackRefund'
+  /** Rewarded ads (docs/superpowers/specs/2026-12-07-rewarded-ads-design.md). */
+  | 'requestAdTicket' | 'grantAdReward'
   /** Spin & Win and Daily Target Smash (ECONOMY.md §9.6, §9.7). */
   | 'spin' | 'startSmash' | 'smashHit' | 'claimSmash'
   /** Anti-cheat: a match ticket / online registration, and a claim for a signed loadout. */
@@ -61,6 +64,8 @@ export interface ActionContext {
   integrity?: IntegrityResult;
   /** For redeemPurchase: Google Play confirmed the purchase (the function checked); the ledger doc if the token was redeemed before. */
   purchase?: { ledger: PurchaseDoc | null };
+  /** For requestAdTicket: the one-time id the function minted. For grantAdReward: the ad network confirmed this ticket for this account (the function checked adEarned). */
+  ad?: { ticketId?: string; earned?: boolean };
   /** The owner deleted flags/{uid}: drop the snapshot's flag. */
   flagCleared?: boolean;
 }
@@ -89,6 +94,8 @@ export interface RunOutput extends EcoResponse {
   newFlag?: Flag;
   /** purchases/{sha256(token)} ledger docs to write in the same transaction, keyed by purchase token. */
   purchaseWrites?: Record<string, PurchaseDoc>;
+  /** adEarned/{id} to delete in the same transaction once its ticket is paid. */
+  adEarnedConsumed?: string;
 }
 export type { LoadoutClaim };
 
@@ -190,6 +197,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
   const matchWrites: Record<string, MatchDoc> = {};
   const purchaseWrites: Record<string, PurchaseDoc> = {};
+  let adEarnedConsumed: string | undefined;
   const putMatch = (id: string, d: MatchDoc) => {
     matches[id] = d;
     matchWrites[id] = d;
@@ -364,6 +372,26 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       break;
     }
     case 'ackRefund': result = eco.ackRefund(); break;
+    case 'requestAdTicket': {
+      if (!isAdPlacement(a.placement)) throw new ArgError('bad placement');
+      const ref = str(a.ref, 64, 'ref');
+      const id = ctx.ad?.ticketId;
+      if (!id) throw new ArgError('no ticket');
+      result = eco.adRequest(a.placement, ref, id);
+      break;
+    }
+    case 'grantAdReward': {
+      if (!isAdPlacement(a.placement)) throw new ArgError('bad placement');
+      const id = str(a.ticketId, 64, 'ticket');
+      if (ctx.ad?.earned !== true) {
+        result = { ok: false, pending: true, reason: 'Ad not confirmed yet' };
+        break;
+      }
+      const g = eco.adGrant(a.placement, id);
+      result = g;
+      if (g.ok) adEarnedConsumed = id;
+      break;
+    }
     case 'spin': result = eco.spin(); break;
     case 'startSmash': result = eco.startSmash(); break;
     case 'smashHit': result = eco.smashHit(); break;
@@ -431,5 +459,6 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     botResults,
     ...(newFlag ? { newFlag } : {}),
     ...(Object.keys(purchaseWrites).length ? { purchaseWrites } : {}),
+    ...(adEarnedConsumed ? { adEarnedConsumed } : {}),
   };
 }

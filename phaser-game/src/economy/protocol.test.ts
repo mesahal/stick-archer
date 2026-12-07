@@ -30,6 +30,29 @@ describe('runAction (server economy)', () => {
     expect(() => run(s, 'buyGearPack', { kind: 'bow', id: 'nope' })).toThrow(ArgError);
   });
 
+  it('requestAdTicket opens a ticket; grantAdReward pays only when the ad was confirmed', () => {
+    let s = run(null, 'load').state;
+    s = run(s, 'claimTimedChest', { kind: 'hourly' }).state;
+    const coins = s.coins;
+    const ctx = (ad: { ticketId?: string; earned?: boolean }) => ({ ad });
+    const req = runAction(s, 'uid-1', { action: 'requestAdTicket', args: { placement: 'claim2x', ref: 'hourly' } }, T, rng(), false, ctx({ ticketId: 'tk1' }));
+    expect(req.result).toMatchObject({ ok: true, ticketId: 'tk1' });
+    const unconfirmed = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'claim2x', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: false }));
+    expect(unconfirmed.result).toMatchObject({ ok: false, pending: true });
+    expect(unconfirmed.state.coins).toBe(coins);
+    const paid = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'claim2x', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: true }));
+    expect(paid.result).toMatchObject({ ok: true, coins: 100 });
+    expect(paid.state.coins).toBe(coins + 100);
+    expect(paid.adEarnedConsumed).toBe('tk1');
+  });
+
+  it('the ad actions refuse bad arguments', () => {
+    const s = run(null, 'load').state;
+    expect(() => run(s, 'requestAdTicket', { placement: 'nope', ref: 'x' })).toThrow(ArgError);
+    expect(() => run(s, 'requestAdTicket', { placement: 'double' })).toThrow(ArgError);
+    expect(() => run(s, 'grantAdReward', { placement: 'double' })).toThrow(ArgError);
+  });
+
   it('redeemPurchase credits once, replays are no-ops, and another account is refused', () => {
     const s = run(null, 'load').state;
     const args = { productId: 'gems_500', token: 'tok-1' };

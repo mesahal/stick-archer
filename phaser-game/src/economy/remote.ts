@@ -2,11 +2,18 @@ import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy'
 import type { BotOpponent } from './bots';
 import type { ArcherId, ArrowId, BowId, WildRarity } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
+import type { AdPlacement } from './ads';
 import type { ProductId } from './purchases';
 import { applySnapshot, snapshotOf } from './snapshot';
 import { integrityToken } from '../native/integrity';
+import { fakeAdsOn } from '../native/adsMode';
 
 export const OFFLINE = 'No connection';
+
+export type AdTicketReply =
+  | { ok: true; ticketId: string; reused: boolean; live: boolean; testDevices: string[] }
+  | { ok: false; reason: string };
+export type AdGrantReply = { ok: true; coins: number; gems: number } | { ok: false; reason: string; pending?: boolean };
 const TIMEOUT_MS = 8_000;
 const MAX_QUEUE = 20;
 /** An online win waiting for the opponent's report is re-sent this often, this many times in all. */
@@ -29,6 +36,7 @@ const NO_REWARD: MatchReward = { coins: 0, xp: 0, gems: 0, levelsGained: 0, leve
  */
 export class EconomyFacade {
   private remote: EcoTransport | null = null;
+  private fakeAdSeq = 0;
   private uid: string | null = null;
   private down = false;
   private connFns = new Set<() => void>();
@@ -211,6 +219,29 @@ export class EconomyFacade {
     return r ?? { ok: false, reason: OFFLINE };
   }
   ackRefund() { return this.det(() => this.engine.ackRefund(), { action: 'ackRefund' }); }
+  // ── rewarded ads (docs/superpowers/specs/2026-12-07-rewarded-ads-design.md): server-only ──
+  /** What the ad would give right now, or why not (read from the synced state; no call). */
+  adOffer(placement: AdPlacement, ref: string) { return this.engine.adOffer(placement, ref); }
+  async requestAdTicket(placement: AdPlacement, ref: string): Promise<AdTicketReply> {
+    if (!this.remote) {
+      // DEV only (?fakeads=1): the local engine plays the server so the buttons can be tried in a browser.
+      if (fakeAdsOn()) {
+        const r = this.engine.adRequest(placement, ref, `fake-${++this.fakeAdSeq}`);
+        return r.ok ? { ...r, live: false, testDevices: [] } : r;
+      }
+      return { ok: false, reason: 'Ads need an account' };
+    }
+    const r = (await this.send({ action: 'requestAdTicket', args: { placement, ref } })) as AdTicketReply | null;
+    return r ?? { ok: false, reason: OFFLINE };
+  }
+  async grantAdReward(placement: AdPlacement, ticketId: string): Promise<AdGrantReply> {
+    if (!this.remote) {
+      if (fakeAdsOn()) return this.engine.adGrant(placement, ticketId);
+      return { ok: false, reason: 'Ads need an account' };
+    }
+    const r = (await this.send({ action: 'grantAdReward', args: { placement, ticketId } })) as AdGrantReply | null;
+    return r ?? { ok: false, reason: OFFLINE };
+  }
   refreshDeals() { return this.det(() => this.engine.refreshDeals(), { action: 'refreshDeals' }); }
   claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
   claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }

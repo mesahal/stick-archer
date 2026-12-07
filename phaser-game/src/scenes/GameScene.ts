@@ -19,7 +19,7 @@ import type { ConnectionState, NetClient } from '../net/types';
 import { markActiveMatch, recordAbandon, settings } from '../state/save';
 import { confirm } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
-import { coverBackground, pinToEdge, screenEdges } from '../ui/view';
+import { coverBackground, pinToEdge, screenEdges, viewRect } from '../ui/view';
 import { bowArrowTexture } from '../ui/paint';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
 import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
@@ -105,6 +105,20 @@ interface ArrowState {
 
 const HUD_STRIP = GAME_H * 0.13;
 
+/**
+ * World zoom: the arena is drawn a little larger than the 1920×1080 layout, with the extra
+ * cropped off the bottom (the empty floor below the ground line at y≈982) and a little off the
+ * top, so the archers read bigger and the pillar rises out of the frame. Most of the top is kept
+ * so high lobs stay visible. The HUD is on its own unzoomed camera. Objects at or above this depth are HUD (unless flagged `world`).
+ */
+const UI_DEPTH = 50;
+const WORLD_ZOOM_MIN = 1.15;
+const WORLD_ZOOM_MAX = 1.25;
+/** Lowest world y kept on screen: the crates (solid cover, y≈923–982) must stay whole; the pillar's foot sits right at the edge. */
+const WORLD_BOTTOM = 990;
+/** Widest part of the arena (platform outer edges) plus a margin, in world px. */
+const ARENA_SPAN = 1500;
+
 export class GameScene extends Phaser.Scene implements MatchView {
   private d!: GameSceneData;
   private mode: GameMode = 'cpu';
@@ -113,6 +127,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private env!: Env;
   private arenaLayer!: Phaser.GameObjects.Container;
   private bg!: Phaser.GameObjects.Image;
+  private worldCam!: Phaser.Cameras.Scene2D.Camera;
+  private unsorted: Phaser.GameObjects.GameObject[] = [];
   private archers!: [Archer, Archer];
   private ai: AIController | null = null;
   private match: OnlineMatch | null = null;
@@ -220,6 +236,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       Sfx.cancelDraw();
     });
 
+    this.setupCameras();
     this.bg = this.add.image(GAME_W / 2, GAME_H / 2, 'arena_duel').setDepth(0);
     this.arenaLayer = this.add.container(0, 0).setDepth(10);
     this.preview = this.add.graphics().setDepth(24);
@@ -253,6 +270,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.buildHud();
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
+    this.worldCam.fadeIn(300, 10, 14, 28);
     if (this.mode === 'bot') this.watchBotConnection();
     if (this.d.ticket) this.ticket = this.d.ticket;
     else if (this.mode !== 'online') void economy.startMatch(this.mode, undefined, this.d.rematch).then((id) => (this.ticket = id));
@@ -272,6 +290,39 @@ export class GameScene extends Phaser.Scene implements MatchView {
         this.updateHp(1, true);
       }
     } else this.startLocalRound();
+  }
+
+  // ── Cameras ───────────────────────────────────────────────────────────────
+  /**
+   * Two cameras: `worldCam` (zoomed, drawn first) shows the arena, archers and arrows; the main
+   * camera (unzoomed, on top, centred by ui/view.ts) shows the HUD and every modal. Each new
+   * object is sorted onto one of them just before rendering, by depth (see UI_DEPTH).
+   */
+  private setupCameras() {
+    this.worldCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    const cams = this.cameras.cameras;
+    cams.splice(cams.indexOf(this.worldCam), 1);
+    cams.unshift(this.worldCam);
+    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (o: Phaser.GameObjects.GameObject) => this.unsorted.push(o));
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, () => {
+      this.fitWorldCam();
+      for (const o of this.unsorted) {
+        // Destroyed already, or a container's child (it follows its parent).
+        if (!o.scene || (o as { parentContainer?: unknown }).parentContainer) continue;
+        const hud = ((o as { depth?: number }).depth ?? 0) >= UI_DEPTH && !o.getData('world');
+        (hud ? this.worldCam : this.cameras.main).ignore(o);
+      }
+      this.unsorted.length = 0;
+    });
+  }
+
+  private fitWorldCam() {
+    const v = viewRect(this);
+    const zoom = Math.min(WORLD_ZOOM_MAX, Math.max(WORLD_ZOOM_MIN, v.h / GAME_H), v.w / ARENA_SPAN);
+    const h = v.h / zoom;
+    const top = Math.max(v.y, WORLD_BOTTOM - h);
+    this.worldCam.setZoom(zoom);
+    this.worldCam.centerOn(GAME_W / 2, top + h / 2);
   }
 
   // ── Round flow ────────────────────────────────────────────────────────────
@@ -344,7 +395,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** EARLY / GOOD / PERFECT / LATE over my archer after a release — feedback only. */
   private timingPop(seat: Seat, label: TimingLabel) {
     const a = this.archers[seat];
-    const t = this.add.text(a.sprite.x, a.sprite.y - 3.1 * PPU, label, gameLabel(44, TIMING_COLOR[label])).setOrigin(0.5).setDepth(55).setScale(0.5);
+    const t = this.add.text(a.sprite.x, a.sprite.y - 3.1 * PPU, label, gameLabel(44, TIMING_COLOR[label])).setOrigin(0.5).setDepth(55).setScale(0.5).setData('world', true);
     this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.Out' });
     this.tweens.add({ targets: t, y: t.y - 50, alpha: 0, delay: 500, duration: 400, onComplete: () => t.destroy() });
   }
@@ -457,7 +508,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     if (msg.killed && !victim.dead) {
       victim.die({ x: msg.victim === 0 ? -1 : 1, y: 0 });
       this.roundLive = false;
-      this.cameras.main.shake(300, 0.01);
+      this.worldCam.shake(300, 0.01);
     }
   }
 
@@ -654,7 +705,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
     victim.die(a.vel);
     this.roundLive = false;
-    this.cameras.main.shake(300, 0.01);
+    this.worldCam.shake(300, 0.01);
     if (!this.ending) {
       const now = this.nowMs();
       this.ending = { victim: victimSeat, at: now, closesAt: now + DRAW_WINDOW_MS, second: null };
@@ -688,14 +739,14 @@ export class GameScene extends Phaser.Scene implements MatchView {
     if (head) {
       Sfx.headshot();
       Sfx.vibrate(80);
-      this.cameras.main.shake(260, 0.012);
+      this.worldCam.shake(260, 0.012);
       const t = this.add.text(GAME_W / 2, GAME_H * 0.3, 'HEADSHOT!', gameLabel(90, CSS.gold)).setOrigin(0.5).setDepth(61).setScale(0.3);
       this.tweens.add({ targets: t, scale: 1, duration: 220, ease: 'Back.Out' });
       this.tweens.add({ targets: t, alpha: 0, y: t.y - 40, delay: 700, duration: 300, onComplete: () => t.destroy() });
     } else {
       Sfx.hit();
       Sfx.vibrate(30);
-      this.cameras.main.shake(140, 0.005);
+      this.worldCam.shake(140, 0.005);
     }
   }
 
@@ -1048,6 +1099,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       if (forced) console.warn('[match] result transition was forced after the fade stalled');
       this.scene.start('Result', result);
     };
+    this.worldCam.fade(400, 10, 14, 28, true);
     this.cameras.main.fade(400, 10, 14, 28, true);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => toResult(false));
     setTimeout(() => toResult(true), 1500);
