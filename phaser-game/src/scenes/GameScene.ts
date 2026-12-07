@@ -114,8 +114,10 @@ const HUD_STRIP = GAME_H * 0.13;
 const UI_DEPTH = 50;
 const WORLD_ZOOM_MIN = 1.15;
 const WORLD_ZOOM_MAX = 1.25;
-/** Lowest world y kept on screen: the crates (solid cover, y≈923–982) must stay whole; the pillar's foot sits right at the edge. */
+/** Lowest world y kept on screen: the crates (solid cover, y≈923–982) must stay whole; the pillar art is extended below so its foot is off-screen. */
 const WORLD_BOTTOM = 990;
+/** How far (world units) the pillar art is extended below the ground line — keeps its foot off-screen. */
+const PILLAR_SINK = 0.4;
 /** Widest part of the arena (platform outer edges) plus a margin, in world px. */
 const ARENA_SPAN = 1500;
 
@@ -378,7 +380,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const L = this.layout;
     const rectImage = (key: string, r: { x: number; y: number; w: number; h: number }) =>
       this.add.image(sx(r.x), sy(r.y), key).setDisplaySize(r.w * PPU, r.h * PPU);
-    this.arenaLayer.add(rectImage('platform_pillar', L.pillar));
+    // Art only: the column runs a little below the ground line so its foot is past the bottom
+    // crop (WORLD_BOTTOM) and the pillar rises out of the frame. Collisions keep the logical rect.
+    this.arenaLayer.add(rectImage('platform_pillar', { ...L.pillar, y: L.pillar.y - PILLAR_SINK / 2, h: L.pillar.h + PILLAR_SINK }));
     L.platforms.forEach((p) => {
       // platform_top.png paints a top face (rows 2–41 of 110) above its front edge. Lift the art so
       // the middle of that face sits on the platform's top line, where the archers' boots are —

@@ -101,6 +101,7 @@ S6 Pause in a match → Resume → Quit · S7 Reload the page → coins, gems, X
 | D20 | P1 | P | Switch app / lock phone mid-practice, come back | Paused, resumes cleanly |
 | D21 | P2 | P | Vibration: shot, hit, headshot | Short / medium / long buzz; none when Vibration off or Mute all |
 | D22 | P2 | P | Sounds: draw creak, release "twoing", hits | Audible, not clipped, follow the Sound effects setting |
+| D23 | P1 | B | Duel at 20:9, 16:9 and 4:3: arena is zoomed ~1.15–1.25× and cropped at the bottom | Pillar runs off the bottom edge; both crates fully visible; platforms and archers inside the frame; HUD, modals and the pause dim stay unzoomed and full-screen; a high lob stays visible; camera shake moves the arena only |
 
 ## 6. Matchmaking and bot fallback
 
@@ -372,6 +373,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
 | 2026-12-07 | challenges redesign (branch `challenges-redesign`) | Desktop browser pane, hidden, frames stepped by hand, local profile `?fakeads=1`, 4:3 and 20:9 | G-3 … G-3f except G-3b, plus the layout | 6 | 0 | Free swap and fake-ad swap changed the challenge and the counter (2 of 3); claim → +15 points and 290 → 5 with one pack; OPEN played the Gold reveal (+350 coins), pack count 0; finished card had no ↻. Typecheck + 333 unit tests pass; 40 emulator tests pass (Java 21). **Not run:** G-3b (real ad), signed-in browser run, a phone, the Smoke set |
+| 2026-12-07 | uncommitted duel world zoom (on `5bc4cd0`) | Desktop browser pane, hidden, frames stepped by hand, viewport 1000×450 / 1000×562 / 800×600 | D23 (20:9, 16:9, 4:3) plus the pause modal | 4 | 0 | Typecheck + 300 unit tests pass. Shot preview, charge meter and pause modal render on the right camera. **Not run:** a real phone, a high lob into the top edge, online duel (guest mirror), a headshot/bird hit, camera shake, the rest of the Smoke set |
 | 2026-12-06 | uncommitted Archer-detail redesign + whole-number stats / arrow speed / Skill (on `1038a79`) | Desktop browser pane, hidden, frames stepped by hand | A-9 (Adventurer Lv 1) | 1 | 0 | Typecheck + 256 unit tests pass (stats, Skill, bot band updated). **A-10 not run**: no duel played with the new numbers in the browser, no online duel; Smoke set NOT run; the old Power values stored in `presence/{uid}` stay stale until each player's next update |
 | 2026-11-29 | `ab5fa4e` + uncommitted practice-pays-nothing change | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3 + 20:9 + upright; Firebase emulator (`npm run dev:emulator`) | 51 | 46 (+2 partial) | 3 | Run 1 by Claude, details below |
 | 2026-11-29 | same | Same browser, two tabs on the local hub (`?net=local&autoplay=1`) + Firebase emulator | 24 | 20 (+1 partial) | 3 | Run 2 by Claude, details below |

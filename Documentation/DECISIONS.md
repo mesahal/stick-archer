@@ -1711,6 +1711,16 @@ gets an error from the new one.
 **Deploy note:** `eco` declares the secret `GOOGLE_PLAY_SERVICE_ACCOUNT`; create it before deploying
 `eco`, or the deploy fails.
 
+
+## Duel view is zoomed and cropped at the bottom
+
+**Date:** 2026-12-07 (owner asked: zoom a little, hide the pillar's foot). The arena is drawn on its own camera at 1.15–1.25× (`WORLD_ZOOM_*` in `GameScene.ts`), anchored so the screen ends at world y 990.
+
+- **Why 990, not higher.** The pillar's foot is at y≈982, level with the two crates (y≈923–982). Cutting higher hides the foot but halves the crates, which are solid cover players must see. So the crates stay whole, and the pillar's art is extended 0.4 units below the ground line (`PILLAR_SINK`, art only) so its foot is past the crop and it rises out of the frame.
+- **Top is kept.** Arrows arc upward; only a little sky is lost.
+- **Two cameras.** HUD and modals stay on the unzoomed main camera (drawn on top, centred by `ui/view.ts`); the world camera is drawn first. New objects are sorted onto one or the other just before render by depth (`UI_DEPTH` 50; set `data('world', true)` for a world object at a HUD depth, like the timing pop). Purely visual: the 1920×1080 layout, physics and the online referee are unchanged.
+- **Zoom is capped by width** (`ARENA_SPAN`) so the platforms never reach the screen edge on 4:3.
+
 ## Rewarded ads: server-side verification with one-time tickets
 
 **Date:** 2026-12-07. Spec: `docs/superpowers/specs/2026-12-07-rewarded-ads-design.md`.
