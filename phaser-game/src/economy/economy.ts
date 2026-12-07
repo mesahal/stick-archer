@@ -48,6 +48,7 @@ import {
   WILD_RARITIES,
   WildRarity,
 } from './data';
+import { Grant, grantOf, isProductId, ProductId, STARTER } from './purchases';
 
 /**
  * The economy rules (docs/ECONOMY.md), run on the device for now. Every public method is one
@@ -90,6 +91,10 @@ export interface EcoState {
   chests: (ChestSlot | null)[];
   day: number;
   deals: { sold: [boolean, boolean, boolean, boolean]; refreshes: number; gemArcher: ArcherId; gear: GearItemRef; wild: [boolean, boolean, boolean] };
+  /** The Starter Bundle's window (ECONOMY.md §11.2): set at the player's 3rd match. */
+  starter: { offeredAt: number | null; bought: boolean };
+  /** Gems taken back by refunds since the player last saw the notice. */
+  refunds: { gems: number };
   daily: {
     challenges: ChallengeState[];
     rerolled: boolean;
@@ -194,6 +199,8 @@ export function defaultEco(): EcoState {
     chests: Array(CHEST_SLOTS).fill(null),
     day: -1,
     deals: { sold: [false, false, false, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' }, wild: [false, false, false] },
+    starter: { offeredAt: null, bought: false },
+    refunds: { gems: 0 },
     daily: { challenges: [], rerolled: false, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
     weekStats: { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 },
@@ -216,6 +223,8 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
   e.deals.sold = [0, 1, 2, 3].map((i) => !!e.deals.sold?.[i]) as EcoState['deals']['sold'];
   e.deals.wild = [0, 1, 2].map((i) => !!e.deals.wild?.[i]) as EcoState['deals']['wild'];
+  e.starter = { offeredAt: typeof raw?.starter?.offeredAt === 'number' ? raw.starter.offeredAt : null, bought: !!raw?.starter?.bought };
+  e.refunds = { gems: Math.max(0, Math.floor(Number(raw?.refunds?.gems) || 0)) };
   if (!e.deals.gear || !(e.deals.gear.kind === 'bow' ? isBowId(e.deals.gear.id) : isArrowId(e.deals.gear.id))) e.deals.gear = d.deals.gear;
   const g = raw?.gear;
   e.gear = {
@@ -540,6 +549,7 @@ export class Economy {
     const p = this.prof;
     if (won) p.wins++;
     else p.losses++;
+    if (this.e.starter.offeredAt === null && p.wins + p.losses >= STARTER.afterMatches) this.e.starter.offeredAt = this.now();
     const tt = this.e.totals;
     tt.winStreak = won ? tt.winStreak + 1 : 0;
     tt.bestStreak = Math.max(tt.bestStreak, tt.winStreak);
@@ -896,6 +906,51 @@ export class Economy {
     this.addGear(kind === 'bow' ? { kind: 'bow', id: id as BowId, n: uses } : { kind: 'arrow', id: id as ArrowId, n: uses });
     this.commit();
     return { ok: true, uses };
+  }
+
+  /** The Starter Bundle's state: open for 72 h after the 3rd match, until bought. */
+  starterOffer(): { open: boolean; bought: boolean; endsAt: number | null } {
+    const s = this.e.starter;
+    if (s.bought) return { open: false, bought: true, endsAt: null };
+    if (s.offeredAt === null) return { open: false, bought: false, endsAt: null };
+    const endsAt = s.offeredAt + STARTER.windowMs;
+    return { open: this.now() < endsAt, bought: false, endsAt };
+  }
+
+  /**
+   * Credits a verified purchase (the server calls this after checking Google Play). A gem pack adds
+   * its gems; the Starter Bundle adds gems, coins and cards for a Rare archer, once, inside its window.
+   */
+  grantPurchase(id: ProductId, archerId?: ArcherId | null): Result<{ grant: Grant; archerId: ArcherId | null }> {
+    if (!isProductId(id)) return { ok: false, reason: 'Unknown product' };
+    const grant = grantOf(id);
+    if (id !== STARTER.id) {
+      this.prof.gems += grant.gems;
+      this.commit();
+      return { ok: true, grant, archerId: null };
+    }
+    const offer = this.starterOffer();
+    if (offer.bought) return { ok: false, reason: 'Starter Bundle already bought' };
+    if (!offer.open) return { ok: false, reason: 'Starter Bundle is not available' };
+    const target = archerId && ARCHERS[archerId]?.rarity === 'rare' ? archerId : this.firstUnownedRare();
+    this.prof.gems += grant.gems;
+    this.prof.coins += grant.coins;
+    this.addCards(target, grant.cards);
+    this.e.starter.bought = true;
+    this.commit();
+    return { ok: true, grant, archerId: target };
+  }
+
+  private firstUnownedRare(): ArcherId {
+    const rares = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === 'rare');
+    return rares.find((id) => !this.e.archers[id].owned) ?? rares[0];
+  }
+
+  /** The player has seen the "a purchase was refunded" notice. */
+  ackRefund(): Result {
+    this.e.refunds.gems = 0;
+    this.commit();
+    return { ok: true };
   }
 
   private rollGemArcher(day: number, refresh: number, not?: ArcherId): ArcherId {

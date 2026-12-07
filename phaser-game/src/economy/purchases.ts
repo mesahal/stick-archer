@@ -1,0 +1,64 @@
+import type { ArcherId } from './data';
+
+/** Gem packs sold for real money through Google Play (ECONOMY.md §11.2); consumables. */
+export const GEM_PACKS = [
+  { id: 'gems_80', gems: 80 },
+  { id: 'gems_250', gems: 250 },
+  { id: 'gems_500', gems: 500 },
+  { id: 'gems_1200', gems: 1200 },
+  { id: 'gems_2500', gems: 2500 },
+  { id: 'gems_6500', gems: 6500 },
+] as const;
+export type GemPackId = (typeof GEM_PACKS)[number]['id'];
+
+/** The one-time Starter Bundle (non-consumable): offered after the 3rd match, for 72 hours, once per account. */
+export const STARTER = { id: 'starter_bundle', gems: 300, coins: 5000, cards: 50, afterMatches: 3, windowMs: 72 * 3_600_000 } as const;
+
+export type ProductId = GemPackId | typeof STARTER.id;
+export const PRODUCT_IDS: readonly ProductId[] = [...GEM_PACKS.map((p) => p.id), STARTER.id];
+export const isProductId = (x: unknown): x is ProductId => typeof x === 'string' && (PRODUCT_IDS as readonly string[]).includes(x);
+
+export interface Grant {
+  gems: number;
+  coins: number;
+  cards: number;
+}
+
+export function grantOf(id: ProductId): Grant {
+  if (id === STARTER.id) return { gems: STARTER.gems, coins: STARTER.coins, cards: STARTER.cards };
+  return { gems: GEM_PACKS.find((p) => p.id === id)!.gems, coins: 0, cards: 0 };
+}
+
+/** The ledger doc purchases/{sha256(token)}: one purchase token, one credit. */
+export interface PurchaseDoc {
+  uid: string;
+  productId: ProductId;
+  token: string;
+  grant: Grant;
+  /** Who got a bundle's cards; null for gem packs. */
+  archerId: ArcherId | null;
+  createdAt: number;
+  /** Set when Google voided (refunded) the purchase and the server took it back. */
+  voidedAt: number | null;
+  /** What the clawback actually took (coins and cards stop at zero). */
+  taken: Grant | null;
+}
+
+/**
+ * The obfuscated account id sent to Google Play with each purchase and checked on the server, so a
+ * purchase token can't be redeemed by someone else's account. Not the uid itself.
+ */
+export async function accountHash(uid: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`stick-archer:${uid}`);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+/**
+ * "+n%" more gems per unit of money than the smallest pack, from the store's real prices in the
+ * player's own currency; null under 5% (halal rule 4: never an invented number).
+ */
+export function bonusPercent(gems: number, priceMicros: number, baseGems: number, basePriceMicros: number): number | null {
+  const pct = Math.round((gems / priceMicros / (baseGems / basePriceMicros) - 1) * 100);
+  return pct >= 5 ? pct : null;
+}

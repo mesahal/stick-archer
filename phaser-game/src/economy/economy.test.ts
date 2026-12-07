@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { ARCHERS, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
+import { STARTER } from './purchases';
 import { archerPoints, loadoutNearPower, powerOf, statsFor } from './stats';
 
 function setup(seed = 7) {
@@ -631,5 +632,81 @@ describe('shop storefront purchases (all known contents)', () => {
   it('an old save without wild-card flags gets all three unset', () => {
     const old = { ...defaultEco(), deals: { sold: [true, false, true, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' } } } as unknown as Parameters<typeof migrateEco>[0];
     expect(migrateEco(old, false).deals.wild).toEqual([false, false, false]);
+  });
+});
+
+describe('purchases credited by the engine (ECONOMY.md §11.2)', () => {
+  let played = 0;
+  const play = (eco: Economy, n: number) => {
+    for (let i = 0; i < n; i++, played++) eco.recordResult(`starter-${played}`, played % 2 === 0);
+  };
+  beforeEach(() => {
+    played = 0;
+  });
+
+  it('a gem pack adds its gems', () => {
+    const { prof, eco } = setup();
+    expect(eco.grantPurchase('gems_500')).toMatchObject({ ok: true, grant: { gems: 500, coins: 0, cards: 0 }, archerId: null });
+    expect(prof.gems).toBe(500);
+  });
+
+  it('the Starter Bundle opens after the 3rd match and not before', () => {
+    const { prof, eco } = setup();
+    expect(eco.starterOffer()).toEqual({ open: false, bought: false, endsAt: null });
+    expect(eco.grantPurchase('starter_bundle').ok).toBe(false);
+    play(eco, 2);
+    expect(eco.starterOffer().open).toBe(false);
+    play(eco, 1);
+    const o = eco.starterOffer();
+    expect(o.open).toBe(true);
+    expect(o.endsAt).toBe(prof.eco.starter.offeredAt! + STARTER.windowMs);
+  });
+
+  it('the Starter Bundle is sold once, to the chosen Rare archer, inside its 72 hours', () => {
+    const { prof, eco } = setup();
+    play(eco, 3);
+    const gems = prof.gems;
+    const coins = prof.coins;
+    expect(eco.grantPurchase('starter_bundle', 'hunter')).toMatchObject({ ok: true, archerId: 'hunter', grant: { gems: 300, coins: 5000, cards: 50 } });
+    expect(prof.gems).toBe(gems + 300);
+    expect(prof.coins).toBe(coins + 5000);
+    expect(prof.eco.archers.hunter.cards).toBe(50);
+    expect(eco.starterOffer()).toEqual({ open: false, bought: true, endsAt: null });
+    expect(eco.grantPurchase('starter_bundle').ok).toBe(false);
+  });
+
+  it('a non-Rare or missing archer choice falls back to the first Rare archer not owned', () => {
+    const { prof, eco } = setup();
+    play(eco, 3);
+    expect(eco.grantPurchase('starter_bundle', 'phoenix')).toMatchObject({ ok: true, archerId: 'ranger' });
+    expect(prof.eco.archers.ranger.cards).toBe(50);
+  });
+
+  it('the Starter Bundle expires 72 hours after the 3rd match', () => {
+    const { eco, advance } = setup();
+    play(eco, 3);
+    advance(STARTER.windowMs - 1);
+    expect(eco.starterOffer().open).toBe(true);
+    advance(2);
+    expect(eco.starterOffer().open).toBe(false);
+    expect(eco.grantPurchase('starter_bundle').ok).toBe(false);
+  });
+
+  it('an unknown product is refused', () => {
+    const { eco } = setup();
+    expect(eco.grantPurchase('remove_ads' as never).ok).toBe(false);
+  });
+
+  it('a refund notice is cleared by ackRefund; old saves start with none', () => {
+    const { prof, eco } = setup();
+    prof.eco.refunds.gems = 80;
+    expect(eco.ackRefund().ok).toBe(true);
+    expect(prof.eco.refunds.gems).toBe(0);
+    const old = { ...defaultEco() } as unknown as Parameters<typeof migrateEco>[0];
+    delete (old as { starter?: unknown }).starter;
+    delete (old as { refunds?: unknown }).refunds;
+    const e = migrateEco(old, false);
+    expect(e.starter).toEqual({ offeredAt: null, bought: false });
+    expect(e.refunds).toEqual({ gems: 0 });
   });
 });
