@@ -34,7 +34,7 @@ Modal titled **FREE REWARDS**, top to bottom:
    - **Later:** the Collect button is grey and disabled.
 3. **Footer.** "Resets in 11h 59m" once the first ladder row of the window is claimed. Before that: "Watch an ad to start".
 
-States outside the Android app: the web build keeps the existing message that ads are in the Android app, and the ladder buttons stay disabled. A player without an account sees the same disabled state with "Sign in to collect" (ads need an account, ONLINE_AND_ACCOUNTS.md "1.y Rewarded ads").
+Outside the Android app the next row's button still taps; `watchAd` shows its existing toast ("Rewarded ads are in the Android app", or "Ads need an account" without an account, ONLINE_AND_ACCOUNTS.md "1.y Rewarded ads"). Only the next row is enabled, and only while the server would offer it.
 
 ## 4. Rules
 
