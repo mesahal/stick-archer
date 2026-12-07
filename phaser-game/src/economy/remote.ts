@@ -326,6 +326,8 @@ export class EconomyFacade {
   claimSmash() { return this.rnd(() => this.engine.claimSmash(), { action: 'claimSmash' }); }
   get spinReady() { return this.engine.spinReady; }
   get smashState() { return this.engine.smashState; }
+  /** Swaps used today and left (read from the synced state; no call). */
+  swapState() { return this.engine.swapState(); }
   openChallengePack() { return this.rnd(() => this.engine.openChallengePack(), { action: 'openChallengePack' }); }
   rerollChallenge(id: string) { return this.rnd(() => this.engine.rerollChallenge(id), { action: 'rerollChallenge', args: { id } }); }
 
