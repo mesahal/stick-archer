@@ -704,7 +704,8 @@ export function currencyBar(scene: Phaser.Scene, rightX: number, y: number, onPl
       }
       x += w + 16;
     };
-    pill('gem', formatNumber(profile.gems), CSS.white, !!onPlus);
+    // A refunded purchase can leave gems below zero (blocks gem spending until play earns it back).
+    pill('gem', formatNumber(profile.gems), profile.gems < 0 ? CSS.danger : CSS.white, !!onPlus);
     pill('coin', formatNumber(profile.coins), CSS.white, !!onPlus);
     width = x - 16;
     c.x = right - width;

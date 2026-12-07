@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
-import { ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, DEALS, RARITY_STYLE, WILD_RARITIES, WildRarity } from '../economy/data';
-import { formatNumber, profile } from '../state/save';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, DEALS, RARITY_STYLE, WILD_RARITIES, WildRarity } from '../economy/data';
+import { formatNumber, nowMs, profile } from '../state/save';
 import { buildShell, NAV_H, untilUtcMidnight } from '../ui/shell';
 import { pinToEdge, screenEdges } from '../ui/view';
 import { makeScrollList, ScrollList } from '../ui/scrollList';
@@ -12,30 +12,15 @@ import { bodyText, CSS, gameLabel, INSET, RARITY_FRAME } from '../ui/theme';
 import { gearArt, gearDef, gearEffects, gearFrame, GearItem } from '../ui/gear';
 import { storeTile } from '../ui/storeTile';
 import { archerAvatar, makeButton, makeModal, queueToast, toast } from '../ui/widgets';
-
-/** Gem packs (ECONOMY.md §11.2) — real purchases need Google Play, so they're shown, not sold. */
-const GEM_PACKS: [string, number, string][] = [
-  ['HANDFUL', 80, '$0.99'],
-  ['POUCH', 250, '$2.99'],
-  ['BAG', 500, '$4.99'],
-  ['CHEST', 1200, '$9.99'],
-  ['CRATE', 2500, '$19.99'],
-  ['VAULT', 6500, '$49.99'],
-];
-
-/** "+n%" more gems per dollar than the Handful pack; null when under 5%. */
-function gemBonus(gems: number, price: string): string | null {
-  const base = 80 / 0.99;
-  const pct = Math.round((gems / Number(price.slice(1)) / base - 1) * 100);
-  return pct >= 5 ? `+${pct}%` : null;
-}
+import { billing } from '../native/billing';
+import { bonusPercent, GEM_PACKS, ProductId, STARTER } from '../economy/purchases';
 
 const LIST_X = 60;
 const LIST_W = GAME_W - 120;
 /** Column centres for rows of 4 and of 3 tiles. */
 const X4 = [GAME_W / 2 - 660, GAME_W / 2 - 220, GAME_W / 2 + 220, GAME_W / 2 + 660];
 const X3 = [GAME_W / 2 - 520, GAME_W / 2, GAME_W / 2 + 520];
-const SOON = 'Purchases come with the Google Play release';
+const ANDROID_ONLY = 'Purchases are available in the Android app';
 
 /**
  * SHOP: one scrolling storefront (docs/superpowers/specs/2026-12-07-shop-storefront-design.md).
@@ -55,6 +40,14 @@ export class ShopScene extends Phaser.Scene {
     pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'SHOP', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
     const top = 170;
     this.list = makeScrollList(this, LIST_X, top, LIST_W, screenEdges(this).bottom - NAV_H - 20 - top);
+    // The store answers after the scene opens (prices, a purchase finishing): redraw, keeping the scroll.
+    const offChange = billing.onChange(() => this.scene.restart({ scroll: this.list.offset() }));
+    // queueToast, not toast: the scene restarts right after, and the queued toast shows on the new one.
+    const offResult = billing.onResult((r) => queueToast(this, r.ok ? 'Purchase complete' : r.reason ?? 'Purchase failed', r.ok ? CSS.gold : CSS.danger));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      offChange();
+      offResult();
+    });
     let y = top + 50;
     y = this.featured(y);
     y = this.dailyDeals(y);
@@ -101,26 +94,50 @@ export class ShopScene extends Phaser.Scene {
     };
   }
 
-  // ── 1. Featured (real-money offers: placeholders until Play Billing, piece #2) ──
+  // ── 1. Featured: the one-time Starter Bundle, only while its 72 hours are open ──
   private featured(y: number): number {
+    const offer = economy.starterOffer();
+    if (!offer.open) return y;
     y = this.band(y, 'FEATURED');
     const cy = y + 190;
-    const soon = () => toast(this, SOON);
-    this.put(storeTile(this, GAME_W / 2 - 260, cy, 480, 340, {
+    const price = billing.price(STARTER.id);
+    const hours = Math.max(0, Math.floor((offer.endsAt! - nowMs()) / 3_600_000));
+    this.put(storeTile(this, GAME_W / 2, cy, 640, 340, {
       title: 'STARTER BUNDLE',
-      contents: '300 gems · 5,000 coins · 50 cards',
-      art: (c) => c.add(this.add.image(0, 20, 'gem').fitSize(120)),
-      price: '$2.99',
-      onBuy: soon,
-    }));
-    this.put(storeTile(this, GAME_W / 2 + 260, cy, 480, 340, {
-      title: "ARCHER'S CACHE",
-      contents: '500 gems · 40 cards · 5,000 coins',
-      art: (c) => c.add(this.add.image(0, 20, 'coin').fitSize(120)),
-      price: '$9.99',
-      onBuy: soon,
+      contents: `${STARTER.gems} gems · ${formatNumber(STARTER.coins)} coins · ${STARTER.cards} cards for a Rare archer`,
+      art: (c) => {
+        c.add(this.add.image(0, -5, 'gem').fitSize(90));
+        c.add(this.add.text(0, 52, `Ends in ${hours}h`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
+      },
+      price: price?.text ?? '—',
+      onBuy: () => this.pickStarterArcher(),
     }));
     return cy + 190;
+  }
+
+  /** Starter Bundle: choose the Rare archer who gets the 50 cards, then pay. */
+  private pickStarterArcher() {
+    if (!billing.available()) return toast(this, ANDROID_ONLY, CSS.danger);
+    const ids = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === 'rare');
+    const m = makeModal(this, 1500, 560, 'WHO GETS THE 50 CARDS?');
+    const rs = RARITY_STYLE.rare;
+    ids.forEach((id, i) => {
+      const x = (i - (ids.length - 1) / 2) * 400;
+      m.content.add(this.add.circle(x, -60, 70, rs.color));
+      m.content.add(archerAvatar(this, x, -60, id, 120));
+      m.content.add(this.add.text(x, 40, `${ARCHERS[id].name}  +${STARTER.cards}`, gameLabel(28, rs.css)).setOrigin(0.5));
+      m.content.add(makeButton(this, x, 120, 260, 76, 'CHOOSE', () => {
+        m.close();
+        this.buyProduct(STARTER.id, id);
+      }, { skin: 'lime', size: 28 }));
+    });
+  }
+
+  /** Starts a Google Play purchase, or says why it can't. */
+  private buyProduct(id: ProductId, archerId?: ArcherId) {
+    if (!billing.available()) return toast(this, ANDROID_ONLY, CSS.danger);
+    if (billing.pending()) return;
+    void billing.buy(id, archerId);
   }
 
   // ── 2. Daily deals (existing four slots; ECONOMY.md §9.2) ──
@@ -252,21 +269,28 @@ export class ShopScene extends Phaser.Scene {
     return y + Math.ceil(items.length / 4) * (H + 30) + 20;
   }
 
-  // ── 5. Gems (real money; placeholders until Play Billing, piece #2) ──
+  // ── 5. Gems: real purchases through Google Play (prices are the store's own) ──
   private gems(y: number): number {
-    y = this.band(y, 'GEMS · PLAY STORE VERSION');
-    GEM_PACKS.forEach(([name, gems, price], i) => {
+    y = this.band(y, 'GEMS');
+    const base = billing.price(GEM_PACKS[0].id);
+    GEM_PACKS.forEach(({ id, gems }, i) => {
       const cy = y + 170 + Math.floor(i / 3) * 330;
+      const price = billing.price(id);
+      const pct = price && base ? bonusPercent(gems, price.micros, GEM_PACKS[0].gems, base.micros) : null;
       this.put(storeTile(this, X3[i % 3], cy, 480, 300, {
-        title: name,
+        title: ['HANDFUL', 'POUCH', 'BAG', 'CHEST', 'CRATE', 'VAULT'][i],
         contents: `${formatNumber(gems)} gems`,
         art: (c) => c.add(this.add.image(0, 10, 'gem').fitSize(70 + i * 10)),
-        price,
-        onBuy: () => toast(this, SOON),
-        bonus: gemBonus(gems, price) ?? undefined,
+        price: price?.text ?? '—',
+        onBuy: () => this.buyProduct(id),
+        bonus: pct ? `+${pct}%` : undefined,
       }));
     });
-    return y + 2 * 330 + 20;
+    this.put(makeButton(this, GAME_W / 2, y + 2 * 330 + 80, 460, 76, 'RESTORE PURCHASES', () => {
+      if (!billing.available()) return toast(this, ANDROID_ONLY, CSS.danger);
+      void billing.restore().then(() => toast(this, 'Checked your purchases'));
+    }, { skin: 'primary', size: 28 }));
+    return y + 2 * 330 + 140;
   }
 
   // ── 6. Coins, priced in gems (real money buys gems only) ──

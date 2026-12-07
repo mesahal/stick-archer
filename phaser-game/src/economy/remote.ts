@@ -183,6 +183,7 @@ export class EconomyFacade {
   ensureDaily() { this.engine.ensureDaily(); }
   gemDeal() { return this.engine.gemDeal(); }
   gearDeal() { return this.engine.gearDeal(); }
+  starterOffer() { return this.engine.starterOffer(); }
   challengeDef(id: string) { return this.engine.challengeDef(id); }
   achievementValue(...a: Parameters<Economy['achievementValue']>) { return this.engine.achievementValue(...a); }
   pendingCounts(linked?: boolean) { return this.engine.pendingCounts(linked); }

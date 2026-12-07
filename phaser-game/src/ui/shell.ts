@@ -3,6 +3,7 @@ import { GAME_H, GAME_W } from '../config';
 import { Sfx, unlockAudio } from '../audio/sfx';
 import { economy } from '../economy';
 import { social } from '../social';
+import { profile } from '../state/save';
 import { openProfile, openSettings } from './modals';
 import { COLORS, CSS, gameLabel, ROYAL } from './theme';
 import { BLEED_X, BLEED_Y, coverBackground, onEdgesChange, pinToEdge, screenEdges } from './view';
@@ -54,6 +55,12 @@ export function buildShell(scene: Phaser.Scene, active: Tab) {
   const offNotice = economy.onNotice((msg) => toast(scene, msg, CSS.danger));
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offNotice);
   offlineBanner(scene);
+  // A purchase Google refunded was taken back (server clawback): say so once.
+  const refunded = profile.eco.refunds.gems;
+  if (refunded > 0) {
+    toast(scene, `A purchase was refunded; ${refunded} gems were removed`, CSS.danger);
+    economy.ackRefund();
+  }
 }
 
 /**
