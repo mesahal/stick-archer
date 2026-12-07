@@ -1710,3 +1710,25 @@ gets an error from the new one.
 
 **Deploy note:** `eco` declares the secret `GOOGLE_PLAY_SERVICE_ACCOUNT`; create it before deploying
 `eco`, or the deploy fails.
+
+## Rewarded ads: server-side verification with one-time tickets
+
+**Date:** 2026-12-07. Spec: `docs/superpowers/specs/2026-12-07-rewarded-ads-design.md`.
+
+- **A reward is paid only after AdMob's server-side callback.** The app cannot be trusted to say an ad
+  was watched: a modified client could claim every reward up to the cap without one. The server gives out
+  a one-time ticket, AdMob's signed callback (`adReward`) records it, and `grantAdReward` pays against it.
+  The callback function never changes a balance.
+- **The open ticket lives in the economy snapshot, not in a Firestore doc.** The callback only needs
+  somewhere to record "this ticket was watched" (`adEarned/{id}`), so there is no per-request write and a
+  flood of requests costs nothing; a new request for the same thing returns the open ticket, so a slow
+  callback never loses a watched ad.
+- **Ads need an account**, like purchases: the server pays them, and a guest on the device save would
+  have to be trusted. The web build says ads are in the Android app.
+- **The shop's disabled Watch-ad button was removed.** ECONOMY.md §11.3 has no shop placement; a fifth
+  placement can be added later with its own cap.
+- **"Double your coins" is a fixed 35 × tour.** ECONOMY.md defines the reward that way, so the button
+  shows its exact amount instead of promising a doubling.
+- **`@capacitor-community/admob` is pinned to 8.5.1.** 9.x needs Capacitor 9; this project is on 8.
+- **Test ads by default.** The client uses Google's test unit unless the server answer says `live`, which
+  needs `config/ads.live`, a non-tester uid and a configured live unit id (ECONOMY.md §11.7).

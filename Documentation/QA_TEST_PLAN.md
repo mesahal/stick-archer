@@ -246,6 +246,14 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | S-17 | P0 | E | Pay, then kill the app before delivery; reopen | The purchase is re-sent and delivered once (no double credit, no lost purchase) |
 | S-18 | P0 | E | Refund a test purchase in Play Console | Within 6 hours the gems drop (the balance may go negative, shown red), gem spending is refused, a one-time notice shows; coins and cards stop at 0 |
 | S-19 | P1 | B | Web build, Gems and Starter Bundle tiles | Price shows "—"; tapping says "Purchases are available in the Android app" |
+| S-20 | P0 | E | Signed in, after a match that paid coins: "Watch ad +N" on the result screen | A Test Ad plays; +35 × tour coins once; the button disappears; not offered after a practice match or for the same match again |
+| S-21 | P0 | E | Unlock a chest, tap "Speed up!" (or Watch ad in its popup) | A Test Ad plays; the chest becomes Ready; the bubble is gone and the popup reads "No ads left" for the rest of the day |
+| S-22 | P0 | E | Claim the hourly reward, then "Ad +100" in FREE COINS | +100 coins once per claim; the row returns to the countdown; gone 10 minutes after the claim |
+| S-23 | P0 | E | Claim the 12-hour reward, then "Ad +2 gems" | +2 gems once per claim, once a day |
+| S-24 | P1 | E | Watch ads until the caps bind | 6 ads a day in total (claim2x 3, bonusgems 1, skip 1, double 5 each); nothing offered afterwards; back after UTC midnight |
+| S-25 | P1 | E | Close an ad early / lose the connection mid-ad | No reward; "Watch the whole ad…" or "Couldn't confirm the ad"; trying again within 10 minutes reuses the ticket and pays if the callback arrived |
+| S-26 | P1 | B | Signed out, offline, and the web build: tap any ad button | "Ads need an account", "No connection", or "Rewarded ads are in the Android app"; nothing paid |
+| S-27 | P0 | E | Tester phone with `config/ads.live` off, then on with the uid in `testUids` | Every ad shows the "Test Ad" label; the AdMob dashboard shows no live impressions from the tester |
 | G-1 | P0 | B | Complete a daily challenge (e.g. Play 5 duels) | Progress counts only online/bot; Claim pays once; badge on HOME |
 | G-2 | P0 | B | Practice matches | Never advance a challenge |
 | G-3 | P1 | B | Free re-roll | Once per day |
@@ -512,3 +520,11 @@ Local-only dev server on :5176 (`phaser-game-local`, Firebase env blanked), `?pr
 - **Pass:** S-19 (Gems tiles show "—", ribbons hidden, tapping shows "Purchases are available in the Android app"); the Starter Bundle tile shows only while its window is open (open: shown; expired, bought, and before the 3rd match: hidden); a negative gem balance shows red (−380); `refunds.gems` 80 → 0 after the notice. Unit: typecheck, 300 tests (catalogue, engine grants, clawback, protocol redeem/replay/other-account/bad args, `ackRefund`, billing pure helper); `functions`: 6 `verifyPurchase` tests and the emulator run (29 tests, including `redeemPurchase` credit once, replay no-op, another account's token refused, `purchases` unreadable by clients).
 - **Not run:** **S-15…S-18 — no real purchase, no real Play Developer API call, no refund.** Needs the owner steps in PLAY_STORE_RELEASE.md §7 (service account, products, license tester, a Play-distributed build). Restore on a device, the Starter Bundle archer picker with a real store, the refund sweep against real data, signed-in play. The Smoke set was not re-run for this change.
 - **Found and fixed:** the "Ends in …h" line sat behind the price button; the Restore button overlapped the last gem row; importing the store plugin from `account.ts` broke `account.test.ts` (`window` at import) — now loaded lazily.
+
+### Run 11 — 2026-12-07 (rewarded ads code; unit, emulator and a local browser tab with fake ads)
+
+Local-only dev server on :5176 (`phaser-game-local`), `?profile=ads&fakeads=1` (the DEV switch that lets the local engine play the server and the ad network), frames stepped by hand.
+
+- **Pass:** S-20, S-22, S-23 (buttons and amounts, one payout each, rows return to the countdown), S-21 (bubble finishes the chest, bubble gone, popup "No ads left"; popup "Watch ad" finishes the chest and closes), S-26 for the web build without `?fakeads=1` ("Ads need an account", ads reported unavailable); the shop shows no Watch-ad button and no gap. Unit: typecheck, 322 tests (engine rules and caps, protocol, `chooseAd`, the request → show → grant flow with fakes); `functions`: 7 signature and config tests with real EC keys, and the emulator run (39 tests, including a ticket paid only after the callback doc exists, once, and not for another account).
+- **Not run:** **S-20…S-25 and S-27 on a real device — no real ad was shown and no real AdMob callback was received.** Needs the owner steps in PLAY_STORE_RELEASE.md §8. Also not run: signed-in play against the emulator in the browser, 20:9 and 4:3 layouts of the new buttons, a phone, the rest of the Smoke set. Whether `showRewardVideoAd()` resolves before or after the reward event on a device is unchecked (the code does not depend on it).
+- **Found and fixed:** the result-screen ad button overlapped the coin reward row; moved left and narrowed.

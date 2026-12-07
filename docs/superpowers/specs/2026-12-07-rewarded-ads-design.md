@@ -1,6 +1,6 @@
 # Rewarded ads — design
 
-**Date:** 2026-12-07. **Status:** design approved, not implemented.
+**Date:** 2026-12-07. **Status:** implemented in code 2026-12-07 (plan: `docs/superpowers/plans/2026-12-07-rewarded-ads.md`); no real ad shown or callback received.
 **Scope:** piece #3 of the full-store plan (the storefront, chest cleanup and Play Billing are built).
 Interstitial ads (ECONOMY.md §11.4) are out of scope.
 

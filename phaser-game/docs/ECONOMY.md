@@ -371,18 +371,19 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
   on a band across the top (full unlock time while waiting, the countdown while unlocking,
   "Ready!"), the chest large in the middle with its tier name, and the action on a bar at the
   bottom: **Unlock**, **Unlocking…** / **Waiting…**, or a green **Open!**. No chest action costs gems. The unlocking
-  chest wears a **"Speed up! ▶"** bubble for the ad skip (§11.3); until rewarded ads exist, tapping
-  it only says "Video ads are coming soon".
+  chest wears a **"Speed up! ▶"** bubble for the ad skip (§11.3); it shows only while the day's one
+  free skip is available, and tapping it plays the ad and finishes that chest.
 - **Chest popup:** tapping a chest that isn't ready opens a popup (chest art, contents, the best
   rarity it can hold, `?` → odds) with one action: **Unlock** when no other chest is unlocking,
-  otherwise a disabled **Watch ad** button (rewarded ads don't exist yet) over the countdown.
+  otherwise a **Watch ad** button over the countdown: the free skip of §11.3 for the unlocking chest
+  (it reads "No ads left" once the day's skip is used; it is disabled for a waiting chest).
   A ready chest opens straight away.
 - **Opening:** a full-screen reveal (`src/ui/chestReveal.ts`): "Tap to open!", a burst of light,
   then one reward per tap — coins, gems, each archer's cards from lowest rarity to highest, then
   bonus coins from maxed archers — each flipping out of the chest with its total or card bar
   filling up, a rewards-left counter, and a "You got:" summary. The economy has already paid out
   when it starts, so closing early (Android back) loses nothing.
-- **No gem skip** (decided 2026-12-07, halal rule 2: gems can be bought, so paying them to open an unseen random chest is money for chance; DECISIONS "No gem chest skip"). A chest opens when its timer ends, or sooner by **one free skip a day** from a rewarded ad (§11.3, not built yet).
+- **No gem skip** (decided 2026-12-07, halal rule 2: gems can be bought, so paying them to open an unseen random chest is money for chance; DECISIONS "No gem chest skip"). A chest opens when its timer ends, or sooner by **one free skip a day** from a rewarded ad (§11.3).
 - **Tier odds on a win:** Silver 55% · Gold 30% · Platinum 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
 - **Card rarities inside a chest:**
 
@@ -560,7 +561,7 @@ Sections, top to bottom:
 | Section | Tiles | Price |
 |---|---|---|
 | Featured | Starter Bundle (300 gems + 5,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
-| Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and a disabled "Watch ad · soon" button | as §9.2; the timer is real (00:00 UTC) |
+| Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and no ad button (rewarded ads live in the §11.3 placements, not in the shop) | as §9.2; the timer is real (00:00 UTC) |
 | Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 20 / 60 / 75 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
 | Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (600 / 1,500 / 4,000 / 9,000); no daily limit; Starter gear is never sold |
 | Gems | Handful … Vault (§11.2), real purchases through Google Play, plus a Restore purchases button | the store's own localized price; the `+n%` ribbon is computed from the store's real price in micros |
@@ -647,7 +648,18 @@ device. Design: `docs/superpowers/specs/2026-12-07-play-billing-design.md`.
 | Hourly chest: "Claim 2×" | +100 coins | 3 |
 | 12-hour chest: "Bonus gems" | +2 gems | 1 |
 
-At most **6 rewarded ads a day** in total.
+At most **6 rewarded ads a day** in total. The per-placement caps add up to 10, so the total is what
+binds.
+
+**Built 2026-12-07 (code only; no real ad has been shown):** rewards are fixed and shown on their
+button, never random. The result-screen button reads "Watch ad +N" (N = 35 × the tour multiplier,
+not a literal doubling of the match payout; once per match, only after a match that paid coins). The
+two chest bonuses are offered for 10 minutes after the chest was claimed (once per claim), and "Skip
+free" finishes the unlocking chest. Ads need an account (the server pays them), and the web build
+says they are in the Android app. A ticket from the server is bound to the ad through AdMob's
+server-side verification, and the reward is paid only after AdMob's callback confirms it
+(ONLINE_AND_ACCOUNTS.md "1.y Rewarded ads"). Design:
+`docs/superpowers/specs/2026-12-07-rewarded-ads-design.md`.
 
 ### 11.4 Interstitial ads
 
@@ -730,6 +742,12 @@ Rules (all of them, not one):
 5. **Never tap your own ads**, live or not. Don't ask friends to tap them either.
 6. **Check before turning on `ads_live`.** On a tester device, confirm that ads show the
    "Test Ad" label, and that the AdMob dashboard shows no live impressions from the test period.
+
+**Built 2026-12-07:** the client loads Google's test rewarded unit by default (`chooseAd`). The answer to
+`requestAdTicket` carries `live` from the server doc `config/ads` (`live`, `testUids`, `testDevices`; a
+missing or malformed doc means test), and debug builds are always test. `live` is true only when the
+doc says so, the uid is not in `testUids`, and a live unit id is configured at build time
+(`VITE_ADMOB_REWARDED_UNIT`). `testDevices` are passed to the AdMob SDK.
 
 ---
 

@@ -173,3 +173,19 @@ been done, and no real purchase has been made.
 | B6 | Add yourself under Setup → License testing; upload a signed AAB to a testing track; install from the Play link | Owner | ⬜ |
 | B7 | Run QA_TEST_PLAN S-15…S-18: one purchase of each kind, a restore, and one refund from Play Console | Owner | ⬜ |
 | B8 | `firebase deploy --only hosting` so the privacy-policy refund line (`site/privacy.html`) goes live; the Data safety "Purchase history" answer is already saved (§3) | Owner | ⬜ |
+
+## 8. Rewarded ads setup (owner steps; none done yet)
+
+Code is built (spec: `docs/superpowers/specs/2026-12-07-rewarded-ads-design.md`). Nothing below has
+been done, and no real ad has been shown. Ads stay on Google's **test** ads until step A7.
+
+| # | Step | Who | Done |
+|---|---|---|---|
+| A1 | Create the AdMob app (Android, `com.mdsahal.stickarcher`) and one **rewarded** ad unit | Owner | ⬜ |
+| A2 | Put the AdMob **app id** in `phaser-game/android/app/src/main/res/values/strings.xml` (`admob_app_id`, now Google's sample id) and the ad unit id in `phaser-game/.env.production` as `VITE_ADMOB_REWARDED_UNIT` (never commit the unit id if the repo is public) | Owner | ⬜ |
+| A3 | Enable **server-side verification** on the ad unit; callback URL = the deployed `adReward` function's URL | Owner | ⬜ |
+| A4 | AdMob → Blocking controls: block the sensitive categories (gambling and betting, alcohol, dating, sexual or suggestive, interest-based lending, crypto and trading), ECONOMY.md §11.6 rule 5 | Owner | ⬜ |
+| A5 | Register every tester phone as an AdMob **test device**; create the Firestore doc `config/ads` = `{ live: false, testUids: [<tester uids>], testDevices: [<advertising ids>] }` | Owner | ⬜ |
+| A6 | Deploy: `firebase deploy --only functions:eco,functions:adReward`. Optionally add a Firestore TTL policy on `adEarned.expireAt` | Owner (Claude can run it on request) | ⬜ |
+| A7 | On a tester phone check the "Test Ad" label and that each reward arrives once (QA_TEST_PLAN S-20…S-27); check the AdMob dashboard shows no live impressions. Switch `config/ads.live` on **only at the production rollout** (ECONOMY.md §11.7) | Owner | ⬜ |
+| A8 | If AdMob changes what the Data safety form must declare (advertising ID, ad interactions), update it (§3) and the privacy policy | Owner | ⬜ |

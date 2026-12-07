@@ -134,6 +134,29 @@ own Firebase sign-in, so two tabs can befriend and challenge each other on the e
 - **Client:** `src/native/billing.ts` is the only file that imports `capacitor-plugin-cdv-purchase`
   (Google Play Billing 8.3); it is loaded lazily after sign-in, only on Android.
 
+### 1.y Rewarded ads (AdMob server-side verification, built 2026-12-07)
+
+- **Flow:** `requestAdTicket {placement, ref}` (inside `eco`) checks the daily caps and what the
+  placement needs, opens one ticket per placement in `eco.ads.open`, and answers with the ticket id and
+  `live` / `testDevices` from `config/ads`. The app shows the ad with the ticket id as AdMob's custom
+  data and `accountHash(uid)` as the user id. When the ad finishes, AdMob calls the HTTPS function
+  `adReward`; `grantAdReward {placement, ticketId}` then pays once and counts it.
+- **`adReward`** (GET, `asia-south1`): checks Google's ECDSA signature over the query (keys from
+  `gstatic.com/admob/reward/verifier-keys.json`, cached a day, refetched once for an unknown key id),
+  refuses a callback older than 15 minutes, and creates `adEarned/{ticketId}` (`accountHash`,
+  `earnedAt`, `expireAt`) once. It never touches a balance.
+- **`grantAdReward`:** pays only if `adEarned/{ticketId}` exists, belongs to the caller's
+  `accountHash` and is unexpired; otherwise it answers `pending` and changes nothing, and the app polls
+  for about 10 s. The same transaction deletes the `adEarned` doc, so a replay pays nothing.
+- **Retry:** asking again for the same thing returns the open ticket (`reused`), so an ad whose callback
+  was slow is paid instead of lost. Tickets expire after 10 minutes.
+- **Collections:** `adEarned/*` and `config/ads` are server-only (the rules deny clients). Optional: a
+  Firestore TTL policy on `adEarned.expireAt` clears tickets that were never collected.
+- **Client:** `src/native/ads.ts` is the only file that imports `@capacitor-community/admob` (pinned
+  to 8.5.1: 9.x needs Capacitor 9); it is loaded lazily and only runs on Android. In dev,
+  `?fakeads=1` lets the local engine stand in for the server and the ad network, for trying the buttons
+  in a browser.
+
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 
 **Why it's simpler than most shooters:** archers never move. The only things in motion are arrows
