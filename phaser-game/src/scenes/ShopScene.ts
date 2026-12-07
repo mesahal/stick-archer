@@ -38,7 +38,7 @@ export class ShopScene extends Phaser.Scene {
     buildShell(this, 'Shop');
     // Header-row title: moves up with the header on screens narrower than 16:9.
     pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'SHOP', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
-    const top = 170;
+    const top = 156;
     this.list = makeScrollList(this, LIST_X, top, LIST_W, screenEdges(this).bottom - NAV_H - 20 - top);
     // The store answers after the scene opens (prices, a purchase finishing): redraw, keeping the scroll.
     const offChange = billing.onChange(() => this.scene.restart({ scroll: this.list.offset() }));
@@ -55,8 +55,9 @@ export class ShopScene extends Phaser.Scene {
     y = this.gear(y);
     y = this.gems(y);
     y = this.coins(y);
-    this.list.setContentHeight(y - top + 20);
+    this.list.setContentHeight(y - top + 30);
     this.list.scrollTo(data?.scroll ?? 0);
+    this.edgeFades(top, screenEdges(this).bottom - NAV_H - 20);
   }
 
   // ── helpers ───────────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   /** A section header band; returns the y to start the section's tiles at. */
-  private band(y: number, label: string, timer = false): number {
+  private band(y: number, label: string, timer = false, action?: { label: string; onTap: () => void }): number {
     this.put(addPanel(this, GAME_W / 2, y, LIST_W, 64, INSET));
     this.put(this.add.text(LIST_X + 40, y, label, gameLabel(30, CSS.white)).setOrigin(0, 0.5));
     if (timer) {
@@ -76,7 +77,22 @@ export class ShopScene extends Phaser.Scene {
       tick();
       this.time.addEvent({ delay: 30_000, loop: true, callback: tick });
     }
+    if (action) this.put(makeButton(this, LIST_X + LIST_W - 40 - 190, y, 380, 50, action.label, action.onTap, { skin: 'primary', size: 22 }));
     return y + 40;
+  }
+
+  /** Soft fades where the list scrolls under the header and above the nav bar. */
+  private edgeFades(topY: number, bottomY: number) {
+    const h = 34;
+    const g = this.add.graphics().setDepth(5);
+    const c = 0x0b1a3d;
+    g.fillGradientStyle(c, c, c, c, 0.85, 0.85, 0, 0).fillRect(LIST_X, topY, LIST_W, h);
+    g.fillGradientStyle(c, c, c, c, 0, 0, 0.85, 0.85).fillRect(LIST_X, bottomY - h, LIST_W, h);
+  }
+
+  /** Two-line effect captions under a gear picture (legible at phone size). */
+  private gearCaption(c: Phaser.GameObjects.Container, item: GearItem, y: number) {
+    gearEffects(item).forEach((e, k) => c.add(this.add.text(0, y + k * 27, `${e.label.toLowerCase()} ${e.value}`, bodyText(22, CSS.white, 800)).setOrigin(0.5)));
   }
 
   /** Restart the scene (so every balance and SOLD mark redraws), keeping the scroll position. */
@@ -99,20 +115,21 @@ export class ShopScene extends Phaser.Scene {
     const offer = economy.starterOffer();
     if (!offer.open) return y;
     y = this.band(y, 'FEATURED');
-    const cy = y + 190;
+    const cy = y + 20 + 170;
     const price = billing.price(STARTER.id);
     const hours = Math.max(0, Math.floor((offer.endsAt! - nowMs()) / 3_600_000));
     this.put(storeTile(this, GAME_W / 2, cy, 640, 340, {
       title: 'STARTER BUNDLE',
-      contents: `${STARTER.gems} gems · ${formatNumber(STARTER.coins)} coins · ${STARTER.cards} cards for a Rare archer`,
+      contents: `${STARTER.gems} gems · ${formatNumber(STARTER.coins)} coins · ${STARTER.cards} cards`,
       art: (c) => {
-        c.add(this.add.image(0, -5, 'gem').fitSize(90));
-        c.add(this.add.text(0, 52, `Ends in ${hours}h`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
+        c.add(this.add.image(0, -15, 'gem').fitSize(80));
+        c.add(this.add.text(0, 32, 'cards for a Rare archer you pick', bodyText(24, CSS.white, 800)).setOrigin(0.5));
+        c.add(this.add.text(0, 62, `Ends in ${hours}h`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
       },
       price: price?.text ?? '—',
       onBuy: () => this.pickStarterArcher(),
     }));
-    return cy + 190;
+    return cy + 170 + 72;
   }
 
   /** Starter Bundle: choose the Rare archer who gets the 50 cards, then pay. */
@@ -143,15 +160,15 @@ export class ShopScene extends Phaser.Scene {
   // ── 2. Daily deals (existing four slots; ECONOMY.md §9.2) ──
   private dailyDeals(y: number): number {
     y = this.band(y, 'DAILY DEALS', true);
-    const cy = y + 250;
-    const sold = profile.eco.deals.sold;
     const W = 420;
-    const H = 500;
+    const H = 450;
+    const cy = y + 20 + H / 2;
+    const sold = profile.eco.deals.sold;
 
     this.put(storeTile(this, X4[0], cy, W, H, {
       title: 'COIN BUNDLE',
       contents: `${formatNumber(DEALS.coinBundle.coins)} coins`,
-      art: (c) => c.add(this.add.image(0, 10, 'coin').fitSize(180)),
+      art: (c) => c.add(this.add.image(0, 5, 'coin').fitSize(170)),
       price: `${DEALS.coinBundle.gems}`,
       priceIcon: 'gem',
       onBuy: this.buy(() => economy.buyCoinBundle(), 'Purchased!'),
@@ -162,8 +179,8 @@ export class ShopScene extends Phaser.Scene {
       title: 'CARDS — YOU CHOOSE',
       contents: 'Cards for any archer',
       art: (c) => {
-        c.add(this.add.image(0, -10, 'star').fitSize(150));
-        c.add(this.add.text(0, 100, 'Common 20 · Rare 6 · Epic 3 · Legendary 1', bodyText(18, CSS.white, 800)).setOrigin(0.5));
+        c.add(this.add.image(0, -15, 'star').fitSize(140));
+        ['Common 20 · Rare 6', 'Epic 3 · Legendary 1'].forEach((t, k) => c.add(this.add.text(0, 92 + k * 27, t, bodyText(22, CSS.white, 800)).setOrigin(0.5)));
       },
       price: 'CHOOSE',
       priceIcon: 'star',
@@ -195,8 +212,8 @@ export class ShopScene extends Phaser.Scene {
       titleTag: gearFrame(gdef.rarity),
       contents: `${gdef.name.replace(/ (BOW|ARROW)$/, '')} x${gd.uses}`,
       art: (c) => {
-        c.add(gearArt(this, item, 0, 10, 180));
-        c.add(this.add.text(0, 120, gearEffects(item).map((e) => `${e.label.toLowerCase()} ${e.value}`).join('  ·  '), bodyText(18, CSS.white, 800)).setOrigin(0.5));
+        c.add(gearArt(this, item, 0, -10, 150));
+        this.gearCaption(c, item, 92);
       },
       price: formatNumber(gd.coins),
       priceIcon: 'coin',
@@ -204,7 +221,7 @@ export class ShopScene extends Phaser.Scene {
       sold: sold[3],
     }));
 
-    const by = cy + H / 2 + 60;
+    const by = cy + H / 2 + 56;
     const refresh = makeButton(this, GAME_W / 2 - 230, by, 400, 76, `REFRESH  ${DEALS.refreshGems}`, () => {
       const r = economy.refreshDeals();
       if (!r.ok) return toast(this, r.reason, CSS.danger);
@@ -213,28 +230,31 @@ export class ShopScene extends Phaser.Scene {
     }, { skin: 'primary', size: 28, icon: 'gem' });
     refresh.setEnabled(profile.eco.deals.refreshes < 1);
     this.put(refresh);
-    return by + 70;
+    return by + 38 + 72;
   }
 
   // ── 3. Wild cards: pick the archer yourself (ECONOMY.md §9.8) ──
   private wildCards(y: number): number {
     y = this.band(y, 'WILD CARDS · YOU PICK THE ARCHER');
-    const cy = y + 190;
+    const cy = y + 20 + 170;
     WILD_RARITIES.forEach((rarity, i) => {
       const { cards, gems } = DEALS.wildCards[rarity];
       const rs = RARITY_STYLE[rarity];
       this.put(storeTile(this, X3[i], cy, 480, 340, {
         title: `${rs.label} WILD CARD`,
         titleTag: RARITY_FRAME[rarity],
-        contents: `+${cards} cards for any ${rarity} archer`,
-        art: (c) => c.add(this.add.image(0, 20, 'star').fitSize(130)),
+        contents: `+${cards} cards`,
+        art: (c) => {
+          c.add(this.add.image(0, -5, 'star').fitSize(110));
+          c.add(this.add.text(0, 58, `any ${rarity} archer · you pick`, bodyText(24, CSS.white, 800)).setOrigin(0.5));
+        },
         price: `${gems}`,
         priceIcon: 'gem',
         onBuy: () => this.pickWildArcher(rarity),
         sold: profile.eco.deals.wild[i],
       }));
     });
-    return cy + 190;
+    return cy + 170 + 72;
   }
 
   // ── 4. Gear: fixed packs of a chosen bow or arrow, coins only ──
@@ -248,61 +268,68 @@ export class ShopScene extends Phaser.Scene {
     items.forEach((item, i) => {
       const def = gearDef(item);
       const [uses, coins] = DEALS.gear[def.rarity as keyof typeof DEALS.gear];
-      const cy = y + 215 + Math.floor(i / 4) * (H + 30);
+      const cy = y + 20 + H / 2 + Math.floor(i / 4) * (H + 30);
       this.put(storeTile(this, X4[i % 4], cy, 420, H, {
         title: item.kind === 'bow' ? 'BOW PACK' : 'ARROW PACK',
         titleTag: gearFrame(def.rarity),
         contents: `${def.name.replace(/ (BOW|ARROW)$/, '')} x${uses}`,
         art: (c) => {
-          c.add(gearArt(this, item, 0, 20, 150));
-          c.add(this.add.text(0, 100, gearEffects(item).map((e) => `${e.label.toLowerCase()} ${e.value}`).join('  ·  '), bodyText(18, CSS.white, 800)).setOrigin(0.5));
+          c.add(gearArt(this, item, 0, -22, 130));
+          this.gearCaption(c, item, 70);
         },
         price: formatNumber(coins),
         priceIcon: 'coin',
         onBuy: this.buy(() => economy.buyGearPack(item.kind, item.id), `+${uses} ${def.name}`),
       }));
     });
-    return y + Math.ceil(items.length / 4) * (H + 30) + 20;
+    return y + 20 + Math.ceil(items.length / 4) * (H + 30) - 30 + 72;
   }
 
   // ── 5. Gems: real purchases through Google Play (prices are the store's own) ──
   private gems(y: number): number {
-    y = this.band(y, 'GEMS');
+    y = this.band(y, 'GEMS', false, {
+      label: 'RESTORE PURCHASES',
+      onTap: () => {
+        if (!billing.available()) return toast(this, ANDROID_ONLY, CSS.danger);
+        void billing.restore().then(() => toast(this, 'Checked your purchases'));
+      },
+    });
     const base = billing.price(GEM_PACKS[0].id);
     GEM_PACKS.forEach(({ id, gems }, i) => {
-      const cy = y + 170 + Math.floor(i / 3) * 330;
+      const cy = y + 20 + 150 + Math.floor(i / 3) * 330;
       const price = billing.price(id);
       const pct = price && base ? bonusPercent(gems, price.micros, GEM_PACKS[0].gems, base.micros) : null;
       this.put(storeTile(this, X3[i % 3], cy, 480, 300, {
         title: ['HANDFUL', 'POUCH', 'BAG', 'CHEST', 'CRATE', 'VAULT'][i],
         contents: `${formatNumber(gems)} gems`,
-        art: (c) => c.add(this.add.image(0, 10, 'gem').fitSize(70 + i * 10)),
+        art: (c) => this.pile(c, 'gem', i + 1, 84, 56),
         price: price?.text ?? '—',
         onBuy: () => this.buyProduct(id),
         bonus: pct ? `+${pct}%` : undefined,
       }));
     });
-    this.put(makeButton(this, GAME_W / 2, y + 2 * 330 + 80, 460, 76, 'RESTORE PURCHASES', () => {
-      if (!billing.available()) return toast(this, ANDROID_ONLY, CSS.danger);
-      void billing.restore().then(() => toast(this, 'Checked your purchases'));
-    }, { skin: 'primary', size: 28 }));
-    return y + 2 * 330 + 140;
+    return y + 20 + 2 * 330 - 30 + 72;
   }
 
   // ── 6. Coins, priced in gems (real money buys gems only) ──
   private coins(y: number): number {
     y = this.band(y, 'COINS');
     DEALS.coinPacks.forEach((p, i) => {
-      this.put(storeTile(this, X3[i], y + 170, 480, 300, {
+      this.put(storeTile(this, X3[i], y + 20 + 150, 480, 300, {
         title: ['BAG OF COINS', 'VAULT OF COINS', 'TON OF COINS'][i],
         contents: `${formatNumber(p.coins)} coins`,
-        art: (c) => c.add(this.add.image(0, 10, 'coin').fitSize(90 + i * 25)),
+        art: (c) => this.pile(c, 'coin', [1, 3, 5][i], 90, 64),
         price: formatNumber(p.gems),
         priceIcon: 'gem',
         onBuy: this.buy(() => economy.buyCoinPack(i), `+${formatNumber(p.coins)} coins`),
       }));
     });
-    return y + 340;
+    return y + 20 + 300 + 20;
+  }
+
+  /** `n` overlapping copies of an icon in a row: a bigger pack shows a bigger pile. */
+  private pile(c: Phaser.GameObjects.Container, icon: string, n: number, size: number, step: number) {
+    for (let k = 0; k < n; k++) c.add(this.add.image((k - (n - 1) / 2) * step, 10, icon).fitSize(size));
   }
 
   /** Daily slot 2: pick the archer to get cards for (coins). */
