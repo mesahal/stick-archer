@@ -144,3 +144,88 @@ describe('rewarded ads (ECONOMY.md §11.3)', () => {
     expect(eco.adOffer('swap', prof.eco.weekly.id).ok).toBe(false);
   });
 });
+
+describe('Free Rewards ladder', () => {
+  const HOUR = 3_600_000;
+  const row = (eco: Economy, n: number, id: string) => watch(eco, 'ladder', String(n), id);
+
+  it('rows pay in order: 150 coins, 250 coins, a Silver pack, 5 gems', () => {
+    const { prof, eco } = setup();
+    expect(eco.ladderState()).toEqual({ step: 0, remainingMs: 0 });
+    expect(eco.ladderRows().map((r) => r.kind)).toEqual(['coins', 'coins', 'pack', 'gems']);
+    expect(row(eco, 1, 'a')).toMatchObject({ ok: true, coins: 150, gems: 0 });
+    expect(prof.coins).toBe(150);
+    expect(row(eco, 2, 'b')).toMatchObject({ ok: true, coins: 250 });
+    expect(prof.coins).toBe(400);
+    const pack = row(eco, 3, 'c') as { ok: true; coins: number; gems: number; contents?: { coins: number } };
+    expect(pack).toMatchObject({ ok: true, coins: 0, gems: 0 });
+    expect(pack.contents).toBeDefined(); // the Silver pack, rolled and paid by the server
+    expect(prof.coins).toBeGreaterThanOrEqual(400 + pack.contents!.coins);
+    const gemsBefore = prof.gems;
+    expect(row(eco, 4, 'd')).toMatchObject({ ok: true, coins: 0, gems: 5 });
+    expect(prof.gems).toBe(gemsBefore + 5);
+    expect(eco.ladderState().step).toBe(4);
+    expect(eco.adOffer('ladder', '1').ok).toBe(false); // all collected: wait for the reset
+  });
+
+  it('refuses a row out of order, claimed twice, or unknown', () => {
+    const { eco } = setup();
+    expect(eco.adOffer('ladder', '2')).toMatchObject({ ok: false, reason: 'Collect the one before first' });
+    for (const bad of ['0', '5', 'x', '1.5']) expect(eco.adOffer('ladder', bad)).toMatchObject({ ok: false, reason: 'Unknown reward' });
+    expect(row(eco, 1, 'a').ok).toBe(true);
+    expect(eco.adOffer('ladder', '1')).toMatchObject({ ok: false, reason: 'Already collected' });
+  });
+
+  it('the window ends 12 hours after the first claim, then the ladder starts again', () => {
+    const { eco, advance } = setup();
+    expect(row(eco, 1, 'a').ok).toBe(true);
+    advance(ADS.ladderWindowMs - 1_000);
+    expect(eco.ladderState()).toEqual({ step: 1, remainingMs: 1_000 });
+    advance(1_000);
+    expect(eco.ladderState()).toEqual({ step: 0, remainingMs: 0 });
+    expect(row(eco, 1, 'b')).toMatchObject({ ok: true, coins: 150 });
+    expect(eco.ladderState()).toEqual({ step: 1, remainingMs: ADS.ladderWindowMs });
+  });
+
+  it('a new UTC day does not reset a window in progress', () => {
+    const { eco, advance } = setup(); // starts 01:00 UTC
+    advance(12 * HOUR); // 13:00
+    expect(row(eco, 1, 'a').ok).toBe(true);
+    advance(11 * HOUR); // 00:00 the next day: the daily counters reset
+    eco.ensureDaily();
+    expect(eco.ladderState()).toEqual({ step: 1, remainingMs: HOUR });
+    expect(row(eco, 2, 'b')).toMatchObject({ ok: true, coins: 250 });
+  });
+
+  it('the coin rows scale with the tour', () => {
+    const { prof, eco } = setup();
+    prof.level = 3;
+    prof.eco.tour = 1; // Canyon, x1.2
+    expect(eco.tour.mult).toBe(1.2);
+    expect(eco.ladderRows().map((r) => r.coins)).toEqual([180, 300, 0, 0]);
+  });
+
+  it('ladder ads do not use up the 6-ad daily total', () => {
+    const { eco } = setup();
+    for (let i = 1; i <= 4; i++) expect(row(eco, i, `l${i}`).ok).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      eco.reportMatch(win(`d${i}`));
+      expect(watch(eco, 'double', `d${i}`, `x${i}`).ok).toBe(true); // 4 + 3 = 7 ads, still offered
+    }
+  });
+
+  it('a ticket for a row is refused once that row is no longer the next one', () => {
+    const { eco } = setup();
+    const r = eco.adRequest('ladder', '1', 'a');
+    expect(r.ok).toBe(true);
+    expect(eco.adGrant('ladder', 'a').ok).toBe(true);
+    expect(eco.adGrant('ladder', 'a')).toMatchObject({ ok: false }); // replay
+    expect(eco.adRequest('ladder', '1', 'b')).toMatchObject({ ok: false, reason: 'Already collected' });
+  });
+
+  it('an older save migrates to an empty ladder, and a damaged one is clamped', () => {
+    expect(migrateEco({} as never, false).ads.ladder).toEqual({ windowStart: 0, step: 0 });
+    const e = migrateEco({ ads: { ladder: { windowStart: 'x', step: 99 } } } as never, false);
+    expect(e.ads.ladder).toEqual({ windowStart: 0, step: ADS.ladderRows });
+  });
+});

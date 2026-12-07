@@ -50,7 +50,7 @@ import {
   WildRarity,
 } from './data';
 import { Grant, grantOf, isProductId, ProductId, STARTER } from './purchases';
-import { ADS, AD_PLACEMENTS, AdPlacement, AdsState, defaultAds, migrateAds, zeroCounts } from './ads';
+import { ADS, AD_PLACEMENTS, AdPlacement, AdsState, TOTAL_EXEMPT, defaultAds, migrateAds, zeroCounts } from './ads';
 
 /**
  * The economy rules (docs/ECONOMY.md), run on the device for now. Every public method is one
@@ -972,7 +972,8 @@ export class Economy {
   adOffer(placement: AdPlacement, ref: string): Result<{ coins: number; gems: number }> {
     this.ensureDaily();
     const a = this.e.ads;
-    if (AD_PLACEMENTS.reduce((n, p) => n + a.count[p], 0) >= ADS.dailyTotal) return { ok: false, reason: 'No more ads today' };
+    const counted = AD_PLACEMENTS.filter((p) => !TOTAL_EXEMPT.includes(p));
+    if (!TOTAL_EXEMPT.includes(placement) && counted.reduce((n, p) => n + a.count[p], 0) >= ADS.dailyTotal) return { ok: false, reason: 'No more ads today' };
     if (a.count[placement] >= ADS.perDay[placement]) return { ok: false, reason: 'No more of these ads today' };
     const now = this.now();
     const p = this.prof;
@@ -997,6 +998,16 @@ export class Economy {
         const why = this.swapBlock(ref, true);
         return why ? { ok: false, reason: why } : { ok: true, coins: 0, gems: 0 };
       }
+      case 'ladder': {
+        const row = Number(ref);
+        if (!Number.isInteger(row) || row < 1 || row > ADS.ladderRows) return { ok: false, reason: 'Unknown reward' };
+        const { step } = this.ladderState();
+        if (step >= ADS.ladderRows) return { ok: false, reason: 'All collected, wait for the reset' };
+        if (row <= step) return { ok: false, reason: 'Already collected' };
+        if (row > step + 1) return { ok: false, reason: 'Collect the one before first' };
+        const r = this.ladderRows()[row - 1];
+        return { ok: true, coins: r.coins, gems: r.gems };
+      }
     }
   }
 
@@ -1013,7 +1024,7 @@ export class Economy {
   }
 
   /** Pays the open ticket once. The caller (the eco function) has checked the ad network confirmed it. */
-  adGrant(placement: AdPlacement, ticketId: string): Result<{ coins: number; gems: number }> {
+  adGrant(placement: AdPlacement, ticketId: string): Result<{ coins: number; gems: number; contents?: ChestContents }> {
     this.ensureDaily();
     const a = this.e.ads;
     const open = a.open[placement];
@@ -1027,6 +1038,7 @@ export class Economy {
     const offer = this.adOffer(placement, open.ref);
     if (!offer.ok) return offer;
     const p = this.prof;
+    let contents: ChestContents | undefined;
     p.coins += offer.coins;
     p.gems += offer.gems;
     if (placement === 'double') a.lastMatch!.used = true;
@@ -1035,11 +1047,37 @@ export class Economy {
       c.startedAt = now - CHESTS[c.tier].minutes * 60_000;
     } else if (placement === 'claim2x') a.used.hourly = p.lastHourlyClaim;
     else if (placement === 'swap') this.doSwap(open.ref);
-    else a.used.twelve = p.last12hClaim;
+    else if (placement === 'ladder') {
+      if (this.ladderState().step === 0) a.ladder = { windowStart: now, step: 0 }; // first claim of a new window
+      a.ladder.step++;
+      if (this.ladderRows()[Number(open.ref) - 1].kind === 'pack') {
+        contents = this.rollChest('basic', this.tour.mult); // the Silver pack
+        this.pay(contents);
+      }
+    } else a.used.twelve = p.last12hClaim;
     a.count[placement]++;
     delete a.open[placement];
     this.commit();
-    return { ok: true, coins: offer.coins, gems: offer.gems };
+    return { ok: true, coins: offer.coins, gems: offer.gems, ...(contents ? { contents } : {}) };
+  }
+
+  /** The ladder as the popup draws it: rows claimed in this window, and the time left in it. */
+  ladderState(): { step: number; remainingMs: number } {
+    const l = this.e.ads.ladder;
+    const left = l.windowStart ? l.windowStart + ADS.ladderWindowMs - this.now() : 0;
+    if (left <= 0) return { step: 0, remainingMs: 0 };
+    return { step: l.step, remainingMs: left };
+  }
+
+  /** What each ladder row gives right now (the coin rows scale with the tour). */
+  ladderRows(): { kind: 'coins' | 'pack' | 'gems'; coins: number; gems: number }[] {
+    const m = this.tour.mult;
+    return [
+      { kind: 'coins', coins: Math.round(ADS.ladderCoins[0] * m), gems: 0 },
+      { kind: 'coins', coins: Math.round(ADS.ladderCoins[1] * m), gems: 0 },
+      { kind: 'pack', coins: 0, gems: 0 },
+      { kind: 'gems', coins: 0, gems: ADS.ladderGems },
+    ];
   }
 
   /** The player has seen the "a purchase was refunded" notice. */
