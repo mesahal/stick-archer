@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { Difficulty, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
+import { ADS } from '../economy/ads';
 import { ARCHERS, CHEST_SLOTS } from '../economy/data';
+import { ads } from '../native/ads';
 import { canClaim, commitProfile, hasClaimableChest, profile } from '../state/save';
 import { drawChestSlot, showOdds, SLOT_H, SLOT_W } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
@@ -29,9 +31,11 @@ export class MenuScene extends Phaser.Scene {
     const daily = makeButton(this, edge.right - 200, 156, 300, 72, 'FREE COINS', () => openDailyRewards(this), { skin: 'gold', size: 28, icon: coinStackTexture(this), iconScale: 1.45, shine: true });
     pinToEdge(this, 'right', daily);
     pinToEdge(this, 'top', daily);
-    const freeReady = (['hourly', 'twelve'] as const).filter((k) => canClaim(k)).length;
+    // One count for what can be collected right now: the hourly coins, and the next ad-ladder row.
+    const { step } = economy.ladderState();
+    const ladderNext = step < ADS.ladderRows && ads.available() && economy.adOffer('ladder', String(step + 1)).ok;
+    const freeReady = (canClaim('hourly') ? 1 : 0) + (ladderNext ? 1 : 0);
     if (freeReady > 0) {
-      // One count for how many kinds of free coins can be collected right now (hourly, every 12 hours).
       const dot = this.add.circle(edge.right - 200 + 136, 156 - 30, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
       const num = this.add.text(dot.x, dot.y - 1, String(freeReady), gameLabel(20)).setOrigin(0.5).setDepth(43);
       this.tweens.add({ targets: [dot, num], scale: 1.2, duration: 500, yoyo: true, repeat: -1 });

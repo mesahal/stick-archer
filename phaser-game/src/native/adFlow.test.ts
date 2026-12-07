@@ -52,6 +52,11 @@ describe('runAdFlow', () => {
     expect(await runAdFlow('claim2x', 'hourly', d)).toEqual({ ok: true, coins: 100, gems: 0 });
     expect(d.shown).toBe(0);
   });
+  it('passes the pack contents of a ladder grant through', async () => {
+    const contents = { coins: 40, gems: 0, cards: {}, overflowCoins: 0 };
+    const d = mk({ grant: async () => ({ ok: true as const, coins: 0, gems: 0, contents }) });
+    expect(await runAdFlow('ladder', '3', d)).toEqual({ ok: true, coins: 0, gems: 0, contents });
+  });
   it('a reused ticket that is still unconfirmed shows the ad with the same ticket', async () => {
     let first = true;
     const d = mk({

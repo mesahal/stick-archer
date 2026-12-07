@@ -1,4 +1,4 @@
-import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
+import { ChestContents, Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
 import type { BotOpponent } from './bots';
 import type { ArcherId, ArrowId, BowId, WildRarity } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
@@ -13,7 +13,7 @@ export const OFFLINE = 'No connection';
 export type AdTicketReply =
   | { ok: true; ticketId: string; reused: boolean; live: boolean; testDevices: string[] }
   | { ok: false; reason: string };
-export type AdGrantReply = { ok: true; coins: number; gems: number } | { ok: false; reason: string; pending?: boolean };
+export type AdGrantReply = { ok: true; coins: number; gems: number; contents?: ChestContents } | { ok: false; reason: string; pending?: boolean };
 const TIMEOUT_MS = 8_000;
 const MAX_QUEUE = 20;
 /** An online win waiting for the opponent's report is re-sent this often, this many times in all. */
@@ -222,6 +222,8 @@ export class EconomyFacade {
   // ── rewarded ads (docs/superpowers/specs/2026-12-07-rewarded-ads-design.md): server-only ──
   /** What the ad would give right now, or why not (read from the synced state; no call). */
   adOffer(placement: AdPlacement, ref: string) { return this.engine.adOffer(placement, ref); }
+  ladderState() { return this.engine.ladderState(); }
+  ladderRows() { return this.engine.ladderRows(); }
   async requestAdTicket(placement: AdPlacement, ref: string): Promise<AdTicketReply> {
     if (!this.remote) {
       // DEV only (?fakeads=1): the local engine plays the server so the buttons can be tried in a browser.

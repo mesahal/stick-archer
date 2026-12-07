@@ -40,7 +40,8 @@ export async function watchAd(scene: Phaser.Scene, placement: AdPlacement, ref: 
     });
     if (r.ok) {
       Sfx.coins();
-      toast(scene, placement === 'skip' ? 'Chest ready!' : placement === 'swap' ? 'Challenge swapped!' : r.gems ? `+${r.gems} gems` : `+${r.coins} coins`, CSS.gold);
+      // A pack (ladder row 3) is shown by the chest reveal, so it gets no toast.
+      if (!r.contents) toast(scene, placement === 'skip' ? 'Chest ready!' : placement === 'swap' ? 'Challenge swapped!' : r.gems ? `+${r.gems} gems` : `+${r.coins} coins`, CSS.gold);
     } else toast(scene, r.reason, CSS.danger);
     return r;
   } finally {

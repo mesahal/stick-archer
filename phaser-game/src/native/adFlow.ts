@@ -1,8 +1,9 @@
 import type { AdPlacement } from '../economy/ads';
+import type { ChestContents } from '../economy/economy';
 import type { AdGrantReply, AdTicketReply } from '../economy/remote';
 
 export type ShowOutcome = 'rewarded' | 'dismissed' | 'unavailable' | 'failed';
-export type AdFlowResult = { ok: true; coins: number; gems: number } | { ok: false; reason: string };
+export type AdFlowResult = { ok: true; coins: number; gems: number; contents?: ChestContents } | { ok: false; reason: string };
 
 export interface AdFlowDeps {
   request(placement: AdPlacement, ref: string): Promise<AdTicketReply>;

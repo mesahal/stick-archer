@@ -6,7 +6,6 @@ import { economy } from '../economy';
 import {
   canClaim,
   commitProfile,
-  ChestKind,
   chestRemainingMs,
   commitSettings,
   formatCountdown,
@@ -20,7 +19,10 @@ import { countriesByName, flagEmoji } from '../state/country';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
 import { makeScrollList } from './scrollList';
 import { screenEdges } from './view';
-import { adReward, watchAd } from './watchAd';
+import { watchAd } from './watchAd';
+import { coinStackTexture } from './paint';
+import { chestImage } from './chests';
+import { playChestReveal } from './chestReveal';
 import { LINKS, openExternal } from '../native/links';
 import { Button, listRow, makeButton, makeModal, makeSheet, makeSlider, makeToggle, profileTile, progressPill, toast } from './widgets';
 
@@ -212,93 +214,103 @@ export function confirm(scene: Phaser.Scene, title: string, body: string, okLabe
   return m;
 }
 
-// ── Free coins — a big "collect all" on top, one row per timed reward ────────────────────
+// ── Free Rewards — a timer button for the hourly coins, then a four-step ad ladder ───────
 export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
   const W = 900;
-  const H = 560;
-  const m = makeModal(scene, W, H, 'FREE COINS', onClosed);
+  const H = 820;
+  const m = makeModal(scene, W, H, 'FREE REWARDS', onClosed);
   const c = m.content;
-  const KINDS: ChestKind[] = ['hourly', 'twelve'];
-  const reward = (k: ChestKind) => (k === 'hourly' ? { coins: ECONOMY.hourlyCoins, gems: 0 } : { coins: ECONOMY.twelveCoins, gems: ECONOMY.twelveGems });
+  let open = true;
 
-  /** Claims the given rewards and shows one toast for all of them. */
-  const claim = (kinds: ChestKind[]) => {
-    const got = kinds.filter((k) => economy.claimTimedChest(k).ok).map(reward);
-    if (!got.length) return false;
-    const coins = got.reduce((n, r) => n + r.coins, 0);
-    const gems = got.reduce((n, r) => n + r.gems, 0);
-    Sfx.coins();
-    Sfx.vibrate(40);
-    toast(scene, gems ? `+${coins} coins  +${gems} gems` : `+${coins} coins`, CSS.gold);
-    return true;
+  // Timer button: a grey countdown, green once the hourly coins are ready. Rebuilt when that flips
+  // (the amount line of a button can't be relabelled); the countdown is its label.
+  const timerY = m.headerY + 110;
+  let timer: Button | null = null;
+  let timerReady: boolean | null = null;
+  const refreshTimer = () => {
+    const ready = canClaim('hourly');
+    if (ready !== timerReady) {
+      timerReady = ready;
+      timer?.destroy();
+      timer = ready
+        ? makeButton(scene, 0, timerY, 460, 120, 'COLLECT NOW', () => {
+          if (!economy.claimTimedChest('hourly').ok) return;
+          Sfx.coins();
+          Sfx.vibrate(40);
+          toast(scene, `+${ECONOMY.hourlyCoins} coins`, CSS.gold);
+          refresh();
+        }, { skin: 'lime', size: 30, price: { text: `${ECONOMY.hourlyCoins}`, icon: 'coin' } })
+        : makeButton(scene, 0, timerY, 460, 120, 'COLLECT IN', () => {}, { skin: 'lime', size: 30 });
+      if (!ready) timer.setEnabled(false);
+      c.add(timer);
+    }
+    if (!ready && timer) timer.setLabel(`COLLECT IN ${formatCountdown(chestRemainingMs('hourly'))}`);
   };
 
-  // Collect all — rebuilt when what's ready changes (its amount line can't be relabelled).
-  const allY = m.headerY + 150;
-  let allBtn: Button | null = null;
-  let allKey = '';
-  const buildAll = () => {
-    const ready = KINDS.filter((k) => canClaim(k));
-    const key = ready.join(',');
-    if (key === allKey && allBtn) return;
-    allKey = key;
-    allBtn?.destroy();
-    const coins = ready.reduce((n, k) => n + reward(k).coins, 0);
-    allBtn = ready.length
-      ? makeButton(scene, 0, allY, 440, 120, 'COLLECT NOW', () => {
-        claim(ready);
-        refresh();
-      }, { skin: 'lime', size: 30, price: { text: `${coins}`, icon: 'coin' } })
-      : makeButton(scene, 0, allY, 440, 120, 'COME BACK SOON', () => {}, { skin: 'lime', size: 30 });
-    if (!ready.length) allBtn.setEnabled(false);
-    c.add(allBtn);
-  };
-
-  const adOf = (k: ChestKind) => (k === 'hourly' ? ('claim2x' as const) : ('bonusgems' as const));
-  const rows: (() => void)[] = [];
-  KINDS.forEach((k, i) => {
-    const y = allY + 160 + i * 116;
-    const rw = W - 100;
-    const row = scene.add.container(0, y);
-    const g = scene.add.graphics();
-    g.fillStyle(0x0e1f4f, 0.75).fillRoundedRect(-rw / 2, -50, rw, 100, 16);
-    row.add(g);
-    row.add(scene.add.text(-rw / 2 + 40, -20, k === 'hourly' ? 'Every hour' : 'Every 12 hours', plainLabel(22, CSS.secondary)).setOrigin(0, 0.5));
-    // reward: coin amount (+ gems)
-    let x = -rw / 2 + 40;
-    const r = reward(k);
-    const item = (icon: string, n: number) => {
-      row.add(scene.add.image(x + 18, 18, icon).fitSize(36));
-      const t = scene.add.text(x + 44, 16, `${n}`, gameLabel(32)).setOrigin(0, 0.5);
-      row.add(t);
-      x += 44 + t.width + 28;
-    };
-    item('coin', r.coins);
-    if (r.gems) item('gem', r.gems);
-    let mode: 'collect' | 'ad' = 'collect';
-    const btn = makeButton(scene, rw / 2 - 140, 0, 240, 76, 'COLLECT', () => {
-      if (mode === 'ad') void watchAd(scene, adOf(k), k).then((r) => r.ok && refresh());
-      else if (claim([k])) refresh();
-    }, { skin: 'lime', size: 30 });
-    row.add(btn);
-    c.add(row);
-    // Within 10 minutes of a claim the button offers the ad bonus (ECONOMY.md §11.3), then the countdown.
-    rows.push(() => {
-      const ok = canClaim(k);
-      const bonus = !ok ? adReward(adOf(k), k) : null;
-      mode = ok || !bonus ? 'collect' : 'ad';
-      btn.setEnabled(ok || !!bonus);
-      btn.setLabel(ok ? 'COLLECT' : bonus ? `AD ${bonus}` : formatCountdown(chestRemainingMs(k)));
+  // The ladder: claimed rows read "Collected", the next row is green, later rows are grey.
+  const ROW_W = W - 100;
+  const rowsTop = timerY + 135;
+  const ladder = scene.add.container(0, 0);
+  c.add(ladder);
+  let drawnStep = -1;
+  const drawLadder = () => {
+    const { step } = economy.ladderState();
+    if (step === drawnStep) return;
+    drawnStep = step;
+    ladder.removeAll(true);
+    economy.ladderRows().forEach((r, i) => {
+      const y = rowsTop + i * 112;
+      const done = i < step;
+      const next = i === step;
+      const g = scene.add.graphics();
+      g.fillStyle(next ? 0x1a3a8a : 0x0e1f4f, next ? 0.95 : 0.75).fillRoundedRect(-ROW_W / 2, y - 50, ROW_W, 100, 16);
+      ladder.add(g);
+      const ix = -ROW_W / 2 + 80;
+      const icon = r.kind === 'pack'
+        ? chestImage(scene, ix, y, 'basic', 84)
+        : r.kind === 'gems'
+          ? scene.add.image(ix, y, 'gem').fitSize(64)
+          : scene.add.image(ix, y, coinStackTexture(scene)).fitSize(i === 0 ? 64 : 84);
+      const label = scene.add
+        .text(-ROW_W / 2 + 170, y, r.kind === 'pack' ? 'Silver pack\nOpens immediately' : r.kind === 'gems' ? `${r.gems}` : `${r.coins}`, r.kind === 'pack' ? plainLabel(24, CSS.secondary) : gameLabel(38))
+        .setOrigin(0, 0.5);
+      if (done) {
+        icon.setAlpha(0.45);
+        label.setAlpha(0.45);
+      }
+      ladder.add([icon, label]);
+      if (done) {
+        ladder.add(scene.add.text(ROW_W / 2 - 50, y, 'Collected', gameLabel(32)).setOrigin(1, 0.5));
+        return;
+      }
+      const btn = makeButton(scene, ROW_W / 2 - 150, y, 250, 76, '▶ COLLECT', () => {
+        void watchAd(scene, 'ladder', String(i + 1)).then((res) => {
+          if (!open || !res.ok) return;
+          if (res.contents) playChestReveal(scene, 'basic', res.contents, () => open && refresh());
+          else refresh();
+        });
+      }, { skin: 'lime', size: 28 });
+      btn.setEnabled(next && economy.adOffer('ladder', String(i + 1)).ok);
+      ladder.add(btn);
     });
-  });
+  };
+
+  const footer = scene.add.text(0, H / 2 - 56, '', plainLabel(24, CSS.secondary)).setOrigin(0.5);
+  c.add(footer);
 
   const refresh = () => {
-    buildAll();
-    rows.forEach((r) => r());
+    if (!open) return;
+    refreshTimer();
+    drawLadder();
+    const { step, remainingMs } = economy.ladderState();
+    footer.setText(step > 0 ? `Resets in ${formatCountdown(remainingMs)}` : 'Watch an ad to start');
   };
   refresh();
   const ev = scene.time.addEvent({ delay: 1000, loop: true, callback: refresh });
-  m.root.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  m.root.once(Phaser.GameObjects.Events.DESTROY, () => {
+    open = false;
+    ev.remove();
+  });
   return m;
 }
 
