@@ -148,6 +148,10 @@ own Firebase sign-in, so two tabs can befriend and challenge each other on the e
 - **`grantAdReward`:** pays only if `adEarned/{ticketId}` exists, belongs to the caller's
   `accountHash` and is unexpired; otherwise it answers `pending` and changes nothing, and the app polls
   for about 10 s. The same transaction deletes the `adEarned` doc, so a replay pays nothing.
+- **`swap` placement (2026-12-07):** `ref` is the daily challenge's id. The offer needs the free swap
+  used first and a swappable challenge; `grantAdReward` then replaces that challenge on the server
+  (the client never picks the new one). Pays no coins or gems. Related actions: `rerollChallenge`
+  (the free swap) and `openChallengePack` (a random, server-run action) — ECONOMY.md §9.3.
 - **Retry:** asking again for the same thing returns the open ticket (`reused`), so an ad whose callback
   was slow is paid instead of lost. Tickets expire after 10 minutes.
 - **Collections:** `adEarned/*` and `config/ads` are server-only (the rules deny clients). Optional: a

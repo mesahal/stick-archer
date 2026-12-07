@@ -1732,3 +1732,11 @@ gets an error from the new one.
 - **`@capacitor-community/admob` is pinned to 8.5.1.** 9.x needs Capacitor 9; this project is on 8.
 - **Test ads by default.** The client uses Google's test unit unless the server answer says `live`, which
   needs `config/ads.live`, a non-tester uid and a configured live unit id (ECONOMY.md §11.7).
+
+## Challenge swaps cost an ad, not gems; the points bar pays a free pack
+
+**Date:** 2026-12-07 (owner). Spec: `docs/superpowers/specs/2026-12-07-challenges-redesign-design.md`.
+
+Cricket League charges gems for extra challenge swaps; we use a rewarded ad (placement `swap`, 2 a day, inside the shared 6) so no gems are ever paid for a re-roll. The persistent points bar (300 points; daily 15, weekly 40) gives an instant pack from the published Gold odds table — earned by play only, never bought.
+
+**Why:** halal rule 2 and the "No gem chest skip" decision. **Ad cap:** the 6 a day is our own guess (account safety, economy, fatigue), not copied from Cricket League — a search found no published limit for it; it lives in `ADS` (`src/economy/ads.ts`) and can be raised.

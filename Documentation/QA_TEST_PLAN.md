@@ -256,7 +256,13 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | S-27 | P0 | E | Tester phone with `config/ads.live` off, then on with the uid in `testUids` | Every ad shows the "Test Ad" label; the AdMob dashboard shows no live impressions from the tester |
 | G-1 | P0 | B | Complete a daily challenge (e.g. Play 5 duels) | Progress counts only online/bot; Claim pays once; badge on HOME |
 | G-2 | P0 | B | Practice matches | Never advance a challenge |
-| G-3 | P1 | B | Free re-roll | Once per day |
+| G-3 | P1 | B | Swap with ↻ on an unfinished daily card | Popup "Are you sure… 1 challenge per day for free": Maybe Later closes, Yes swaps (new challenge, progress 0) |
+| G-3a | P1 | B | After the free swap, ↻ again | Popup "Watch an ad to replace this challenge (2 swaps left today)"; after 3 swaps in a day ↻ is gone; no gems are ever charged |
+| G-3b | P1 | E | Ad swap on a signed-in Android build | Challenge replaced only after the ad is confirmed; closing the ad early swaps nothing |
+| G-3c | P1 | B | Finished challenge, claimed challenge, the weekly | No ↻ on them; the weekly is never swappable |
+| G-3d | P0 | B | Claim a challenge | Toast "+15 points" (weekly +40); bar advances; at 300 it shows OPEN and keeps the overflow |
+| G-3e | P1 | B | OPEN on the bar; `?` | Gold-chest reveal with a pack, paid once, OPEN disappears; `?` shows the chest odds |
+| G-3f | P1 | B | Old save with the once-a-day re-roll already used | Loads as 1 swap used; points and packs start at 0 |
 | G-4 | P1 | E | Weekly challenge on Monday | New weekly; old one gone |
 | G-5 | P0 | B | First win / first headshot / flawless 5–0 | Each achievement pays once |
 | G-6 | P1 | E | Weekly board: win public online / server-bot matches | Row appears with the coins the win paid; ranking is by coins, not wins (a lower-tour win with more total coins outranks more wins); practice, client bot and friend wins never count |
@@ -365,6 +371,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-07 | challenges redesign (branch `challenges-redesign`) | Desktop browser pane, hidden, frames stepped by hand, local profile `?fakeads=1`, 4:3 and 20:9 | G-3 … G-3f except G-3b, plus the layout | 6 | 0 | Free swap and fake-ad swap changed the challenge and the counter (2 of 3); claim → +15 points and 290 → 5 with one pack; OPEN played the Gold reveal (+350 coins), pack count 0; finished card had no ↻. Typecheck + 333 unit tests pass; 40 emulator tests pass (Java 21). **Not run:** G-3b (real ad), signed-in browser run, a phone, the Smoke set |
 | 2026-12-06 | uncommitted Archer-detail redesign + whole-number stats / arrow speed / Skill (on `1038a79`) | Desktop browser pane, hidden, frames stepped by hand | A-9 (Adventurer Lv 1) | 1 | 0 | Typecheck + 256 unit tests pass (stats, Skill, bot band updated). **A-10 not run**: no duel played with the new numbers in the browser, no online duel; Smoke set NOT run; the old Power values stored in `presence/{uid}` stay stale until each player's next update |
 | 2026-11-29 | `ab5fa4e` + uncommitted practice-pays-nothing change | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3 + 20:9 + upright; Firebase emulator (`npm run dev:emulator`) | 51 | 46 (+2 partial) | 3 | Run 1 by Claude, details below |
 | 2026-11-29 | same | Same browser, two tabs on the local hub (`?net=local&autoplay=1`) + Firebase emulator | 24 | 20 (+1 partial) | 3 | Run 2 by Claude, details below |

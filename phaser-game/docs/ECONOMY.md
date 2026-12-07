@@ -454,7 +454,15 @@ the RANK tab (formerly GOALS) holds the leaderboard and achievements. 3 daily (n
 | Open 10 chests | 10 gems + 20 cards |
 
 Rules: online and bot duels count; practice counts for nothing; friendly duels
-count only for "play a friend". One free re-roll per day.
+count only for "play a friend".
+
+**Points bar (2026-12-07):** each claimed challenge adds points to a persistent bar (daily 15, weekly 40).
+At 300 the bar gives one **Challenge Pack**, which opens at once (no slot, no timer) in the chest reveal
+with the Gold chest's contents and published odds (§8); extra points carry over, and an unopened pack
+waits (the OPEN button on the bar). **Swaps:** 3 a day on daily challenges. The first is free; swaps 2
+and 3 each need one rewarded ad (§11.3), never gems. A finished or claimed challenge and the weekly
+can't be swapped, and the new challenge starts at 0 (points already earned stay).
+Constants: `CHALLENGES` in `src/economy/data.ts`.
 
 ### 9.4 Achievements
 
@@ -647,8 +655,9 @@ device. Design: `docs/superpowers/specs/2026-12-07-play-billing-design.md`.
 | Chest: "Skip free" | one skip | 1 |
 | Hourly chest: "Claim 2×" | +100 coins | 3 |
 | 12-hour chest: "Bonus gems" | +2 gems | 1 |
+| Challenges: swap | A new daily challenge (swaps 2 and 3 of the day; ref = the challenge id) | 2 |
 
-At most **6 rewarded ads a day** in total. The per-placement caps add up to 10, so the total is what
+At most **6 rewarded ads a day** in total. The per-placement caps add up to 12, so the total is what
 binds.
 
 **Built 2026-12-07 (code only; no real ad has been shown):** rewards are fixed and shown on their
@@ -809,7 +818,7 @@ economy with real money, **the server owns every balance**:
 | `startChest` / `openChest` | chest slots | server clock (`skipChest` was removed 2026-12-07; an old client's call is refused) |
 | `unlockArcher` / `upgradeArcher` | spend coins/cards/gems | costs from Remote Config, checked server-side |
 | `buyDeal` / `refreshDeals` | daily deals | server-seeded rotation, one buy per slot |
-| `claimChallenge` / `rerollChallenge` / `claimAchievement` | goals | progress tracked server-side from `reportMatch` |
+| `claimChallenge` / `rerollChallenge` / `openChallengePack` / `claimAchievement` | goals (the pack roll and the free swap are server-run) | progress tracked server-side from `reportMatch` |
 | `sendGift` / `claimGifts` | friends | caps both ends |
 | `friendRequest` / `respondFriend` / `invitePrivateDuel` | social | rate limits |
 | `grantAdReward` | rewarded ads | daily caps; verified with the ad network's server-side callback |
@@ -909,7 +918,7 @@ call per player per day:
 - **Timed chests:** `coins_hourly` 100 · `coins_12h` 600 · `gems_12h` 5.
 - **Deals:** `deal_card_counts` · `deal_card_coin_prices` · `deal_gem_per_card` ·
   `gem_coin_bundle_rate` · `deal_refresh_gems` 20.
-- **Goals:** `challenge_pool_daily` · `challenge_pool_weekly` · `challenge_rerolls_per_day` 1 ·
+- **Goals:** `challenge_pool_daily` · `challenge_pool_weekly` · `challenge_swaps_per_day` 3 (1 free) · `challenge_points_daily` 15 · `challenge_points_weekly` 40 · `challenge_pack_points` 300 ·
   `achievements`.
 - **Social:** `gift_coins` 20 · `gift_receive_cap` 10 · `gift_expiry_days` 7 · `max_friends` 100 ·
   `friend_requests_per_day` 20 · `invite_seconds` 60.
@@ -963,7 +972,7 @@ on `match_end`, `currency_spent`, card events, friend/gift events, ads and IAP e
 | Chest opening | full-screen, one reward per tap, then a summary (§8) |
 | Chest odds | the §8 tables |
 | Tour select | tours, lock levels, multipliers |
-| Challenges (from HOME) | 3 daily + weekly, progress, claim, re-roll |
+| Challenges (from HOME) | points bar + pack, 3 daily + weekly cards, progress, claim, swap (free, then by ad) |
 | Rank: leaderboard | this week's top 20 by coins won online (server bots included) + my rank |
 | Rank: achievements | list with progress |
 | Friends | list, presence, challenge, gift, add by code, requests |
