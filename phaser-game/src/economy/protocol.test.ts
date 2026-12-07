@@ -30,6 +30,38 @@ describe('runAction (server economy)', () => {
     expect(() => run(s, 'buyGearPack', { kind: 'bow', id: 'nope' })).toThrow(ArgError);
   });
 
+  it('redeemPurchase credits once, replays are no-ops, and another account is refused', () => {
+    const s = run(null, 'load').state;
+    const args = { productId: 'gems_500', token: 'tok-1' };
+    const ok = runAction(s, 'uid-1', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: null } });
+    expect(ok.result).toMatchObject({ ok: true, grant: { gems: 500 } });
+    expect(ok.state.gems).toBe(s.gems + 500);
+    const doc = ok.purchaseWrites!['tok-1']!;
+    expect(doc).toMatchObject({ uid: 'uid-1', productId: 'gems_500', createdAt: T, voidedAt: null });
+
+    const again = runAction(ok.state, 'uid-1', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: doc } });
+    expect(again.result).toMatchObject({ ok: true, alreadyProcessed: true });
+    expect(again.state.gems).toBe(ok.state.gems);
+    expect(again.purchaseWrites).toBeUndefined();
+
+    const other = runAction(ok.state, 'uid-2', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: doc } });
+    expect((other.result as { ok: boolean }).ok).toBe(false);
+  });
+
+  it('redeemPurchase refuses bad arguments and an unverified call', () => {
+    const s = run(null, 'load').state;
+    const call = (args: unknown) => runAction(s, 'uid-1', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: null } });
+    expect(() => call({ productId: 'remove_ads', token: 'x' })).toThrow(ArgError);
+    expect(() => call({ productId: 'gems_80', token: '' })).toThrow(ArgError);
+    expect(() => runAction(s, 'uid-1', { action: 'redeemPurchase', args: { productId: 'gems_80', token: 'x' } }, T, rng(), false)).toThrow(ArgError);
+  });
+
+  it('ackRefund clears the refund notice', () => {
+    const s = run(null, 'load').state;
+    s.eco.refunds.gems = 80;
+    expect(run(s, 'ackRefund').state.eco.refunds.gems).toBe(0);
+  });
+
   it('a gem chest skip no longer exists (halal rule 2)', () => {
     const s = run(null, 'load').state;
     expect(() => run(s, 'skipChest', { i: 0 })).toThrow(ArgError);

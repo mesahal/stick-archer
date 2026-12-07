@@ -2,6 +2,7 @@ import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy'
 import type { BotOpponent } from './bots';
 import type { ArcherId, ArrowId, BowId, WildRarity } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
+import type { ProductId } from './purchases';
 import { applySnapshot, snapshotOf } from './snapshot';
 import { integrityToken } from '../native/integrity';
 
@@ -202,6 +203,13 @@ export class EconomyFacade {
   buyWildCard(rarity: WildRarity, id: ArcherId) { return this.det(() => this.engine.buyWildCard(rarity, id), { action: 'buyWildCard', args: { rarity, id } }); }
   buyCoinPack(i: number) { return this.det(() => this.engine.buyCoinPack(i), { action: 'buyCoinPack', args: { i } }); }
   buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId) { return this.det(() => this.engine.buyGearPack(kind, id), { action: 'buyGearPack', args: { kind, id } }); }
+  /** Server-only: the function verifies the purchase with Google Play, so nothing is predicted on the device. */
+  async redeemPurchase(productId: ProductId, token: string, archerId: ArcherId | null): Promise<{ ok: boolean; reason?: string; alreadyProcessed?: boolean }> {
+    if (!this.remote) return { ok: false, reason: 'Purchases need an account' };
+    const r = (await this.send({ action: 'redeemPurchase', args: { productId, token, archerId } })) as { ok: boolean; reason?: string; alreadyProcessed?: boolean } | null;
+    return r ?? { ok: false, reason: OFFLINE };
+  }
+  ackRefund() { return this.det(() => this.engine.ackRefund(), { action: 'ackRefund' }); }
   refreshDeals() { return this.det(() => this.engine.refreshDeals(), { action: 'refreshDeals' }); }
   claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
   claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }

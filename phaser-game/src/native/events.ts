@@ -46,6 +46,8 @@ export function eventsFor(req: EcoRequest, result: unknown, level: number): { na
     case 'buyCoinPack':
     case 'buyGearPack':
       return [{ name: 'deal_purchased', params: { deal: req.action } }];
+    case 'redeemPurchase':
+      return [{ name: 'purchase_redeemed', params: { product: String(a.productId) } }];
     case 'claimChallenge':
       return [{ name: 'challenge_completed', params: { challenge: String(a.id) } }];
     case 'rerollChallenge':

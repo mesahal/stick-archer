@@ -1,4 +1,5 @@
 import type { ArcherId } from './data';
+import type { EcoSnapshot } from './snapshot';
 
 /** Gem packs sold for real money through Google Play (ECONOMY.md §11.2); consumables. */
 export const GEM_PACKS = [
@@ -61,4 +62,25 @@ export async function accountHash(uid: string): Promise<string> {
 export function bonusPercent(gems: number, priceMicros: number, baseGems: number, basePriceMicros: number): number | null {
   const pct = Math.round((gems / priceMicros / (baseGems / basePriceMicros) - 1) * 100);
   return pct >= 5 ? pct : null;
+}
+
+/**
+ * A voided (refunded, cancelled, charged-back) purchase taken back: exactly its gems (the balance may
+ * go negative, which blocks gem spending until play earns it back), and a bundle's coins and cards
+ * only down to zero. Returns a new snapshot with the version moved on and the refund notice raised.
+ */
+export function clawback(state: EcoSnapshot, doc: PurchaseDoc, _now: number): { state: EcoSnapshot; taken: Grant } {
+  const next = structuredClone(state);
+  const coins = Math.min(Math.max(0, state.coins), doc.grant.coins);
+  let cards = 0;
+  if (doc.archerId && doc.grant.cards > 0) {
+    const a = next.eco.archers[doc.archerId];
+    cards = Math.min(a.cards, doc.grant.cards);
+    a.cards -= cards;
+  }
+  next.gems -= doc.grant.gems;
+  next.coins -= coins;
+  next.eco.refunds = { gems: next.eco.refunds.gems + doc.grant.gems };
+  next.version = state.version + 1;
+  return { state: next, taken: { gems: doc.grant.gems, coins, cards } };
 }

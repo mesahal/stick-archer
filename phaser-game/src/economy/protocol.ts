@@ -6,6 +6,7 @@ import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
 import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS } from './bots';
+import { isProductId, PurchaseDoc } from './purchases';
 import { powerOf } from './stats';
 
 export type EcoAction =
@@ -16,6 +17,8 @@ export type EcoAction =
   | 'equipBow' | 'equipArrow' | 'buyGearDeal'
   /** Shop storefront: wild cards, coin packs, gear packs (known contents; docs/ECONOMY.md §9.8). */
   | 'buyWildCard' | 'buyCoinPack' | 'buyGearPack'
+  /** Real-money purchases (docs/superpowers/specs/2026-12-07-play-billing-design.md). */
+  | 'redeemPurchase' | 'ackRefund'
   /** Spin & Win and Daily Target Smash (ECONOMY.md §9.6, §9.7). */
   | 'spin' | 'startSmash' | 'smashHit' | 'claimSmash'
   /** Anti-cheat: a match ticket / online registration, and a claim for a signed loadout. */
@@ -56,6 +59,8 @@ export interface ActionContext {
   config?: AntiCheatConfig;
   /** The Play Integrity verdict the function decoded for this startMatch. */
   integrity?: IntegrityResult;
+  /** For redeemPurchase: Google Play confirmed the purchase (the function checked); the ledger doc if the token was redeemed before. */
+  purchase?: { ledger: PurchaseDoc | null };
   /** The owner deleted flags/{uid}: drop the snapshot's flag. */
   flagCleared?: boolean;
 }
@@ -82,6 +87,8 @@ export interface RunOutput extends EcoResponse {
   botResults: BotResult[];
   /** A cheat flag set by this call: the function writes flags/{uid}. */
   newFlag?: Flag;
+  /** purchases/{sha256(token)} ledger docs to write in the same transaction, keyed by purchase token. */
+  purchaseWrites?: Record<string, PurchaseDoc>;
 }
 export type { LoadoutClaim };
 
@@ -182,6 +189,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const { base, prof, eco } = engineFor(prev, uid, now, rng);
   const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
   const matchWrites: Record<string, MatchDoc> = {};
+  const purchaseWrites: Record<string, PurchaseDoc> = {};
   const putMatch = (id: string, d: MatchDoc) => {
     matches[id] = d;
     matchWrites[id] = d;
@@ -340,6 +348,22 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       else throw new ArgError('bad gear');
       break;
     }
+    case 'redeemPurchase': {
+      if (!isProductId(a.productId)) throw new ArgError('bad product');
+      const token = str(a.token, 4096, 'token');
+      const archerId = a.archerId == null ? null : archer(a.archerId);
+      const p = ctx.purchase;
+      if (!p) throw new ArgError('purchase not verified');
+      if (p.ledger) {
+        result = p.ledger.uid === uid ? { ok: true, alreadyProcessed: true, grant: p.ledger.grant } : { ok: false, reason: 'Purchase token already used' };
+        break;
+      }
+      const g = eco.grantPurchase(a.productId, archerId);
+      result = g;
+      if (g.ok) purchaseWrites[token] = { uid, productId: a.productId, token, grant: g.grant, archerId: g.archerId, createdAt: now, voidedAt: null, taken: null };
+      break;
+    }
+    case 'ackRefund': result = eco.ackRefund(); break;
     case 'spin': result = eco.spin(); break;
     case 'startSmash': result = eco.startSmash(); break;
     case 'smashHit': result = eco.smashHit(); break;
@@ -406,5 +430,6 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     rankedCoins,
     botResults,
     ...(newFlag ? { newFlag } : {}),
+    ...(Object.keys(purchaseWrites).length ? { purchaseWrites } : {}),
   };
 }
