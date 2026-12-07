@@ -213,10 +213,6 @@ export class ShopScene extends Phaser.Scene {
     }, { skin: 'primary', size: 28, icon: 'gem' });
     refresh.setEnabled(profile.eco.deals.refreshes < 1);
     this.put(refresh);
-    // Rewarded ads don't exist yet (piece #3); the slot is reserved so the layout doesn't move later.
-    const ad = makeButton(this, GAME_W / 2 + 230, by, 400, 76, 'WATCH AD · SOON', () => toast(this, 'Rewarded ads are coming soon'), { skin: 'primary', size: 28 });
-    ad.setEnabled(false);
-    this.put(ad);
     return by + 70;
   }
 

@@ -20,6 +20,7 @@ import { countriesByName, flagEmoji } from '../state/country';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
 import { makeScrollList } from './scrollList';
 import { screenEdges } from './view';
+import { adReward, watchAd } from './watchAd';
 import { LINKS, openExternal } from '../native/links';
 import { Button, listRow, makeButton, makeModal, makeSheet, makeSlider, makeToggle, profileTile, progressPill, toast } from './widgets';
 
@@ -253,6 +254,7 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
     c.add(allBtn);
   };
 
+  const adOf = (k: ChestKind) => (k === 'hourly' ? ('claim2x' as const) : ('bonusgems' as const));
   const rows: (() => void)[] = [];
   KINDS.forEach((k, i) => {
     const y = allY + 160 + i * 116;
@@ -273,15 +275,20 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
     };
     item('coin', r.coins);
     if (r.gems) item('gem', r.gems);
+    let mode: 'collect' | 'ad' = 'collect';
     const btn = makeButton(scene, rw / 2 - 140, 0, 240, 76, 'COLLECT', () => {
-      if (claim([k])) refresh();
+      if (mode === 'ad') void watchAd(scene, adOf(k), k).then((r) => r.ok && refresh());
+      else if (claim([k])) refresh();
     }, { skin: 'lime', size: 30 });
     row.add(btn);
     c.add(row);
+    // Within 10 minutes of a claim the button offers the ad bonus (ECONOMY.md §11.3), then the countdown.
     rows.push(() => {
       const ok = canClaim(k);
-      btn.setEnabled(ok);
-      btn.setLabel(ok ? 'COLLECT' : formatCountdown(chestRemainingMs(k)));
+      const bonus = !ok ? adReward(adOf(k), k) : null;
+      mode = ok || !bonus ? 'collect' : 'ad';
+      btn.setEnabled(ok || !!bonus);
+      btn.setLabel(ok ? 'COLLECT' : bonus ? `AD ${bonus}` : formatCountdown(chestRemainingMs(k)));
     });
   });
 

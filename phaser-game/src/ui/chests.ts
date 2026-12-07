@@ -9,6 +9,7 @@ import { addPanel, tierChestTexture } from './paint';
 import { makeButton, makeModal, toast } from './widgets';
 import { playChestReveal } from './chestReveal';
 import { addShine } from './shine';
+import { watchAd } from './watchAd';
 
 /**
  * Chest art: two painted chests recoloured per tier (gold / platinum / epic). Silver ('basic') has
@@ -149,9 +150,14 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
     }, { skin: 'lime', size: 40 }));
     note.setText(`Unlocking takes: ${unlockTime(def.minutes)}`);
   } else {
-    // No gem skip (halal rule 2). A rewarded ad will speed this up once ads exist (ECONOMY.md §11.3).
-    const speed = makeButton(scene, 0, btnY, 380, 110, 'WATCH AD', () => toast(scene, 'Speed-up ads are coming soon'), { skin: 'primary', size: 34 });
-    speed.setEnabled(false);
+    // No gem skip (halal rule 2). The one free skip a day comes from a rewarded ad (ECONOMY.md §11.3).
+    const offer = state === 'unlocking' ? economy.adOffer('skip', String(i)) : null;
+    const speed = makeButton(scene, 0, btnY, 380, 110, !offer || offer.ok ? 'WATCH AD' : 'NO ADS LEFT', () => {
+      void watchAd(scene, 'skip', String(i)).then((r) => {
+        if (r.ok) m.close();
+      });
+    }, { skin: 'primary', size: 34 });
+    speed.setEnabled(!!offer?.ok);
     c.add(speed);
     const tick = () =>
       note.setText(state === 'waiting' ? 'Another chest is unlocking — this one waits its turn' : `Opens in ${formatCountdown(economy.chestRemainingMs(i))}`);
@@ -237,10 +243,10 @@ function videoIcon(scene: Phaser.Scene, x: number, y: number, h: number) {
 }
 
 /**
- * "Speed up!" speech bubble over the unlocking chest — a rewarded ad that cuts its timer
- * (ECONOMY.md §11.3). Rewarded ads aren't built yet, so tapping it says so.
+ * "Speed up!" speech bubble over the unlocking chest — a rewarded ad that finishes its timer
+ * (ECONOMY.md §11.3), shown only while the day's free skip is still available.
  */
-function speedUpBubble(scene: Phaser.Scene, y: number) {
+function speedUpBubble(scene: Phaser.Scene, y: number, i: number, refresh: () => void) {
   const b = scene.add.container(0, y);
   const label = scene.add.text(0, 0, 'Speed up!', gameLabel(24)).setOrigin(0, 0.5);
   const iconH = 24;
@@ -256,8 +262,9 @@ function speedUpBubble(scene: Phaser.Scene, y: number) {
   b.setSize(w, h + 14).setInteractive({ useHandCursor: true });
   b.on('pointerup', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
     ev?.stopPropagation();
-    Sfx.click();
-    toast(scene, 'Video ads are coming soon');
+    void watchAd(scene, 'skip', String(i)).then((r) => {
+      if (r.ok) refresh();
+    });
   });
   scene.tweens.add({ targets: b, y: y - 5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
   return b;
@@ -360,6 +367,6 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
   const hit = scene.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
   hit.on('pointerup', () => onChestSlot(scene, i, refresh));
   cont.add(hit);
-  if (state === 'unlocking') cont.add(speedUpBubble(scene, -h / 2 - 30));
+  if (state === 'unlocking' && economy.adOffer('skip', String(i)).ok) cont.add(speedUpBubble(scene, -h / 2 - 30, i, refresh));
   return cont;
 }

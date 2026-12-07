@@ -13,6 +13,7 @@ import { BLEED_X, BLEED_Y, coverBackground, pinToEdge, screenEdges } from '../ui
 import { Button, makeButton, currencyBar, toast } from '../ui/widgets';
 import { chestImage } from '../ui/chests';
 import { buttonCase } from '../ui/textCase';
+import { adReward, watchAd } from '../ui/watchAd';
 
 // Face-off layout (1920×1080 safe area), after Cricket League's match result.
 const LEFT_X = GAME_W / 2 - 420;
@@ -106,6 +107,14 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     this.rematchNote = this.add
       .text(RIGHT_X, REMATCH_Y + 64, '', { ...bodyText(20, CSS.white, 800), stroke: CSS.ink, strokeThickness: 4 })
       .setOrigin(0.5);
+    // "WATCH AD +N" for coins, only after a match that paid coins (ECONOMY.md §11.3); shown with the buttons.
+    const adBtn = makeButton(this, GAME_W - RIGHT_X - 100, REMATCH_Y, 250, 84, 'WATCH AD', () => {
+      if (!r.matchId) return;
+      void watchAd(this, 'double', r.matchId).then((res) => {
+        if (res.ok) adBtn.setVisible(false);
+      });
+    }, { skin: 'lime', size: 26 });
+    adBtn.setVisible(false).setAlpha(0);
     const finals: Phaser.GameObjects.Container[] = [side, cont];
     finals.forEach((b) => b.setVisible(false).setAlpha(0));
     let shown = false;
@@ -116,6 +125,12 @@ export class ResultScene extends Phaser.Scene implements MatchView {
         b.setVisible(true);
         this.tweens.add({ targets: b, alpha: 1, y: { from: b.y + 30, to: b.y }, duration: 260, delay: k * 120, ease: 'Back.Out' });
       });
+      const bonus = r.matchId ? adReward('double', r.matchId) : null;
+      if (bonus) {
+        adBtn.setLabel(`WATCH AD ${bonus}`);
+        adBtn.setVisible(true);
+        this.tweens.add({ targets: adBtn, alpha: 1, duration: 260, delay: 240 });
+      }
     };
     this.time.delayedCall(6000, showButtons);
 
