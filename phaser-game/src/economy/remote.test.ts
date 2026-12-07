@@ -36,7 +36,7 @@ describe('EconomyFacade', () => {
   it('without a remote it is the local economy', async () => {
     const { prof, facade } = setup();
     expect(facade.claimTimedChest('hourly').ok).toBe(true);
-    expect(prof.coins).toBe(350);
+    expect(prof.coins).toBe(1250);
     expect(facade.serverMode).toBe(false);
   });
 
@@ -45,7 +45,7 @@ describe('EconomyFacade', () => {
     prof.coins = 99999;
     facade.setRemote(transport as EcoTransport, 'uid-1');
     await facade.load();
-    expect(prof.coins).toBe(250);
+    expect(prof.coins).toBe(2500);
   });
 
   it('deterministic actions apply instantly and are confirmed by the server', async () => {
@@ -53,9 +53,9 @@ describe('EconomyFacade', () => {
     facade.setRemote(transport as EcoTransport, 'uid-1');
     await facade.load();
     expect(facade.claimTimedChest('hourly').ok).toBe(true);
-    expect(prof.coins).toBe(350); // predicted
+    expect(prof.coins).toBe(3500); // predicted
     await tick();
-    expect(server().coins).toBe(350); // confirmed
+    expect(server().coins).toBe(3500); // confirmed
   });
 
   it('isDown flips with the connection and tells listeners once per change (offline banner)', async () => {
@@ -209,10 +209,10 @@ describe('EconomyFacade', () => {
     facade.onNotice((m) => notes.push(m));
     transport.offline = true; // dropped, but no call has failed yet
     expect(facade.claimTimedChest('hourly').ok).toBe(true); // predicted on the device
-    expect(prof.coins).toBe(350);
+    expect(prof.coins).toBe(3500);
     await tick();
     await tick();
-    expect(prof.coins).toBe(250); // undone
+    expect(prof.coins).toBe(2500); // undone
     expect(notes).toEqual([OFFLINE]);
     expect(facade.claimTimedChest('hourly')).toEqual({ ok: false, reason: OFFLINE }); // and now refused up front
   });
@@ -226,9 +226,9 @@ describe('EconomyFacade', () => {
     transport.offline = true;
     // COLLECT NOW: the hourly reward
     expect(facade.claimTimedChest('hourly').ok).toBe(true);
-    expect(prof.coins).toBe(250 + 100);
+    expect(prof.coins).toBe(2500 + 1000);
     for (let i = 0; i < 4; i++) await tick();
-    expect(prof.coins).toBe(250);
+    expect(prof.coins).toBe(2500);
     expect(prof.gems).toBe(5);
     expect(notes).toEqual([OFFLINE]);
   });
@@ -264,10 +264,10 @@ describe('EconomyFacade', () => {
     facade.selectTour(0); // version 2, held back
     facade.claimTimedChest('hourly'); // version 3, answered at once
     await tick();
-    expect(prof.coins).toBe(350);
+    expect(prof.coins).toBe(3500);
     held.forEach((r) => r());
     await tick();
-    expect(prof.coins).toBe(350); // the version-2 snapshot (250 coins) was ignored
+    expect(prof.coins).toBe(3500); // the version-2 snapshot (250 coins) was ignored
   });
 
   it('while offline an action tries to reconnect in the background', async () => {
@@ -289,11 +289,11 @@ describe('EconomyFacade', () => {
     for (let i = 0; i < 3; i++) facade.selectTour(0);
     facade.claimTimedChest('hourly');
     await tick();
-    expect(prof.coins).toBe(350);
+    expect(prof.coins).toBe(3500);
     const fresh = runAction(null, 'uid-1', { action: 'load' }, T, makeRng(1), false);
     transport.call = async () => fresh; // the player's doc was wiped: version 1, 250 coins
     await facade.load();
-    expect(prof.coins).toBe(250);
+    expect(prof.coins).toBe(2500);
   });
   it('after one failed call, startMatch reconnects instead of playing unticketed', async () => {
     const { facade, transport } = setup();

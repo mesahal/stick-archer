@@ -1760,3 +1760,15 @@ The Free Coins popup now copies Cricket League's Free Rewards: an hourly timer b
 **Why the ladder is outside the 6-ad daily total:** inside it, a player who also watched match-result ads would be cut off at row 3 or 4 and the ladder would look broken. It has its own cap (4 per window, 8 a day), so the 6 still limits every other placement. Revisit if ad fatigue or account-safety data says up to 14 ads a day is too many; the numbers live in `ADS` (`src/economy/ads.ts`).
 
 **Why the free 12-hour chest was dropped:** the owner chose the ladder to replace it. Rewards stay opt-in and fixed (halal rule 2: the only random part is the Silver pack's contents, which are free and use the published odds).
+
+## Cricket League's tour prizes without its entry fees: rescale the coins, stake nothing
+
+**Date:** 2026-12-07 (owner). Supersedes "Tour entry fees are specified but ship disabled" (2026-08-02), which left the fee as a possible later flip.
+
+Cricket League's tours charge a coin entry fee and pay a prize of about double it. We copy the size of its numbers, never the fee: paying coins (which gems, bought with money, can fill) for a chance at more coins is a stake (halal rule 2, same as "No gem chest skip"). A loss costs nothing; the game pays the win.
+
+**What changed:** every flat coin number ×10 (upgrade and unlock prices, chests, hourly, Free Rewards ladder, deals, challenges, Spin & Win, Smash, gifts, Starter Bundle, starting coins), and a new per-tour `matchMult` (1 / 2.5 / 10 / 30, then 100 / 300 / 950 / 2,400 planned) that scales only a rewarded match's coins: a win pays 50 × it (their net per win, halved, because our losers don't pay). Chests, ads and wheel prizes keep the gentle `mult` (1.0–1.75). Gem numbers did not move.
+
+**Why chests stayed gentle:** Cricket League's real coin income is chests, ads and fees recycling; a match ×30 on top of ×30 chests would flood the sink side (upgrades ×10, doubling per level).
+
+**How to apply:** don't add `tour_entry_fee_enabled` back. If coins inflate, raise the upgrade/gear prices or lower `matchMult`, not add a fee.

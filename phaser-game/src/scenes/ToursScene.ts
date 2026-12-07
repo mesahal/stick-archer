@@ -132,7 +132,7 @@ export class ToursScene extends Phaser.Scene {
     const boxY = bandY + 130;
     c.add(this.add.rectangle(0, boxY, CARD_W - 60, 170, col.inset, 0.55));
     c.add(this.add.text(0, boxY - 48, 'WIN REWARD', bodyText(26, CSS.white, 800)).setOrigin(0.5));
-    const amount = this.add.text(0, boxY + 22, String(matchCoins(t.mult, true)), gameLabel(72)).setOrigin(0.5);
+    const amount = this.add.text(0, boxY + 22, String(matchCoins(t.matchMult, true)), gameLabel(72)).setOrigin(0.5);
     const coin = this.add.image(0, boxY + 22, 'coin').fitSize(64);
     const total = amount.width + 16 + 64;
     amount.setX(-total / 2 + amount.width / 2);

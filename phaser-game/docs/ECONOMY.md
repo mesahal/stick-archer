@@ -7,6 +7,8 @@
 > private duels and gifts (§10). Not built: Remote Config (§14.2; the tables are constants in
 > `src/economy/data.ts`), tours 5–8, IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
+>
+> **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
 > `Documentation/DECISIONS.md` ("strong power", "server-authoritative economy", "economy scope").
@@ -68,23 +70,23 @@ balance can go negative; every gem sink has a free route.
 
 | Faucet | Amount | Cap / gate | Key |
 |---|---|---|---|
-| Match played (online, bot) | 10 × tour | rewarded-match cap §7 | `coins_per_match` |
-| Match won (online, bot) | +25 × tour | same | `coins_per_win` |
+| Match played (online, bot) | 20 × tour match × | rewarded-match cap §7 | `coins_per_match` |
+| Match won (online, bot) | +30 × tour match × (a win pays 50 × at tour 1, 1,500 at tour 4, §5) | same | `coins_per_win` |
 | Practice vs computer | **0** — training only (owner decision 2026-11-29) | — | — |
-| Chests | 150 / 350 / 700 / 1,200 × tour | slots + timers §8 | `chest_coins_<tier>` |
-| Hourly chest | 100 | 60 min cooldown, server time | `coins_hourly` |
+| Chests | 1,500 / 3,500 / 7,000 / 12,000 × tour | slots + timers §8 | `chest_coins_<tier>` |
+| Hourly chest | 1,000 | 60 min cooldown, server time | `coins_hourly` |
 | Free Rewards ladder | 150 / 250 (× tour) | 4 rewarded ads in order, 12 h window (§11.3) | — |
-| Level up | 50 × new level | per level | `coins_per_level_up` |
+| Level up | 500 × new level | per level | `coins_per_level_up` |
 | XP past level 50 | 1 per XP | — | `overflow_xp_to_coins` |
-| Rewarded ad "double reward" | +35 × tour | 5/day | `rewarded_coins` |
+| Rewarded ad "double reward" | +350 × tour | 5/day | `rewarded_coins` |
 | Daily challenges | 50–200 each | 3/day | §9 |
-| Friend gifts | 20 each | receive ≤ 10/day | `gift_coins` |
-| Surplus cards on a maxed archer | 5 / 10 / 25 / 60 per card | — | `card_overflow_coins_<rarity>` |
-| Gem → coin bundle | 100 gems → 10,000 coins | 1/day in daily deals | `gem_coin_bundle_rate` |
+| Friend gifts | 200 each | receive ≤ 10/day | `gift_coins` |
+| Surplus cards on a maxed archer | 50 / 100 / 250 / 600 per card | — | `card_overflow_coins_<rarity>` |
+| Gem → coin bundle | 100 gems → 100,000 coins | 1/day in daily deals | `gem_coin_bundle_rate` |
 
 | Sink | Cost |
 |---|---|
-| Archer unlock (coin route) | Common 500 · Rare 2,500 / 4,000 / 6,000 · Epic 12,000 · Legendary 30,000 (§4.4) |
+| Archer unlock (coin route) | Common 5,000 · Rare 25,000 / 40,000 / 60,000 · Epic 120,000 · Legendary 300,000 (§4.4) |
 | Archer upgrade | doubles each level, from 100 / 250 / 500 / 1,000 (§4.4) |
 | Daily deal: targeted cards | 400–3,000 (§9.2) |
 
@@ -106,7 +108,7 @@ balance can go negative; every gem sink has a free route.
 | Wild card (§9.8) | 20 / 60 / 75 gems (Common / Rare / Epic), once per rarity per day |
 | Coin pack (§9.8) | 100 / 500 / 1,500 gems → 10,000 / 50,000 / 150,000 coins |
 | Targeted card bundle | 2 / 6 / 15 / 40 gems per card by rarity (§9.2) |
-| Coin bundle | 100 gems → 10,000 coins |
+| Coin bundle | 100 gems → 100,000 coins |
 | Epic archer direct buy | 450 gems |
 | Legendary archer direct buy | 1,200 gems |
 | Extra daily-deal refresh | 20 gems, 1/day |
@@ -129,12 +131,12 @@ A data table (`ArcherDef[]`), so adding an archer is a row plus art.
 | # | Archer | Rarity | Unlock | Art |
 |---|---|---|---|---|
 | 0 | Adventurer | Common | owned at install | ✅ |
-| 1 | Soldier | Common | 500 coins | ✅ |
-| 2 | TBD | Rare | 2,500 coins | needs art |
-| 3 | TBD | Rare | 4,000 coins | needs art |
-| 4 | TBD | Rare | 6,000 coins | needs art |
-| 5 | TBD | Epic | 12,000 coins **or** 450 gems | needs art |
-| 6 | TBD | Legendary | 30,000 coins **or** 1,200 gems | needs art |
+| 1 | Soldier | Common | 5,000 coins | ✅ |
+| 2 | TBD | Rare | 25,000 coins | needs art |
+| 3 | TBD | Rare | 40,000 coins | needs art |
+| 4 | TBD | Rare | 60,000 coins | needs art |
+| 5 | TBD | Epic | 120,000 coins **or** 450 gems | needs art |
+| 6 | TBD | Legendary | 300,000 coins **or** 1,200 gems | needs art |
 
 Buying with coins keeps any cards already collected; they go into the upgrade track. Each unlock
 also grants 1 card of that archer.
@@ -206,8 +208,8 @@ cards  (step L→L+1)  Common 2·4·8·15·30·60·120·250·500   = 989
                      Rare   1·2·4·8·15·30·60·125·250     = 495
                      Epic   1·1·2·4·8·15·30·60·125       = 246
                      Legendary 1·1·1·2·4·8·15·30·60      = 122
-coins  (step L→L+1)  base × 2^(L−1), base Common 100 · Rare 250 · Epic 500 · Legendary 1,000
-                     totals: 51,100 · 127,750 · 255,500 · 511,000
+coins  (step L→L+1)  base × 2^(L−1), base Common 1,000 · Rare 2,500 · Epic 5,000 · Legendary 10,000
+                     totals: 511,000 · 1,277,500 · 2,555,000 · 5,110,000
 unlock by cards      removed (2026-12-06): archers are unlocked with coins or gems only. The engine and
                      server reject the route ("Bad route"); locked cards show LOCKED, no progress bar
 ```
@@ -216,7 +218,7 @@ Card tables are carried over from the Unity design (Legendary added). Coin costs
 level** like cards do — the earlier linear table was paid off within days at today's coin income
 (§12), which would have made coins meaningless.
 
-**Surplus cards** on a level-10 archer convert to coins at 5 / 10 / 25 / 60 per card.
+**Surplus cards** on a level-10 archer convert to coins at 50 / 100 / 250 / 600 per card.
 
 ### 4.5 What this changes in the online duel
 
@@ -283,16 +285,16 @@ e.g. `Arrow speed +8 bow`.
 
 ## 5. Tours and matchmaking
 
-| Tour | Name | Unlock at level | Coin × | Arena art |
-|---|---|---|---|---|
-| 1 | Forest | 1 | 1.00 | ✅ |
-| 2 | Canyon | 3 | 1.20 | ✅ |
-| 3 | Fortress | 6 | 1.45 | ✅ |
-| 4 | Duel Grounds | 10 | 1.75 | ✅ |
-| 5 | TBD | 15 | 2.10 | needs art |
-| 6 | TBD | 22 | 2.50 | needs art |
-| 7 | TBD | 32 | 3.00 | needs art |
-| 8 | TBD | 45 | 3.60 | needs art |
+| Tour | Name | Unlock at level | Coin × (chests, ads, wheel) | Match × (win = 50 ×) | Arena art |
+|---|---|---|---|---|---|
+| 1 | Forest | 1 | 1.00 | 1 → 50 coins | ✅ |
+| 2 | Canyon | 3 | 1.20 | 2.5 → 125 | ✅ |
+| 3 | Fortress | 6 | 1.45 | 10 → 500 | ✅ |
+| 4 | Duel Grounds | 10 | 1.75 | 30 → 1,500 | ✅ |
+| 5 | TBD | 15 | 2.10 | 100 → 5,000 (planned) | needs art |
+| 6 | TBD | 22 | 2.50 | 300 → 15,000 (planned) | needs art |
+| 7 | TBD | 32 | 3.00 | 950 → 47,500 (planned) | needs art |
+| 8 | TBD | 45 | 3.60 | 2,400 → 120,000 (planned) | needs art |
 
 - The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
   HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
@@ -313,7 +315,7 @@ e.g. `Arrow speed +8 bow`.
 
 - Curve unchanged: `XP to next level = 100 + (L − 1) × 50` (built: `xpToAdvance`).
 - **XP per match:** 25, +75 for a win (up from today's 20/+50, the earlier approved values).
-- **Level cap 50**; XP beyond it pays 1 coin per XP.
+- **Level cap 50**; XP beyond it pays 10 coins per XP.
 - **Every 5th level:** +10 gems. **Tour gate levels:** a celebration screen naming the new tour.
 
 ---
@@ -322,7 +324,7 @@ e.g. `Arrow speed +8 bow`.
 
 | Mode | Coins | XP | Chest on win | Counts for challenges |
 |---|---|---|---|---|
-| Online duel | 10 + 25 win, × tour | 25 + 75 win | ✅ | ✅ |
+| Online duel | 20 + 30 win, × tour match × | 25 + 75 win | ✅ | ✅ |
 | Disguised bot | same as online | same | ✅ | ✅ |
 | Practice vs computer | 0 | 0 | ❌ | ❌ — training only; not in the win/loss record either (2026-11-29) |
 | Friendly (private) duel | 0 | 25 + 75 win | ❌ | only "play a friend" |
@@ -417,10 +419,10 @@ Three slots, new every day at 00:00 UTC, chosen by the server:
 
 | Slot | Offer | Price |
 |---|---|---|
-| 1 | Coin bundle — 10,000 coins | 100 gems |
-| 2 | **Cards for an archer you choose** — Common 20 · Rare 6 · Epic 3 · Legendary 1 card | 400 · 1,000 · 1,500 · 3,000 coins |
+| 1 | Coin bundle — 100,000 coins | 100 gems |
+| 2 | **Cards for an archer you choose** — Common 20 · Rare 6 · Epic 3 · Legendary 1 card | 4,000 · 10,000 · 15,000 · 30,000 coins |
 | 3 | Gem card bundle for a rolled archer — 10 / 10 / 5 / 2 cards | 2 / 6 / 15 / 40 gems per card |
-| 4 | **Gear pack** (§4.6) for a bow or arrow the server rolls (rarity: Common 55% · Rare 30% · Epic 12% · Legendary 3%; bow or arrow 50/50) — Common 5 · Rare 3 · Epic 2 · Legendary 1 uses | 600 · 1,500 · 4,000 · 9,000 coins (coins only) |
+| 4 | **Gear pack** (§4.6) for a bow or arrow the server rolls (rarity: Common 55% · Rare 30% · Epic 12% · Legendary 3%; bow or arrow 50/50) — Common 5 · Rare 3 · Epic 2 · Legendary 1 uses | 6,000 · 15,000 · 40,000 · 90,000 coins (coins only) |
 
 One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all four once a day:
 the sold marks clear and slot 3 always moves to a **different** archer (before 2026-11-29 it could
@@ -505,8 +507,8 @@ then there is no second spin. The server rolls the prize (`spin` action) and the
 
 | Slice | Prize | Odds |
 |---|---|---|
-| 1 | 500 coins (× tour) | 24% |
-| 2 | 1,500 coins (× tour) | 12% |
+| 1 | 5,000 coins (× tour) | 24% |
+| 2 | 15,000 coins (× tour) | 12% |
 | 3 | 5 uses of a Common bow or arrow | 20% |
 | 4 | 3 uses of a Rare bow or arrow | 12% |
 | 5 | 2 uses of an Epic bow or arrow | 5% |
@@ -553,7 +555,7 @@ Smash birds", 100 coins).
 
 | Bird prize | Odds |
 |---|---|
-| 300 coins (× tour) | 40% |
+| 3,000 coins (× tour) | 40% |
 | 3 uses of a Common bow or arrow | 25% |
 | 2 uses of a Rare bow or arrow | 15% |
 | 5 archer cards (Gold-chest rarities) | 15% |
@@ -569,10 +571,10 @@ Sections, top to bottom:
 
 | Section | Tiles | Price |
 |---|---|---|
-| Featured | Starter Bundle (300 gems + 5,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
+| Featured | Starter Bundle (300 gems + 50,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
 | Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and no ad button (rewarded ads live in the §11.3 placements, not in the shop) | as §9.2; the timer is real (00:00 UTC) |
 | Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 20 / 60 / 75 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
-| Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (600 / 1,500 / 4,000 / 9,000); no daily limit; Starter gear is never sold |
+| Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (6,000 / 15,000 / 40,000 / 90,000); no daily limit; Starter gear is never sold |
 | Gems | Handful … Vault (§11.2), real purchases through Google Play, plus a Restore purchases button | the store's own localized price; the `+n%` ribbon is computed from the store's real price in micros |
 | Coins | 10,000 / 50,000 / 150,000 coins | 100 / 500 / 1,500 gems (flat 100 coins per gem), no daily limit |
 
@@ -629,7 +631,7 @@ free route (§3).
 | Vault | 6,500 | $49.99 | 130 |
 
 **Starter Bundle** — $2.99, once per account, offered after the 3rd match for 72 h: 300 gems +
-5,000 coins + 50 cards for a Rare archer of your choice (exactly enough to unlock it). It's priced
+50,000 coins + 50 cards for a Rare archer of your choice (exactly enough to unlock it). It's priced
 below the Bag to read as obvious value.
 
 **Limited offer** — one featured bundle at a time, rotating daily (e.g. *Archer's Cache*:
@@ -652,10 +654,10 @@ device. Design: `docs/superpowers/specs/2026-12-07-play-billing-design.md`.
 
 | Where | Reward | Per day |
 |---|---|---|
-| Result screen: "Double your coins" | +35 × tour | 5 |
+| Result screen: "Double your coins" | +350 × tour | 5 |
 | Chest: "Skip free" | one skip | 1 |
 | Challenges: swap | A new daily challenge (swaps 2 and 3 of the day; ref = the challenge id) | 2 |
-| Free Rewards ladder (home: FREE COINS) | Row 1 150 coins, row 2 250 coins (× tour), row 3 a Silver pack that opens at once, row 4 5 gems; rows in order, ref = the row number | 8 (two 12-hour windows of 4) |
+| Free Rewards ladder (home: FREE COINS) | Row 1 1,500 coins, row 2 2,500 coins (× tour), row 3 a Silver pack that opens at once, row 4 5 gems; rows in order, ref = the row number | 8 (two 12-hour windows of 4) |
 
 At most **6 rewarded ads a day** in total, **not counting the Free Rewards ladder**, which has its own
 cap (4 per 12-hour window, so 8 a day). The ladder starts again 12 hours after its first claim of a
@@ -922,7 +924,7 @@ call per player per day:
   `gem_coin_bundle_rate` · `deal_refresh_gems` 20.
 - **Goals:** `challenge_pool_daily` · `challenge_pool_weekly` · `challenge_swaps_per_day` 3 (1 free) · `challenge_points_daily` 15 · `challenge_points_weekly` 40 · `challenge_pack_points` 300 ·
   `achievements`.
-- **Social:** `gift_coins` 20 · `gift_receive_cap` 10 · `gift_expiry_days` 7 · `max_friends` 100 ·
+- **Social:** `gift_coins` 200 · `gift_receive_cap` 10 · `gift_expiry_days` 7 · `max_friends` 100 ·
   `friend_requests_per_day` 20 · `invite_seconds` 60.
 - **Matchmaking:** `mm_power_band` 0.05 · `mm_band_widen` 0.03 · `mm_widen_seconds` 3 ·
   `mm_bot_seconds` 10 · `bot_power_band` 0.02.

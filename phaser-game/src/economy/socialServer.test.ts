@@ -61,15 +61,15 @@ describe('social server', () => {
     expect(s.call('a', 'friendRequest', { code: 'ZZZZ-ZZZZ' }).result).toMatchObject({ ok: false, reason: 'No player with that code' });
   });
 
-  it('a gift reaches the friend, who collects 20 coins; the sender progresses "Send 3 gifts"', () => {
+  it('a gift reaches the friend, who collects 200 coins; the sender progresses "Send 3 gifts"', () => {
     const s = server();
     s.call('a', 'friendRequest', { uid: 'b' });
     s.call('b', 'respondFriend', { uid: 'a', accept: true });
     expect(s.call('a', 'sendGift', { uid: 'b' }).result).toMatchObject({ ok: true });
     expect(s.call('a', 'sendGift', { uid: 'b' }).result).toMatchObject({ ok: false, reason: 'Already sent today' });
     const before = s.econ.get('b')!.coins;
-    expect(s.call('b', 'claimGifts').result).toMatchObject({ ok: true, coins: 20, claimed: 1 });
-    expect(s.econ.get('b')!.coins).toBe(before + 20);
+    expect(s.call('b', 'claimGifts').result).toMatchObject({ ok: true, coins: 200, claimed: 1 });
+    expect(s.econ.get('b')!.coins).toBe(before + 200);
     const daily = s.econ.get('a')!.eco.daily.challenges.find((c) => c.id === 'gift3');
     if (daily) expect(daily.progress).toBe(1);
   });

@@ -160,7 +160,7 @@ export function pickBot(bots: Bot[], playerPower: number, recent: readonly strin
 /** Coins a win pays a bot of this level: the same formula as a player on the best tour they'd have unlocked. */
 export function botWinCoins(level: number): number {
   const tour = [...TOURS].reverse().find((t) => t.level <= level) ?? TOURS[0]!;
-  return matchCoins(tour.mult, true);
+  return matchCoins(tour.matchMult, true);
 }
 
 /** One finished match on the bot's record, exactly as a real player's would progress. */

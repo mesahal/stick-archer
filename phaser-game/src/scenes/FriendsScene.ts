@@ -28,7 +28,7 @@ const SAY_SURVIVES_MS = 1_500;
 /**
  * The last message shown here. Every friends action answers with the updated friends data, which
  * redraws this screen ~300 ms later and used to wipe the message with it — "Request sent", "No
- * player with that code", "+20 coins" were all gone before they could be read (QA B18).
+ * player with that code", "+200 coins" were all gone before they could be read (QA B18).
  */
 let lastSay: { text: string; color: string; at: number } | null = null;
 
@@ -214,7 +214,7 @@ export class FriendsScene extends Phaser.Scene {
     }, { skin: 'gold', size: 28, icon: 'coin' });
     if (!n) btn.setAlpha(0.5);
     if (!gifts.length) {
-      this.add.text(GAME_W / 2, 520, 'No gifts yet — friends can send you 20 coins a day', bodyText(28, CSS.secondary, 800)).setOrigin(0.5);
+      this.add.text(GAME_W / 2, 520, 'No gifts yet — friends can send you 200 coins a day', bodyText(28, CSS.secondary, 800)).setOrigin(0.5);
       return;
     }
     const per = 4; // rows below the COLLECT bar

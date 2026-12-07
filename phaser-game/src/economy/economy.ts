@@ -482,7 +482,7 @@ export class Economy {
     const mult = this.tour.mult;
     // Friendly duels pay XP only, and nothing past the daily cap (stops friends farming level-ups).
     const xpOnly = opts.xpOnly;
-    const coins = capped || friendly || xpOnly ? 0 : matchCoins(mult, ev.won);
+    const coins = capped || friendly || xpOnly ? 0 : matchCoins(this.tour.matchMult, ev.won);
     const xp = friendly && capped ? 0 : MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0);
     p.coins += coins;
     // The match that paid coins is the one a rewarded ad can add to (ECONOMY.md §11.3).
@@ -600,11 +600,11 @@ export class Economy {
       p.xp -= xpToAdvance(p.level);
       p.level++;
       levels++;
-      coins += 50 * p.level;
+      coins += 500 * p.level;
       if (p.level % MATCH_REWARDS.milestoneEvery === 0) gems += MATCH_REWARDS.milestoneGems;
     }
     if (p.level >= MATCH_REWARDS.maxLevel && p.xp > 0) {
-      coins += p.xp; // past the cap, XP pays 1 coin each
+      coins += p.xp * 10; // past the cap, XP pays 10 coins each
       p.xp = 0;
     }
     p.coins += coins;

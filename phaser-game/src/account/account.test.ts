@@ -137,7 +137,7 @@ describe('account + cloud save', () => {
     const { fake, acc } = await start();
     expect(acc.state.status).toBe('guest');
     expect(fake.cloud.get(acc.state.uid!)?.displayName).toBe('Tester');
-    expect(fake.econ.get(acc.state.uid!)?.coins).toBe(250);
+    expect(fake.econ.get(acc.state.uid!)?.coins).toBe(2500);
     expect(acc.playerId()).toBe(acc.state.uid);
   });
 
@@ -171,7 +171,7 @@ describe('account + cloud save', () => {
     expect((await acc.linkGoogle()).kind).toBe('linked');
     expect(acc.state.status).toBe('google');
     expect(acc.state.uid).toBe(uid);
-    expect(fake.econ.get(uid!)?.coins).toBe(250);
+    expect(fake.econ.get(uid!)?.coins).toBe(2500);
   });
 
   it("conflict, keep the account's progress (A1 default)", async () => {
@@ -213,7 +213,7 @@ describe('account + cloud save', () => {
     await flush();
     expect(acc.state.uid).not.toBe(uid);
     expect(acc.state.status).toBe('guest');
-    expect(profile.coins).toBe(250);
+    expect(profile.coins).toBe(2500);
   });
 
   it('delete account removes the cloud save and starts fresh (A5)', async () => {

@@ -13,7 +13,7 @@ describe('purchase catalogue (ECONOMY.md §11.2)', () => {
   });
   it('grants what the product says', () => {
     expect(grantOf('gems_250')).toEqual({ gems: 250, coins: 0, cards: 0 });
-    expect(grantOf('starter_bundle')).toEqual({ gems: 300, coins: 5000, cards: 50 });
+    expect(grantOf('starter_bundle')).toEqual({ gems: 300, coins: 50_000, cards: 50 });
     expect(STARTER.windowMs).toBe(72 * 3_600_000);
   });
   it('hashes the account id deterministically and without the uid in it', async () => {
@@ -52,7 +52,7 @@ describe('clawback of a voided purchase', () => {
     const s = freshSnapshot();
     s.coins = 1200;
     s.eco.archers.hunter.cards = 20;
-    const d = doc({ productId: 'starter_bundle', grant: { gems: 300, coins: 5000, cards: 50 }, archerId: 'hunter' });
+    const d = doc({ productId: 'starter_bundle', grant: { gems: 300, coins: 50_000, cards: 50 }, archerId: 'hunter' });
     const { state, taken } = clawback(s, d, 99);
     expect(state.coins).toBe(0);
     expect(state.eco.archers.hunter.cards).toBe(0);

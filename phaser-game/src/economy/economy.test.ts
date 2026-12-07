@@ -67,10 +67,10 @@ describe('current-week stats', () => {
 });
 
 describe('match rewards', () => {
-  it('a win pays 35 coins × tour, 100 XP and a chest', () => {
+  it('a win pays 50 coins × tour, 100 XP and a chest', () => {
     const { prof, eco } = setup();
     const r = eco.reportMatch(win());
-    expect(r).toMatchObject({ coins: 35, xp: 100, chestSlotsFull: false });
+    expect(r).toMatchObject({ coins: 50, xp: 100, chestSlotsFull: false });
     expect(r.chest).not.toBeNull();
     expect(prof.eco.chests.filter(Boolean)).toHaveLength(1);
   });
@@ -115,11 +115,11 @@ describe('match rewards', () => {
     expect(eco.reportMatch(win())).toMatchObject({ coins: 0, capped: true, chest: null });
   });
 
-  it('levels pay 50 × level and every 5th level 10 gems; level 50 is the cap', () => {
+  it('levels pay 500 × level and every 5th level 10 gems; level 50 is the cap', () => {
     const { prof, eco } = setup();
     const r = eco.addXp(100 + 150 + 200 + 250); // → level 5
     expect(prof.level).toBe(5);
-    expect(r).toMatchObject({ levels: 4, coins: 100 + 150 + 200 + 250, gems: 10 });
+    expect(r).toMatchObject({ levels: 4, coins: (100 + 150 + 200 + 250) * 10, gems: 10 });
     eco.addXp(10_000_000);
     expect(prof.level).toBe(50);
     expect(prof.xp).toBe(0);
@@ -129,7 +129,7 @@ describe('match rewards', () => {
     const { prof, eco } = setup();
     prof.level = 10;
     expect(eco.selectTour(3).ok).toBe(true);
-    expect(eco.reportMatch(win()).coins).toBe(Math.round(35 * 1.75));
+    expect(eco.reportMatch(win()).coins).toBe(Math.round(50 * 30));
     prof.level = 2;
     expect(eco.selectTour(1).ok).toBe(false);
   });
@@ -139,7 +139,7 @@ describe('archers', () => {
   it('unlock by coins or gems only; upgrade needs both cards and coins', () => {
     const { prof, eco } = setup();
     expect(eco.unlock('soldier', 'coins')).toEqual({ ok: false, reason: 'Not enough coins' });
-    prof.coins = 500;
+    prof.coins = 5000;
     expect(eco.unlock('soldier', 'coins').ok).toBe(true);
     expect(prof.coins).toBe(0);
     prof.eco.archers.ranger.cards = 999;
@@ -165,7 +165,7 @@ describe('archers', () => {
     expect(r.ok).toBe(true);
     if (r.ok) {
       const advCards = r.contents.cards.adventurer ?? 0;
-      expect(r.contents.overflowCoins).toBe(advCards * 5);
+      expect(r.contents.overflowCoins).toBe(advCards * 50);
     }
     expect(prof.eco.archers.adventurer.cards).toBe(0);
   });
@@ -221,7 +221,7 @@ describe('daily deals, challenges and achievements', () => {
 
   it('each deal can be bought once a day; a refresh costs 20 gems once', () => {
     const { prof, eco, advance } = setup();
-    prof.coins = 5000;
+    prof.coins = 50_000;
     expect(eco.buyPickCards('ranger')).toEqual({ ok: true, cards: 6 });
     expect(eco.buyPickCards('ranger').ok).toBe(false);
     prof.gems = 20;
@@ -241,10 +241,10 @@ describe('daily deals, challenges and achievements', () => {
     expect(eco.claimChallenge('win2').ok).toBe(false);
     eco.reportMatch(win({ headshots: 2 }));
     const coins = prof.coins;
-    expect(eco.claimChallenge('win2')).toMatchObject({ ok: true, coins: 100 });
-    expect(eco.claimChallenge('hs5')).toMatchObject({ ok: true, coins: 150 });
+    expect(eco.claimChallenge('win2')).toMatchObject({ ok: true, coins: 1000 });
+    expect(eco.claimChallenge('hs5')).toMatchObject({ ok: true, coins: 1500 });
     expect(eco.claimChallenge('win2').ok).toBe(false);
-    expect(prof.coins).toBe(coins + 250);
+    expect(prof.coins).toBe(coins + 2500);
     expect(prof.eco.daily.challenges[2].progress).toBe(2); // practice isn't a "play" either
   });
 
@@ -351,8 +351,8 @@ describe('daily deals, challenges and achievements', () => {
 describe('timed chests', () => {
   it('the hourly reward pays once per cooldown on the engine clock', () => {
     const { prof, eco, advance } = setup();
-    expect(eco.claimTimedChest('hourly')).toEqual({ ok: true, coins: 100, gems: 0 });
-    expect(prof.coins).toBe(100);
+    expect(eco.claimTimedChest('hourly')).toEqual({ ok: true, coins: 1000, gems: 0 });
+    expect(prof.coins).toBe(1000);
     expect(eco.claimTimedChest('hourly').ok).toBe(false);
     advance(60 * 60 * 1000);
     expect(eco.claimTimedChest('hourly').ok).toBe(true);
@@ -420,12 +420,12 @@ describe('friend challenges need a friend (QA B5)', () => {
 });
 
 describe('matchCoins (shown on the tour cards)', () => {
-  it('pays 10 per match + 25 per win, times the multiplier, rounded', () => {
-    expect(matchCoins(1, true)).toBe(35);
-    expect(matchCoins(1, false)).toBe(10);
-    expect(matchCoins(1.2, true)).toBe(42);
-    expect(matchCoins(1.75, true)).toBe(61);
-    expect(matchCoins(1.45 * 0.5, false)).toBe(7);
+  it('pays 20 per match + 30 per win, times the multiplier, rounded', () => {
+    expect(matchCoins(1, true)).toBe(50);
+    expect(matchCoins(1, false)).toBe(20);
+    expect(matchCoins(1.2, true)).toBe(60);
+    expect(matchCoins(1.75, true)).toBe(88);
+    expect(matchCoins(1.45 * 0.5, false)).toBe(15);
   });
 });
 
@@ -684,28 +684,28 @@ describe('shop storefront purchases (all known contents)', () => {
 
   it('coin packs sell fixed coins for gems at a flat rate, no daily limit', () => {
     const { prof, eco } = setup();
-    expect(DEALS.coinPacks.map((p) => p.coins / p.gems)).toEqual([100, 100, 100]);
+    expect(DEALS.coinPacks.map((p) => p.coins / p.gems)).toEqual([1000, 1000, 1000]);
     prof.gems = 99;
     expect(eco.buyCoinPack(0).ok).toBe(false);
     prof.gems = 100 + 500 + 1500;
-    expect(eco.buyCoinPack(0)).toEqual({ ok: true, coins: 10_000 });
-    expect(eco.buyCoinPack(1)).toEqual({ ok: true, coins: 50_000 });
-    expect(eco.buyCoinPack(2)).toEqual({ ok: true, coins: 150_000 });
+    expect(eco.buyCoinPack(0)).toEqual({ ok: true, coins: 100_000 });
+    expect(eco.buyCoinPack(1)).toEqual({ ok: true, coins: 500_000 });
+    expect(eco.buyCoinPack(2)).toEqual({ ok: true, coins: 1_500_000 });
     expect(eco.buyCoinPack(2).ok).toBe(false); // out of gems, not out of stock
     expect(prof.gems).toBe(0);
-    expect(prof.coins).toBe(210_000);
+    expect(prof.coins).toBe(2_100_000);
     expect(eco.buyCoinPack(3).ok).toBe(false);
     expect(prof.eco.deals.sold[0]).toBe(false); // the daily slot-1 deal is untouched
   });
 
   it('gear packs sell a chosen bow or arrow for coins, no daily limit, never the Starter gear', () => {
     const { prof, eco } = setup();
-    prof.coins = 599;
-    expect(eco.buyGearPack('bow', 'oak').ok).toBe(false); // Common: 5 uses for 600
-    prof.coins = 600 + 1500;
+    prof.coins = 5999;
+    expect(eco.buyGearPack('bow', 'oak').ok).toBe(false); // Common: 5 uses for 6,000
+    prof.coins = 6000 + 15_000;
     expect(eco.buyGearPack('bow', 'oak')).toEqual({ ok: true, uses: 5 });
     expect(eco.bowCount('oak')).toBe(5);
-    expect(eco.buyGearPack('arrow', 'steel')).toEqual({ ok: true, uses: 3 }); // Rare: 3 uses for 1,500
+    expect(eco.buyGearPack('arrow', 'steel')).toEqual({ ok: true, uses: 3 }); // Rare: 3 uses for 15,000
     expect(eco.arrowCount('steel')).toBe(3);
     expect(prof.coins).toBe(0);
     prof.coins = 1e6;
@@ -752,9 +752,9 @@ describe('purchases credited by the engine (ECONOMY.md §11.2)', () => {
     play(eco, 3);
     const gems = prof.gems;
     const coins = prof.coins;
-    expect(eco.grantPurchase('starter_bundle', 'hunter')).toMatchObject({ ok: true, archerId: 'hunter', grant: { gems: 300, coins: 5000, cards: 50 } });
+    expect(eco.grantPurchase('starter_bundle', 'hunter')).toMatchObject({ ok: true, archerId: 'hunter', grant: { gems: 300, coins: 50_000, cards: 50 } });
     expect(prof.gems).toBe(gems + 300);
-    expect(prof.coins).toBe(coins + 5000);
+    expect(prof.coins).toBe(coins + 50_000);
     expect(prof.eco.archers.hunter.cards).toBe(50);
     expect(eco.starterOffer()).toEqual({ open: false, bought: true, endsAt: null });
     expect(eco.grantPurchase('starter_bundle').ok).toBe(false);

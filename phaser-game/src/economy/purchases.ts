@@ -13,7 +13,7 @@ export const GEM_PACKS = [
 export type GemPackId = (typeof GEM_PACKS)[number]['id'];
 
 /** The one-time Starter Bundle (non-consumable): offered after the 3rd match, for 72 hours, once per account. */
-export const STARTER = { id: 'starter_bundle', gems: 300, coins: 5000, cards: 50, afterMatches: 3, windowMs: 72 * 3_600_000 } as const;
+export const STARTER = { id: 'starter_bundle', gems: 300, coins: 50_000, cards: 50, afterMatches: 3, windowMs: 72 * 3_600_000 } as const;
 
 export type ProductId = GemPackId | typeof STARTER.id;
 export const PRODUCT_IDS: readonly ProductId[] = [...GEM_PACKS.map((p) => p.id), STARTER.id];

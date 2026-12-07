@@ -146,7 +146,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
-| R1 | P0 | B | Win a bot match (tour 1) | +35 coins, +100 XP, chest if a slot is free; WINNER over the right player |
+| R1 | P0 | B | Win a bot match (tour 1) | +50 coins, +100 XP, chest if a slot is free; WINNER over the right player |
 | R2 | P0 | B | Lose a bot match | +10 coins, +25 XP, no chest |
 | R3 | P0 | B | Win in Canyon / Fortress / Duel Grounds | Coins × 1.20 / 1.45 / 1.75 |
 | R4 | P0 | B | Practice win | 0 coins, 0 XP, no chest, not in the win/loss record |
@@ -182,13 +182,13 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
-| F1 | P0 | B | Fresh save → FREE COINS → FREE REWARDS → COLLECT NOW | +100 coins once; the button turns into a grey COLLECT IN countdown |
+| F1 | P0 | B | Fresh save → FREE COINS → FREE REWARDS → COLLECT NOW | +1,000 coins once; the button turns into a grey COLLECT IN countdown |
 | F2 | P0 | B | Collect again right away | Nothing paid; countdowns shown |
-| F3 | P0 | E | Hourly after 60 min | +100 coins |
+| F3 | P0 | E | Hourly after 60 min | +1,000 coins |
 | F4 | P0 | E | Move the clock forward | No early refill |
 | F5 | P1 | B | Double-tap Collect fast | Paid once |
 | F6 | P0 | B | Open FREE REWARDS on a fresh save (`?fakeads=1`) | Row 1 (150 coins) green, rows 2–4 grey, footer "Watch an ad to start" |
-| F7 | P0 | B | Collect rows 1 to 4 in turn | +150 coins, +250 coins, Silver pack plays the chest reveal and pays its contents, +5 gems; each claimed row reads "Collected", the next turns green; footer "Resets in 11h 59m" |
+| F7 | P0 | B | Collect rows 1 to 4 in turn | +1,500 coins, +2,500 coins, Silver pack plays the chest reveal and pays its contents, +5 gems; each claimed row reads "Collected", the next turns green; footer "Resets in 11h 59m" |
 | F8 | P1 | B | Tap a grey row | Nothing happens, nothing paid |
 | F9 | P0 | E | 12 hours after the first ladder claim | The ladder starts at row 1 again; a new UTC day in between does not reset it |
 | F10 | P1 | B | Home badge on FREE COINS | Counts hourly ready + next ladder row (max 2); only the hourly part on the web build; gone when nothing can be collected |
