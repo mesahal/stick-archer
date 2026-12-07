@@ -15,10 +15,11 @@ import { readConfig } from '../../phaser-game/src/economy/guard';
 import { checkIntegrity } from './integrity';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
-import { clawback, PurchaseDoc } from '../../phaser-game/src/economy/purchases';
+import { accountHash, clawback, PurchaseDoc } from '../../phaser-game/src/economy/purchases';
 import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { photonAuthResult } from './photonAuth';
+import { adsConfig, adsMode, getVerifierKeys, verifyAdSignature } from './ads';
 import { emulatorPlayApi, ledgerId, PlayApi, playApiFromSecret, PurchaseRefused, verifyPurchase } from './billing';
 
 initializeApp();
@@ -198,6 +199,22 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       }
       redeem = { productId: a.productId, token };
     }
+    // Rewarded ads: the one-time ticket id for an ad, and the check that the ad network confirmed it.
+    let ad: { ticketId?: string; earned?: boolean } | undefined;
+    if (req.action === 'requestAdTicket') ad = { ticketId: randomUUID() };
+    if (req.action === 'grantAdReward') {
+      const id = typeof (req.args as { ticketId?: unknown } | undefined)?.ticketId === 'string' ? (req.args as { ticketId: string }).ticketId : '';
+      if (!id || id.length > 64) throw new HttpsError('invalid-argument', 'bad ticket');
+      const earned = await db.doc(`adEarned/${id}`).get();
+      const mine = earned.exists && earned.get('accountHash') === (await accountHash(uid)) && (earned.get('expireAt') as number) > Date.now();
+      if (!mine) {
+        // Not confirmed yet (the app retries for a few seconds), or not this account's ticket: nothing changes.
+        const snap = await ref.get();
+        const state = snap.exists ? stripTs(snap.data() as EcoSnapshot) : runAction(null, uid, { action: 'load' }, Date.now(), rng, linked).state;
+        return { result: { ok: false, pending: true, reason: 'Ad not confirmed yet' }, state };
+      }
+      ad = { ticketId: id, earned: true };
+    }
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
@@ -211,7 +228,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared, purchase });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared, purchase, ad });
       // Weekly leaderboard: ranked by the coins verified online wins (and capped bot wins) paid (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
@@ -243,6 +260,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       }
       for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
       for (const [token, d] of Object.entries(r.purchaseWrites ?? {})) tx.set(db.doc(`purchases/${ledgerId(token)}`), d);
+      if (r.adEarnedConsumed) tx.delete(db.doc(`adEarned/${r.adEarnedConsumed}`));
       if (r.newFlag) tx.set(db.doc(`flags/${uid}`), { reason: r.newFlag.reason, at: now, until: r.newFlag.until });
       return { result: r.result, state: r.state };
     });
@@ -262,6 +280,11 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const { claim } = out.result as { claim: LoadoutClaim };
       const token = await signLoadout(claim, JSON.parse(LOADOUT_KEY.value()) as JsonWebKey);
       return { result: { ok: true, token }, state: out.state };
+    }
+    // A new ticket also tells the app whether to load live or test ads (config/ads; test unless the owner switched live on).
+    if (req.action === 'requestAdTicket' && (out.result as { ok?: boolean }).ok) {
+      const mode = adsMode(adsConfig((await db.doc('config/ads').get()).data()), uid);
+      return { result: { ...(out.result as object), ...mode }, state: out.state };
     }
     return out;
   } catch (e) {
@@ -325,6 +348,44 @@ export const voidedPurchasesSweep = onSchedule({ schedule: 'every 6 hours', regi
     });
   }
   await cfgRef.set({ lastSweepAt: now }, { merge: true });
+});
+
+/**
+ * AdMob's server-side verification callback (GET). It never touches balances: it only records that
+ * the ad behind a ticket was watched, for `eco`'s grantAdReward to find. A ticket is recorded once.
+ */
+export const adReward = onRequest({ region: 'asia-south1', maxInstances: 10 }, async (req, res) => {
+  if (req.method !== 'GET') {
+    res.status(405).send('GET only');
+    return;
+  }
+  const raw = req.url.split('?')[1] ?? '';
+  try {
+    let r = verifyAdSignature(raw, await getVerifierKeys(), Date.now());
+    if (!r.ok && r.reason === 'unknown key') r = verifyAdSignature(raw, await getVerifierKeys(true), Date.now());
+    if (!r.ok) {
+      console.warn('adReward refused:', r.reason);
+      res.status(403).send(r.reason);
+      return;
+    }
+    const ticketId = r.params.get('custom_data') ?? '';
+    const user = r.params.get('user_id') ?? '';
+    if (!ticketId || ticketId.length > 64 || !user) {
+      res.status(400).send('missing ids');
+      return;
+    }
+    const now = Date.now();
+    await db
+      .doc(`adEarned/${ticketId}`)
+      .create({ accountHash: user, earnedAt: now, expireAt: now + 30 * 60_000 })
+      .catch((e: { code?: number }) => {
+        if (e?.code !== 6) throw e; // 6 = ALREADY_EXISTS: AdMob retried; the ticket is already recorded
+      });
+    res.status(200).send('ok');
+  } catch (e) {
+    console.error('adReward failed', e);
+    res.status(500).send('error');
+  }
 });
 
 export const photonAuth = onRequest({ region: 'asia-south1', maxInstances: 10, secrets: [PHOTON_SECRET] }, async (req, res) => {
