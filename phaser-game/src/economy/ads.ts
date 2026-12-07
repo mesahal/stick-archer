@@ -1,12 +1,12 @@
 // Rewarded ads (ECONOMY.md §11.3): the shared rules. Pure data, so the device and the eco function agree.
-export const AD_PLACEMENTS = ['double', 'skip', 'claim2x', 'bonusgems'] as const;
+export const AD_PLACEMENTS = ['double', 'skip', 'claim2x', 'bonusgems', 'swap'] as const;
 export type AdPlacement = (typeof AD_PLACEMENTS)[number];
 export const isAdPlacement = (v: unknown): v is AdPlacement => AD_PLACEMENTS.includes(v as AdPlacement);
 
 export const ADS = {
-  /** Rewarded ads a day, all placements together. */
+  /** Rewarded ads a day, all placements together (the per-placement caps add up to 12, so this total binds). */
   dailyTotal: 6,
-  perDay: { double: 5, skip: 1, claim2x: 3, bonusgems: 1 } as Record<AdPlacement, number>,
+  perDay: { double: 5, skip: 1, claim2x: 3, bonusgems: 1, swap: 2 } as Record<AdPlacement, number>,
   /** `double`: coins × the tour multiplier of the match it follows. */
   doubleCoins: 35,
   claim2xCoins: 100,
@@ -29,7 +29,7 @@ export interface AdsState {
   used: { hourly: number; twelve: number };
 }
 
-export const zeroCounts = (): Record<AdPlacement, number> => ({ double: 0, skip: 0, claim2x: 0, bonusgems: 0 });
+export const zeroCounts = (): Record<AdPlacement, number> => ({ double: 0, skip: 0, claim2x: 0, bonusgems: 0, swap: 0 });
 
 export const defaultAds = (): AdsState => ({ day: -1, count: zeroCounts(), open: {}, lastMatch: null, used: { hourly: 0, twelve: 0 } });
 

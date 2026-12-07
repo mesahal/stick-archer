@@ -281,13 +281,61 @@ describe('daily deals, challenges and achievements', () => {
     expect(prof.eco.daily.swaps).toBe(0);
   });
 
-  it('one free swap a day', () => {
+  it('the free swap is used once; a second plain swap is refused', () => {
     const { prof, eco } = setup();
     eco.ensureDaily();
     const first = prof.eco.daily.challenges[0].id;
     expect(eco.rerollChallenge(first).ok).toBe(true);
     expect(prof.eco.daily.challenges[0].id).not.toBe(first);
-    expect(eco.rerollChallenge(prof.eco.daily.challenges[1].id).ok).toBe(false);
+    expect(prof.eco.daily.challenges[0].progress).toBe(0);
+    expect(prof.eco.daily.swaps).toBe(1);
+    expect(eco.rerollChallenge(prof.eco.daily.challenges[1].id)).toMatchObject({ ok: false, reason: 'Watch an ad to swap again' });
+  });
+
+  it('a finished, a claimed or the weekly challenge cannot be swapped', () => {
+    const { prof, eco } = setup();
+    eco.ensureDaily();
+    prof.eco.daily.challenges = [
+      { id: 'win2', progress: 2, claimed: false },
+      { id: 'hs5', progress: 5, claimed: true },
+      { id: 'play5', progress: 1, claimed: false },
+    ];
+    expect(eco.rerollChallenge('win2').ok).toBe(false);
+    expect(eco.rerollChallenge('hs5').ok).toBe(false);
+    expect(eco.rerollChallenge(prof.eco.weekly.id).ok).toBe(false);
+    expect(prof.eco.daily.swaps).toBe(0);
+    expect(eco.rerollChallenge('play5').ok).toBe(true);
+  });
+
+  it('claiming adds points; the bar turns 300 points into a pack and keeps the overflow', () => {
+    const { prof, eco } = setup();
+    eco.ensureDaily();
+    prof.eco.points = 290;
+    prof.eco.daily.challenges = [{ id: 'win2', progress: 2, claimed: false }, { id: 'hs5', progress: 0, claimed: false }, { id: 'play5', progress: 0, claimed: false }];
+    expect(eco.claimChallenge('win2')).toMatchObject({ ok: true, points: CHALLENGES.dailyPoints });
+    expect(prof.eco).toMatchObject({ points: 5, packsReady: 1 });
+  });
+
+  it('a weekly claim adds 40 points', () => {
+    const { prof, eco } = setup();
+    eco.ensureDaily();
+    prof.eco.weekly.progress = eco.challengeDef(prof.eco.weekly.id).target;
+    eco.claimChallenge(prof.eco.weekly.id);
+    expect(prof.eco.points).toBe(CHALLENGES.weeklyPoints);
+  });
+
+  it('opening a challenge pack pays Gold-table contents once and uses up the pack', () => {
+    const { prof, eco } = setup();
+    expect(eco.openChallengePack()).toMatchObject({ ok: false, reason: 'No pack to open' });
+    prof.eco.packsReady = 2;
+    const r = eco.openChallengePack();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.contents.coins).toBeGreaterThan(0);
+    expect(Object.values(r.contents.cards).reduce((s, n) => s + (n ?? 0), 0)).toBe(CHESTS.silver.cards);
+    expect(prof.eco.packsReady).toBe(1);
+    expect(prof.coins).toBe(r.contents.coins);
+    expect(prof.eco.totals.chestsOpened).toBe(0); // a pack is not a slot chest
   });
 
   it('achievements pay once when reached', () => {

@@ -993,6 +993,10 @@ export class Economy {
       case 'bonusgems':
         if (!p.last12hClaim || now - p.last12hClaim > ADS.claimWindowMs || a.used.twelve === p.last12hClaim) return { ok: false, reason: 'Claim the 12-hour reward first' };
         return { ok: true, coins: 0, gems: ADS.bonusGems };
+      case 'swap': {
+        const why = this.swapBlock(ref, true);
+        return why ? { ok: false, reason: why } : { ok: true, coins: 0, gems: 0 };
+      }
     }
   }
 
@@ -1030,6 +1034,7 @@ export class Economy {
       const c = this.e.chests[Number(open.ref)]!;
       c.startedAt = now - CHESTS[c.tier].minutes * 60_000;
     } else if (placement === 'claim2x') a.used.hourly = p.lastHourlyClaim;
+    else if (placement === 'swap') this.doSwap(open.ref);
     else a.used.twelve = p.last12hClaim;
     a.count[placement]++;
     delete a.open[placement];
@@ -1140,7 +1145,7 @@ export class Economy {
     return done;
   }
 
-  claimChallenge(id: string): Result<{ coins: number; gems: number; cards: number }> {
+  claimChallenge(id: string): Result<{ coins: number; gems: number; cards: number; points: number }> {
     this.ensureDaily();
     const c = [...this.e.daily.challenges, this.e.weekly].find((x) => x.id === id);
     if (!c) return { ok: false, reason: 'No such challenge' };
@@ -1151,22 +1156,67 @@ export class Economy {
     this.prof.coins += def.coins;
     this.prof.gems += def.gems ?? 0;
     if (def.cards) this.addCards(this.prof.character, def.cards);
+    this.addPoints(def.points);
     this.commit();
-    return { ok: true, coins: def.coins, gems: def.gems ?? 0, cards: def.cards ?? 0 };
+    return { ok: true, coins: def.coins, gems: def.gems ?? 0, cards: def.cards ?? 0, points: def.points };
   }
 
-  /** One free swap of an unfinished daily challenge per day. */
-  rerollChallenge(id: string): Result {
+  /** Adds challenge points; every full bar becomes one unopened pack and the overflow carries over. */
+  private addPoints(n: number) {
+    const e = this.e;
+    e.points += n;
+    while (e.points >= CHALLENGES.packPoints) {
+      e.points -= CHALLENGES.packPoints;
+      e.packsReady++;
+    }
+  }
+
+  /** Opens one earned pack: Gold-table contents, paid at once, shown by the chest reveal. */
+  openChallengePack(): Result<{ contents: ChestContents }> {
     this.ensureDaily();
+    if (this.e.packsReady < 1) return { ok: false, reason: 'No pack to open' };
+    const contents = this.rollChest('silver', this.tour.mult); // 'silver' is the tier shown as Gold
+    this.pay(contents);
+    this.e.packsReady--;
+    this.commit();
+    return { ok: true, contents };
+  }
+
+  /** Swaps used today and what is left (the first CHALLENGES.freeSwaps are free, the rest need an ad). */
+  swapState() {
+    this.ensureDaily();
+    const used = this.e.daily.swaps;
+    return { used, left: Math.max(0, CHALLENGES.swapsPerDay - used), freeLeft: used < CHALLENGES.freeSwaps };
+  }
+
+  /** Why this daily challenge can't be swapped now (null = it can). `viaAd`: the ad-paid kind of swap. */
+  private swapBlock(id: string, viaAd: boolean): string | null {
     const d = this.e.daily;
-    if (d.swaps >= 1) return { ok: false, reason: 'Already used today' };
     const i = d.challenges.findIndex((c) => c.id === id);
-    if (i < 0 || d.challenges[i].claimed) return { ok: false, reason: "Can't swap this one" };
+    if (i < 0 || d.challenges[i].claimed || d.challenges[i].progress >= this.challengeDef(id).target) return "Can't swap this one";
+    if (d.swaps >= CHALLENGES.swapsPerDay) return 'No swaps left today';
+    if (viaAd && d.swaps < CHALLENGES.freeSwaps) return 'Use your free swap first';
+    if (!viaAd && d.swaps >= CHALLENGES.freeSwaps) return 'Watch an ad to swap again';
+    const taken = new Set(d.challenges.map((c) => c.id));
+    if (!this.dailyPool().some((c) => !taken.has(c.id))) return 'Nothing to swap to';
+    return null;
+  }
+
+  private doSwap(id: string) {
+    const d = this.e.daily;
+    const i = d.challenges.findIndex((c) => c.id === id);
     const taken = new Set(d.challenges.map((c) => c.id));
     const pool = this.dailyPool().filter((c) => !taken.has(c.id));
-    if (!pool.length) return { ok: false, reason: 'Nothing to swap to' };
     d.challenges[i] = { id: pool[Math.floor(this.rng() * pool.length)].id, progress: 0, claimed: false };
     d.swaps++;
+  }
+
+  /** The free swap of an unfinished daily challenge (once a day). Further swaps go through the `swap` ad. */
+  rerollChallenge(id: string): Result {
+    this.ensureDaily();
+    const why = this.swapBlock(id, false);
+    if (why) return { ok: false, reason: why };
+    this.doSwap(id);
     this.commit();
     return { ok: true };
   }

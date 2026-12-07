@@ -117,4 +117,30 @@ describe('rewarded ads (ECONOMY.md §11.3)', () => {
     const e = migrateEco({} as never, false);
     expect(e.ads).toMatchObject({ day: -1, lastMatch: null, open: {} });
   });
+
+  it('swap: needs the free swap used first, swaps the named challenge, max 2 a day', () => {
+    const { prof, eco } = setup();
+    eco.ensureDaily();
+    const ids = () => prof.eco.daily.challenges.map((c) => c.id);
+    expect(eco.adOffer('swap', ids()[0])).toMatchObject({ ok: false, reason: 'Use your free swap first' });
+    expect(eco.rerollChallenge(ids()[0]).ok).toBe(true);
+    const second = ids()[1];
+    expect(eco.adOffer('swap', second)).toMatchObject({ ok: true, coins: 0, gems: 0 });
+    expect(watch(eco, 'swap', second, 't1').ok).toBe(true);
+    expect(ids()).not.toContain(second);
+    expect(prof.eco.daily.swaps).toBe(2);
+    expect(watch(eco, 'swap', ids()[2], 't2').ok).toBe(true);
+    expect(prof.eco.daily.swaps).toBe(3);
+    expect(eco.adOffer('swap', ids()[0]).ok).toBe(false); // no swaps left
+    expect(prof.gems).toBe(0); // never charges gems
+  });
+
+  it('swap: a finished challenge is not offered, and the weekly never is', () => {
+    const { prof, eco } = setup();
+    eco.ensureDaily();
+    eco.rerollChallenge(prof.eco.daily.challenges[0].id);
+    prof.eco.daily.challenges[1].progress = eco.challengeDef(prof.eco.daily.challenges[1].id).target;
+    expect(eco.adOffer('swap', prof.eco.daily.challenges[1].id).ok).toBe(false);
+    expect(eco.adOffer('swap', prof.eco.weekly.id).ok).toBe(false);
+  });
 });
