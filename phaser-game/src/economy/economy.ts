@@ -49,6 +49,7 @@ import {
   WildRarity,
 } from './data';
 import { Grant, grantOf, isProductId, ProductId, STARTER } from './purchases';
+import { ADS, AD_PLACEMENTS, AdPlacement, AdsState, defaultAds, migrateAds, zeroCounts } from './ads';
 
 /**
  * The economy rules (docs/ECONOMY.md), run on the device for now. Every public method is one
@@ -95,6 +96,8 @@ export interface EcoState {
   starter: { offeredAt: number | null; bought: boolean };
   /** Gems taken back by refunds since the player last saw the notice. */
   refunds: { gems: number };
+  /** Rewarded-ad counters, open tickets and the last paid match (ECONOMY.md §11.3). */
+  ads: AdsState;
   daily: {
     challenges: ChallengeState[];
     rerolled: boolean;
@@ -201,6 +204,7 @@ export function defaultEco(): EcoState {
     deals: { sold: [false, false, false, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' }, wild: [false, false, false] },
     starter: { offeredAt: null, bought: false },
     refunds: { gems: 0 },
+    ads: defaultAds(),
     daily: { challenges: [], rerolled: false, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
     weekStats: { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 },
@@ -225,6 +229,7 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   e.deals.wild = [0, 1, 2].map((i) => !!e.deals.wild?.[i]) as EcoState['deals']['wild'];
   e.starter = { offeredAt: typeof raw?.starter?.offeredAt === 'number' ? raw.starter.offeredAt : null, bought: !!raw?.starter?.bought };
   e.refunds = { gems: Math.max(0, Math.floor(Number(raw?.refunds?.gems) || 0)) };
+  e.ads = migrateAds(raw?.ads);
   if (!e.deals.gear || !(e.deals.gear.kind === 'bow' ? isBowId(e.deals.gear.id) : isArrowId(e.deals.gear.id))) e.deals.gear = d.deals.gear;
   const g = raw?.gear;
   e.gear = {
@@ -472,6 +477,8 @@ export class Economy {
     const coins = capped || friendly || xpOnly ? 0 : matchCoins(mult, ev.won);
     const xp = friendly && capped ? 0 : MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0);
     p.coins += coins;
+    // The match that paid coins is the one a rewarded ad can add to (ECONOMY.md §11.3).
+    if (coins > 0 && ev.matchId) this.e.ads.lastMatch = { id: ev.matchId, coins: Math.round(ADS.doubleCoins * mult), used: false };
     const toursBefore = this.unlockedTours();
     const lv = this.addXp(xp);
     const newTour = this.unlockedTours() > toursBefore ? this.unlockedTours() - 1 : null;
@@ -816,6 +823,7 @@ export class Economy {
       e.day = day;
       e.deals = { sold: [false, false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0), gear: this.rollGearDeal(day, 0), wild: [false, false, false] };
       e.daily = { challenges: this.rollDaily(day), rerolled: false, matches: 0, practice: 0, spun: false, smash: null };
+      e.ads = { ...e.ads, day, count: zeroCounts(), open: {} };
     }
     const week = Math.floor((day - 4) / 7); // weeks start Monday (epoch day 4 was a Monday)
     if (e.week !== week) {
@@ -944,6 +952,76 @@ export class Economy {
   private firstUnownedRare(): ArcherId {
     const rares = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === 'rare');
     return rares.find((id) => !this.e.archers[id].owned) ?? rares[0];
+  }
+
+  // ── rewarded ads (ECONOMY.md §11.3): the server pays these, the device only reads adOffer ──
+  /** What the ad would give for this placement and ref now, or why not. No side effects. */
+  adOffer(placement: AdPlacement, ref: string): Result<{ coins: number; gems: number }> {
+    this.ensureDaily();
+    const a = this.e.ads;
+    if (AD_PLACEMENTS.reduce((n, p) => n + a.count[p], 0) >= ADS.dailyTotal) return { ok: false, reason: 'No more ads today' };
+    if (a.count[placement] >= ADS.perDay[placement]) return { ok: false, reason: 'No more of these ads today' };
+    const now = this.now();
+    const p = this.prof;
+    switch (placement) {
+      case 'double': {
+        const m = a.lastMatch;
+        if (!m || m.id !== ref || m.used || m.coins <= 0) return { ok: false, reason: 'No coins to add to' };
+        return { ok: true, coins: m.coins, gems: 0 };
+      }
+      case 'skip': {
+        const i = Number(ref);
+        if (!Number.isInteger(i) || this.chestState(i) !== 'unlocking') return { ok: false, reason: 'No chest is unlocking' };
+        return { ok: true, coins: 0, gems: 0 };
+      }
+      case 'claim2x':
+        if (!p.lastHourlyClaim || now - p.lastHourlyClaim > ADS.claimWindowMs || a.used.hourly === p.lastHourlyClaim) return { ok: false, reason: 'Claim the hourly reward first' };
+        return { ok: true, coins: ADS.claim2xCoins, gems: 0 };
+      case 'bonusgems':
+        if (!p.last12hClaim || now - p.last12hClaim > ADS.claimWindowMs || a.used.twelve === p.last12hClaim) return { ok: false, reason: 'Claim the 12-hour reward first' };
+        return { ok: true, coins: 0, gems: ADS.bonusGems };
+    }
+  }
+
+  /** Opens a ticket for one ad. Asking again for the same thing returns the open ticket (the ad may already be watched). */
+  adRequest(placement: AdPlacement, ref: string, ticketId: string): Result<{ ticketId: string; reused: boolean }> {
+    const offer = this.adOffer(placement, ref);
+    if (!offer.ok) return offer;
+    const now = this.now();
+    const open = this.e.ads.open[placement];
+    if (open && open.ref === ref && now - open.at <= ADS.ticketTtlMs) return { ok: true, ticketId: open.id, reused: true };
+    this.e.ads.open[placement] = { id: ticketId, ref, at: now };
+    this.commit();
+    return { ok: true, ticketId, reused: false };
+  }
+
+  /** Pays the open ticket once. The caller (the eco function) has checked the ad network confirmed it. */
+  adGrant(placement: AdPlacement, ticketId: string): Result<{ coins: number; gems: number }> {
+    this.ensureDaily();
+    const a = this.e.ads;
+    const open = a.open[placement];
+    if (!open || open.id !== ticketId) return { ok: false, reason: 'This ad was already used' };
+    const now = this.now();
+    if (now - open.at > ADS.ticketTtlMs) {
+      delete a.open[placement];
+      this.commit();
+      return { ok: false, reason: 'This ad expired, watch another' };
+    }
+    const offer = this.adOffer(placement, open.ref);
+    if (!offer.ok) return offer;
+    const p = this.prof;
+    p.coins += offer.coins;
+    p.gems += offer.gems;
+    if (placement === 'double') a.lastMatch!.used = true;
+    else if (placement === 'skip') {
+      const c = this.e.chests[Number(open.ref)]!;
+      c.startedAt = now - CHESTS[c.tier].minutes * 60_000;
+    } else if (placement === 'claim2x') a.used.hourly = p.lastHourlyClaim;
+    else a.used.twelve = p.last12hClaim;
+    a.count[placement]++;
+    delete a.open[placement];
+    this.commit();
+    return { ok: true, coins: offer.coins, gems: offer.gems };
   }
 
   /** The player has seen the "a purchase was refunded" notice. */
