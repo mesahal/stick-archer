@@ -4,4 +4,6 @@
     <string name="title_activity_main">Stick Archer</string>
     <string name="package_name">com.mdsahal.stickarcher</string>
     <string name="custom_url_scheme">com.mdsahal.stickarcher</string>
+    <!-- Google's sample AdMob app id (test ads only). Replace with the production id before release (PLAY_STORE_RELEASE.md). -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

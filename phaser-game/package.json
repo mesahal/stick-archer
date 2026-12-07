@@ -19,6 +19,7 @@
     "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
     "@capacitor-firebase/analytics": "^8.6.0",
     "@capacitor-firebase/authentication": "^8.6.0",
     "@capacitor-firebase/crashlytics": "^8.6.0",

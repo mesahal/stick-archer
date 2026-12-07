@@ -198,6 +198,7 @@ export class Account {
     if (!u) {
       this.offDevice?.();
       this.offDevice = null;
+      void import('../native/ads').then((m) => m.ads.setUser(null)).catch(() => {});
       economy.setRemote(null, null);
       this.set({ uid: null, email: null, photoURL: null, status: 'starting' });
       return;
@@ -207,6 +208,7 @@ export class Account {
       economy.setRemote(this.backend!.ecoTransport(), u.uid);
       // Loaded lazily: the store plugin needs a browser (`window`), and the web build never starts it.
       void import('../native/billing').then((m) => m.billing.init(u.uid)).catch((e) => console.warn('billing init failed', e));
+      void import('../native/ads').then((m) => m.ads.setUser(u.uid)).catch((e) => console.warn('ads init failed', e));
       // One device per account, newest wins: signing in / launching takes the account for this
       // device (a full resync, like load). The old device hears it through devices/{uid}.
       void economy.claimDevice();
