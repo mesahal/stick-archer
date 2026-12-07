@@ -248,35 +248,53 @@ export const DEALS = {
 export type ChallengeMetric = 'wins' | 'headshots' | 'headshotsOneMatch' | 'flawless' | 'winTopTour' | 'birds' | 'chestsOpened' | 'plays' | 'winRarePlus' | 'friendDuels' | 'giftsSent' | 'smashCards';
 /** Challenges that need friends: only rolled when social features are on. */
 export const SOCIAL_METRICS: ReadonlySet<ChallengeMetric> = new Set<ChallengeMetric>(['friendDuels', 'giftsSent']);
+/** Challenges screen rules (docs/superpowers/specs/2026-12-07-challenges-redesign-design.md). */
+export const CHALLENGES = {
+  dailyPoints: 15,
+  weeklyPoints: 40,
+  /** Points that fill the bar and give one pack. */
+  packPoints: 300,
+  /** Swaps a day in all; the first `freeSwaps` are free, the rest need a rewarded ad. */
+  swapsPerDay: 3,
+  freeSwaps: 1,
+} as const;
+
 export interface ChallengeDef {
   id: string;
   text: string;
+  /** One line under the title: what to do, in plain words. */
+  desc: string;
   metric: ChallengeMetric;
   target: number;
   coins: number;
   gems?: number;
   cards?: number;
+  /** Added to the points bar when claimed. */
+  points: number;
 }
-export const DAILY_CHALLENGES: ChallengeDef[] = [
-  { id: 'win2', text: 'Win 2 duels', metric: 'wins', target: 2, coins: 100 },
-  { id: 'win4', text: 'Win 4 duels', metric: 'wins', target: 4, coins: 200 },
-  { id: 'hs5', text: 'Land 5 headshots', metric: 'headshots', target: 5, coins: 150 },
-  { id: 'hs3one', text: 'Land 3 headshots in one match', metric: 'headshotsOneMatch', target: 3, coins: 200 },
-  { id: 'flawless', text: 'Win without losing a round', metric: 'flawless', target: 1, coins: 200 },
-  { id: 'toptour', text: 'Win a duel in your highest tour', metric: 'winTopTour', target: 1, coins: 150 },
-  { id: 'bird', text: 'Hit a bird', metric: 'birds', target: 1, coins: 50 },
-  { id: 'chest2', text: 'Open 2 chests', metric: 'chestsOpened', target: 2, coins: 100, cards: 5 },
-  { id: 'play5', text: 'Play 5 duels', metric: 'plays', target: 5, coins: 100 },
-  { id: 'rarewin', text: 'Win with a Rare-or-better archer', metric: 'winRarePlus', target: 1, coins: 150 },
-  { id: 'friend1', text: 'Play a friend', metric: 'friendDuels', target: 1, coins: 100 },
-  { id: 'gift3', text: 'Send 3 gifts', metric: 'giftsSent', target: 3, coins: 50 },
-  { id: 'smash2', text: 'Hit 2 Target Smash birds', metric: 'smashCards', target: 2, coins: 100 },
-];
-export const WEEKLY_CHALLENGES: ChallengeDef[] = [
-  { id: 'w_win15', text: 'Win 15 duels', metric: 'wins', target: 15, coins: 0, gems: 10 },
-  { id: 'w_hs30', text: 'Land 30 headshots', metric: 'headshots', target: 30, coins: 0, gems: 10 },
-  { id: 'w_chest10', text: 'Open 10 chests', metric: 'chestsOpened', target: 10, coins: 0, gems: 10, cards: 20 },
-];
+type RawChallenge = Omit<ChallengeDef, 'points'>;
+const withPoints = (list: RawChallenge[], points: number): ChallengeDef[] => list.map((c) => ({ ...c, points }));
+
+export const DAILY_CHALLENGES: ChallengeDef[] = withPoints([
+  { id: 'win2', text: 'Win 2 duels', desc: 'Win 2 duels against players or bots', metric: 'wins', target: 2, coins: 100 },
+  { id: 'win4', text: 'Win 4 duels', desc: 'Win 4 duels against players or bots', metric: 'wins', target: 4, coins: 200 },
+  { id: 'hs5', text: 'Land 5 headshots', desc: 'Land 5 headshots over any number of duels', metric: 'headshots', target: 5, coins: 150 },
+  { id: 'hs3one', text: 'Land 3 headshots in one match', desc: 'Hit 3 headshots inside a single duel', metric: 'headshotsOneMatch', target: 3, coins: 200 },
+  { id: 'flawless', text: 'Win without losing a round', desc: 'Win a duel 5–0', metric: 'flawless', target: 1, coins: 200 },
+  { id: 'toptour', text: 'Win a duel in your highest tour', desc: 'Win a duel in the highest tour you have unlocked', metric: 'winTopTour', target: 1, coins: 150 },
+  { id: 'bird', text: 'Hit a bird', desc: 'Shoot a bird out of the sky in a duel', metric: 'birds', target: 1, coins: 50 },
+  { id: 'chest2', text: 'Open 2 chests', desc: 'Open 2 chests from your slots', metric: 'chestsOpened', target: 2, coins: 100, cards: 5 },
+  { id: 'play5', text: 'Play 5 duels', desc: 'Play 5 duels, win or lose', metric: 'plays', target: 5, coins: 100 },
+  { id: 'rarewin', text: 'Win with a Rare-or-better archer', desc: 'Win a duel with a Rare, Epic or Legendary archer', metric: 'winRarePlus', target: 1, coins: 150 },
+  { id: 'friend1', text: 'Play a friend', desc: 'Finish a friendly duel with a friend', metric: 'friendDuels', target: 1, coins: 100 },
+  { id: 'gift3', text: 'Send 3 gifts', desc: 'Send 3 gifts to your friends', metric: 'giftsSent', target: 3, coins: 50 },
+  { id: 'smash2', text: 'Hit 2 Target Smash birds', desc: 'Hit 2 birds in today’s Target Smash', metric: 'smashCards', target: 2, coins: 100 },
+], CHALLENGES.dailyPoints);
+export const WEEKLY_CHALLENGES: ChallengeDef[] = withPoints([
+  { id: 'w_win15', text: 'Win 15 duels', desc: 'Win 15 duels this week', metric: 'wins', target: 15, coins: 0, gems: 10 },
+  { id: 'w_hs30', text: 'Land 30 headshots', desc: 'Land 30 headshots this week', metric: 'headshots', target: 30, coins: 0, gems: 10 },
+  { id: 'w_chest10', text: 'Open 10 chests', desc: 'Open 10 chests this week', metric: 'chestsOpened', target: 10, coins: 0, gems: 10, cards: 20 },
+], CHALLENGES.weeklyPoints);
 
 // ── Achievements (ECONOMY.md §9.4) ───────────────────────────────────────────
 export type AchievementStat = 'wins' | 'headshots' | 'flawless' | 'unlocked' | 'rareUnlockedAll' | 'maxed' | 'tour' | 'level' | 'chestsOpened' | 'linked' | 'friends' | 'friendWins';

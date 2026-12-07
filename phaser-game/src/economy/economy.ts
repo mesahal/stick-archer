@@ -30,6 +30,7 @@ import {
   CHEST_TIERS,
   ChestTier,
   CHESTS,
+  CHALLENGES,
   ChallengeDef,
   ChallengeMetric,
   DAILY_CHALLENGES,
@@ -98,9 +99,14 @@ export interface EcoState {
   refunds: { gems: number };
   /** Rewarded-ad counters, open tickets and the last paid match (ECONOMY.md §11.3). */
   ads: AdsState;
+  /** Challenge points toward the next pack (0 to packPoints-1). */
+  points: number;
+  /** Packs the bar has earned and the player has not opened. */
+  packsReady: number;
   daily: {
     challenges: ChallengeState[];
-    rerolled: boolean;
+    /** Challenge swaps used today (CHALLENGES.freeSwaps are free, the rest need an ad). */
+    swaps: number;
     matches: number;
     practice: number;
     /** Spin & Win used today (ECONOMY.md §9.6). */
@@ -205,7 +211,9 @@ export function defaultEco(): EcoState {
     starter: { offeredAt: null, bought: false },
     refunds: { gems: 0 },
     ads: defaultAds(),
-    daily: { challenges: [], rerolled: false, matches: 0, practice: 0, spun: false, smash: null },
+    points: 0,
+    packsReady: 0,
+    daily: { challenges: [], swaps: 0, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
     weekStats: { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 },
     weekly: { id: WEEKLY_CHALLENGES[0].id, progress: 0, claimed: false },
@@ -224,6 +232,11 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   e.totals = { ...d.totals, ...(raw?.totals ?? {}) };
   e.weekStats = { ...d.weekStats, ...(raw?.weekStats ?? {}) };
   e.daily = { ...d.daily, ...(raw?.daily ?? {}) };
+  const oldFlag = (raw?.daily as { rerolled?: boolean } | undefined)?.rerolled;
+  delete (e.daily as { rerolled?: boolean }).rerolled;
+  e.daily.swaps = Math.min(CHALLENGES.swapsPerDay, Math.max(0, Math.floor(Number(raw?.daily?.swaps ?? (oldFlag ? 1 : 0)) || 0)));
+  e.points = Math.max(0, Math.floor(Number(raw?.points) || 0));
+  e.packsReady = Math.max(0, Math.floor(Number(raw?.packsReady) || 0));
   e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
   e.deals.sold = [0, 1, 2, 3].map((i) => !!e.deals.sold?.[i]) as EcoState['deals']['sold'];
   e.deals.wild = [0, 1, 2].map((i) => !!e.deals.wild?.[i]) as EcoState['deals']['wild'];
@@ -822,7 +835,7 @@ export class Economy {
     if (e.day !== day) {
       e.day = day;
       e.deals = { sold: [false, false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0), gear: this.rollGearDeal(day, 0), wild: [false, false, false] };
-      e.daily = { challenges: this.rollDaily(day), rerolled: false, matches: 0, practice: 0, spun: false, smash: null };
+      e.daily = { challenges: this.rollDaily(day), swaps: 0, matches: 0, practice: 0, spun: false, smash: null };
       e.ads = { ...e.ads, day, count: zeroCounts(), open: {} };
     }
     const week = Math.floor((day - 4) / 7); // weeks start Monday (epoch day 4 was a Monday)
@@ -1146,14 +1159,14 @@ export class Economy {
   rerollChallenge(id: string): Result {
     this.ensureDaily();
     const d = this.e.daily;
-    if (d.rerolled) return { ok: false, reason: 'Already used today' };
+    if (d.swaps >= 1) return { ok: false, reason: 'Already used today' };
     const i = d.challenges.findIndex((c) => c.id === id);
     if (i < 0 || d.challenges[i].claimed) return { ok: false, reason: "Can't swap this one" };
     const taken = new Set(d.challenges.map((c) => c.id));
     const pool = this.dailyPool().filter((c) => !taken.has(c.id));
     if (!pool.length) return { ok: false, reason: 'Nothing to swap to' };
     d.challenges[i] = { id: pool[Math.floor(this.rng() * pool.length)].id, progress: 0, claimed: false };
-    d.rerolled = true;
+    d.swaps++;
     this.commit();
     return { ok: true };
   }

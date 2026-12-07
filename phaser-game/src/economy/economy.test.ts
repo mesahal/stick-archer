@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
+import { ARCHERS, CHALLENGES, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
 import { STARTER } from './purchases';
 import { archerPoints, loadoutNearPower, powerOf, statsFor } from './stats';
@@ -246,6 +246,39 @@ describe('daily deals, challenges and achievements', () => {
     expect(eco.claimChallenge('win2').ok).toBe(false);
     expect(prof.coins).toBe(coins + 250);
     expect(prof.eco.daily.challenges[2].progress).toBe(2); // practice isn't a "play" either
+  });
+
+  it('challenge defs carry points and a description', () => {
+    const { eco } = setup();
+    expect(eco.challengeDef('win2')).toMatchObject({ points: CHALLENGES.dailyPoints });
+    expect(eco.challengeDef('win2').desc.length).toBeGreaterThan(5);
+    expect(eco.challengeDef('w_win15').points).toBe(CHALLENGES.weeklyPoints);
+  });
+
+  it('a fresh eco starts with no points, no packs and no swaps used', () => {
+    const e = defaultEco();
+    expect(e).toMatchObject({ points: 0, packsReady: 0 });
+    expect(e.daily.swaps).toBe(0);
+  });
+
+  it('migrates the old once-a-day flag: rerolled true means one swap used', () => {
+    const old = { daily: { challenges: [], rerolled: true, matches: 0, practice: 0, spun: false, smash: null } } as never;
+    expect(migrateEco(old, false).daily.swaps).toBe(1);
+    expect(migrateEco({ daily: { rerolled: false } } as never, false).daily.swaps).toBe(0);
+    expect('rerolled' in migrateEco(old, false).daily).toBe(false);
+    expect(migrateEco({ points: 120.7, packsReady: 2 } as never, false)).toMatchObject({ points: 120, packsReady: 2 });
+  });
+
+  it('points and packs survive the day roll; swaps reset', () => {
+    const { prof, eco, advance } = setup();
+    eco.ensureDaily();
+    prof.eco.points = 130;
+    prof.eco.packsReady = 1;
+    prof.eco.daily.swaps = 2;
+    advance(DAY_MS);
+    eco.ensureDaily();
+    expect(prof.eco).toMatchObject({ points: 130, packsReady: 1 });
+    expect(prof.eco.daily.swaps).toBe(0);
   });
 
   it('one free swap a day', () => {

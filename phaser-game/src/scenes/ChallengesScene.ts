@@ -63,7 +63,7 @@ export class ChallengesScene extends Phaser.Scene {
         Sfx.coins();
         restartWithToast(this, 'Reward claimed!', CSS.gold);
       }, { skin: 'lime', size: 30 });
-    } else if (!weekly && !profile.eco.daily.rerolled) {
+    } else if (!weekly && profile.eco.daily.swaps < 1) {
       makeButton(this, x + w - 240, y + h / 2, 200, 70, 'SWAP', () => {
         void economy.rerollChallenge(c.id).then((r) => {
           if (!this.sys.isActive()) return;
