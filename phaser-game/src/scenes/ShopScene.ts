@@ -115,21 +115,22 @@ export class ShopScene extends Phaser.Scene {
     const offer = economy.starterOffer();
     if (!offer.open) return y;
     y = this.band(y, 'FEATURED');
-    const cy = y + 20 + 170;
+    const H = 430;
+    const cy = y + 20 + H / 2;
     const price = billing.price(STARTER.id);
     const hours = Math.max(0, Math.floor((offer.endsAt! - nowMs()) / 3_600_000));
-    this.put(storeTile(this, GAME_W / 2, cy, 640, 340, {
+    this.put(storeTile(this, GAME_W / 2, cy, 640, H, {
       title: 'STARTER BUNDLE',
       contents: `${STARTER.gems} gems · ${formatNumber(STARTER.coins)} coins · ${STARTER.cards} cards`,
       art: (c) => {
-        c.add(this.add.image(0, -15, 'gem').fitSize(80));
-        c.add(this.add.text(0, 32, 'cards for a Rare archer you pick', bodyText(24, CSS.white, 800)).setOrigin(0.5));
-        c.add(this.add.text(0, 62, `Ends in ${hours}h`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
+        c.add(this.add.image(0, -30, 'gem').fitSize(110));
+        c.add(this.add.text(0, 50, 'cards for a Rare archer you pick', bodyText(24, CSS.white, 800)).setOrigin(0.5));
+        c.add(this.add.text(0, 86, `Ends in ${hours}h`, bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
       },
       price: price?.text ?? '—',
       onBuy: () => this.pickStarterArcher(),
     }));
-    return cy + 170 + 72;
+    return cy + H / 2 + 72;
   }
 
   /** Starter Bundle: choose the Rare archer who gets the 50 cards, then pay. */
@@ -161,14 +162,14 @@ export class ShopScene extends Phaser.Scene {
   private dailyDeals(y: number): number {
     y = this.band(y, 'DAILY DEALS', true);
     const W = 420;
-    const H = 450;
+    const H = 570;
     const cy = y + 20 + H / 2;
     const sold = profile.eco.deals.sold;
 
     this.put(storeTile(this, X4[0], cy, W, H, {
       title: 'COIN BUNDLE',
       contents: `${formatNumber(DEALS.coinBundle.coins)} coins`,
-      art: (c) => c.add(this.add.image(0, 5, 'coin').fitSize(170)),
+      art: (c) => c.add(this.add.image(0, -20, 'coin').fitSize(230)),
       price: `${DEALS.coinBundle.gems}`,
       priceIcon: 'gem',
       onBuy: this.buy(() => economy.buyCoinBundle(), 'Purchased!'),
@@ -179,8 +180,8 @@ export class ShopScene extends Phaser.Scene {
       title: 'CARDS — YOU CHOOSE',
       contents: 'Cards for any archer',
       art: (c) => {
-        c.add(this.add.image(0, -15, 'star').fitSize(140));
-        ['Common 20 · Rare 6', 'Epic 3 · Legendary 1'].forEach((t, k) => c.add(this.add.text(0, 92 + k * 27, t, bodyText(22, CSS.white, 800)).setOrigin(0.5)));
+        c.add(this.add.image(0, -40, 'star').fitSize(200));
+        ['Common 20 · Rare 6', 'Epic 3 · Legendary 1'].forEach((t, k) => c.add(this.add.text(0, 146 + k * 27, t, bodyText(22, CSS.white, 800)).setOrigin(0.5)));
       },
       price: 'CHOOSE',
       priceIcon: 'star',
@@ -195,8 +196,8 @@ export class ShopScene extends Phaser.Scene {
       titleTag: RARITY_FRAME[ARCHERS[g.id].rarity],
       contents: `+${g.cards} ${ARCHERS[g.id].name} cards`,
       art: (c) => {
-        c.add(this.add.circle(0, 20, 96, rs.color));
-        c.add(archerAvatar(this, 0, 20, g.id, 170));
+        c.add(this.add.circle(0, -10, 120, rs.color));
+        c.add(archerAvatar(this, 0, -10, g.id, 215));
       },
       price: `${g.gems}`,
       priceIcon: 'gem',
@@ -212,8 +213,8 @@ export class ShopScene extends Phaser.Scene {
       titleTag: gearFrame(gdef.rarity),
       contents: `${gdef.name.replace(/ (BOW|ARROW)$/, '')} x${gd.uses}`,
       art: (c) => {
-        c.add(gearArt(this, item, 0, -10, 150));
-        this.gearCaption(c, item, 92);
+        c.add(gearArt(this, item, 0, -35, 190));
+        this.gearCaption(c, item, 146);
       },
       price: formatNumber(gd.coins),
       priceIcon: 'coin',
@@ -236,17 +237,18 @@ export class ShopScene extends Phaser.Scene {
   // ── 3. Wild cards: pick the archer yourself (ECONOMY.md §9.8) ──
   private wildCards(y: number): number {
     y = this.band(y, 'WILD CARDS · YOU PICK THE ARCHER');
-    const cy = y + 20 + 170;
+    const H = 440;
+    const cy = y + 20 + H / 2;
     WILD_RARITIES.forEach((rarity, i) => {
       const { cards, gems } = DEALS.wildCards[rarity];
       const rs = RARITY_STYLE[rarity];
-      this.put(storeTile(this, X3[i], cy, 480, 340, {
+      this.put(storeTile(this, X3[i], cy, 480, H, {
         title: `${rs.label} WILD CARD`,
         titleTag: RARITY_FRAME[rarity],
         contents: `+${cards} cards`,
         art: (c) => {
-          c.add(this.add.image(0, -5, 'star').fitSize(110));
-          c.add(this.add.text(0, 58, `any ${rarity} archer · you pick`, bodyText(24, CSS.white, 800)).setOrigin(0.5));
+          c.add(this.add.image(0, -25, 'star').fitSize(170));
+          c.add(this.add.text(0, 108, `any ${rarity} archer · you pick`, bodyText(24, CSS.white, 800)).setOrigin(0.5));
         },
         price: `${gems}`,
         priceIcon: 'gem',
@@ -254,7 +256,7 @@ export class ShopScene extends Phaser.Scene {
         sold: profile.eco.deals.wild[i],
       }));
     });
-    return cy + 170 + 72;
+    return cy + H / 2 + 72;
   }
 
   // ── 4. Gear: fixed packs of a chosen bow or arrow, coins only ──
@@ -264,7 +266,7 @@ export class ShopScene extends Phaser.Scene {
       ...BOW_IDS.filter((id) => BOWS[id].rarity !== 'starter').map((id) => ({ kind: 'bow', id }) as GearItem),
       ...ARROW_IDS.filter((id) => ARROWS[id].rarity !== 'starter').map((id) => ({ kind: 'arrow', id }) as GearItem),
     ];
-    const H = 420;
+    const H = 540;
     items.forEach((item, i) => {
       const def = gearDef(item);
       const [uses, coins] = DEALS.gear[def.rarity as keyof typeof DEALS.gear];
@@ -274,8 +276,8 @@ export class ShopScene extends Phaser.Scene {
         titleTag: gearFrame(def.rarity),
         contents: `${def.name.replace(/ (BOW|ARROW)$/, '')} x${uses}`,
         art: (c) => {
-          c.add(gearArt(this, item, 0, -22, 130));
-          this.gearCaption(c, item, 70);
+          c.add(gearArt(this, item, 0, -30, 190));
+          this.gearCaption(c, item, 124);
         },
         price: formatNumber(coins),
         priceIcon: 'coin',
@@ -287,6 +289,7 @@ export class ShopScene extends Phaser.Scene {
 
   // ── 5. Gems: real purchases through Google Play (prices are the store's own) ──
   private gems(y: number): number {
+    const H = 410;
     y = this.band(y, 'GEMS', false, {
       label: 'RESTORE PURCHASES',
       onTap: () => {
@@ -296,40 +299,41 @@ export class ShopScene extends Phaser.Scene {
     });
     const base = billing.price(GEM_PACKS[0].id);
     GEM_PACKS.forEach(({ id, gems }, i) => {
-      const cy = y + 20 + 150 + Math.floor(i / 3) * 330;
+      const cy = y + 20 + H / 2 + Math.floor(i / 3) * (H + 30);
       const price = billing.price(id);
       const pct = price && base ? bonusPercent(gems, price.micros, GEM_PACKS[0].gems, base.micros) : null;
-      this.put(storeTile(this, X3[i % 3], cy, 480, 300, {
+      this.put(storeTile(this, X3[i % 3], cy, 480, H, {
         title: ['HANDFUL', 'POUCH', 'BAG', 'CHEST', 'CRATE', 'VAULT'][i],
         contents: `${formatNumber(gems)} gems`,
-        art: (c) => this.pile(c, 'gem', i + 1, 84, 56),
+        art: (c) => this.pile(c, 'gem', i + 1, 100, 64),
         price: price?.text ?? '—',
         onBuy: () => this.buyProduct(id),
         bonus: pct ? `+${pct}%` : undefined,
       }));
     });
-    return y + 20 + 2 * 330 - 30 + 72;
+    return y + 20 + 2 * (H + 30) - 30 + 72;
   }
 
   // ── 6. Coins, priced in gems (real money buys gems only) ──
   private coins(y: number): number {
+    const H = 410;
     y = this.band(y, 'COINS');
     DEALS.coinPacks.forEach((p, i) => {
-      this.put(storeTile(this, X3[i], y + 20 + 150, 480, 300, {
+      this.put(storeTile(this, X3[i], y + 20 + H / 2, 480, H, {
         title: ['BAG OF COINS', 'VAULT OF COINS', 'TON OF COINS'][i],
         contents: `${formatNumber(p.coins)} coins`,
-        art: (c) => this.pile(c, 'coin', [1, 3, 5][i], 90, 64),
+        art: (c) => this.pile(c, 'coin', [1, 3, 5][i], 120, 80),
         price: formatNumber(p.gems),
         priceIcon: 'gem',
         onBuy: this.buy(() => economy.buyCoinPack(i), `+${formatNumber(p.coins)} coins`),
       }));
     });
-    return y + 20 + 300 + 20;
+    return y + 20 + H + 20;
   }
 
   /** `n` overlapping copies of an icon in a row: a bigger pack shows a bigger pile. */
   private pile(c: Phaser.GameObjects.Container, icon: string, n: number, size: number, step: number) {
-    for (let k = 0; k < n; k++) c.add(this.add.image((k - (n - 1) / 2) * step, 10, icon).fitSize(size));
+    for (let k = 0; k < n; k++) c.add(this.add.image((k - (n - 1) / 2) * step, 12, icon).fitSize(size));
   }
 
   /** Daily slot 2: pick the archer to get cards for (coins). */
