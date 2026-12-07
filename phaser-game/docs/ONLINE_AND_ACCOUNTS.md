@@ -253,7 +253,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 - Two accounts run by the same cheater can also climb the weekly leaderboard together (§3.1);
   it pays no rewards, so the damage is a fake name on the board.
 
-### 3.1 Weekly leaderboard (GOALS tab)
+### 3.1 Weekly leaderboard (RANK tab)
 
 Built 2026-11-28 (owner decision, DECISIONS.md). One world board per week, Monday 00:00 UTC to
 the next Monday, ranked by **coins earned** this week from counted wins (2026-12-06, owner request; it was wins before). No rewards yet.
@@ -277,7 +277,7 @@ the next Monday, ranked by **coins earned** this week from counted wins (2026-12
   get `null`. Old weeks are left in place.
 - **Rules:** any signed-in player reads; only the function writes; the owner may delete their own
   row (account deletion removes this week's row).
-- **Client:** GOALS → LEADERBOARD shows the top 20 (one centred column up to 10 rows, two
+- **Client:** RANK → LEADERBOARD shows the top 20 (one centred column up to 10 rows, two
   columns above that). Each row's picture is the same tile as the HOME profile tile: the row's
   Google photo, else its archer; my own rows use my live photo / current archer. My row is
   pinned under the board with my rank only when I'm outside the top 20 (rank = 1 + players with

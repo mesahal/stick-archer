@@ -33,7 +33,7 @@ export function chestOpenTexture(scene: Phaser.Scene, tier: ChestTier) {
 /** A chest open waiting on the server — a second tap mustn't send another. */
 let opening = false;
 
-/** Tapping a chest slot: open it when ready, otherwise the chest info popup (Unlock / Open now). */
+/** Tapping a chest slot: open it when ready, otherwise the chest info popup (Unlock, then wait or watch an ad). */
 export function onChestSlot(scene: Phaser.Scene, i: number, refresh: () => void) {
   const state = economy.chestState(i);
   if (state === 'empty') {
@@ -86,8 +86,7 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
   const H = 680;
   // Refresh the home screen on close — unless we're handing over to the reveal, which refreshes
   // when it closes (a refresh now would wipe the reveal that just opened).
-  let revealing = false;
-  const m = makeModal(scene, W, H, '', () => !revealing && refresh(), 100, true);
+  const m = makeModal(scene, W, H, '', () => refresh(), 100, true);
   const c = m.content;
   const top = -H / 2;
 
@@ -150,18 +149,10 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
     }, { skin: 'lime', size: 40 }));
     note.setText(`Unlocking takes: ${unlockTime(def.minutes)}`);
   } else {
-    c.add(makeButton(scene, 0, btnY, 380, 110, 'OPEN NOW', () => {
-      if (opening) return;
-      opening = true;
-      void economy.skipChest(i).then((r) => {
-        opening = false;
-        if (!scene.sys.isActive()) return;
-        if (!r.ok) return toast(scene, r.reason, CSS.danger);
-        revealing = true;
-        m.close();
-        showChestReveal(scene, slot.tier, r.contents, refresh);
-      });
-    }, { skin: 'lime', size: 34, price: { text: `${economy.skipCost(i)}`, icon: 'gem' } }));
+    // No gem skip (halal rule 2). A rewarded ad will speed this up once ads exist (ECONOMY.md §11.3).
+    const speed = makeButton(scene, 0, btnY, 380, 110, 'WATCH AD', () => toast(scene, 'Speed-up ads are coming soon'), { skin: 'primary', size: 34 });
+    speed.setEnabled(false);
+    c.add(speed);
     const tick = () =>
       note.setText(state === 'waiting' ? 'Another chest is unlocking — this one waits its turn' : `Opens in ${formatCountdown(economy.chestRemainingMs(i))}`);
     tick();
@@ -337,13 +328,13 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
         action.setText('Open!');
       } else if (st === 'unlocking') {
         timer.setText(formatCountdown(economy.chestRemainingMs(i))).setColor(CSS.white);
-        action.setText(`Open ${economy.skipCost(i)}`);
+        action.setText('Unlocking…');
       } else {
         timer.setText(unlockTime(CHESTS[slot.tier].minutes)).setColor(CSS.white);
-        action.setText(others ? `Open ${economy.skipCost(i)}` : 'Unlock');
+        action.setText(others ? 'Waiting…' : 'Unlock');
       }
       const showClock = st !== 'ready';
-      const showGem = st === 'unlocking' || (st === 'waiting' && others);
+      const showGem = false; // no chest action costs gems any more
       clock.setVisible(showClock);
       gem.setVisible(showGem);
       // Centre "icon + text" groups, shrinking text that would overflow the card.

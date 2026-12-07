@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHESTS, matchCoins, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins } from './data';
+import { ARCHERS, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
 import { archerPoints, loadoutNearPower, powerOf, statsFor } from './stats';
 
@@ -35,6 +35,33 @@ describe('stats and power (ECONOMY.md §4)', () => {
       const l = loadoutNearPower(target, r);
       expect(Math.abs(powerOf(l.id, l.level) - target) / target).toBeLessThanOrEqual(0.02);
     }
+  });
+});
+
+describe('win streaks', () => {
+  it('count wins in a row, a loss resets the current one and keeps the best, practice is ignored', () => {
+    const { prof, eco } = setup();
+    eco.reportMatch(win());
+    eco.reportMatch(win());
+    eco.reportMatch(win({ mode: 'cpu' }));
+    expect(prof.eco.totals).toMatchObject({ winStreak: 2, bestStreak: 2 });
+    eco.reportMatch(win({ won: false, scores: [1, 5] }));
+    expect(prof.eco.totals).toMatchObject({ winStreak: 0, bestStreak: 2 });
+    eco.reportMatch(win());
+    expect(prof.eco.totals).toMatchObject({ winStreak: 1, bestStreak: 2 });
+  });
+});
+
+describe('current-week stats', () => {
+  it('count this week only and reset on Monday', () => {
+    const { prof, eco, advance } = setup();
+    eco.reportMatch(win({ headshots: 2, scores: [5, 0] }));
+    eco.reportMatch(win({ won: false, scores: [1, 5] }));
+    expect(prof.eco.weekStats).toEqual({ matches: 2, wins: 1, headshots: 2, flawless: 1, bestStreak: 1 });
+    advance(8 * DAY_MS);
+    eco.ensureDaily();
+    expect(prof.eco.weekStats).toEqual({ matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 });
+    expect(prof.eco.totals.wins).toBe(1); // all-time stays
   });
 });
 
@@ -164,12 +191,9 @@ describe('chests', () => {
       const cardCount = Object.values(opened.contents.cards).reduce((a, b) => a + (b ?? 0), 0);
       expect(cardCount).toBe(CHESTS[tier].cards);
     }
-    const cost = eco.skipCost(1);
-    expect(cost).toBe(Math.ceil(CHESTS[prof.eco.chests[1]!.tier].minutes / 10));
-    expect(eco.skipChest(1).ok).toBe(false);
-    prof.gems = cost;
-    expect(eco.skipChest(1).ok).toBe(true);
-    expect(prof.gems).toBe(0);
+    // Gems can't skip a chest's timer (halal rule 2): the only ways in are waiting or, later, an ad.
+    expect((eco as unknown as Record<string, unknown>).skipChest).toBeUndefined();
+    expect((eco as unknown as Record<string, unknown>).skipCost).toBeUndefined();
   });
 
   it('a Basic chest only ever has Common cards', () => {
@@ -456,36 +480,156 @@ describe('Spin & Win (ECONOMY.md §9.6)', () => {
 });
 
 describe('Daily Target Smash (ECONOMY.md §9.7)', () => {
-  it('prizes are fixed at the start; only cards hit are paid, once a day', () => {
-    const { prof, eco, advance } = setup(9);
-    const s = eco.startSmash();
-    expect(s.ok).toBe(true);
-    expect(eco.startSmash().ok).toBe(false);
-    expect(eco.smashState).toBe('started');
-    advance(20_000);
-    const coins = prof.coins;
-    const r = eco.claimSmash([0, 2]);
-    expect(r.ok).toBe(true);
-    if (!r.ok || !s.ok) return;
-    expect(r.prizes).toEqual(s.prizes);
-    expect(r.contents).toHaveLength(2);
-    const coinsWon = r.contents.reduce((n, c) => n + c.coins, 0);
-    expect(prof.coins - coins).toBe(coinsWon);
-    expect(eco.claimSmash([1]).ok).toBe(false);
-    expect(eco.smashState).toBe('done');
-    advance(DAY_MS);
-    expect(eco.smashState).toBe('ready');
+  const snap = (prof: EcoProfile & { coins: number; gems: number }) => JSON.stringify([prof.coins, prof.gems, prof.eco.gear, prof.eco.archers]);
+  /** Hits one bird a second until the run ends; returns what each hit was. */
+  const play = (eco: Economy, advance: (ms: number) => void, stopAfter = Infinity) => {
+    const seen: string[] = [];
+    for (let i = 0; i < stopAfter; i++) {
+      advance(1_000);
+      const r = eco.smashHit();
+      if (!r.ok) break;
+      seen.push(r.outcome);
+      if (r.outcome === 'cross' || r.paid) break;
+    }
+    return seen;
+  };
+
+  it('is once a day; a cash-out pays what was won, then the run is done', () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const { prof, eco, advance } = setup(seed);
+      expect(eco.startSmash().ok).toBe(true);
+      expect(eco.startSmash().ok).toBe(false);
+      expect(eco.smashState).toBe('started');
+      if (play(eco, advance, 1)[0] !== 'prize') continue;
+      const before = snap(prof);
+      const r = eco.claimSmash();
+      expect(r.ok && r.contents).toHaveLength(1);
+      expect(snap(prof)).not.toBe(before);
+      expect(eco.claimSmash().ok).toBe(false);
+      expect(eco.smashHit().ok).toBe(false);
+      expect(eco.smashState).toBe('done');
+      advance(DAY_MS);
+      expect(eco.smashState).toBe('ready');
+      return;
+    }
+    throw new Error('no first prize in 60 seeds');
   });
 
-  it('refuses duplicate or out-of-range cards; a claim under 15 s pays nothing', () => {
-    const { prof, eco, advance } = setup(9);
+  it('a cross wipes everything won and ends the day; nothing is paid', () => {
+    for (let seed = 1; seed < 400; seed++) {
+      const { prof, eco, advance } = setup(seed);
+      eco.startSmash();
+      const before = snap(prof);
+      const seen = play(eco, advance);
+      if (seen.at(-1) !== 'cross' || seen.length < 2) continue;
+      expect(snap(prof)).toBe(before);
+      expect(eco.smashState).toBe('done');
+      expect(eco.claimSmash().ok).toBe(false);
+      return;
+    }
+    throw new Error('no cross after a prize in 400 seeds');
+  });
+
+  it('hides one cross among the first 6 hits: never more than 5 prizes, and it can land on any hit', () => {
+    const landedOn = new Set<number>();
+    for (let seed = 1; seed < 600; seed++) {
+      const { eco, advance } = setup(seed);
+      eco.startSmash();
+      const seen = play(eco, advance);
+      expect(seen.length).toBeLessThanOrEqual(SMASH.birds - 1 + (seen.at(-1) === 'cross' ? 1 : 0));
+      if (seen.at(-1) === 'cross') landedOn.add(seen.length);
+    }
+    // Hits 1–5 can be the cross; surviving all five pays out, so the 6th is never shot.
+    expect([...landedOn].sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('refuses hits faster than arrows can fly; surviving every bird cashes out by itself', () => {
+    const { eco } = setup(9);
     eco.startSmash();
-    expect(eco.claimSmash([1, 1]).ok).toBe(false);
-    expect(eco.claimSmash([4]).ok).toBe(false);
-    advance(5_000);
-    const before = JSON.stringify([prof.coins, prof.gems, prof.eco.gear, prof.eco.archers]);
-    const r = eco.claimSmash([0, 1, 2, 3]);
-    expect(r.ok && r.contents).toEqual([]);
-    expect(JSON.stringify([prof.coins, prof.gems, prof.eco.gear, prof.eco.archers])).toBe(before);
+    expect(eco.smashHit().ok).toBe(false);
+    for (let seed = 1; seed < 4000; seed++) {
+      const t = setup(seed);
+      t.eco.startSmash();
+      const seen = play(t.eco, t.advance);
+      if (seen.length === SMASH.birds - 1 && seen.every((o) => o === 'prize')) {
+        expect(t.eco.smashState).toBe('done');
+        return;
+      }
+    }
+    throw new Error('no clean run in 4000 seeds');
+  });
+});
+
+describe('shop storefront purchases (all known contents)', () => {
+  it('a wild card gives its fixed cards to an archer of that rarity, once a day per rarity', () => {
+    const { prof, eco, advance } = setup();
+    prof.gems = 59;
+    expect(eco.buyWildCard('rare', 'ranger').ok).toBe(false); // 60 gems
+    prof.gems = 200;
+    expect(eco.buyWildCard('rare', 'ranger')).toEqual({ ok: true, cards: 10 });
+    expect(prof.gems).toBe(140);
+    expect(prof.eco.archers.ranger.cards).toBe(10);
+    expect(eco.buyWildCard('rare', 'hunter').ok).toBe(false); // already bought Rare today
+    expect(eco.buyWildCard('epic', 'shadow')).toEqual({ ok: true, cards: 5 }); // 75 gems
+    expect(prof.gems).toBe(65);
+    advance(DAY_MS);
+    expect(eco.buyWildCard('rare', 'hunter').ok).toBe(true);
+  });
+
+  it('a wild card only fits an archer of its own rarity', () => {
+    const { prof, eco } = setup();
+    prof.gems = 500;
+    expect(eco.buyWildCard('epic', 'ranger').ok).toBe(false);
+    expect(eco.buyWildCard('common', 'phoenix').ok).toBe(false);
+    expect(prof.gems).toBe(500);
+  });
+
+  it('a paid refresh keeps the wild-card limits', () => {
+    const { prof, eco } = setup();
+    prof.gems = 500;
+    eco.buyWildCard('rare', 'ranger');
+    expect(eco.refreshDeals().ok).toBe(true);
+    expect(eco.buyWildCard('rare', 'ranger').ok).toBe(false);
+  });
+
+  it('every wild rarity has an archer to receive it', () => {
+    for (const r of WILD_RARITIES) expect(Object.values(ARCHERS).some((a) => a.rarity === r)).toBe(true);
+  });
+
+  it('coin packs sell fixed coins for gems at a flat rate, no daily limit', () => {
+    const { prof, eco } = setup();
+    expect(DEALS.coinPacks.map((p) => p.coins / p.gems)).toEqual([100, 100, 100]);
+    prof.gems = 99;
+    expect(eco.buyCoinPack(0).ok).toBe(false);
+    prof.gems = 100 + 500 + 1500;
+    expect(eco.buyCoinPack(0)).toEqual({ ok: true, coins: 10_000 });
+    expect(eco.buyCoinPack(1)).toEqual({ ok: true, coins: 50_000 });
+    expect(eco.buyCoinPack(2)).toEqual({ ok: true, coins: 150_000 });
+    expect(eco.buyCoinPack(2).ok).toBe(false); // out of gems, not out of stock
+    expect(prof.gems).toBe(0);
+    expect(prof.coins).toBe(210_000);
+    expect(eco.buyCoinPack(3).ok).toBe(false);
+    expect(prof.eco.deals.sold[0]).toBe(false); // the daily slot-1 deal is untouched
+  });
+
+  it('gear packs sell a chosen bow or arrow for coins, no daily limit, never the Starter gear', () => {
+    const { prof, eco } = setup();
+    prof.coins = 599;
+    expect(eco.buyGearPack('bow', 'oak').ok).toBe(false); // Common: 5 uses for 600
+    prof.coins = 600 + 1500;
+    expect(eco.buyGearPack('bow', 'oak')).toEqual({ ok: true, uses: 5 });
+    expect(eco.bowCount('oak')).toBe(5);
+    expect(eco.buyGearPack('arrow', 'steel')).toEqual({ ok: true, uses: 3 }); // Rare: 3 uses for 1,500
+    expect(eco.arrowCount('steel')).toBe(3);
+    expect(prof.coins).toBe(0);
+    prof.coins = 1e6;
+    expect(eco.buyGearPack('bow', 'training').ok).toBe(false);
+    expect(eco.buyGearPack('arrow', 'wooden').ok).toBe(false);
+    expect(eco.buyGearPack('bow', 'oak').ok).toBe(true); // no daily cap
+  });
+
+  it('an old save without wild-card flags gets all three unset', () => {
+    const old = { ...defaultEco(), deals: { sold: [true, false, true, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' } } } as unknown as Parameters<typeof migrateEco>[0];
+    expect(migrateEco(old, false).deals.wild).toEqual([false, false, false]);
   });
 });

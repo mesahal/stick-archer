@@ -1,6 +1,6 @@
 import { Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
 import type { BotOpponent } from './bots';
-import type { ArcherId, ArrowId, BowId } from './data';
+import type { ArcherId, ArrowId, BowId, WildRarity } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
 import { applySnapshot, snapshotOf } from './snapshot';
 import { integrityToken } from '../native/integrity';
@@ -179,7 +179,6 @@ export class EconomyFacade {
   get tour() { return this.engine.tour; }
   chestRemainingMs(i: number) { return this.engine.chestRemainingMs(i); }
   chestState(i: number) { return this.engine.chestState(i); }
-  skipCost(i: number) { return this.engine.skipCost(i); }
   ensureDaily() { this.engine.ensureDaily(); }
   gemDeal() { return this.engine.gemDeal(); }
   gearDeal() { return this.engine.gearDeal(); }
@@ -200,6 +199,9 @@ export class EconomyFacade {
   buyPickCards(id: ArcherId) { return this.det(() => this.engine.buyPickCards(id), { action: 'buyPickCards', args: { id } }); }
   buyGemCards() { return this.det(() => this.engine.buyGemCards(), { action: 'buyGemCards' }); }
   buyGearDeal() { return this.det(() => this.engine.buyGearDeal(), { action: 'buyGearDeal' }); }
+  buyWildCard(rarity: WildRarity, id: ArcherId) { return this.det(() => this.engine.buyWildCard(rarity, id), { action: 'buyWildCard', args: { rarity, id } }); }
+  buyCoinPack(i: number) { return this.det(() => this.engine.buyCoinPack(i), { action: 'buyCoinPack', args: { i } }); }
+  buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId) { return this.det(() => this.engine.buyGearPack(kind, id), { action: 'buyGearPack', args: { kind, id } }); }
   refreshDeals() { return this.det(() => this.engine.refreshDeals(), { action: 'refreshDeals' }); }
   claimChallenge(id: string) { return this.det(() => this.engine.claimChallenge(id), { action: 'claimChallenge', args: { id } }); }
   claimAchievement(id: string, linked = false) { return this.det(() => this.engine.claimAchievement(id, linked), { action: 'claimAchievement', args: { id } }); }
@@ -278,10 +280,10 @@ export class EconomyFacade {
     return { ...NO_REWARD, queued: true };
   }
   openChest(i: number) { return this.rnd(() => this.engine.openChest(i), { action: 'openChest', args: { i } }); }
-  skipChest(i: number) { return this.rnd(() => this.engine.skipChest(i), { action: 'skipChest', args: { i } }); }
   spin() { return this.rnd(() => this.engine.spin(), { action: 'spin' }); }
   startSmash() { return this.rnd(() => this.engine.startSmash(), { action: 'startSmash' }); }
-  claimSmash(hits: number[]) { return this.rnd(() => this.engine.claimSmash(hits), { action: 'claimSmash', args: { hits } }); }
+  smashHit() { return this.rnd(() => this.engine.smashHit(), { action: 'smashHit' }); }
+  claimSmash() { return this.rnd(() => this.engine.claimSmash(), { action: 'claimSmash' }); }
   get spinReady() { return this.engine.spinReady; }
   get smashState() { return this.engine.smashState; }
   rerollChallenge(id: string) { return this.rnd(() => this.engine.rerollChallenge(id), { action: 'rerollChallenge', args: { id } }); }

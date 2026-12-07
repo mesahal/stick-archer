@@ -119,42 +119,31 @@ describe('release timing label (feedback only)', () => {
   });
 });
 
-describe('Target Smash cards', () => {
-  it('same day, same cards; every card path stays clear of the arena solids', async () => {
-    const { smashCards, smashCardPos, SMASH_CARD_RADIUS } = await import('./smashCards');
-    for (let seed = 1; seed <= 200; seed++) {
-      const L = generateArena(seed);
-      const cards = smashCards(seed, L.solids);
-      expect(cards).toEqual(smashCards(seed, L.solids));
-      for (const c of cards) {
-        for (let t = 0; t < 30; t += 0.5) {
-          const p = smashCardPos(c, t);
-          for (const s of L.solids) {
-            const clear = Math.abs(p.x - s.x) >= s.w / 2 + SMASH_CARD_RADIUS || Math.abs(p.y - s.y) >= s.h / 2 + SMASH_CARD_RADIUS;
-            expect(clear).toBe(true);
-          }
-        }
-      }
-    }
+describe('Target Smash birds', () => {
+  it('same day, same flock; a steady stream with heights an archer can reach', async () => {
+    const { smashBirds, birdPos } = await import('./birds');
+    const flock = smashBirds(7);
+    expect(flock).toEqual(smashBirds(7));
+    expect(flock.length).toBeGreaterThan(80);
+    for (let i = 1; i < flock.length; i++) expect(flock[i].spawnAt - flock[i - 1].spawnAt).toBeLessThanOrEqual(3.2);
+    expect(birdPos(flock[0], flock[0].spawnAt)).not.toBeNull();
   });
-});
 
-describe('Target Smash cards are hittable', () => {
-  it('a noise-free shot from the left platform reaches at least 95% of cards', async () => {
-    const { smashCards, smashCardPos, SMASH_CARD_RADIUS } = await import('./smashCards');
+  it('a noise-free shot from the left platform reaches at least 85% of birds mid-flight', async () => {
+    const { smashBirds, birdPos, BIRD_RADIUS } = await import('./birds');
     let ok = 0;
     let n = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 40; seed++) {
       const L = generateArena(seed);
       const env = envFor(L);
       const origin = bowPointFor(feetOf(L, 0), 1);
-      for (const c of smashCards(seed, L.solids)) {
-        const p = smashCardPos(c, 0);
-        const zones = { head: { c: p, r: SMASH_CARD_RADIUS }, body: { x: 999, y: 999, w: 0, h: 0 }, legs: { x: 999, y: 999, w: 0, h: 0 } };
+      for (const b of smashBirds(seed).slice(0, 10)) {
+        const p = birdPos(b, b.spawnAt + 11 / b.speed) ?? { x: 0, y: b.y0 };
+        const zones = { head: { c: p, r: BIRD_RADIUS }, body: { x: 999, y: 999, w: 0, h: 0 }, legs: { x: 999, y: 999, w: 0, h: 0 } };
         n++;
         if (solveShot(origin, 1, p, zones, env, L.solids).err === 0) ok++;
       }
     }
-    expect(ok / n).toBeGreaterThanOrEqual(0.95);
+    expect(ok / n).toBeGreaterThanOrEqual(0.85);
   });
 });

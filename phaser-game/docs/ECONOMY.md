@@ -50,7 +50,7 @@ never the only door; a match is still decided mostly by aim and timing.
                                                                  │
  chest ──► cards + coins ──► unlock / upgrade archers ──► more Power ──► win more, higher tours
  challenges · achievements · friend gifts · daily chests ──► coins / gems / cards
- gems ──► chest skips · card bundles · coin bundles · daily deals
+ gems ──► wild cards · card bundles · coin packs · daily deals
  real money ──► gems (only)            rewarded ads ──► coins · gems · a free chest skip
 ```
 
@@ -103,7 +103,8 @@ balance can go negative; every gem sink has a free route.
 
 | Sink | Cost |
 |---|---|
-| Chest skip | `ceil(remaining minutes / 10)` gems |
+| Wild card (§9.8) | 20 / 60 / 75 gems (Common / Rare / Epic), once per rarity per day |
+| Coin pack (§9.8) | 100 / 500 / 1,500 gems → 10,000 / 50,000 / 150,000 coins |
 | Targeted card bundle | 2 / 6 / 15 / 40 gems per card by rarity (§9.2) |
 | Coin bundle | 100 gems → 10,000 coins |
 | Epic archer direct buy | 450 gems |
@@ -369,18 +370,19 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 - **Slot cards (HOME):** a 2×2 grid of portrait cards under FREE COINS. Each card shows the timer
   on a band across the top (full unlock time while waiting, the countdown while unlocking,
   "Ready!"), the chest large in the middle with its tier name, and the action on a bar at the
-  bottom: **Unlock**, **Open N 💎** (the current skip price), or a green **Open!**. The unlocking
+  bottom: **Unlock**, **Unlocking…** / **Waiting…**, or a green **Open!**. No chest action costs gems. The unlocking
   chest wears a **"Speed up! ▶"** bubble for the ad skip (§11.3); until rewarded ads exist, tapping
   it only says "Video ads are coming soon".
 - **Chest popup:** tapping a chest that isn't ready opens a popup (chest art, contents, the best
   rarity it can hold, `?` → odds) with one action: **Unlock** when no other chest is unlocking,
-  otherwise **Open now** for the skip price. A ready chest opens straight away.
+  otherwise a disabled **Watch ad** button (rewarded ads don't exist yet) over the countdown.
+  A ready chest opens straight away.
 - **Opening:** a full-screen reveal (`src/ui/chestReveal.ts`): "Tap to open!", a burst of light,
   then one reward per tap — coins, gems, each archer's cards from lowest rarity to highest, then
   bonus coins from maxed archers — each flipping out of the chest with its total or card bar
   filling up, a rewards-left counter, and a "You got:" summary. The economy has already paid out
   when it starts, so closing early (Android back) loses nothing.
-- **Skip:** `ceil(remaining minutes / 10)` gems, or **one free skip a day** by watching an ad.
+- **No gem skip** (decided 2026-12-07, halal rule 2: gems can be bought, so paying them to open an unseen random chest is money for chance; DECISIONS "No gem chest skip"). A chest opens when its timer ends, or sooner by **one free skip a day** from a rewarded ad (§11.3, not built yet).
 - **Tier odds on a win:** Silver 55% · Gold 30% · Platinum 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
 - **Card rarities inside a chest:**
 
@@ -396,7 +398,7 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 - **Gear uses inside a chest (§4.6):** Silver 2 · Gold 4 · Platinum 6 · Epic 10 uses of one bow or
   arrow (even chance of either), its rarity drawn from the card-rarity table above.
 - **Odds screen:** every chest has an "odds" button showing both tables above. Chests can't be
-  bought with money or gems — only earned, and only their timer can be skipped.
+  bought with money or gems — only earned. Their timer is shortened only by waiting or a rewarded ad.
 
 ---
 
@@ -427,7 +429,7 @@ become progress on the archer you actually want.
 ### 9.3 Challenges
 
 Opened from HOME's CHALLENGES button, under PRACTICE (its badge counts rewards ready to claim);
-the GOALS tab holds the leaderboard and achievements. 3 daily (new at 00:00 UTC) + 1 weekly (Monday), drawn from these pools:
+the RANK tab (formerly GOALS) holds the leaderboard and achievements. 3 daily (new at 00:00 UTC) + 1 weekly (Monday), drawn from these pools:
 
 | Daily | Reward |
 |---|---|
@@ -466,6 +468,9 @@ One-time, no reset. Tracked by the server from match reports.
 | Flawless win (5–0) | 10 gems |
 | Unlock your first new archer | 20 cards (that archer) — still pays once the archer is bought |
 | Unlock every Rare | 25 gems |
+
+`eco.totals.winStreak` / `bestStreak` (shown on Profile): wins in a row now / the longest run. Any counted loss (online, bot, friend duel) resets the current one; practice vs the computer is ignored. They pay nothing.
+`eco.weekStats` (matches, wins, headshots, flawless, best streak) is the Profile's CURRENT WEEK view; it resets when the week rolls (Monday 00:00 UTC).
 | Max an archer to level 10 | 25 gems |
 | Reach tour 4 / tour 8 | 10 / 25 gems |
 | Reach level 10 / 25 / 50 | 10 / 15 / 25 gems |
@@ -504,19 +509,39 @@ The odds button on the wheel shows this table.
 
 ### 9.7 Daily Target Smash (mini-game)
 
-**Once per UTC day**, free. A solo arena from the day's seed, with no opponent: 4 face-down "?"
-cards drift on fixed paths, and the player has **10 arrows**. Each card hit flips and pays its
-prize; missed cards are shown greyed out at the end. Equipped gear applies, but Smash doesn't use
-any of it up. Every release shows a timing label (EARLY · GOOD · PERFECT · LATE, §5 of the
-project doc) — feedback only.
+**Once per UTC day**, free. A solo arena from the day's seed, with no opponent: a steady stream of
+birds (one every 1.6–3.2 s, the same flock for everyone that day) crosses the sky and the player has
+**no arrow limit** (birds keep coming for 20 minutes). Each bird hit is decided by the server (`smashHit`) and is either:
 
-The server rolls all 4 prizes when the run starts (`startSmash`), so quitting and restarting can't
-re-roll them, and pays only the cards reported hit (`claimSmash`, at most 4 distinct cards). A
-claim sooner than 15 s after the start pays nothing; the game waits out the 15 s before claiming.
-A run left unfinished (app closed) counts as played: the next visit closes it with no prize.
-Each hit counts for the `smashCards` metric (daily challenge "Hit 2 Target Smash cards", 100 coins).
+- **a prize** — it joins the winnings so far, and the player may keep shooting or **cash out**; or
+- **a cross** — everything won so far is lost and the run, and the day, is over. There is no paid
+  "play on": gems never buy another try at a random reward (§11.6 rule 2).
 
-| Card prize | Odds |
+**One cross is hidden among the first 6 birds hit.** When the run starts the server draws which hit
+(1–6) is the cross and keeps it (`crossAt`); the client is never told. So the real chance rises by
+itself (1/6, 1/5, 1/4, 1/3, 1/2) with no table and no number shown, like Fortune Shot's one unlucky
+card. Surviving 5 hits pays out automatically, since the 6th could only be the cross, so a run is
+at most 5 prizes. Nothing is shown about how many birds there are. Hidden odds are acceptable here
+because nothing is bought and the winnings are free (§11.6); chest odds stay public.
+
+After **5 prizes** the run cashes out by itself. Cashing out (`claimSmash`, the EXIT button,
+or leaving the scene) pays everything held and ends the day. A run left
+unfinished (app closed) is cashed out the next time Smash opens, and the day is over. Prizes are
+rolled when each bird is hit (not at the start), held on the server, and only paid at cash-out, so
+quitting the app can't be used to re-roll. Two hits closer than 0.6 s are refused (arrows can't fly
+that fast). Equipped gear applies, but Smash doesn't use any of it up. Every release shows a timing
+label (EARLY · GOOD · PERFECT · LATE, §5 of the project doc) — feedback only.
+
+**Screen** (modelled on Cricket League's Fortune Shot): opening Smash shows a welcome card with the
+rules and PLAY — the run (`startSmash`) starts only on PLAY, and closing the card goes HOME with
+nothing used. In play: EXIT top-left (asks first: an EXIT? popup lists the rewards held, CONTINUE or EXIT to collect), no ladder or odds on screen,
+and a REWARDS tray along the bottom with one card per
+prize held. A cross shows a YOU LOST! card.
+
+Each bird hit, prize or cross, counts for the `smashCards` metric (daily challenge "Hit 2 Target
+Smash birds", 100 coins).
+
+| Bird prize | Odds |
 |---|---|
 | 300 coins (× tour) | 40% |
 | 3 uses of a Common bow or arrow | 25% |
@@ -525,6 +550,26 @@ Each hit counts for the `smashCards` metric (daily challenge "Hit 2 Target Smash
 | 2 gems | 5% |
 
 ---
+
+### 9.8 Shop storefront
+
+One scrolling page (spec: `docs/superpowers/specs/2026-12-07-shop-storefront-design.md`). Every tile
+states its contents and price; nothing sells a chest, a random pack or a mystery reward (§11.6).
+Sections, top to bottom:
+
+| Section | Tiles | Price |
+|---|---|---|
+| Featured | Starter Bundle (300 gems + 5,000 coins + 50 cards), Archer's Cache (500 gems + 40 cards + 5,000 coins) | $2.99 / $9.99, **placeholders until Play Billing** (toast "Google Play release") |
+| Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and a disabled "Watch ad · soon" button | as §9.2; the timer is real (00:00 UTC) |
+| Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 20 / 60 / 75 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
+| Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (600 / 1,500 / 4,000 / 9,000); no daily limit; Starter gear is never sold |
+| Gems | Handful … Vault (§11.2) | $0.99–$49.99, **placeholders until Play Billing** |
+| Coins | 10,000 / 50,000 / 150,000 coins | 100 / 500 / 1,500 gems (flat 100 coins per gem), no daily limit |
+
+Not in the shop on purpose: card packs (random), a piggy bank (its rewards were hidden), a chest
+skip, a remove-ads purchase (§11.2). Tunables live in `DEALS` (`data.ts`): `wildCards`, `coinPacks`,
+`gear`. The tile builder `storeTile` (`src/ui/storeTile.ts`) refuses a tile with empty contents or
+text such as "?" / "random" / "mystery" (`src/economy/storeRules.ts`).
 
 ## 10. Friends and private duels
 
@@ -636,12 +681,12 @@ checked with a scholar the owner trusts.
    rewarded ads.
 6. **No music.** Decided 2026-11-28: the game has sound effects only, with no music track and no
    music setting (DECISIONS "No music in the game").
+7. **No paid chest skip, no random packs.** Decided 2026-12-07: gems (which can be bought) never
+   skip a chest timer, and the shop sells no card packs or other random rewards (DECISIONS
+   "No gem chest skip, and no random packs in the shop").
 
 **Owner decisions still open**
 
-- **Paid chest skips.** Gems bought with money can skip the timer on a chest earned by play
-  (§8). That's paying for time, which many accept. To remove the doubt, either show the chest's
-  contents before a paid skip, or allow skips only with gems earned in play.
 - **"Remove ads" purchase.** §11.2 says no; reconsider it if interstitials stay, since it's a clean,
   known-content sale.
 
@@ -686,7 +731,7 @@ Expected values from the tables above (no luck). Assumptions:
 | Player | Matches/day | Wins | Chests opened/day | Daily chests claimed | Ads/day | Buys gems |
 |---|---|---|---|---|---|---|
 | Casual free | 8 | 50% | 3 | 2 hourly + 1 × 12 h | 3 | — |
-| Engaged free | 20 | 50% | 8 (uses free gems on skips) | 4 hourly + 1.5 × 12 h | 6 | — |
+| Engaged free | 20 | 50% | 8 (spends gems on card bundles) | 4 hourly + 1.5 × 12 h | 6 | — |
 | Light payer | as engaged | | | | | 500 gems/month ($5) |
 | Payer | as engaged | | | | | 6,500 gems/month ($50) |
 
@@ -734,7 +779,7 @@ economy with real money, **the server owns every balance**:
 |---|---|---|
 | `reportMatch` | grants match coins/XP, rolls the chest, advances challenges and achievements | per-mode daily caps (§7); one grant per match id; online: both players report and the server grants when they agree, or accepts the host's report with the caps |
 | `claimTimedChest` | hourly / 12 h | server clock |
-| `startChest` / `openChest` / `skipChest` | chest slots | server clock; gem price recomputed server-side |
+| `startChest` / `openChest` | chest slots | server clock (`skipChest` was removed 2026-12-07; an old client's call is refused) |
 | `unlockArcher` / `upgradeArcher` | spend coins/cards/gems | costs from Remote Config, checked server-side |
 | `buyDeal` / `refreshDeals` | daily deals | server-seeded rotation, one buy per slot |
 | `claimChallenge` / `rerollChallenge` / `claimAchievement` | goals | progress tracked server-side from `reportMatch` |
@@ -746,8 +791,8 @@ economy with real money, **the server owns every balance**:
 
 **Built (2026-11-28):** one callable `eco` (`functions/src/index.ts`) with an `action` name
 instead of one function per row: `load`, `selectArcher`, `selectTour`, `unlock`, `upgrade`,
-`claimTimedChest`, `startChest`, `openChest`, `skipChest`, `buyCoinBundle`, `buyPickCards`,
-`buyGemCards`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
+`claimTimedChest`, `startChest`, `openChest`, `buyCoinBundle`, `buyPickCards`,
+`buyGemCards`, `buyWildCard`, `buyCoinPack`, `buyGearPack`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
 `reportMatch`, `reportMatches` (offline queue, max 20), `startMatch` (match ticket / online
 registration), `issueLoadout` (signed loadout, §13.4), the social actions (`social`,
 `friendRequest`, `respondFriend`, `removeFriend`, `sendGift`, `claimGifts`, `invite`,
@@ -831,7 +876,7 @@ call per player per day:
   `card_unlock_count_<rarity>` · `archer_unlock_coins` · `card_overflow_coins_<rarity>`.
 - **Chests:** `chest_slot_count` 4 · `chest_minutes_<tier>` · `chest_coins_<tier>` ·
   `chest_gems_<tier>` · `chest_cards_<tier>` · `chest_rarity_split_<tier>` · `chest_tier_odds_win` ·
-  `chest_tier_odds_flawless` · `chest_skip_minutes_per_gem` 10.
+  `chest_tier_odds_flawless`.
 - **Timed chests:** `coins_hourly` 100 · `coins_12h` 600 · `gems_12h` 5.
 - **Deals:** `deal_card_counts` · `deal_card_coin_prices` · `deal_gem_per_card` ·
   `gem_coin_bundle_rate` · `deal_refresh_gems` 20.
@@ -852,7 +897,7 @@ call per player per day:
 **Events:** `currency_earned` / `currency_spent` (with `currency_type`, `reason`, `balance`) ·
 `match_end` (`mode`, `tour`, `won`, `opponent_is_bot`, **`power_delta`**, `headshot_decided`) ·
 `archer_unlocked` · `archer_upgraded` · `cards_earned` / `cards_spent` / `cards_overflow` ·
-`chest_earned` / `chest_opened` / `chest_skipped` (`gems` or `ad`) · `deal_purchased` ·
+`chest_earned` / `chest_opened` / `chest_skipped` (`ad` only) · `deal_purchased` ·
 `challenge_completed` / `challenge_rerolled` · `achievement_claimed` · `friend_added` ·
 `private_duel` · `gift_sent` / `gift_claimed` · `ad_watched` (`placement`) ·
 `iap_purchased` (`sku`, `first_purchase`) · `tour_unlocked` · `level_up`.
@@ -882,16 +927,16 @@ on `match_end`, `currency_spent`, card events, friend/gift events, ads and IAP e
 
 | Screen | Purpose |
 |---|---|
-| Shop | gem packs, starter bundle, limited offer, daily deals |
+| Shop | one scrolling storefront: Featured, Daily deals, Wild cards, Gear, Gems, Coins (§9.8) |
 | Roster | all archers, owned/locked, card bars (`17 / 50`), Power |
 | Archer detail | Cricket League's player popup, rotated for landscape (built 2026-12-06): the photo card on the left with only the card count (`0 / 2`) under the photo, and Upgrade / Use (or the Unlock routes) stacked beneath it; on the right the name, kind, `POWER: n +gain (out of max at Lv 10)`, `Level n`, "Upgrade available", and a STATS panel (icon, name, green next-level gain, value, bar scaled against the best archer at Lv 10) |
-| Chest bar (on the menu) | 4 slots, timers, skip / ad-skip / open |
+| Chest bar (on the menu) | 4 slots, timers, ad speed-up (pending), open |
 | Chest opening | full-screen, one reward per tap, then a summary (§8) |
 | Chest odds | the §8 tables |
 | Tour select | tours, lock levels, multipliers |
 | Challenges (from HOME) | 3 daily + weekly, progress, claim, re-roll |
-| Goals: leaderboard | this week's top 20 by coins won online (server bots included) + my rank |
-| Goals: achievements | list with progress |
+| Rank: leaderboard | this week's top 20 by coins won online (server bots included) + my rank |
+| Rank: achievements | list with progress |
 | Friends | list, presence, challenge, gift, add by code, requests |
 | Gift inbox | collect gifts |
 | Level-up / tour unlock | celebration |

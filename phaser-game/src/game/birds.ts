@@ -37,3 +37,17 @@ export function birdPos(b: BirdSpec, t: number): Vec | null {
 }
 
 export const BIRD_RADIUS = 0.32;
+
+/** Target Smash: a steady stream of birds (every 1.6–3.2 s), same for everyone on a day. */
+/** Birds keep coming for 20 minutes: Smash has no arrow limit, it ends on a cross or when the player exits. */
+export function smashBirds(seed: number, horizonSec = 1200): BirdSpec[] {
+  const r = makeRng((seed ^ 0x5bd1e995) >>> 0);
+  const out: BirdSpec[] = [];
+  let t = 1.5;
+  let id = 0;
+  while (t < horizonSec) {
+    out.push({ id: id++, spawnAt: t, dir: r() < 0.5 ? 1 : -1, y0: rand(1.6, 4.6, r), speed: rand(2.2, 3.6, r) });
+    t += rand(1.6, 3.2, r);
+  }
+  return out;
+}

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ECONOMY } from '../config';
+import { ECONOMY, GAME_W } from '../config';
 import { account, AccountState } from '../account/account';
 import { applyVolumes, Sfx } from '../audio/sfx';
 import { economy } from '../economy';
@@ -16,33 +16,36 @@ import {
   settings,
   xpToAdvance,
 } from '../state/save';
-import { ARCHER_IDS } from '../economy/data';
 import { countriesByName, flagEmoji } from '../state/country';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from './theme';
-import { goTo } from './shell';
+import { makeScrollList } from './scrollList';
+import { screenEdges } from './view';
 import { LINKS, openExternal } from '../native/links';
-import { archerCard, Button, CardState, listRow, makeButton, makeModal, makeSheet, makeSlider, makeToggle, profileTile, progressPill, toast } from './widgets';
+import { Button, listRow, makeButton, makeModal, makeSheet, makeSlider, makeToggle, profileTile, progressPill, toast } from './widgets';
 
 // ── Settings — full-screen page, Cricket League-style rows (label left, control right) ────────
 export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   const m = makeSheet(scene, 'SETTINGS', onClosed);
-  const c = m.content;
-  const COL_W = 800;
-  const column = (cx: number) => {
-    let y = m.headerY + 120;
-    return {
-      section(title: string) {
-        c.add(scene.add.text(cx - COL_W / 2 + 6, y, title, gameLabel(34)).setOrigin(0, 0.5));
-        y += 58;
-      },
-      row(label: string) {
-        const r = listRow(scene, cx, y, COL_W, label);
-        c.add(r);
-        y += 84;
-        return r;
-      },
-    };
-  };
+  // One wide column that scrolls, so every option can be reached on any screen height.
+  const COL_W = 1100;
+  const cx = GAME_W / 2;
+  const top = m.headerY + 90;
+  const list = makeScrollList(scene, cx - COL_W / 2, top, COL_W, screenEdges(scene).bottom - 30 - top);
+  m.content.add(list.root);
+  const c = list.content;
+  let y = top + 40;
+  const column = () => ({
+    section(title: string) {
+      c.add(scene.add.text(cx - COL_W / 2 + 6, y, title, gameLabel(34)).setOrigin(0, 0.5));
+      y += 58;
+    },
+    row(label: string) {
+      const r = listRow(scene, cx, y, COL_W, label);
+      c.add(r);
+      y += 84;
+      return r;
+    },
+  });
   /** x of a control's centre at the right end of a row, given its width. */
   const right = (w: number) => COL_W / 2 - 24 - w / 2;
   const valueText = (row: Phaser.GameObjects.Container, text: string, color: string = CSS.secondary) => {
@@ -56,8 +59,8 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
       commitSettings();
     }));
 
-  // ── left column: account, controls, sound
-  const L = column(540);
+  // ── account, controls, sound
+  const L = column();
   L.section('Account');
   const googleRow = L.row('Google');
   const saveRow = L.row('Cloud save');
@@ -105,8 +108,8 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   });
   setVolumeRowsEnabled(!settings.muted);
 
-  // ── right column: info, progress
-  const R = column(1380);
+  // ── info, progress, help
+  const R = column();
   R.section('Info');
   const idRow = R.row('Player ID');
   const idText = valueText(idRow, '', CSS.white);
@@ -131,6 +134,8 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   legal.add(makeButton(scene, right(200) - 216, 0, 200, 60, 'PRIVACY', () => openExternal(LINKS.privacy), { skin: 'primary', size: 24 }));
   legal.add(makeButton(scene, right(200), 0, 200, 60, 'TERMS', () => openExternal(LINKS.terms), { skin: 'primary', size: 24 }));
   R.row('Support').add(makeButton(scene, right(200), 0, 200, 60, 'CONTACT', () => openExternal(LINKS.support), { skin: 'primary', size: 24 }));
+
+  list.setContentHeight(y - top + 20);
 
   const render = (s: AccountState) => {
     googleCtl.removeAll(true);
@@ -387,49 +392,71 @@ export function openProfile(scene: Phaser.Scene) {
   c.add(makeButton(scene, cx, y0 + 62, 220, 66, 'CHANGE', () => openCountryPicker(scene, showCountry), { skin: 'lime', size: 28 }));
   m.root.once(Phaser.GameObjects.Events.DESTROY, () => off());
 
-  // Archers: the one in use, then owned by level, then the next to unlock.
-  const ids = [...ARCHER_IDS]
-    .sort((a, b) => {
-      const A = economy.archer(a);
-      const B = economy.archer(b);
-      const rank = (id: string, s: { owned: boolean; level: number; cards: number }) => (id === profile.character ? 1e6 : 0) + (s.owned ? 1e3 + s.level : s.cards);
-      return rank(b, B) - rank(a, A);
-    })
-    .slice(0, 4);
-  const cardY = 20;
-  ids.forEach((id, i) => {
-    const a = economy.archer(id);
-    const state: CardState = !a.owned ? 'locked' : economy.canUpgrade(id) ? 'upgradable' : 'owned';
-    const card = archerCard(scene, -390 + i * 260, cardY, 230, 250, id, { state, level: a.level, cards: a.cards, goal: economy.nextCardGoal(id), inUse: profile.character === id });
-    c.add(card);
-    card.hit.on('pointerup', () => {
-      Sfx.click();
-      m.close();
-      goTo(scene, 'Archers');
-    });
-  });
-
-  // Stats — only what the game records (profile + economy totals).
-  const t = profile.eco.totals;
-  const played = profile.wins + profile.losses;
-  const stats: [string, string][] = [
-    ['MATCHES PLAYED', formatNumber(played)],
-    ['WINS', formatNumber(profile.wins)],
-    ['WIN RATE', played ? `${Math.round((profile.wins / played) * 100)}%` : '—'],
-    ['HEADSHOTS', formatNumber(t.headshots)],
-    ['FLAWLESS WINS', formatNumber(t.flawless)],
-    ['CHESTS OPENED', formatNumber(t.chestsOpened)],
-  ];
-  stats.forEach(([label, value], i) => {
-    const x = -460 + (i % 3) * 460;
-    const y = 240 + Math.floor(i / 3) * 104;
+  // Stat tiles, two across: all time, or just this week (the CURRENT WEEK box).
+  const tiles: Phaser.GameObjects.Text[] = [];
+  const TW = 660;
+  const TH = 96;
+  const labels = ['MATCHES PLAYED', 'HEADSHOTS', 'WINS', 'FLAWLESS WINS', 'WIN RATE', 'WORLD RANK (WEEK)', 'CURRENT WIN STREAK', 'BEST WIN STREAK'];
+  labels.forEach((label, i) => {
+    const x = (i % 2 ? 1 : -1) * (TW / 2 + 12);
+    const y = -60 + Math.floor(i / 2) * (TH + 16);
     const g = scene.add.graphics();
-    g.fillStyle(0x3d7be0, 1).fillRoundedRect(x - 210, y - 44, 420, 88, 12);
-    g.fillStyle(0x10265a, 1).fillRoundedRect(x - 210, y - 44, 420, 38, { tl: 12, tr: 12, bl: 0, br: 0 });
+    g.fillStyle(0x3d7be0, 1).fillRoundedRect(x - TW / 2, y - TH / 2, TW, TH, 12);
+    g.fillStyle(0x10265a, 1).fillRoundedRect(x - TW / 2, y - TH / 2, TW, 40, { tl: 12, tr: 12, bl: 0, br: 0 });
     c.add(g);
-    c.add(scene.add.text(x, y - 25, label, bodyText(20, CSS.white, 800)).setOrigin(0.5));
-    c.add(scene.add.text(x, y + 19, value, gameLabel(34)).setOrigin(0.5));
+    c.add(scene.add.text(x, y - TH / 2 + 20, label, bodyText(22, CSS.white, 800)).setOrigin(0.5));
+    const v = scene.add.text(x, y + 20, '', gameLabel(38)).setOrigin(0.5);
+    c.add(v);
+    tiles.push(v);
   });
+  let weekly = false;
+  let rankText = '…';
+  const showStats = () => {
+    const t = profile.eco.totals;
+    const wk = profile.eco.weekStats;
+    const wins = weekly ? wk.wins : profile.wins;
+    const played = weekly ? wk.matches : profile.wins + profile.losses;
+    const values = [
+      formatNumber(played),
+      formatNumber(weekly ? wk.headshots : t.headshots),
+      formatNumber(wins),
+      formatNumber(weekly ? wk.flawless : t.flawless),
+      played ? `${Math.round((wins / played) * 100)}%` : '—',
+      rankText,
+      formatNumber(t.winStreak),
+      formatNumber(weekly ? wk.bestStreak : t.bestStreak),
+    ];
+    values.forEach((v, i) => tiles[i]!.setText(v));
+  };
+  // World rank is this week's place on the weekly leaderboard, so it needs the server.
+  void account.readLeaderboard().then((board) => {
+    if (!tiles[5]?.active) return;
+    rankText = board ? (board.me ? `#${formatNumber(board.me.rank)}` : 'Unranked') : '—';
+    showStats();
+  });
+  showStats();
+
+  // CURRENT WEEK check box, bottom right.
+  const cbX = W / 2 - 90;
+  const cbY = 370;
+  const box = scene.add.graphics();
+  const tick = scene.add.text(cbX, cbY, '✓', gameLabel(44)).setOrigin(0.5).setVisible(false);
+  const drawBox = () => {
+    box.clear();
+    box.fillStyle(weekly ? COLORS.success : 0x1b3f8f, 1).fillRoundedRect(cbX - 30, cbY - 30, 60, 60, 12);
+    box.lineStyle(3, 0xffffff, 0.6).strokeRoundedRect(cbX - 30, cbY - 30, 60, 60, 12);
+    tick.setVisible(weekly);
+  };
+  drawBox();
+  c.add([scene.add.text(cbX - 50, cbY, 'CURRENT WEEK', gameLabel(28)).setOrigin(1, 0.5), box, tick]);
+  const hit = scene.add.rectangle(cbX - 130, cbY, 400, 80, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+  hit.on('pointerup', () => {
+    weekly = !weekly;
+    Sfx.click();
+    drawBox();
+    showStats();
+  });
+  c.add(hit);
   return m;
 }
 

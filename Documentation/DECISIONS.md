@@ -1647,3 +1647,42 @@ and ranks by `coins`. A counted win that pays XP only (per-opponent limit, cheat
 check) or lands past the daily rewarded-match cap adds a win but **no coins**, so those can't climb
 the board. Server bots earn `botWinCoins(level)` per win, so they stay comparable. `wins` is still
 stored; the UI shows coins only. Old-week rows without `coins` are ignored by the new query.
+
+## Target Smash: birds with a cross, not four "?" cards
+
+**Date:** 2026-12-07 (owner request; replaces the 2026-11-30 four-card version).
+
+Smash now shoots birds, as the duels do. Each bird hit is a prize or a cross; a cross loses
+everything held and ends the day, and the player can cash out after any prize. The cross chance
+was first built to rise with prizes held (10% → 50%) and shown on a ladder; **changed the same day**, first to a flat hidden 25%, then to **one cross hidden among the first 6 hits** (position drawn at the start, held on the server; ECONOMY.md §9.7), with no ladder or odds in the UI, like Fortune Shot's one unlucky card. The server
+rolls each bird when it is hit (new action `smashHit`) rather than all at the start, so the client
+never knows the next outcome and can't quit just before a cross. The risk is only of free winnings:
+nothing is staked or bought (halal rule 2 still holds). A gem-paid "Play on" after a cross (as in Cricket League's Fortune Shot) was built and removed the same day: gems can be bought with money, so paying them for another try at a random reward breaks halal rule 2. A rewarded-ad revive would be the allowed alternative if wanted. **Deploy note (`eco` redeployed to prod 2026-12-07, again after the flat 25% change and a third time for the hidden-cross design; not yet checked live with a signed-in account):** `smashHit` and the new
+`claimSmash` (no args) are server actions, and the cross position is drawn by `startSmash`, so `eco` must be redeployed together with the app; an old
+function answers `smashHit` with an error and the scene shows "No connection".
+
+
+## No gem chest skip, and no random packs in the shop
+
+**Date:** 2026-12-07 (owner decision, option "free skips only"). Spec: `docs/superpowers/specs/2026-12-07-shop-storefront-design.md`.
+
+The gem "Open now" on a chest (price `ceil(minutes left / 10)`) is removed from the engine, the
+server action list and the UI. A chest now opens when its timer ends, or sooner by a rewarded ad
+(not built yet; the chest popup shows a disabled "Watch ad" button). The shop also does not sell
+Cricket League's League / Champion / Superstar card packs, and has no piggy bank, because its
+rewards were hidden ("x2 ? Cards").
+
+**Why:** gems can be bought with money, so spending them to open a chest whose contents are unknown,
+or to buy a random pack, is money for chance (halal rule 2, ECONOMY.md §11.6). This closes the
+"paid chest skips" question that §11.6 had left open. The alternatives that would also have been
+acceptable were showing the chest's exact contents before a paid skip (rolling the chest when it
+drops), or skips with gems earned in play only; the owner chose the simpler removal.
+
+**What it costs:** gems lost their largest sink and payers lost a convenience. The shop gives gems
+known-contents uses instead: wild cards, card bundles, coin packs, deal refreshes (ECONOMY.md §9.8).
+
+**How to apply:** if a gem skip, a card pack or a loot box is proposed again, price the exact
+contents and show them first, or keep it free. **Deploy note:** the new shop actions (`buyWildCard`,
+`buyCoinPack`, `buyGearPack`) exist only once `eco` is redeployed; until then a signed-in player's
+purchase is refused by the old function and rolled back, and an old client calling `skipChest`
+gets an error from the new one.

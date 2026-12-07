@@ -1,6 +1,6 @@
 # Shop storefront and chest-skip removal — design
 
-**Date:** 2026-12-07. **Status:** approved in conversation, awaiting written-spec review.
+**Date:** 2026-12-07. **Status:** implemented 2026-12-07 (uncommitted at the time of writing); see the plan and ECONOMY.md §9.8.
 **Scope:** piece #1 (storefront) and piece #4 (chest cleanup) of the full-store plan. Pieces
 #2 (Play Billing) and #3 (rewarded ads) get their own specs, built in that order afterwards.
 
@@ -28,7 +28,7 @@
 | # | Section | Tiles | Price |
 |---|---|---|---|
 | 1 | Featured | Starter Bundle (300 gems + 5,000 coins + 50 cards for a Rare archer you pick, once per account); daily Limited offer with "Save n%" computed from real gem prices | $2.99 / e.g. $9.99. Shows "Google Play version" until piece #2 |
-| 2 | Daily deals (timer to UTC midnight) | Free coins, coin bundle, archer cards (choose), gem card bundle, gear pack, refresh; plus a Watch-ad tile, disabled until piece #3 | unchanged (ECONOMY.md §9.2) |
+| 2 | Daily deals (timer to UTC midnight) | Coin bundle, archer cards (choose), gem card bundle, gear pack, refresh; plus a disabled Watch-ad button until piece #3 (no "Free coins" tile: no such action exists) | unchanged (ECONOMY.md §9.2) |
 | 3 | Wild cards | Common / Rare / Epic: pick the archer, confirm; 10 / 10 / 5 cards; once per rarity per day | 20 / 60 / 75 gems (proposal) |
 | 4 | Gear | All bows and arrows as fixed packs of uses | `DEALS.gear` coin prices (Common 5 uses / 600 … Legendary 1 / 9,000) |
 | 5 | Gems | Handful, Pouch, Bag, Chest, Crate, Vault | $0.99–$49.99 (§11.2). Placeholder until piece #2 |
@@ -54,13 +54,13 @@ server's `eco` function. Each new purchase is one engine method plus one protoco
    only toasts "coming soon" until piece #3). Change or remove the tests of the gem skip.
 2. **New purchases (known contents):**
    - `buyWildCard(rarity, archerId)`: gems, fixed card count, once per rarity per day.
-   - `buyCoinBundle` takes a size (10k / 50k / 150k); the daily slot-1 deal is unchanged.
+   - `buyCoinPack(i)` is new (10k / 50k / 150k); `buyCoinBundle` and the daily slot-1 deal are unchanged.
    - `buyGear(id)`: the shelf at `DEALS.gear` coin prices; separate from the daily rolled deal,
      so buying from the shelf does not mark it sold.
    - Prices and limits live in `DEALS` in `data.ts`, not in the scene.
 3. **Storefront scene.** `ShopScene.ts` becomes one `scrollList` of section builders (`featured`,
    `dailyDeals`, `wildCards`, `gear`, `gems`, `coins`). Remove the tab strip and
-   `scene.restart({ tab })`; a purchase updates its tile in place and keeps the scroll position.
+   `scene.restart({ tab })`; a purchase restarts the scene and restores the scroll offset (`ScrollList.offset()`).
    A single `storeTile()` wrapper around `shopTile` requires a `contents` string and a `price`, so
    a tile without them cannot be built. This is the halal check in code.
 

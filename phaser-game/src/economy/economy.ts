@@ -40,12 +40,13 @@ import {
   OVERFLOW_COINS,
   Rarity,
   RARITIES,
-  SKIP_MINUTES_PER_GEM,
   TOURS,
   matchCoins,
   upgradeCards,
   upgradeCoins,
   WEEKLY_CHALLENGES,
+  WILD_RARITIES,
+  WildRarity,
 } from './data';
 
 /**
@@ -88,7 +89,7 @@ export interface EcoState {
   tour: number;
   chests: (ChestSlot | null)[];
   day: number;
-  deals: { sold: [boolean, boolean, boolean, boolean]; refreshes: number; gemArcher: ArcherId; gear: GearItemRef };
+  deals: { sold: [boolean, boolean, boolean, boolean]; refreshes: number; gemArcher: ArcherId; gear: GearItemRef; wild: [boolean, boolean, boolean] };
   daily: {
     challenges: ChallengeState[];
     rerolled: boolean;
@@ -96,12 +97,19 @@ export interface EcoState {
     practice: number;
     /** Spin & Win used today (ECONOMY.md §9.6). */
     spun: boolean;
-    /** Today's Target Smash (§9.7): its 4 prizes, fixed when it starts; null = not started. */
-    smash: { startedAt: number; prizes: DailyPrize[]; claimed: boolean } | null;
+    /**
+     * Today's Target Smash (§9.7); null = not started. `pending` = prizes won so far, rolled but not
+     * yet paid (a cross wipes them, a cash-out pays them); `lastAt` = time of the last bird hit.
+     */
+    smash: { startedAt: number; lastAt?: number; pending?: ChestContents[]; claimed: boolean; /** which hit (1-based) is the cross; drawn at the start, held on the server */ crossAt?: number } | null;
   };
   week: number;
   weekly: ChallengeState;
-  totals: { wins: number; headshots: number; flawless: number; birds: number; chestsOpened: number; friends: number; friendWins: number };
+  /** Profile "Current week": counted matches since Monday 00:00 UTC (reset when the week rolls). */
+  weekStats: { matches: number; wins: number; headshots: number; flawless: number; bestStreak: number };
+  totals: { wins: number; headshots: number; flawless: number; birds: number; chestsOpened: number; friends: number; friendWins: number;
+    /** Wins in a row now / the longest run; any counted loss resets the first (practice vs the computer is ignored). */
+    winStreak: number; bestStreak: number };
   claimedAchievements: string[];
 }
 
@@ -185,11 +193,12 @@ export function defaultEco(): EcoState {
     tour: 0,
     chests: Array(CHEST_SLOTS).fill(null),
     day: -1,
-    deals: { sold: [false, false, false, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' } },
+    deals: { sold: [false, false, false, false], refreshes: 0, gemArcher: 'ranger', gear: { kind: 'bow', id: 'oak' }, wild: [false, false, false] },
     daily: { challenges: [], rerolled: false, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
+    weekStats: { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 },
     weekly: { id: WEEKLY_CHALLENGES[0].id, progress: 0, claimed: false },
-    totals: { wins: 0, headshots: 0, flawless: 0, birds: 0, chestsOpened: 0, friends: 0, friendWins: 0 },
+    totals: { wins: 0, headshots: 0, flawless: 0, birds: 0, chestsOpened: 0, friends: 0, friendWins: 0, winStreak: 0, bestStreak: 0 },
     claimedAchievements: [],
   };
 }
@@ -202,9 +211,11 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   if (ownedSoldier) e.archers.soldier.owned = true;
   e.archers.adventurer.owned = true;
   e.totals = { ...d.totals, ...(raw?.totals ?? {}) };
+  e.weekStats = { ...d.weekStats, ...(raw?.weekStats ?? {}) };
   e.daily = { ...d.daily, ...(raw?.daily ?? {}) };
   e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
   e.deals.sold = [0, 1, 2, 3].map((i) => !!e.deals.sold?.[i]) as EcoState['deals']['sold'];
+  e.deals.wild = [0, 1, 2].map((i) => !!e.deals.wild?.[i]) as EcoState['deals']['wild'];
   if (!e.deals.gear || !(e.deals.gear.kind === 'bow' ? isBowId(e.deals.gear.id) : isArrowId(e.deals.gear.id))) e.deals.gear = d.deals.gear;
   const g = raw?.gear;
   e.gear = {
@@ -439,8 +450,7 @@ export class Economy {
       this.commit();
       return none;
     }
-    if (ev.won) p.wins++;
-    else p.losses++;
+    this.tally(ev.won);
 
     const friendly = ev.mode === 'friend';
     const d = this.e.daily;
@@ -492,9 +502,11 @@ export class Economy {
       if (flawless) {
         bump('flawless', 1);
         this.e.totals.flawless++;
+        this.e.weekStats.flawless++;
       }
       bump('headshots', ev.headshots);
       this.e.totals.headshots += ev.headshots;
+      this.e.weekStats.headshots += ev.headshots;
       if (ev.headshots >= 3) bump('headshotsOneMatch', 1);
       bump('birds', ev.birds);
       this.e.totals.birds += ev.birds;
@@ -523,6 +535,20 @@ export class Economy {
     this.commit();
   }
 
+  /** The win/loss record, the win streaks and this week's counts for one counted match. */
+  private tally(won: boolean) {
+    const p = this.prof;
+    if (won) p.wins++;
+    else p.losses++;
+    const tt = this.e.totals;
+    tt.winStreak = won ? tt.winStreak + 1 : 0;
+    tt.bestStreak = Math.max(tt.bestStreak, tt.winStreak);
+    const w = this.e.weekStats;
+    w.matches++;
+    if (won) w.wins++;
+    w.bestStreak = Math.max(w.bestStreak, tt.winStreak);
+  }
+
   /** Stats-only result: the win/loss record, nothing that pays (anti-cheat spec §2). */
   recordResult(matchId: string | undefined, won: boolean): MatchReward {
     const p = this.prof;
@@ -531,8 +557,8 @@ export class Economy {
       if (p.rewardedMatchIds.includes(matchId)) return none;
       p.rewardedMatchIds = [...p.rewardedMatchIds, matchId].slice(-30);
     }
-    if (won) p.wins++;
-    else p.losses++;
+    this.ensureDaily();
+    this.tally(won);
     this.commit();
     return none;
   }
@@ -594,19 +620,6 @@ export class Economy {
     c.startedAt = this.now();
     this.commit();
     return { ok: true };
-  }
-
-  skipCost(i: number): number {
-    return Math.ceil(this.chestRemainingMs(i) / 60_000 / SKIP_MINUTES_PER_GEM);
-  }
-
-  skipChest(i: number): Result<{ contents: ChestContents }> {
-    const c = this.e.chests[i];
-    if (!c) return { ok: false, reason: 'Empty slot' };
-    const cost = this.skipCost(i);
-    if (this.prof.gems < cost) return { ok: false, reason: 'Not enough gems' };
-    this.prof.gems -= cost;
-    return this.grantChest(i);
   }
 
   openChest(i: number): Result<{ contents: ChestContents }> {
@@ -700,35 +713,64 @@ export class Economy {
     return !s ? 'ready' : s.claimed ? 'done' : 'started';
   }
 
-  /** Starts today's run and fixes its 4 prizes; a second start the same day is refused. */
-  startSmash(): Result<{ prizes: DailyPrize[] }> {
+  /** Starts today's run; a second start the same day is refused. */
+  startSmash(): Result {
     this.ensureDaily();
     if (this.e.daily.smash) return { ok: false, reason: 'Target Smash is once a day' };
-    const prizes = Array.from({ length: SMASH.cards }, () => SMASH_PRIZES[this.rollPrize(SMASH_PRIZES)].prize);
-    this.e.daily.smash = { startedAt: this.now(), prizes, claimed: false };
+    this.e.daily.smash = { startedAt: this.now(), lastAt: 0, pending: [], claimed: false, crossAt: 1 + Math.floor(this.rng() * SMASH.birds) };
     this.commit();
-    return { ok: true, prizes };
+    return { ok: true };
   }
 
-  /** Pays the prizes on the cards hit (distinct indices 0–3), once, at least 15 s after the start. */
-  claimSmash(hits: number[]): Result<{ prizes: DailyPrize[]; contents: ChestContents[] }> {
+  /**
+   * A bird was hit: the server decides what it was. A cross ends the run and wipes everything won so
+   * far; a prize joins `pending`. The cross is hit number `crossAt`; after surviving every bird before the last
+   * one the run cashes out by itself (`paid`), since the next hit could only be the cross.
+   */
+  smashHit(): Result<{ outcome: 'cross'; lost: number } | { outcome: 'prize'; contents: ChestContents; count: number; paid: ChestContents[] | null }> {
+    this.ensureDaily();
+    const s = this.e.daily.smash;
+    if (!s) return { ok: false, reason: 'Not started' };
+    if (s.claimed) return { ok: false, reason: 'Run is over' };
+    const pending = (s.pending ??= []);
+    // Hits can't come faster than arrows can fly.
+    if (this.now() - Math.max(s.startedAt, s.lastAt ?? 0) < SMASH.minHitMs) return { ok: false, reason: 'Too fast' };
+    s.lastAt = this.now();
+    this.progress('smashCards', 1);
+    // One cross hides among the first SMASH.birds hits. A run saved before this existed draws it on its first hit.
+    s.crossAt ??= 1 + Math.floor(this.rng() * SMASH.birds);
+    if (pending.length + 1 >= s.crossAt) {
+      const lost = pending.length;
+      s.pending = [];
+      s.claimed = true;
+      this.commit();
+      return { ok: true, outcome: 'cross', lost };
+    }
+    const contents = this.prizeContents(SMASH_PRIZES[this.rollPrize(SMASH_PRIZES)].prize);
+    pending.push(contents);
+    const count = pending.length;
+    const paid = count >= SMASH.birds - 1 ? this.cashOutSmash(s) : null;
+    this.commit();
+    return { ok: true, outcome: 'prize', contents, count, paid };
+  }
+
+  /** Cash out: pays what's been won so far (maybe nothing) and ends today's run. */
+  claimSmash(): Result<{ contents: ChestContents[] }> {
     this.ensureDaily();
     const s = this.e.daily.smash;
     if (!s) return { ok: false, reason: 'Not started' };
     if (s.claimed) return { ok: false, reason: 'Already claimed today' };
-    const uniq = [...new Set(hits)].filter((i) => Number.isInteger(i) && i >= 0 && i < SMASH.cards);
-    if (uniq.length !== hits.length) return { ok: false, reason: 'Bad hits' };
-    // Too fast to be a real run: the run counts, nothing is paid.
-    const paid = this.now() - s.startedAt >= SMASH.minMs ? uniq : [];
-    const contents = paid.map((i) => {
-      const c = this.prizeContents(s.prizes[i]);
-      this.pay(c);
-      return c;
-    });
-    s.claimed = true;
-    if (paid.length) this.progress('smashCards', paid.length);
+    const contents = this.cashOutSmash(s);
     this.commit();
-    return { ok: true, prizes: s.prizes, contents };
+    return { ok: true, contents };
+  }
+
+  private cashOutSmash(s: NonNullable<EcoState['daily']['smash']>): ChestContents[] {
+    const contents = s.pending ?? [];
+    contents.forEach((c) => this.pay(c));
+    s.pending = [];
+    s.claimed = true;
+    return contents;
   }
 
   /** Card rarity per card from the tier's split, archer uniform within the rarity (owned or not). */
@@ -762,12 +804,13 @@ export class Economy {
     const e = this.e;
     if (e.day !== day) {
       e.day = day;
-      e.deals = { sold: [false, false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0), gear: this.rollGearDeal(day, 0) };
+      e.deals = { sold: [false, false, false, false], refreshes: 0, gemArcher: this.rollGemArcher(day, 0), gear: this.rollGearDeal(day, 0), wild: [false, false, false] };
       e.daily = { challenges: this.rollDaily(day), rerolled: false, matches: 0, practice: 0, spun: false, smash: null };
     }
     const week = Math.floor((day - 4) / 7); // weeks start Monday (epoch day 4 was a Monday)
     if (e.week !== week) {
       e.week = week;
+      e.weekStats = { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 };
       const r = makeRng((week * 7919) ^ this.uidHash());
       e.weekly = { id: WEEKLY_CHALLENGES[Math.floor(r() * WEEKLY_CHALLENGES.length)].id, progress: 0, claimed: false };
     }
@@ -813,6 +856,46 @@ export class Economy {
     this.e.deals.sold[3] = true;
     this.commit();
     return { ok: true, uses: d.uses };
+  }
+
+  /** Shop wild card: fixed cards for an archer of the card's own rarity, once per rarity per day. */
+  buyWildCard(rarity: WildRarity, id: ArcherId): Result<{ cards: number }> {
+    this.ensureDaily();
+    const slot = WILD_RARITIES.indexOf(rarity);
+    if (slot < 0) return { ok: false, reason: 'Unknown wild card' };
+    if (ARCHERS[id].rarity !== rarity) return { ok: false, reason: `Pick a ${rarity} archer` };
+    if (this.e.deals.wild[slot]) return { ok: false, reason: 'Sold out today' };
+    const { cards, gems } = DEALS.wildCards[rarity];
+    if (this.prof.gems < gems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= gems;
+    this.addCards(id, cards);
+    this.e.deals.wild[slot] = true;
+    this.commit();
+    return { ok: true, cards };
+  }
+
+  /** Shop coin pack i: fixed coins for gems; unlimited. */
+  buyCoinPack(i: number): Result<{ coins: number }> {
+    const p = DEALS.coinPacks[i];
+    if (!p) return { ok: false, reason: 'Unknown pack' };
+    if (this.prof.gems < p.gems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= p.gems;
+    this.prof.coins += p.coins;
+    this.commit();
+    return { ok: true, coins: p.coins };
+  }
+
+  /** Shop gear pack: uses of a chosen bow or arrow for coins (prices: DEALS.gear); unlimited, never Starter gear. */
+  buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId): Result<{ uses: number }> {
+    const rarity = kind === 'bow' ? BOWS[id as BowId]?.rarity : ARROWS[id as ArrowId]?.rarity;
+    const offer = rarity && rarity !== 'starter' ? DEALS.gear[rarity as Rarity] : undefined;
+    if (!offer) return { ok: false, reason: 'Not for sale' };
+    const [uses, coins] = offer;
+    if (this.prof.coins < coins) return { ok: false, reason: 'Not enough coins' };
+    this.prof.coins -= coins;
+    this.addGear(kind === 'bow' ? { kind: 'bow', id: id as BowId, n: uses } : { kind: 'arrow', id: id as ArrowId, n: uses });
+    this.commit();
+    return { ok: true, uses };
   }
 
   private rollGemArcher(day: number, refresh: number, not?: ArcherId): ArcherId {
@@ -878,7 +961,7 @@ export class Economy {
     if (this.prof.gems < DEALS.refreshGems) return { ok: false, reason: 'Not enough gems' };
     this.prof.gems -= DEALS.refreshGems;
     const n = this.e.deals.refreshes + 1;
-    this.e.deals = { sold: [false, false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n, this.e.deals.gemArcher), gear: this.rollGearDeal(this.e.day, n) };
+    this.e.deals = { sold: [false, false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n, this.e.deals.gemArcher), gear: this.rollGearDeal(this.e.day, n), wild: this.e.deals.wild };
     this.commit();
     return { ok: true };
   }

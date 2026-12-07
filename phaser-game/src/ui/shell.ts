@@ -15,7 +15,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'Menu', label: 'HOME', icon: 'home' },
   { key: 'Archers', label: 'ARCHERS', icon: 'bow' },
   { key: 'Shop', label: 'SHOP', icon: 'gem' },
-  { key: 'Goals', label: 'GOALS', icon: 'trophy' },
+  { key: 'Goals', label: 'RANK', icon: 'trophy' },
   { key: 'Friends', label: 'FRIENDS', icon: 'heart' },
 ];
 

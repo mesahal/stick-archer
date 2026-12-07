@@ -12,6 +12,29 @@ const run = (prev: ReturnType<typeof freshSnapshot> | null, action: string, args
   runAction(prev, 'uid-1', { action: action as never, args }, now, rng(), false);
 
 describe('runAction (server economy)', () => {
+  it('the shop purchases run on the server and refuse bad arguments', () => {
+    const s = run(null, 'load').state;
+    s.gems = 1000;
+    s.coins = 5000;
+    const wild = run(s, 'buyWildCard', { rarity: 'rare', id: 'ranger' });
+    expect(wild.result).toMatchObject({ ok: true, cards: 10 });
+    expect(wild.state.gems).toBe(940);
+    const pack = run(wild.state, 'buyCoinPack', { i: 0 });
+    expect(pack.result).toMatchObject({ ok: true, coins: 10_000 });
+    expect(pack.state.coins).toBe(15_000);
+    const gear = run(pack.state, 'buyGearPack', { kind: 'bow', id: 'oak' });
+    expect(gear.result).toMatchObject({ ok: true, uses: 5 });
+    expect(gear.state.coins).toBe(14_400);
+    expect(() => run(s, 'buyWildCard', { rarity: 'legendary', id: 'phoenix' })).toThrow(ArgError);
+    expect(() => run(s, 'buyCoinPack', { i: 99 })).toThrow(ArgError);
+    expect(() => run(s, 'buyGearPack', { kind: 'bow', id: 'nope' })).toThrow(ArgError);
+  });
+
+  it('a gem chest skip no longer exists (halal rule 2)', () => {
+    const s = run(null, 'load').state;
+    expect(() => run(s, 'skipChest', { i: 0 })).toThrow(ArgError);
+  });
+
   it('load creates a fresh player', () => {
     const r = run(null, 'load');
     expect(r.state).toMatchObject({ coins: 250, gems: 5, level: 1, version: 1 });
@@ -288,11 +311,11 @@ describe('runAction (server economy)', () => {
     expect(run(a.state, 'spin').result).toMatchObject({ ok: false });
     const st = run(s, 'startSmash');
     expect(st.result).toMatchObject({ ok: true });
-    expect(() => run(st.state, 'claimSmash', { hits: [0, 9] }, T + 20_000)).toThrow(ArgError);
-    expect(() => run(st.state, 'claimSmash', { hits: 'all' }, T + 20_000)).toThrow(ArgError);
-    const c = run(st.state, 'claimSmash', { hits: [3] }, T + 20_000);
+    const h = run(st.state, 'smashHit', undefined, T + 5_000);
+    expect(h.result).toMatchObject({ ok: true });
+    const c = run(h.state, 'claimSmash', undefined, T + 20_000);
     expect(c.result).toMatchObject({ ok: true });
-    expect(run(c.state, 'claimSmash', { hits: [2] }, T + 21_000).result).toMatchObject({ ok: false });
+    expect(run(c.state, 'claimSmash', undefined, T + 21_000).result).toMatchObject({ ok: false });
   });
 
   it('names the match docs a call needs', () => {

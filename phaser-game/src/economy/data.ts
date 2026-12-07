@@ -133,7 +133,7 @@ export const SPIN_PRIZES: { prize: DailyPrize; weight: number }[] = [
   { prize: { kind: 'gems', n: 5 }, weight: 3 },
   { prize: { kind: 'gear', rarity: 'legendary', n: 1 }, weight: 1 },
 ];
-/** Prize cards in Daily Target Smash (ECONOMY.md §9.7). */
+/** What a bird pays in Daily Target Smash (ECONOMY.md §9.7). */
 export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
   { prize: { kind: 'coins', n: 300 }, weight: 40 },
   { prize: { kind: 'gear', rarity: 'common', n: 3 }, weight: 25 },
@@ -141,7 +141,14 @@ export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
   { prize: { kind: 'cards', n: 5 }, weight: 15 },
   { prize: { kind: 'gems', n: 2 }, weight: 5 },
 ];
-export const SMASH = { cards: 4, arrows: 10, minMs: 15_000 };
+/**
+ * Target Smash: shoot birds. Each bird hit is either a prize (kept at risk) or a cross (lose it all, run over).
+ * One of the first `birds` birds hit is the cross, at a position drawn when the run starts and held
+ * on the server (never shown to the player). So the chance rises by itself, 1/6, 1/5 … and the 6th
+ * would be certain: after `birds - 1` prizes the run cashes out by itself.
+ * `minHitMs` = fastest believable gap between two hits.
+ */
+export const SMASH = { birds: 6, minHitMs: 600 };
 
 /** Bow/arrow uses inside a chest (ECONOMY.md §8). */
 export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', number> = { basic: 2, silver: 4, gold: 6, epic: 10 };
@@ -216,14 +223,21 @@ export const CHEST_RARITY_SPLIT: Record<ChestTier, Partial<Record<Rarity, number
   gold: { common: 0.7, rare: 0.24, epic: 0.05, legendary: 0.01 },
   epic: { common: 0.55, rare: 0.3, epic: 0.12, legendary: 0.03 },
 };
-export const SKIP_MINUTES_PER_GEM = 10;
 
 // ── Daily deals (ECONOMY.md §9.2) ────────────────────────────────────────────
+/** Rarities a Wild Card can be bought for (ECONOMY.md §9.8); index = its flag in `deals.wild`. */
+export const WILD_RARITIES = ['common', 'rare', 'epic'] as const;
+export type WildRarity = (typeof WILD_RARITIES)[number];
+
 export const DEALS = {
   coinBundle: { gems: 100, coins: 10_000 },
   pickCards: { common: [20, 400], rare: [6, 1000], epic: [3, 1500], legendary: [1, 3000] } as Record<Rarity, [number, number]>,
   gemCards: { common: [10, 2], rare: [10, 6], epic: [5, 15], legendary: [2, 40] } as Record<Rarity, [number, number]>,
   refreshGems: 20,
+  /** Shop wild cards: fixed cards for an archer of that rarity you pick, once per rarity per day. */
+  wildCards: { common: { cards: 10, gems: 20 }, rare: { cards: 10, gems: 60 }, epic: { cards: 5, gems: 75 } } as Record<WildRarity, { cards: number; gems: number }>,
+  /** Shop coin packs, gems → coins at a flat 100 coins per gem; no daily limit. */
+  coinPacks: [{ coins: 10_000, gems: 100 }, { coins: 50_000, gems: 500 }, { coins: 150_000, gems: 1500 }] as { coins: number; gems: number }[],
   /** Slot 4 (ECONOMY.md §9.2): [uses, coins] of the day's rolled bow or arrow; coins only. */
   gear: { common: [5, 600], rare: [3, 1500], epic: [2, 4000], legendary: [1, 9000] } as Record<Rarity, [number, number]>,
   /** The day's gear-deal rarity. */
@@ -256,7 +270,7 @@ export const DAILY_CHALLENGES: ChallengeDef[] = [
   { id: 'rarewin', text: 'Win with a Rare-or-better archer', metric: 'winRarePlus', target: 1, coins: 150 },
   { id: 'friend1', text: 'Play a friend', metric: 'friendDuels', target: 1, coins: 100 },
   { id: 'gift3', text: 'Send 3 gifts', metric: 'giftsSent', target: 3, coins: 50 },
-  { id: 'smash2', text: 'Hit 2 Target Smash cards', metric: 'smashCards', target: 2, coins: 100 },
+  { id: 'smash2', text: 'Hit 2 Target Smash birds', metric: 'smashCards', target: 2, coins: 100 },
 ];
 export const WEEKLY_CHALLENGES: ChallengeDef[] = [
   { id: 'w_win15', text: 'Win 15 duels', metric: 'wins', target: 15, coins: 0, gems: 10 },

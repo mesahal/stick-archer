@@ -292,7 +292,7 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
     }
     card.add(scene.add.image(0, 0, rewardCardTexture(scene, CARD_W, CARD_H, false)));
     if (r.kind === 'gear') {
-      card.add(gearArt(scene, r.g, 0, 0, 190));
+      card.add(gearArt(scene, r.g, 0, 0, r.g.kind === 'arrow' ? 115 : 190));
       return;
     }
     const icon = r.kind === 'coins' ? scene.add.image(0, 10, coinStackTexture(scene)).fitSize(190) : scene.add.image(0, 10, 'gem').fitSize(150);
@@ -432,7 +432,7 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
       } else if (r.kind === 'gear') {
         c.add(scene.add.image(0, 0, rewardCardTexture(scene, w, h, false)));
         c.add(scene.add.text(0, -h / 2 + 30, gearDef(r.g).name.replace(/ (BOW|ARROW)$/, ''), gameLabel(24)).setOrigin(0.5).setStroke('#1f4fc0', 6));
-        c.add(gearArt(scene, r.g, 0, 0, 120));
+        c.add(gearArt(scene, r.g, 0, 0, r.g.kind === 'arrow' ? 90 : 120));
         c.add(scene.add.text(0, h / 2 - 34, `x${r.n}`, gameLabel(34)).setOrigin(0.5).setStroke('#1f4fc0', 6));
       } else {
         c.add(scene.add.image(0, 0, rewardCardTexture(scene, w, h, false)));

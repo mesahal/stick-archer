@@ -65,7 +65,7 @@ well known, pick a subtitle or a different name so the listing isn't refused as 
 > 🎯 PRACTICE — train against the computer on Easy, Normal or Hard.
 > 🏹 7 ARCHERS — collect cards, unlock archers and upgrade their power.
 > 🎁 CHESTS — win chests in matches and open them for coins, gems and cards. Chest odds are shown in the game.
-> 🏆 GOALS — daily and weekly challenges, achievements and a weekly world leaderboard.
+> 🏆 RANK — a weekly world leaderboard and achievements.
 > 👥 FRIENDS — add friends by code, send gifts and challenge them to private duels.
 > ☁ CLOUD SAVE — link Google to keep your progress on a new phone.
 >
@@ -77,7 +77,7 @@ well known, pick a subtitle or a different name so the listing isn't refused as 
 
 **Graphics (done 2026-11-30, in `store-graphics/`, labelled AI-generated):** 512×512 icon (`phaser-game/public/assets/icons/app_icon.png` scaled),
 1024×500 feature graphic, 2–8 phone screenshots in landscape (HOME, a duel mid-shot, Archers,
-Result, Goals leaderboard). Use real game screens; don't add claims the game doesn't have.
+Result, Rank leaderboard). Use real game screens; don't add claims the game doesn't have.
 
 ---
 

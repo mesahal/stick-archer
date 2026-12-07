@@ -57,7 +57,7 @@ caught it where possible, and re-run the case.
 
 S1 Launch → HOME draws with no console errors · S2 Practice → Normal → play one match to the
 result → Continue back to HOME · S3 PLAY → Forest → matchmaking → bot match starts · S4 Open each
-bottom tab (HOME, ARCHERS, SHOP, GOALS, FRIENDS) and come back · S5 Settings opens and closes ·
+bottom tab (HOME, ARCHERS, SHOP, RANK, FRIENDS) and come back · S5 Settings opens and closes ·
 S6 Pause in a match → Resume → Quit · S7 Reload the page → coins, gems, XP and chests unchanged.
 
 ---
@@ -163,9 +163,9 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 |---|---|---|---|---|
 | C-1 | P0 | B | Win → chest in a slot | Tier colour + name (Silver/Gold/Platinum/Epic), full timer on its band |
 | C-2 | P0 | B | Tap waiting chest → Unlock | Countdown starts; only one unlocks at a time |
-| C-3 | P0 | B | Tap a second chest while one unlocks | Popup offers Open now for the skip price, not Unlock |
-| C-4 | P0 | B | Open now with enough gems | Gems = `ceil(minutes left / 10)` taken; reveal opens |
-| C-5 | P0 | B | Open now without enough gems | Refused clearly; no gems lost, chest stays |
+| C-3 | P0 | B | Tap a second chest while one unlocks | Popup shows a disabled Watch ad button and the countdown; no Unlock, no gem button |
+| C-4 | P0 | B | Look at every chest card and popup with plenty of gems | No chest action shows or takes gems (card bars read Unlock / Unlocking… / Waiting… / Open!) |
+| C-5 | P0 | U | `skipChest` is refused by the server | `protocol.test.ts` "a gem chest skip no longer exists"; an old client's call is refused |
 | C-6 | P0 | B | Countdown reaches 0 | "Ready!" + green Open!; tap opens the reveal |
 | C-7 | P0 | B | Reveal: tap through all rewards | One reward per tap; summary matches what was added to the wallet / cards |
 | C-8 | P0 | B P | Close the reveal early (Android back) | Nothing lost — everything already paid |
@@ -215,20 +215,32 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | SP-2 | P0 | B | Spin again the same UTC day / double tap | Refused; countdown to 00:00 UTC |
 | SP-3 | P1 | B | Tap the "Win Better Prizes! ?" bar under the wheel | Shows the §9.6 table |
 | SP-4 | P1 | B | Look at Spin & Win at 4:3 and ~2.6:1 | Sunburst backdrop fills the screen, marquee title, top half of the lit wheel above the ribbed base, prize art + amount on each wedge; centre button reads SPIN / FREE when ready and DONE + countdown when spent — **never a price** (free-only rule) |
-| TS-1 | P0 | B | HOME → Target Smash, hit 2 of 4 cards | Exactly those 2 prizes paid; missed cards shown greyed |
-| TS-2 | P0 | B | Start Smash, quit, start again the same day | Refused (once a day); a restart can't re-roll prizes |
+| TS-1 | P0 | B | HOME → Target Smash, read the welcome card, tap PLAY, hit 2 birds that pay prizes, then EXIT (top-left) and CONTINUE once, then EXIT again | Run starts only on PLAY (closing the card goes HOME, nothing used); EXIT first shows an EXIT? popup listing the rewards held (CONTINUE returns to the run, EXIT collects); the REWARDS tray shows 2 cards (no ladder, no odds anywhere); exactly those 2 prizes paid; the day is over |
+| TS-2 | P0 | B | Start Smash, quit, start again the same day | Refused (once a day); a restart can't re-roll prizes; what was held is paid on leaving |
+| TS-4 | P0 | B | Keep hitting birds until a cross appears | ✕ shown, a YOU LOST! card, everything held is lost, nothing paid, Smash refused for the rest of the day |
+| TS-5 | P1 | B | Survive 5 birds in a row (about 1 run in 6) | Run cashes out by itself with all 5; the 6th bird is never needed |
+| TS-6 | P1 | B | Keep shooting well past 20 arrows, missing often | No arrow counter, never runs out; the run ends only on EXIT, a cross or the automatic cash-out after 5 prizes |
 | TS-3 | P1 | B | Release at different charges in Smash and a duel | EARLY / GOOD / PERFECT / LATE label matches the charge |
 
 ## 12. Shop, challenges, achievements, leaderboard
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
+| G-0 | P1 | B | RANK → ACHIEVEMENTS and LEADERBOARD: wheel / drag | One wide column; all rows reachable above the nav bar; CLAIM still works after a scroll; my pinned row stays put |
 | S-1 | P0 | B | Buy each daily deal with enough currency | Item granted, price taken, slot shows "Sold" |
 | S-2 | P0 | B | Buy without enough | Refused; nothing taken |
 | S-3 | P0 | B | Buy the same slot twice / double tap | Bought once |
 | S-4 | P1 | E | Deals at 00:00 UTC | New deals; Sold resets |
 | S-5 | P1 | B | Refresh for 20 gems, twice in a day | Works once, then refused |
-| S-6 | P1 | B | Gem purchase tiles | Say "Google Play version"; nothing happens |
+| S-6 | P1 | B | Gem purchase tiles and the Featured tiles | Say "Google Play version" / toast; nothing is bought |
+| S-7 | P0 | B | Scroll the whole Shop (wheel / drag), top to the Coins section | Featured → Daily deals → Wild cards → Gear → Gems → Coins; first column not clipped; nav bar stays visible; a drag never presses a button |
+| S-8 | P0 | B | Buy a Rare wild card for Ranger with ≥ 60 gems | −60 gems, +10 Ranger cards, tile shows SOLD, scroll position unchanged |
+| S-9 | P0 | B | Try a second Rare wild card the same day; and one of another rarity | Rare refused (SOLD); Epic still buyable; next UTC day Rare is available again |
+| S-10 | P0 | B | Buy the 10,000-coin pack twice | −100 gems each time, +10,000 coins each time, no SOLD mark |
+| S-11 | P0 | B | Buy an Oak Longbow pack with ≥ 600 coins | −600 coins, Oak ×5 in Archers → Bows, no SOLD mark; Starter gear is not in the list |
+| S-12 | P1 | B | Refresh after buying a wild card | Daily deals change; wild-card SOLD marks stay |
+| S-13 | P1 | U | No tile can sell unknown contents | `storeRules.test.ts` (empty, "?", "random", "mystery" refused) |
+| S-14 | P1 | E | Signed in: buy a wild card, coin pack, gear pack | Server confirms and balances match; **needs `eco` redeployed first** (old function refuses the new actions and the app rolls back) |
 | G-1 | P0 | B | Complete a daily challenge (e.g. Play 5 duels) | Progress counts only online/bot; Claim pays once; badge on HOME |
 | G-2 | P0 | B | Practice matches | Never advance a challenge |
 | G-3 | P1 | B | Free re-roll | Once per day |
@@ -256,6 +268,8 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
+| AC0 | P1 | B | Settings: wheel / drag the list | One wide column; every row (Account … Support) reachable; a scroll never toggles or presses a row; the Sound slider still drags |
+| AC0b | P1 | B | Profile (header tile): stat tiles, then tick CURRENT WEEK | Eight tiles two across: matches, headshots, wins, flawless, win rate, world rank (this week; Unranked without a row; — offline), current / best win streak (win +1; loss → current 0, best stays; practice ignored). Ticking CURRENT WEEK shows this week's counts (reset Monday 00:00 UTC); unticking shows all time. Country rank not built |
 | AC1 | P0 | E | First launch | Guest account; Settings shows guest status |
 | AC2 | P0 | P | Android: Sign in with Google | Native picker; linked; email shown; +100 gems once |
 | AC3 | P0 | E | Google account that already has progress | Choice: keep account (default) / keep this device; both paths end with the right economy (A1) |
@@ -475,3 +489,12 @@ Dev server on :5173, `?profile=qa` (local save, no account), frames stepped by h
 - **Pass:** A-3 (locked Ranger popup: one "Unlock 🪙 2,500" button, label and price on one line, no cards button; the card badge reads LOCKED, no "0 / N TO UNLOCK"); console clean. Unit: typecheck, 266 tests (unlock by cards now returns "Bad route"; 8 real-time edge cases and the host-cut-off case in `net/match.test.ts`; `isDown` listener test in `remote.test.ts`).
 - **Not run (need two signed-in accounts / the emulator):** A-12 (offline archer switch and the red "No connection" strip), A-13 (both phones reach the result screen), O-cases with the network cut mid-match, the Friends tab-switch flicker, chest reveal for a locked archer (now shows "Unlock with coins", no bar). The Smoke set was not re-run for this change.
 - **Found and fixed:** the locked card still showed a card-progress pill after the cards route was removed (it read "0 / … TO UNLOCK"); replaced by a LOCKED label.
+
+
+### Run 9 — 2026-12-07 (shop storefront, chest skip removed; local browser tab + unit)
+
+Second dev server on :5176 with the Firebase env blanked (`phaser-game-local` in `.claude/launch.json`), `?profile=shoplocal`, frames stepped by hand. A signed-in profile on :5173 was tried first: its server refused my hand-edited balances and the app rolled back — expected, and not a bug.
+
+- **Pass:** S-7 (scrolled top to Coins at 4:3; first column not clipped after widening the window), S-8 (1,000 → 940 gems, Ranger 0 → 10 cards, Rare tile SOLD, scroll offset 700 kept), S-10 (940 → 840 gems, coins +10,000, offset kept), S-11 (49,400 coins after Oak ×5 at 600, no SOLD), C-3 and C-4 (chest popup: disabled Watch ad + countdown; cards read Unlocking… / Waiting…, no gem icon); console clean. Unit: typecheck, 282 tests (new: wild/coin/gear purchases, protocol refusal of `skipChest`, store contents rule).
+- **Found and fixed:** the Starter Bundle / Archer's Cache contents line overflowed its tile (now shrinks to fit); the scroll window clipped the first tile column (window widened to x 60…1860).
+- **Not run:** S-9 across a UTC day boundary (unit-tested only), S-12, S-14 and the Epic/Common wild-card pickers (need the emulator or a redeployed `eco`), a phone, 20:9 width. The Smoke set was not re-run.

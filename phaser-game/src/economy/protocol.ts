@@ -1,5 +1,5 @@
 import { MATCH } from '../config';
-import { ARCHER_IDS, ArcherId, CHEST_SLOTS, isArrowId, isBowId, TOURS } from './data';
+import { ARCHER_IDS, ArcherId, CHEST_SLOTS, DEALS, isArrowId, isBowId, TOURS, WILD_RARITIES } from './data';
 import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
 import { activeFlag, AntiCheatConfig, countPair, DEFAULT_ANTICHEAT, detectCheat, Flag, FLAG_MS, IntegrityResult, Limit, logBotMatch, pairCapped, pairsToday } from './guard';
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
@@ -11,11 +11,13 @@ import { powerOf } from './stats';
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
   | 'buyCoinBundle' | 'buyPickCards' | 'buyGemCards' | 'refreshDeals' | 'claimChallenge' | 'claimAchievement'
-  | 'reportMatch' | 'reportMatches' | 'openChest' | 'skipChest' | 'rerollChallenge'
+  | 'reportMatch' | 'reportMatches' | 'openChest' | 'rerollChallenge'
   /** Bows and arrows (ECONOMY.md §4.6). */
   | 'equipBow' | 'equipArrow' | 'buyGearDeal'
+  /** Shop storefront: wild cards, coin packs, gear packs (known contents; docs/ECONOMY.md §9.8). */
+  | 'buyWildCard' | 'buyCoinPack' | 'buyGearPack'
   /** Spin & Win and Daily Target Smash (ECONOMY.md §9.6, §9.7). */
-  | 'spin' | 'startSmash' | 'claimSmash'
+  | 'spin' | 'startSmash' | 'smashHit' | 'claimSmash'
   /** Anti-cheat: a match ticket / online registration, and a claim for a signed loadout. */
   | 'startMatch' | 'issueLoadout'
   /** Friends, gifts, private-duel invites — socialServer.ts (the function routes them). */
@@ -41,7 +43,7 @@ export function isStaleDevice(prev: EcoSnapshot | null, req: EcoRequest) {
 export interface EcoResponse { result: unknown; state: EcoSnapshot }
 
 /** Actions whose outcome depends on a roll — the device never predicts these. */
-export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'skipChest', 'rerollChallenge', 'spin', 'startSmash', 'claimSmash']);
+export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'rerollChallenge', 'spin', 'startSmash', 'smashHit', 'claimSmash']);
 
 export class ArgError extends Error {}
 
@@ -321,18 +323,27 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     }
     case 'startChest': result = eco.startChest(int(a.i, 0, CHEST_SLOTS - 1, 'slot')); break;
     case 'openChest': result = eco.openChest(int(a.i, 0, CHEST_SLOTS - 1, 'slot')); break;
-    case 'skipChest': result = eco.skipChest(int(a.i, 0, CHEST_SLOTS - 1, 'slot')); break;
     case 'buyCoinBundle': result = eco.buyCoinBundle(); break;
     case 'buyPickCards': result = eco.buyPickCards(archer(a.id)); break;
     case 'buyGemCards': result = eco.buyGemCards(); break;
     case 'buyGearDeal': result = eco.buyGearDeal(); break;
-    case 'spin': result = eco.spin(); break;
-    case 'startSmash': result = eco.startSmash(); break;
-    case 'claimSmash': {
-      if (!Array.isArray(a.hits) || a.hits.length > 4) throw new ArgError('bad hits');
-      result = eco.claimSmash(a.hits.map((h: unknown) => int(h, 0, 3, 'hit')));
+    case 'buyWildCard': {
+      const rarity = WILD_RARITIES.find((r) => r === a.rarity);
+      if (!rarity) throw new ArgError('bad rarity');
+      result = eco.buyWildCard(rarity, archer(a.id));
       break;
     }
+    case 'buyCoinPack': result = eco.buyCoinPack(int(a.i, 0, DEALS.coinPacks.length - 1, 'pack')); break;
+    case 'buyGearPack': {
+      if (a.kind === 'bow' && isBowId(a.id)) result = eco.buyGearPack('bow', a.id);
+      else if (a.kind === 'arrow' && isArrowId(a.id)) result = eco.buyGearPack('arrow', a.id);
+      else throw new ArgError('bad gear');
+      break;
+    }
+    case 'spin': result = eco.spin(); break;
+    case 'startSmash': result = eco.startSmash(); break;
+    case 'smashHit': result = eco.smashHit(); break;
+    case 'claimSmash': result = eco.claimSmash(); break;
     case 'refreshDeals': result = eco.refreshDeals(); break;
     case 'claimChallenge': result = eco.claimChallenge(str(a.id, 40, 'challenge')); break;
     case 'rerollChallenge': result = eco.rerollChallenge(str(a.id, 40, 'challenge')); break;

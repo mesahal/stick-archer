@@ -39,11 +39,12 @@ export function eventsFor(req: EcoRequest, result: unknown, level: number): { na
       return [{ name: 'archer_upgraded', params: { archer: String(a.id), level: (result as { level?: number }).level ?? 0 } }];
     case 'openChest':
       return [{ name: 'chest_opened', params: {} }];
-    case 'skipChest':
-      return [{ name: 'chest_skipped', params: { method: 'gems' } }];
     case 'buyCoinBundle':
     case 'buyPickCards':
     case 'buyGemCards':
+    case 'buyWildCard':
+    case 'buyCoinPack':
+    case 'buyGearPack':
       return [{ name: 'deal_purchased', params: { deal: req.action } }];
     case 'claimChallenge':
       return [{ name: 'challenge_completed', params: { challenge: String(a.id) } }];

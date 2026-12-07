@@ -404,7 +404,8 @@ export function makeSlider(scene: Phaser.Scene, x: number, y: number, w: number,
   };
   draw();
   c.add([g, knobShadow, knob]);
-  const hit = scene.add.rectangle(0, 0, w, 56, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+  // The slider drags on its own, so a scroll list must not take its presses.
+  const hit = scene.add.rectangle(0, 0, w, 56, 0xffffff, 0.001).setInteractive({ useHandCursor: true }).setData('noScroll', true);
   c.add(hit);
   const setFromPointer = (p: Phaser.Input.Pointer) => {
     const local = p.worldX - c.getBounds().centerX;
@@ -627,7 +628,11 @@ export function shopTile(scene: Phaser.Scene, x: number, y: number, w: number, h
     c.add(tag);
   }
   c.add(title);
-  if (s.amount) c.add(scene.add.text(0, -h / 2 + 72, s.amount, gameLabel(36)).setOrigin(0.5));
+  if (s.amount) {
+    const amt = scene.add.text(0, -h / 2 + 72, s.amount, gameLabel(36)).setOrigin(0.5);
+    amt.setScale(Math.min(1, (w - 30) / amt.width)); // a long contents line shrinks to fit the tile
+    c.add(amt);
+  }
   s.art(c);
   if (s.bonus) c.add(addRibbon(scene, w / 2 - 44, -h / 2 + 22, s.bonus));
   // Centred between the art and the price button, so it covers neither.

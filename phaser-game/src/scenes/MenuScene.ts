@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { Difficulty, GAME_W } from '../config';
+import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ARCHERS, CHEST_SLOTS } from '../economy/data';
 import { canClaim, commitProfile, hasClaimableChest, profile } from '../state/save';
 import { drawChestSlot, showOdds, SLOT_H, SLOT_W } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
-import { coinStackTexture } from '../ui/paint';
+import { addPanel, coinStackTexture } from '../ui/paint';
 import { buildShell, goTo } from '../ui/shell';
 import { bodyText, COLORS, CSS, gameLabel, plainLabel } from '../ui/theme';
 import { pinToEdge, screenEdges } from '../ui/view';
@@ -81,30 +82,92 @@ export class MenuScene extends Phaser.Scene {
     const practice = makeButton(this, screenEdges(this).left + 169, 196, 310, 80, 'PRACTICE', () => this.openPractice(), { skin: 'primary', size: 30, icon: 'target' }).setDepth(40);
     pinToEdge(this, 'left', practice);
     pinToEdge(this, 'top', practice);
-    // Three daily activities as distinct icon tiles (own colour + icon each), a red count badge on each when something is waiting.
-    const tile = (x: number, y: number, label: string, icon: string, skin: 'primary' | 'gold' | 'danger', go: () => void, count: number) => {
-      const t = makeButton(this, x, y, 150, 170, '', go, { skin }).setDepth(40);
-      const img = this.add.image(x, y - 28, icon).fitSize(88).setDepth(41);
-      const txt = this.add.text(x, y + 44, label, gameLabel(21)).setOrigin(0.5).setDepth(41);
-      if (txt.width > 138) txt.setScale(138 / txt.width);
-      const objs: (Phaser.GameObjects.GameObject & { x: number; y: number })[] = [t, img, txt];
-      if (count > 0) {
-        const dot = this.add.circle(x + 64, y - 70, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
-        const num = this.add.text(dot.x, dot.y - 1, String(count), gameLabel(20)).setOrigin(0.5).setDepth(43);
-        objs.push(dot, num);
-      }
-      pinToEdge(this, 'left', ...objs);
-      pinToEdge(this, 'top', ...objs);
-      return img;
+    // Laid out from the 16:9 spot, not practice.x: that's already pinned to the edge, and drawEntries() pins again.
+    this.drawEntries(screenEdges(this).left + 169);
+  }
+
+  /**
+   * Challenges, Spin & Win and Target Smash each get their own shape and spot (like Cricket League's
+   * HOME): a wide banner with a progress bar, a round gold wheel and a red diamond, staggered
+   * down the left column instead of three identical tiles.
+   */
+  private drawEntries(colX: number) {
+    const entry = (x: number, y: number, count: number, go: () => void, hit: { w: number; h: number }, k = 1) => {
+      const c = this.add.container(x, y).setDepth(40).setScale(k);
+      const zone = this.add.rectangle(0, 0, hit.w, hit.h, 0xffffff, 0.001);
+      c.add(zone);
+      zone.setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', () => this.tweens.add({ targets: c, scale: k * 0.93, duration: 60 }));
+      zone.on('pointerout', () => this.tweens.add({ targets: c, scale: k, duration: 80 }));
+      zone.on('pointerup', () => {
+        this.tweens.add({ targets: c, scale: k, duration: 90 });
+        Sfx.click();
+        go();
+      });
+      const badge = (bx: number, by: number) => {
+        if (count <= 0) return;
+        const dot = this.add.circle(bx, by, 18, COLORS.danger).setStrokeStyle(3, 0xffffff);
+        c.add([dot, this.add.text(bx, by - 1, String(count), gameLabel(20)).setOrigin(0.5)]);
+      };
+      pinToEdge(this, 'left', c);
+      pinToEdge(this, 'top', c);
+      return { c, badge };
     };
-    // Laid out from the 16:9 spot, not practice.x: that's already pinned to the edge, and tile() pins again.
-    const colX = screenEdges(this).left + 169;
-    const lx = colX - 80;
-    const rx = colX + 80;
-    tile(lx, 350, 'Challenges', 'trophy', 'primary', () => goTo(this, 'Challenges'), economy.pendingCounts().challenges);
-    const wheel = tile(rx, 350, 'Spin & Win', 'sparkle', 'gold', () => goTo(this, 'Spin'), economy.spinReady ? 1 : 0);
-    this.tweens.add({ targets: wheel, angle: 360, duration: 6000, repeat: -1 });
-    tile(lx, 540, 'Target Smash', 'target', 'danger', () => goTo(this, 'Smash'), economy.smashState === 'ready' ? 1 : 0);
+    const caption = (c: Phaser.GameObjects.Container, y: number, label: string, w: number) => {
+      c.add(addPanel(this, 0, y, w, 42, { top: '#1b2a63', bottom: '#111c47', radius: 20, border: 3, borderColor: 'rgba(255,255,255,0.85)', shadow: false }));
+      const t = this.add.text(0, y, label, gameLabel(22)).setOrigin(0.5);
+      if (t.width > w - 20) t.setScale((w - 20) / t.width);
+      c.add(t);
+    };
+
+    // CHALLENGES: a blue banner as wide as PRACTICE and lined up under it, the trophy at its left end, a bar of today's progress.
+    const ch = profile.eco.daily.challenges;
+    const frac = ch.length ? ch.reduce((sum, x) => sum + Math.min(1, x.progress / Math.max(1, economy.challengeDef(x.id).target)), 0) / ch.length : 0;
+    const chal = entry(colX, 322, economy.pendingCounts().challenges, () => goTo(this, 'Challenges'), { w: 310, h: 92 });
+    chal.c.add(addPanel(this, 0, 0, 310, 92, { top: '#2f7de1', bottom: '#1b4fa8', radius: 22, border: 4, borderColor: '#ffffff' }));
+    chal.c.add(this.add.image(-112, -4, 'trophy').fitSize(66));
+    const title = this.add.text(36, -20, 'CHALLENGES', gameLabel(26)).setOrigin(0.5);
+    if (title.width > 190) title.setScale(190 / title.width);
+    chal.c.add(title);
+    chal.c.add(this.add.rectangle(-52, 14, 176, 18, 0x0e1a44).setOrigin(0, 0.5).setStrokeStyle(2, 0xffffff, 0.5));
+    if (frac > 0) chal.c.add(this.add.rectangle(-51, 14, Math.max(8, 174 * frac), 14, COLORS.gold).setOrigin(0, 0.5));
+    chal.badge(138, -42);
+
+    // Below it, smaller and stacked: SPIN & WIN as a half wheel, then TARGET SMASH as a red diamond under it.
+    const K = 0.8;
+    const spin = entry(colX - 76, 425, economy.spinReady ? 1 : 0, () => goTo(this, 'Spin'), { w: 190, h: 140 }, K);
+    // A half wheel: the top half of a coloured wheel on a flat base, a hub on the base line.
+    const R = 72;
+    const base = 56;
+    const half = (g: Phaser.GameObjects.Graphics, r: number, color: number, alpha = 1) => {
+      g.fillStyle(color, alpha).beginPath().slice(0, 0, r, Math.PI, Math.PI * 2, false).closePath().fillPath();
+    };
+    const wheel = this.add.graphics().setPosition(0, base);
+    const shadow = this.add.graphics().setPosition(0, base + 6);
+    half(shadow, R + 2, 0x000000, 0.35);
+    half(wheel, R, COLORS.gold);
+    const wedges = [0x7b3fe0, 0x2a8cf2, 0xffd933, 0x33b859, 0xe5343c];
+    wedges.forEach((col, i) => {
+      wheel.fillStyle(col).beginPath().slice(0, 0, R - 12, Math.PI + (i * Math.PI) / wedges.length, Math.PI + ((i + 1) * Math.PI) / wedges.length, false).closePath().fillPath();
+    });
+    wheel.lineStyle(2, 0xffffff, 0.7);
+    for (let i = 0; i <= wedges.length; i++) {
+      const ang = Math.PI + (i * Math.PI) / wedges.length;
+      wheel.lineBetween(0, 0, Math.cos(ang) * (R - 12), Math.sin(ang) * (R - 12));
+    }
+    wheel.lineStyle(5, COLORS.goldDark).beginPath().arc(0, 0, R, Math.PI, Math.PI * 2, false).strokePath();
+    wheel.fillStyle(0xffffff).fillCircle(0, 0, 13).lineStyle(3, COLORS.goldDark).strokeCircle(0, 0, 13);
+    spin.c.add([shadow, wheel]);
+    caption(spin.c, 90, 'SPIN & WIN', 190);
+    spin.badge(52, 8);
+
+    const smash = entry(colX - 76, 610, economy.smashState === 'ready' ? 1 : 0, () => goTo(this, 'Smash'), { w: 190, h: 190 }, K);
+    smash.c.add(this.add.rectangle(0, 6, 104, 104, 0x000000, 0.35).setAngle(45));
+    smash.c.add(this.add.rectangle(0, 0, 100, 100, 0xe5343c).setAngle(45).setStrokeStyle(6, 0xffffff));
+    smash.c.add(this.add.rectangle(0, 0, 76, 76, 0x9c1d24).setAngle(45));
+    smash.c.add(this.add.image(0, 0, 'target').fitSize(72));
+    caption(smash.c, 100, 'TARGET SMASH', 190);
+    smash.badge(46, -46);
   }
 
   /** Practice vs the computer in the current tour's arena — training only, no rewards (ECONOMY.md §7). */
