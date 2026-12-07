@@ -15,9 +15,11 @@ import { readConfig } from '../../phaser-game/src/economy/guard';
 import { checkIntegrity } from './integrity';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
+import { clawback, PurchaseDoc } from '../../phaser-game/src/economy/purchases';
 import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { photonAuthResult } from './photonAuth';
+import { emulatorPlayApi, ledgerId, PlayApi, playApiFromSecret, PurchaseRefused, verifyPurchase } from './billing';
 
 initializeApp();
 const db = getFirestore();
@@ -27,6 +29,12 @@ const TICKET_MS = 5 * 60_000;
 const LOADOUT_KEY = defineSecret('LOADOUT_PRIVATE_JWK');
 /** Shared with the Photon dashboard (Custom Authentication key `secret`), so only Photon can ask. */
 const PHOTON_SECRET = defineSecret('PHOTON_AUTH_SECRET');
+/** Service-account JSON for the Play Developer API (Play Console → API access). Emulator: unset → the test fake. */
+const PLAY_ACCOUNT = defineSecret('GOOGLE_PLAY_SERVICE_ACCOUNT');
+const playApi = (): PlayApi | null => {
+  const real = playApiFromSecret(PLAY_ACCOUNT.value() || '');
+  return real ?? (process.env.FUNCTIONS_EMULATOR === 'true' ? emulatorPlayApi() : null);
+};
 
 /** The stored doc carries a Firestore `updatedAt`; clients get the plain snapshot. */
 function stripTs(s: EcoSnapshot & { updatedAt?: unknown }): EcoSnapshot {
@@ -108,7 +116,7 @@ async function socialCall(uid: string, req: EcoRequest) {
 
 // Same region as the Firestore database (asia-south1, Mumbai). maxInstances caps the bill if traffic
 // or a bug ever spikes: extra calls queue or fail instead of scaling without limit.
-export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppCheck: false, secrets: [LOADOUT_KEY] }, async (request) => {
+export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppCheck: false, secrets: [LOADOUT_KEY, PLAY_ACCOUNT] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
   const linked = request.auth?.token.firebase?.sign_in_provider === 'google.com';
@@ -169,6 +177,27 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
     const integrity = req.action === 'startMatch' && cfg.integrity !== 'off'
       ? await checkIntegrity(integrityArg.integrity, uid, matchKeyOf(req), Date.now())
       : undefined;
+    // Real-money purchase: ask Google Play first (a network call, so outside the transaction).
+    let redeem: { productId: string; token: string } | null = null;
+    if (req.action === 'redeemPurchase') {
+      const a = (req.args ?? {}) as { productId?: unknown; token?: unknown };
+      const token = typeof a.token === 'string' ? a.token : '';
+      if (typeof a.productId !== 'string' || !token || token.length > 4096) throw new HttpsError('invalid-argument', 'bad purchase');
+      const refuse = async (reason: string) => {
+        const snap = await ref.get();
+        const state = snap.exists ? stripTs(snap.data() as EcoSnapshot) : runAction(null, uid, { action: 'load' }, Date.now(), rng, linked).state;
+        return { result: { ok: false, reason }, state };
+      };
+      const play = playApi();
+      if (!play) return refuse('Purchases are not available yet');
+      try {
+        await verifyPurchase(play, a.productId, token, uid);
+      } catch (e) {
+        if (e instanceof PurchaseRefused) return refuse(e.message);
+        throw e;
+      }
+      redeem = { productId: a.productId, token };
+    }
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
@@ -179,8 +208,10 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
       const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? (docs[i]!.data() as MatchDoc) : null]));
       const bots = botsNeeded(req) ? await loadBots(tx) : undefined;
+      const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
+      const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared, purchase });
       // Weekly leaderboard: ranked by the coins verified online wins (and capped bot wins) paid (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
@@ -211,9 +242,15 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
         if (row) tx.set(db.doc(`leaderboards/${weekKey(now)}/players/${b.id}`), row);
       }
       for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
+      for (const [token, d] of Object.entries(r.purchaseWrites ?? {})) tx.set(db.doc(`purchases/${ledgerId(token)}`), d);
       if (r.newFlag) tx.set(db.doc(`flags/${uid}`), { reason: r.newFlag.reason, at: now, until: r.newFlag.until });
       return { result: r.result, state: r.state };
     });
+    // Consume after the credit is committed (best-effort: a failure never undoes it; a replay retries it).
+    // A consumable is consumed here; the non-consumable Starter Bundle is acknowledged by the app.
+    if (redeem && (out.result as { ok?: boolean }).ok && redeem.productId !== 'starter_bundle') {
+      await playApi()?.consume(redeem.productId, redeem.token).catch((e) => console.error('consume failed (non-fatal)', e));
+    }
     await publishCard(uid, out.state);
     if (integrity) {
       await db.doc(`integrity/${uid}`).set(
@@ -260,6 +297,36 @@ export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia
  * Photon Custom Authentication: Photon calls this for every connect with the player's Firebase ID
  * token; only verified players get in, under their Firebase uid (src/photonAuth.ts).
  */
+/**
+ * Every 6 hours: purchases Google voided (refunds, cancellations, chargebacks) are taken back
+ * (purchases.ts clawback). Idempotent: a ledger row with voidedAt is skipped; each run re-reads a 2-day
+ * overlap, and Google keeps about 30 days of history.
+ */
+export const voidedPurchasesSweep = onSchedule({ schedule: 'every 6 hours', region: 'asia-south1', maxInstances: 1, secrets: [PLAY_ACCOUNT] }, async () => {
+  const play = playApi();
+  if (!play) return;
+  const now = Date.now();
+  const cfgRef = db.doc('config/billing');
+  const last = ((await cfgRef.get()).get('lastSweepAt') as number | undefined) ?? now - 30 * 86_400_000;
+  const items = await play.listVoided(Math.max(now - 30 * 86_400_000, last - 2 * 86_400_000));
+  for (const v of items) {
+    const lRef = db.doc(`purchases/${ledgerId(v.purchaseToken)}`);
+    await db.runTransaction(async (tx) => {
+      const l = await tx.get(lRef);
+      if (!l.exists) return;
+      const doc = l.data() as PurchaseDoc;
+      if (doc.voidedAt) return;
+      const eRef = db.doc(`economy/${doc.uid}`);
+      const e = await tx.get(eRef);
+      if (!e.exists) return;
+      const { state, taken } = clawback(stripTs(e.data() as EcoSnapshot), doc, now);
+      tx.set(eRef, { ...state, updatedAt: FieldValue.serverTimestamp() });
+      tx.set(lRef, { ...doc, voidedAt: now, taken });
+    });
+  }
+  await cfgRef.set({ lastSweepAt: now }, { merge: true });
+});
+
 export const photonAuth = onRequest({ region: 'asia-south1', maxInstances: 10, secrets: [PHOTON_SECRET] }, async (req, res) => {
   const q = { ...(req.query as Record<string, unknown>), ...(req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {}) };
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
@@ -298,6 +365,9 @@ export async function purgeUser(uid: string) {
   const batch = db.batch();
   for (const path of [`social/${uid}`, `presence/${uid}`, `profiles/${uid}`, `economy/${uid}`, `devices/${uid}`]) batch.delete(db.doc(path));
   if (s.code) batch.delete(db.doc(`codes/${s.code}`));
+  // The purchase ledger keeps its rows (a token can never be redeemed again) but stops naming the player.
+  const bought = await db.collection('purchases').where('uid', '==', uid).get();
+  for (const d of bought.docs) batch.update(d.ref, { uid: 'deleted' });
   const [from, to, weeks] = await Promise.all([
     db.collection('invites').where('from', '==', uid).get(),
     db.collection('invites').where('to', '==', uid).get(),

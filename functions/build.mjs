@@ -6,6 +6,6 @@ await build({
   target: 'node22',
   format: 'esm',
   outfile: 'lib/index.js',
-  external: ['firebase-admin', 'firebase-functions'],
+  external: ['firebase-admin', 'firebase-functions', 'google-auth-library'],
   logLevel: 'info',
 });
