@@ -13,7 +13,7 @@ import { powerOf } from './stats';
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
   | 'buyCoinBundle' | 'buyPickCards' | 'buyGemCards' | 'refreshDeals' | 'claimChallenge' | 'claimAchievement'
-  | 'reportMatch' | 'reportMatches' | 'openChest' | 'rerollChallenge'
+  | 'reportMatch' | 'reportMatches' | 'openChest' | 'rerollChallenge' | 'openChallengePack'
   /** Bows and arrows (ECONOMY.md §4.6). */
   | 'equipBow' | 'equipArrow' | 'buyGearDeal'
   /** Shop storefront: wild cards, coin packs, gear packs (known contents; docs/ECONOMY.md §9.8). */
@@ -49,7 +49,7 @@ export function isStaleDevice(prev: EcoSnapshot | null, req: EcoRequest) {
 export interface EcoResponse { result: unknown; state: EcoSnapshot }
 
 /** Actions whose outcome depends on a roll — the device never predicts these. */
-export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'rerollChallenge', 'spin', 'startSmash', 'smashHit', 'claimSmash']);
+export const RANDOM_ACTIONS: ReadonlySet<EcoAction> = new Set(['reportMatch', 'reportMatches', 'openChest', 'rerollChallenge', 'openChallengePack', 'spin', 'startSmash', 'smashHit', 'claimSmash']);
 
 export class ArgError extends Error {}
 
@@ -399,6 +399,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     case 'refreshDeals': result = eco.refreshDeals(); break;
     case 'claimChallenge': result = eco.claimChallenge(str(a.id, 40, 'challenge')); break;
     case 'rerollChallenge': result = eco.rerollChallenge(str(a.id, 40, 'challenge')); break;
+    case 'openChallengePack': result = eco.openChallengePack(); break;
     case 'claimAchievement': result = eco.claimAchievement(str(a.id, 40, 'achievement'), linked); break;
     case 'reportMatch': result = report(parse(a)); break;
     case 'reportMatches': {

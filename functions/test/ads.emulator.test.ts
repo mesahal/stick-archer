@@ -59,6 +59,25 @@ describe('rewarded ads (emulator)', () => {
     expect(again.state.coins).toBe(before + 100);
   });
 
+  it('an ad swap needs the free swap used first, then replaces the challenge once the ad is confirmed', async () => {
+    const loaded = await p.call('load');
+    const ids = (loaded.state.eco.daily.challenges as { id: string }[]).map((c) => c.id);
+    const early = await p.call('requestAdTicket', { placement: 'swap', ref: ids[0] });
+    expect(early.result).toMatchObject({ ok: false, reason: 'Use your free swap first' });
+    const free = await p.call('rerollChallenge', { id: ids[0] });
+    expect(free.result).toMatchObject({ ok: true });
+    const second = (free.state.eco.daily.challenges as { id: string }[])[1].id;
+    const t = await p.call('requestAdTicket', { placement: 'swap', ref: second });
+    expect(t.result).toMatchObject({ ok: true });
+    const ticketId = t.result.ticketId as string;
+    await recordAd(ticketId, await accountHash(p.auth.currentUser!.uid));
+    const paid = await p.call('grantAdReward', { placement: 'swap', ticketId });
+    expect(paid.result).toMatchObject({ ok: true });
+    const now = (paid.state.eco.daily.challenges as { id: string }[]).map((c) => c.id);
+    expect(now).not.toContain(second);
+    expect(paid.state.eco.daily.swaps).toBe(2);
+  });
+
   it('a ticket recorded for one account is worthless to another', async () => {
     await p.call('claimTimedChest', { kind: 'twelve' });
     const t = await p.call('requestAdTicket', { placement: 'bonusgems', ref: 'twelve' });

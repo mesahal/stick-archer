@@ -52,6 +52,8 @@ export function eventsFor(req: EcoRequest, result: unknown, level: number): { na
       return [{ name: 'challenge_completed', params: { challenge: String(a.id) } }];
     case 'rerollChallenge':
       return [{ name: 'challenge_rerolled', params: { challenge: String(a.id) } }];
+    case 'openChallengePack':
+      return [{ name: 'challenge_pack_opened', params: {} }];
     case 'claimAchievement':
       return [{ name: 'achievement_claimed', params: { achievement: String(a.id) } }];
     case 'claimTimedChest':

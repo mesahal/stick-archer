@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
 import { MatchDoc, MIN_MATCH_MS } from './anticheat';
-import { ArgError, matchIdsNeeded, matchKeyOf, runAction, transferredState } from './protocol';
+import { ArgError, matchIdsNeeded, matchKeyOf, RANDOM_ACTIONS, runAction, transferredState } from './protocol';
 import { Bot, makeBot } from './bots';
 import { freshSnapshot } from './snapshot';
 
@@ -357,6 +357,16 @@ describe('runAction (server economy)', () => {
     const s = run(null, 'load').state;
     s.eco.gear = { bows: { storm: 1 }, arrows: {}, bow: 'storm', arrow: 'steel' };
     expect(run(s, 'issueLoadout').result).toMatchObject({ claim: { bow: 'storm', arrow: 'wooden' } });
+  });
+
+  it('openChallengePack is a server-run random action: refused with no pack, pays one when earned', () => {
+    expect(RANDOM_ACTIONS.has('openChallengePack')).toBe(true);
+    const s = run(null, 'load').state;
+    expect(run(s, 'openChallengePack').result).toMatchObject({ ok: false, reason: 'No pack to open' });
+    s.eco.packsReady = 1;
+    const r = run(s, 'openChallengePack');
+    expect(r.result).toMatchObject({ ok: true });
+    expect(r.state.eco.packsReady).toBe(0);
   });
 
   it('spin and Smash run on the server: once a day, hits checked', () => {

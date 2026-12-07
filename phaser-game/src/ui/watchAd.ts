@@ -14,6 +14,7 @@ export function adReward(placement: AdPlacement, ref: string): string | null {
   const o = economy.adOffer(placement, ref);
   if (!o.ok) return null;
   if (placement === 'skip') return 'OPEN NOW';
+  if (placement === 'swap') return 'SWAP';
   return o.gems ? `+${o.gems} GEMS` : `+${o.coins}`;
 }
 
@@ -39,7 +40,7 @@ export async function watchAd(scene: Phaser.Scene, placement: AdPlacement, ref: 
     });
     if (r.ok) {
       Sfx.coins();
-      toast(scene, placement === 'skip' ? 'Chest ready!' : r.gems ? `+${r.gems} gems` : `+${r.coins} coins`, CSS.gold);
+      toast(scene, placement === 'skip' ? 'Chest ready!' : placement === 'swap' ? 'Challenge swapped!' : r.gems ? `+${r.gems} gems` : `+${r.coins} coins`, CSS.gold);
     } else toast(scene, r.reason, CSS.danger);
     return r;
   } finally {
