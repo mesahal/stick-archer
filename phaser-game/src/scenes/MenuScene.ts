@@ -34,7 +34,7 @@ export class MenuScene extends Phaser.Scene {
     // One count for what can be collected right now: the hourly coins, and the next ad-ladder row.
     const { step } = economy.ladderState();
     const ladderNext = step < ADS.ladderRows && ads.available() && economy.adOffer('ladder', String(step + 1)).ok;
-    const freeReady = (canClaim('hourly') ? 1 : 0) + (ladderNext ? 1 : 0);
+    const freeReady = (canClaim() ? 1 : 0) + (ladderNext ? 1 : 0);
     if (freeReady > 0) {
       const dot = this.add.circle(edge.right - 200 + 136, 156 - 30, 18, COLORS.danger).setStrokeStyle(3, 0xffffff).setDepth(42);
       const num = this.add.text(dot.x, dot.y - 1, String(freeReady), gameLabel(20)).setOrigin(0.5).setDepth(43);

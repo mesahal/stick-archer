@@ -31,19 +31,23 @@ describe('runAction (server economy)', () => {
   });
 
   it('requestAdTicket opens a ticket; grantAdReward pays only when the ad was confirmed', () => {
-    let s = run(null, 'load').state;
-    s = run(s, 'claimTimedChest', { kind: 'hourly' }).state;
+    const s = run(null, 'load').state;
     const coins = s.coins;
     const ctx = (ad: { ticketId?: string; earned?: boolean }) => ({ ad });
-    const req = runAction(s, 'uid-1', { action: 'requestAdTicket', args: { placement: 'claim2x', ref: 'hourly' } }, T, rng(), false, ctx({ ticketId: 'tk1' }));
+    const req = runAction(s, 'uid-1', { action: 'requestAdTicket', args: { placement: 'ladder', ref: '1' } }, T, rng(), false, ctx({ ticketId: 'tk1' }));
     expect(req.result).toMatchObject({ ok: true, ticketId: 'tk1' });
-    const unconfirmed = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'claim2x', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: false }));
+    const unconfirmed = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'ladder', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: false }));
     expect(unconfirmed.result).toMatchObject({ ok: false, pending: true });
     expect(unconfirmed.state.coins).toBe(coins);
-    const paid = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'claim2x', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: true }));
-    expect(paid.result).toMatchObject({ ok: true, coins: 100 });
-    expect(paid.state.coins).toBe(coins + 100);
+    const paid = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'ladder', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: true }));
+    expect(paid.result).toMatchObject({ ok: true, coins: 150 });
+    expect(paid.state.coins).toBe(coins + 150);
     expect(paid.adEarnedConsumed).toBe('tk1');
+  });
+
+  it('the 12-hour chest is refused as a bad kind', () => {
+    const s = run(null, 'load').state;
+    expect(() => run(s, 'claimTimedChest', { kind: 'twelve' })).toThrow(ArgError);
   });
 
   it('the ad actions refuse bad arguments', () => {

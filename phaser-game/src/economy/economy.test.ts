@@ -349,14 +349,18 @@ describe('daily deals, challenges and achievements', () => {
 });
 
 describe('timed chests', () => {
-  it('pay once per cooldown on the engine clock', () => {
+  it('the hourly reward pays once per cooldown on the engine clock', () => {
     const { prof, eco, advance } = setup();
     expect(eco.claimTimedChest('hourly')).toEqual({ ok: true, coins: 100, gems: 0 });
     expect(prof.coins).toBe(100);
     expect(eco.claimTimedChest('hourly').ok).toBe(false);
-    expect(eco.claimTimedChest('twelve')).toEqual({ ok: true, coins: 600, gems: 5 });
     advance(60 * 60 * 1000);
     expect(eco.claimTimedChest('hourly').ok).toBe(true);
+  });
+
+  it('the 12-hour chest is gone', () => {
+    const { eco } = setup();
+    expect(eco.claimTimedChest('twelve' as never)).toMatchObject({ ok: false });
   });
 });
 

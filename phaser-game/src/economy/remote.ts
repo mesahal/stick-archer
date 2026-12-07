@@ -203,7 +203,7 @@ export class EconomyFacade {
   upgrade(id: ArcherId) { return this.det(() => this.engine.upgrade(id), { action: 'upgrade', args: { id } }); }
   equipBow(id: BowId) { return this.det(() => this.engine.equipBow(id), { action: 'equipBow', args: { id } }); }
   equipArrow(id: ArrowId) { return this.det(() => this.engine.equipArrow(id), { action: 'equipArrow', args: { id } }); }
-  claimTimedChest(kind: 'hourly' | 'twelve') { return this.det(() => this.engine.claimTimedChest(kind), { action: 'claimTimedChest', args: { kind } }); }
+  claimTimedChest(kind: 'hourly') { return this.det(() => this.engine.claimTimedChest(kind), { action: 'claimTimedChest', args: { kind } }); }
   startChest(i: number) { return this.det(() => this.engine.startChest(i), { action: 'startChest', args: { i } }); }
   buyCoinBundle() { return this.det(() => this.engine.buyCoinBundle(), { action: 'buyCoinBundle' }); }
   buyPickCards(id: ArcherId) { return this.det(() => this.engine.buyPickCards(id), { action: 'buyPickCards', args: { id } }); }

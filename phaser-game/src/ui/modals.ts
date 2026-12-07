@@ -228,7 +228,7 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
   let timer: Button | null = null;
   let timerReady: boolean | null = null;
   const refreshTimer = () => {
-    const ready = canClaim('hourly');
+    const ready = canClaim();
     if (ready !== timerReady) {
       timerReady = ready;
       timer?.destroy();
@@ -244,7 +244,7 @@ export function openDailyRewards(scene: Phaser.Scene, onClosed?: () => void) {
       if (!ready) timer.setEnabled(false);
       c.add(timer);
     }
-    if (!ready && timer) timer.setLabel(`COLLECT IN ${formatCountdown(chestRemainingMs('hourly'))}`);
+    if (!ready && timer) timer.setLabel(`COLLECT IN ${formatCountdown(chestRemainingMs())}`);
   };
 
   // The ladder: claimed rows read "Collected", the next row is green, later rows are grey.

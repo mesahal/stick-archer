@@ -64,10 +64,7 @@ export const ECONOMY = {
   xpPerMatch: 20,
   xpPerWin: 50,
   hourlyCoins: 100,
-  twelveCoins: 600,
-  twelveGems: 5,
   hourlyCooldownMs: 60 * 60 * 1000,
-  twelveCooldownMs: 12 * 60 * 60 * 1000,
 } as const;
 
 export type Difficulty = 'easy' | 'normal' | 'hard';

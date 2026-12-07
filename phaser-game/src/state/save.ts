@@ -166,16 +166,12 @@ export function setClockOffset(ms: number) {
 }
 export const nowMs = () => Date.now() + clockOffsetMs;
 
-export type ChestKind = 'hourly' | 'twelve';
-
-export function chestRemainingMs(kind: ChestKind, now = nowMs()): number {
-  const last = kind === 'hourly' ? profile.lastHourlyClaim : profile.last12hClaim;
-  const cd = kind === 'hourly' ? ECONOMY.hourlyCooldownMs : ECONOMY.twelveCooldownMs;
-  return Math.max(0, last + cd - now);
+export function chestRemainingMs(now = nowMs()): number {
+  return Math.max(0, profile.lastHourlyClaim + ECONOMY.hourlyCooldownMs - now);
 }
 
-export const canClaim = (kind: ChestKind) => chestRemainingMs(kind) === 0;
-export const hasClaimableChest = () => canClaim('hourly') || canClaim('twelve');
+export const canClaim = () => chestRemainingMs() === 0;
+export const hasClaimableChest = () => canClaim();
 
 export function resetProgress() {
   Object.assign(profile, DEFAULT_PROFILE, {

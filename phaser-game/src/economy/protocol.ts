@@ -333,7 +333,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       break;
     }
     case 'claimTimedChest': {
-      if (a.kind !== 'hourly' && a.kind !== 'twelve') throw new ArgError('bad kind');
+      if (a.kind !== 'hourly') throw new ArgError('bad kind');
       result = eco.claimTimedChest(a.kind);
       break;
     }

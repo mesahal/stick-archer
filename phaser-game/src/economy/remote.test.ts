@@ -224,10 +224,9 @@ describe('EconomyFacade', () => {
     const notes: string[] = [];
     facade.onNotice((m) => notes.push(m));
     transport.offline = true;
-    // COLLECT NOW: both timed rewards at once
+    // COLLECT NOW: the hourly reward
     expect(facade.claimTimedChest('hourly').ok).toBe(true);
-    expect(facade.claimTimedChest('twelve').ok).toBe(true);
-    expect(prof.coins).toBe(250 + 100 + 600);
+    expect(prof.coins).toBe(250 + 100);
     for (let i = 0; i < 4; i++) await tick();
     expect(prof.coins).toBe(250);
     expect(prof.gems).toBe(5);

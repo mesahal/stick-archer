@@ -431,21 +431,16 @@ export class Economy {
     return { ok: true };
   }
 
-  // ── timed chests (hourly / 12 h) ────────────────────────────────────────
-  claimTimedChest(kind: 'hourly' | 'twelve'): Result<{ coins: number; gems: number }> {
+  // ── timed chest (hourly) ────────────────────────────────────────────────
+  claimTimedChest(kind: 'hourly'): Result<{ coins: number; gems: number }> {
+    if (kind !== 'hourly') return { ok: false, reason: 'Unknown reward' };
     const p = this.prof;
     const now = this.now();
-    const last = kind === 'hourly' ? p.lastHourlyClaim : p.last12hClaim;
-    const cd = kind === 'hourly' ? ECONOMY.hourlyCooldownMs : ECONOMY.twelveCooldownMs;
-    if (last + cd > now) return { ok: false, reason: 'Not ready yet' };
-    const coins = kind === 'hourly' ? ECONOMY.hourlyCoins : ECONOMY.twelveCoins;
-    const gems = kind === 'hourly' ? 0 : ECONOMY.twelveGems;
-    p.coins += coins;
-    p.gems += gems;
-    if (kind === 'hourly') p.lastHourlyClaim = now;
-    else p.last12hClaim = now;
+    if (p.lastHourlyClaim + ECONOMY.hourlyCooldownMs > now) return { ok: false, reason: 'Not ready yet' };
+    p.coins += ECONOMY.hourlyCoins;
+    p.lastHourlyClaim = now;
     this.commit();
-    return { ok: true, coins, gems };
+    return { ok: true, coins: ECONOMY.hourlyCoins, gems: 0 };
   }
 
   get tourIndex() {
@@ -975,8 +970,6 @@ export class Economy {
     const counted = AD_PLACEMENTS.filter((p) => !TOTAL_EXEMPT.includes(p));
     if (!TOTAL_EXEMPT.includes(placement) && counted.reduce((n, p) => n + a.count[p], 0) >= ADS.dailyTotal) return { ok: false, reason: 'No more ads today' };
     if (a.count[placement] >= ADS.perDay[placement]) return { ok: false, reason: 'No more of these ads today' };
-    const now = this.now();
-    const p = this.prof;
     switch (placement) {
       case 'double': {
         const m = a.lastMatch;
@@ -988,12 +981,6 @@ export class Economy {
         if (!Number.isInteger(i) || this.chestState(i) !== 'unlocking') return { ok: false, reason: 'No chest is unlocking' };
         return { ok: true, coins: 0, gems: 0 };
       }
-      case 'claim2x':
-        if (!p.lastHourlyClaim || now - p.lastHourlyClaim > ADS.claimWindowMs || a.used.hourly === p.lastHourlyClaim) return { ok: false, reason: 'Claim the hourly reward first' };
-        return { ok: true, coins: ADS.claim2xCoins, gems: 0 };
-      case 'bonusgems':
-        if (!p.last12hClaim || now - p.last12hClaim > ADS.claimWindowMs || a.used.twelve === p.last12hClaim) return { ok: false, reason: 'Claim the 12-hour reward first' };
-        return { ok: true, coins: 0, gems: ADS.bonusGems };
       case 'swap': {
         const why = this.swapBlock(ref, true);
         return why ? { ok: false, reason: why } : { ok: true, coins: 0, gems: 0 };
@@ -1045,8 +1032,7 @@ export class Economy {
     else if (placement === 'skip') {
       const c = this.e.chests[Number(open.ref)]!;
       c.startedAt = now - CHESTS[c.tier].minutes * 60_000;
-    } else if (placement === 'claim2x') a.used.hourly = p.lastHourlyClaim;
-    else if (placement === 'swap') this.doSwap(open.ref);
+    } else if (placement === 'swap') this.doSwap(open.ref);
     else if (placement === 'ladder') {
       if (this.ladderState().step === 0) a.ladder = { windowStart: now, step: 0 }; // first claim of a new window
       a.ladder.step++;
@@ -1054,7 +1040,7 @@ export class Economy {
         contents = this.rollChest('basic', this.tour.mult); // the Silver pack
         this.pay(contents);
       }
-    } else a.used.twelve = p.last12hClaim;
+    }
     a.count[placement]++;
     delete a.open[placement];
     this.commit();
