@@ -1686,3 +1686,27 @@ contents and show them first, or keep it free. **Deploy note:** the new shop act
 `buyCoinPack`, `buyGearPack`) exist only once `eco` is redeployed; until then a signed-in player's
 purchase is refused by the old function and rolled back, and an old client calling `skipChest`
 gets an error from the new one.
+
+
+## Play Billing: direct plugin, server credit, refund clawback
+
+**Date:** 2026-12-07 (owner chose the recommended options). Spec: `docs/superpowers/specs/2026-12-07-play-billing-design.md`. **Code built; no real purchase made yet.**
+
+- **Direct integration, not RevenueCat.** `capacitor-plugin-cdv-purchase` (the Capacitor build of
+  cordova-plugin-purchase; Billing 8.3, Capacitor 6–8) starts purchases; our own `eco` function
+  verifies them. RevenueCat would be a new data processor (Data safety and privacy changes), take a
+  cut past its free tier, and sit between you and your income. Server authority was already a stated
+  precondition for IAP (DECISIONS "client-trusted balances").
+- **Credit first, consume after.** The ledger write and the credit are one transaction; the consume
+  follows. Word Detective found the opposite order strands purchases (EC-03). Because our server owns
+  the balance there is no device-delivery step.
+- **Refunds are clawed back and the gem balance may go negative.** That blocks gem spending with no
+  new code (every spend checks `gems < price`) and stops refund-then-spend. Coins and cards of a
+  bundle are taken back only to zero. This replaces ECONOMY.md §13.3's earlier "floor at 0 and flag".
+- **Archer's Cache / the rotating Limited offer is deferred** (extra products and a computed
+  "Save n%" valuation). Remove-ads stays unsold.
+- **Obfuscator.** The plugin hashes the account id by default; it is set to `'disabled'` so Google
+  holds our own `accountHash`, which is what the server checks.
+
+**Deploy note:** `eco` declares the secret `GOOGLE_PLAY_SERVICE_ACCOUNT`; create it before deploying
+`eco`, or the deploy fails.

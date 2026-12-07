@@ -559,11 +559,11 @@ Sections, top to bottom:
 
 | Section | Tiles | Price |
 |---|---|---|
-| Featured | Starter Bundle (300 gems + 5,000 coins + 50 cards), Archer's Cache (500 gems + 40 cards + 5,000 coins) | $2.99 / $9.99, **placeholders until Play Billing** (toast "Google Play release") |
+| Featured | Starter Bundle (300 gems + 5,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
 | Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and a disabled "Watch ad · soon" button | as §9.2; the timer is real (00:00 UTC) |
 | Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 20 / 60 / 75 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
 | Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (600 / 1,500 / 4,000 / 9,000); no daily limit; Starter gear is never sold |
-| Gems | Handful … Vault (§11.2) | $0.99–$49.99, **placeholders until Play Billing** |
+| Gems | Handful … Vault (§11.2), real purchases through Google Play, plus a Restore purchases button | the store's own localized price; the `+n%` ribbon is computed from the store's real price in micros |
 | Coins | 10,000 / 50,000 / 150,000 coins | 100 / 500 / 1,500 gems (flat 100 coins per gem), no daily limit |
 
 Not in the shop on purpose: card packs (random), a piggy bank (its rewards were hidden), a chest
@@ -628,6 +628,15 @@ against real gem prices** — never a made-up "was" price. One purchase per rota
 
 **No "Remove ads" purchase** (existing decision): rewarded ads are opt-in, and interstitials are
 fenced too tightly to be worth paying to remove.
+
+**Built 2026-12-07 (code only; no real purchase has been made):** Play products `gems_80`,
+`gems_250`, `gems_500`, `gems_1200`, `gems_2500`, `gems_6500` (consumable) and `starter_bundle`
+(non-consumable). The Limited offer / Archer's Cache is deferred (it needs several extra products
+and a computed "Save n%" valuation). Flow: the app buys with an obfuscated account id (a hash of the
+uid, `accountHash`), sends the purchase token to the `eco` action `redeemPurchase`, and the server
+checks it with the Play Developer API, writes the ledger doc `purchases/{sha256(token)}` and credits
+`economy/{uid}` in one transaction, and only then consumes the purchase. Nothing is credited on the
+device. Design: `docs/superpowers/specs/2026-12-07-play-billing-design.md`.
 
 ### 11.3 Rewarded ads (opt-in, never forced)
 
@@ -792,7 +801,7 @@ economy with real money, **the server owns every balance**:
 **Built (2026-11-28):** one callable `eco` (`functions/src/index.ts`) with an `action` name
 instead of one function per row: `load`, `selectArcher`, `selectTour`, `unlock`, `upgrade`,
 `claimTimedChest`, `startChest`, `openChest`, `buyCoinBundle`, `buyPickCards`,
-`buyGemCards`, `buyWildCard`, `buyCoinPack`, `buyGearPack`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
+`buyGemCards`, `buyWildCard`, `buyCoinPack`, `buyGearPack`, `redeemPurchase`, `ackRefund`, `refreshDeals`, `claimChallenge`, `rerollChallenge`, `claimAchievement`,
 `reportMatch`, `reportMatches` (offline queue, max 20), `startMatch` (match ticket / online
 registration), `issueLoadout` (signed loadout, §13.4), the social actions (`social`,
 `friendRequest`, `respondFriend`, `removeFriend`, `sendGift`, `claimGifts`, `invite`,
@@ -818,9 +827,11 @@ purchases are not built. Verified on the Firebase emulator (14 tests) and deploy
 - Matches played offline count only in the win/loss record when they reach the server: no coins,
   XP, chest or goal progress (owner decision 2026-11-28). Offline practice counts for nothing,
   like any practice (2026-11-29).
-- **Refunds / chargebacks:** a daily job reads Google Play's voided purchases and removes those
-  gems; if they're already spent, the balance goes to 0 and the account is flagged — repeat
-  cases lose purchasing.
+- **Refunds / chargebacks (built 2026-12-07):** `voidedPurchasesSweep` runs every 6 hours, reads
+  Google Play's voided purchases and takes back exactly what the purchase gave. **The gem balance
+  may go negative**, which blocks every gem spend (each spend already checks `gems < price`)
+  until play earns it back; a bundle's coins and cards are taken back only down to zero. The player
+  sees a one-time notice. Repeat cases are not yet flagged or banned (follow-up).
 
 ### 13.4 Signed loadouts (online fairness)
 

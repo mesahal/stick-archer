@@ -8,6 +8,14 @@
 
 **Tech Stack:** TypeScript, Phaser 3.90, Capacitor 8, `cordova-plugin-purchase`, Firebase Functions v2 (Node 22), `google-auth-library`, Vitest, Firebase emulators.
 
+## Implementation notes (added after execution, 2026-12-07)
+
+- The Capacitor build of the plugin is the package **`capacitor-plugin-cdv-purchase`** (Billing 8.3, Capacitor 6-8), imported as `import { store, ProductType, Platform } from 'capacitor-plugin-cdv-purchase'`; the wrapper in Task 4 uses that typed import, not `window.CdvPurchase`.
+- The plugin hashes the account id by default; the wrapper sets `store.obfuscator = 'disabled'` so Google receives our own `accountHash`.
+- `account.ts` loads the wrapper lazily (`import('../native/billing')`) because the plugin touches `window` at import.
+- `EconomyFacade.starterOffer()` was added (Task 5) so the scene can read the offer.
+- The emulator needs Java 21: `JAVA_HOME=$(/usr/libexec/java_home -v 21)`.
+
 ## Global Constraints
 
 - Real money buys gems only; the Starter Bundle (300 gems + 5,000 coins + 50 cards for a Rare archer) is the one approved exception (ECONOMY.md §11.2).

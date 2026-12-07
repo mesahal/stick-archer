@@ -1,6 +1,6 @@
 # Play Billing for gem packs and the Starter Bundle — design
 
-**Date:** 2026-12-07. **Status:** approved in conversation, awaiting written-spec review.
+**Date:** 2026-12-07. **Status:** implemented in code 2026-12-07 (plan: `docs/superpowers/plans/2026-12-07-play-billing.md`); real purchase not verified. Plugin used: `capacitor-plugin-cdv-purchase` (the Capacitor build of cordova-plugin-purchase), with `store.obfuscator = 'disabled'`.
 **Scope:** piece #2 of the full-store plan (the storefront and chest cleanup, piece #1 and #4, are
 built; rewarded ads, piece #3, get their own spec).
 

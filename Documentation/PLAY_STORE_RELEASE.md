@@ -156,3 +156,20 @@ if chat, trading or anything sold for random contents is added.
 - Every update: bump `version` in `phaser-game/package.json`, `npm run android:release`, upload.
 - If you change what data the game collects, update `site/privacy.html` **and** §3 above before
   uploading the build.
+
+
+## 7. Play Billing setup (owner steps; none done yet)
+
+Code is built (spec: `docs/superpowers/specs/2026-12-07-play-billing-design.md`). Nothing below has
+been done, and no real purchase has been made.
+
+| # | Step | Who | Done |
+|---|---|---|---|
+| B1 | Google Cloud (`stick-archer-ea654`): enable the **Google Play Android Developer API** | Owner | ⬜ |
+| B2 | Play Console → Setup → API access: link a service account; grant **View financial data** and **Manage orders and subscriptions** for this app. Do not reuse the Word Detective key | Owner | ⬜ |
+| B3 | `firebase functions:secrets:set GOOGLE_PLAY_SERVICE_ACCOUNT` with that account's JSON key (never commit it) | Owner | ⬜ |
+| B4 | Deploy `eco` and `voidedPurchasesSweep` (`firebase deploy --only functions`). The secret must exist first | Owner (Claude can run it on request) | ⬜ |
+| B5 | Play Console → Monetize → In-app products: create and **activate** `gems_80`, `gems_250`, `gems_500`, `gems_1200`, `gems_2500`, `gems_6500` (consumable) and `starter_bundle` (non-consumable). Titles and descriptions list the exact contents; set prices, regional pricing covers BDT | Owner | ⬜ |
+| B6 | Add yourself under Setup → License testing; upload a signed AAB to a testing track; install from the Play link | Owner | ⬜ |
+| B7 | Run QA_TEST_PLAN S-15…S-18: one purchase of each kind, a restore, and one refund from Play Console | Owner | ⬜ |
+| B8 | `firebase deploy --only hosting` so the privacy-policy refund line (`site/privacy.html`) goes live; the Data safety "Purchase history" answer is already saved (§3) | Owner | ⬜ |

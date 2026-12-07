@@ -241,6 +241,11 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | S-12 | P1 | B | Refresh after buying a wild card | Daily deals change; wild-card SOLD marks stay |
 | S-13 | P1 | U | No tile can sell unknown contents | `storeRules.test.ts` (empty, "?", "random", "mystery" refused) |
 | S-14 | P1 | E | Signed in: buy a wild card, coin pack, gear pack | Server confirms and balances match; **needs `eco` redeployed first** (old function refuses the new actions and the app rolls back) |
+| S-15 | P0 | E | Android build from a Play testing track, license tester: buy `gems_500` | Play sheet shows the store price (BDT); gems +500 once; relaunch and Restore deliver nothing more |
+| S-16 | P0 | E | After the 3rd match, buy `starter_bundle` for a chosen Rare archer | +300 gems, +5,000 coins, +50 cards to that archer; tile disappears; a second purchase is impossible; the tile is gone 72 h after the 3rd match |
+| S-17 | P0 | E | Pay, then kill the app before delivery; reopen | The purchase is re-sent and delivered once (no double credit, no lost purchase) |
+| S-18 | P0 | E | Refund a test purchase in Play Console | Within 6 hours the gems drop (the balance may go negative, shown red), gem spending is refused, a one-time notice shows; coins and cards stop at 0 |
+| S-19 | P1 | B | Web build, Gems and Starter Bundle tiles | Price shows "—"; tapping says "Purchases are available in the Android app" |
 | G-1 | P0 | B | Complete a daily challenge (e.g. Play 5 duels) | Progress counts only online/bot; Claim pays once; badge on HOME |
 | G-2 | P0 | B | Practice matches | Never advance a challenge |
 | G-3 | P1 | B | Free re-roll | Once per day |
@@ -498,3 +503,12 @@ Second dev server on :5176 with the Firebase env blanked (`phaser-game-local` in
 - **Pass:** S-7 (scrolled top to Coins at 4:3; first column not clipped after widening the window), S-8 (1,000 → 940 gems, Ranger 0 → 10 cards, Rare tile SOLD, scroll offset 700 kept), S-10 (940 → 840 gems, coins +10,000, offset kept), S-11 (49,400 coins after Oak ×5 at 600, no SOLD), C-3 and C-4 (chest popup: disabled Watch ad + countdown; cards read Unlocking… / Waiting…, no gem icon); console clean. Unit: typecheck, 282 tests (new: wild/coin/gear purchases, protocol refusal of `skipChest`, store contents rule).
 - **Found and fixed:** the Starter Bundle / Archer's Cache contents line overflowed its tile (now shrinks to fit); the scroll window clipped the first tile column (window widened to x 60…1860).
 - **Not run:** S-9 across a UTC day boundary (unit-tested only), S-12, S-14 and the Epic/Common wild-card pickers (need the emulator or a redeployed `eco`), a phone, 20:9 width. The Smoke set was not re-run.
+
+
+### Run 10 — 2026-12-07 (Play Billing code; unit, emulator and one local browser tab)
+
+Local-only dev server on :5176 (`phaser-game-local`, Firebase env blanked), `?profile=billing`, frames stepped by hand.
+
+- **Pass:** S-19 (Gems tiles show "—", ribbons hidden, tapping shows "Purchases are available in the Android app"); the Starter Bundle tile shows only while its window is open (open: shown; expired, bought, and before the 3rd match: hidden); a negative gem balance shows red (−380); `refunds.gems` 80 → 0 after the notice. Unit: typecheck, 300 tests (catalogue, engine grants, clawback, protocol redeem/replay/other-account/bad args, `ackRefund`, billing pure helper); `functions`: 6 `verifyPurchase` tests and the emulator run (29 tests, including `redeemPurchase` credit once, replay no-op, another account's token refused, `purchases` unreadable by clients).
+- **Not run:** **S-15…S-18 — no real purchase, no real Play Developer API call, no refund.** Needs the owner steps in PLAY_STORE_RELEASE.md §7 (service account, products, license tester, a Play-distributed build). Restore on a device, the Starter Bundle archer picker with a real store, the refund sweep against real data, signed-in play. The Smoke set was not re-run for this change.
+- **Found and fixed:** the "Ends in …h" line sat behind the price button; the Restore button overlapped the last gem row; importing the store plugin from `account.ts` broke `account.test.ts` (`window` at import) — now loaded lazily.

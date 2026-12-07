@@ -111,6 +111,29 @@ own Firebase sign-in, so two tabs can befriend and challenge each other on the e
 
 ---
 
+### 1.x Purchases (Google Play Billing, built 2026-12-07)
+
+- **Ledger:** `purchases/{sha256(purchaseToken)}` (server-only; the rules deny clients). Fields:
+  `uid`, `productId`, `token`, `grant {gems, coins, cards}`, `archerId`, `createdAt`, `voidedAt`,
+  `taken`. One token, one credit; a token already used by another uid is refused. Deleting an
+  account sets `uid: 'deleted'` on its rows but keeps them, so a token can never be redeemed again.
+- **`redeemPurchase`** (inside `eco`): the function asks the Play Developer API
+  (`purchases.products.get`) for the purchase, requires `purchaseState` 0 and an
+  `obfuscatedExternalAccountId` equal to `accountHash(uid)` (a SHA-256 of the uid, 32 hex chars; the
+  app sets it as the account id and tells the plugin not to hash it again,
+  `store.obfuscator = 'disabled'`). Then one Firestore transaction writes the ledger doc and the
+  economy snapshot; afterwards the server consumes a consumable (best-effort; the Starter Bundle is
+  acknowledged by the app). A replay returns `alreadyProcessed`.
+- **Secret:** `GOOGLE_PLAY_SERVICE_ACCOUNT` (service-account JSON). **It must exist before `eco` is
+  deployed**, because `eco` declares it. In the emulator (`FUNCTIONS_EMULATOR`), tokens
+  `test-<accountHash>-<n>` pass a built-in fake, so the path is testable without Google.
+- **`voidedPurchasesSweep`** (every 6 h, `asia-south1`): reads `purchases.voidedpurchases` since
+  `config/billing.lastSweepAt` minus a 2-day overlap (Google keeps ~30 days), and for each matched,
+  not-yet-voided ledger row subtracts its gems (balance may go negative), coins and cards (floor 0),
+  raises `eco.refunds.gems` for the player's one-time notice, and sets `voidedAt`.
+- **Client:** `src/native/billing.ts` is the only file that imports `capacitor-plugin-cdv-purchase`
+  (Google Play Billing 8.3); it is loaded lazily after sign-in, only on Android.
+
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 
 **Why it's simpler than most shooters:** archers never move. The only things in motion are arrows
