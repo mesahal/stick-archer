@@ -152,6 +152,13 @@ own Firebase sign-in, so two tabs can befriend and challenge each other on the e
   used first and a swappable challenge; `grantAdReward` then replaces that challenge on the server
   (the client never picks the new one). Pays no coins or gems. Related actions: `rerollChallenge`
   (the free swap) and `openChallengePack` (a random, server-run action) — ECONOMY.md §9.3.
+- **`ladder` placement (2026-12-07):** the Free Rewards popup. `ref` is the row number `"1"` to `"4"`;
+  the offer allows only the next row of the current 12-hour window (`eco.ads.ladder`: `windowStart`,
+  `step`), and the window is not reset by a new UTC day. Rows 1 and 2 pay coins (× tour), row 4 pays
+  gems, and row 3 makes the server roll and pay one Silver chest and return it as `contents` in the
+  `grantAdReward` reply (the app shows it in the chest reveal). Ladder ads are outside the 6-ad daily
+  total (own cap 8). `claim2x` and `bonusgems` no longer exist, and `claimTimedChest` accepts only
+  `hourly` (the 12-hour chest was removed).
 - **Retry:** asking again for the same thing returns the open ticket (`reused`), so an ad whose callback
   was slow is paid instead of lost. Tickets expire after 10 minutes.
 - **Collections:** `adEarned/*` and `config/ads` are server-only (the rules deny clients). Optional: a

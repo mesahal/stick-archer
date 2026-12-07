@@ -38,25 +38,24 @@ describe('rewarded ads (emulator)', () => {
   });
 
   it('a ticket is paid only after the callback recorded it, and only once', async () => {
-    await p.call('claimTimedChest', { kind: 'hourly' });
-    const t = await p.call('requestAdTicket', { placement: 'claim2x', ref: 'hourly' });
+    const t = await p.call('requestAdTicket', { placement: 'ladder', ref: '1' });
     expect(t.result).toMatchObject({ ok: true, live: false });
     const ticketId = t.result.ticketId as string;
     const before = (await p.call('load')).state.coins as number;
     // AdMob has not confirmed the ad yet: pending, nothing paid, and the state does not move.
-    const early = await p.call('grantAdReward', { placement: 'claim2x', ticketId });
+    const early = await p.call('grantAdReward', { placement: 'ladder', ticketId });
     expect(early.result).toMatchObject({ ok: false, pending: true });
     expect(early.state.coins).toBe(before);
     // The callback (adReward) records the ad for this account.
     await recordAd(ticketId, await accountHash(p.auth.currentUser!.uid));
-    const paid = await p.call('grantAdReward', { placement: 'claim2x', ticketId });
-    expect(paid.result).toMatchObject({ ok: true, coins: 100 });
-    expect(paid.state.coins).toBe(before + 100);
+    const paid = await p.call('grantAdReward', { placement: 'ladder', ticketId });
+    expect(paid.result).toMatchObject({ ok: true, coins: 150 });
+    expect(paid.state.coins).toBe(before + 150);
     // The ticket doc is consumed, so a replay pays nothing.
     expect(await exists(ticketId)).toBe(false);
-    const again = await p.call('grantAdReward', { placement: 'claim2x', ticketId });
+    const again = await p.call('grantAdReward', { placement: 'ladder', ticketId });
     expect(again.result).toMatchObject({ ok: false });
-    expect(again.state.coins).toBe(before + 100);
+    expect(again.state.coins).toBe(before + 150);
   });
 
   it('an ad swap needs the free swap used first, then replaces the challenge once the ad is confirmed', async () => {
@@ -79,20 +78,19 @@ describe('rewarded ads (emulator)', () => {
   });
 
   it('a ticket recorded for one account is worthless to another', async () => {
-    await p.call('claimTimedChest', { kind: 'twelve' });
-    const t = await p.call('requestAdTicket', { placement: 'bonusgems', ref: 'twelve' });
+    const t = await p.call('requestAdTicket', { placement: 'ladder', ref: '2' });
     expect(t.result.ok).toBe(true);
     const ticketId = t.result.ticketId as string;
     await recordAd(ticketId, await accountHash(p.auth.currentUser!.uid));
-    const stolen = await q.call('grantAdReward', { placement: 'bonusgems', ticketId });
+    const stolen = await q.call('grantAdReward', { placement: 'ladder', ticketId });
     expect(stolen.result).toMatchObject({ ok: false, pending: true });
     // ...and the owner can still collect it.
-    const mine = await p.call('grantAdReward', { placement: 'bonusgems', ticketId });
-    expect(mine.result).toMatchObject({ ok: true, gems: 2 });
+    const mine = await p.call('grantAdReward', { placement: 'ladder', ticketId });
+    expect(mine.result).toMatchObject({ ok: true, coins: 250 });
   });
 
-  it('a ticket request is refused when there is nothing to watch for', async () => {
-    const r = await q.call('requestAdTicket', { placement: 'claim2x', ref: 'hourly' });
-    expect(r.result).toMatchObject({ ok: false });
+  it('a ticket request is refused when that row is not the next one', async () => {
+    const r = await q.call('requestAdTicket', { placement: 'ladder', ref: '3' });
+    expect(r.result).toMatchObject({ ok: false, reason: 'Collect the one before first' });
   });
 });

@@ -178,15 +178,22 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | C-14 | P2 | B | Chest glint and reveal at 20:9 and 4:3, WebGL and `?canvas` | Draw correctly |
 | C-15 | P1 | B | Tap to open in the reveal, for a Silver/Gold chest and for an Epic chest | Chest swaps to the lid-open art (tier-coloured, light pouring out) under the flash; no squash or stretch; rewards rise out of it |
 
-## 10. Free coins, daily rewards
+## 10. Free Rewards (hourly timer + ad ladder)
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
-| F1 | P0 | B | Fresh save → FREE COINS → Collect now | +700 coins +5 gems once; timers start |
+| F1 | P0 | B | Fresh save → FREE COINS → FREE REWARDS → COLLECT NOW | +100 coins once; the button turns into a grey COLLECT IN countdown |
 | F2 | P0 | B | Collect again right away | Nothing paid; countdowns shown |
-| F3 | P0 | E | Hourly after 60 min / 12 h after 12 h | +100 / +600 +5 gems |
+| F3 | P0 | E | Hourly after 60 min | +100 coins |
 | F4 | P0 | E | Move the clock forward | No early refill |
 | F5 | P1 | B | Double-tap Collect fast | Paid once |
+| F6 | P0 | B | Open FREE REWARDS on a fresh save (`?fakeads=1`) | Row 1 (150 coins) green, rows 2–4 grey, footer "Watch an ad to start" |
+| F7 | P0 | B | Collect rows 1 to 4 in turn | +150 coins, +250 coins, Silver pack plays the chest reveal and pays its contents, +5 gems; each claimed row reads "Collected", the next turns green; footer "Resets in 11h 59m" |
+| F8 | P1 | B | Tap a grey row | Nothing happens, nothing paid |
+| F9 | P0 | E | 12 hours after the first ladder claim | The ladder starts at row 1 again; a new UTC day in between does not reset it |
+| F10 | P1 | B | Home badge on FREE COINS | Counts hourly ready + next ladder row (max 2); only the hourly part on the web build; gone when nothing can be collected |
+| F11 | P1 | E | Watch ladder ads and match/skip ads until the total binds | Ladder rows stay offered after 6 other ads; the ladder itself stops at 8 a day |
+| F12 | P1 | B | Load a save that still has a 12-hour claim time | Loads; the popup shows no 12-hour reward |
 
 ## 11. Archers
 
@@ -249,9 +256,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | S-19 | P1 | B | Web build, Gems and Starter Bundle tiles | Price shows "—"; tapping says "Purchases are available in the Android app" |
 | S-20 | P0 | E | Signed in, after a match that paid coins: "Watch ad +N" on the result screen | A Test Ad plays; +35 × tour coins once; the button disappears; not offered after a practice match or for the same match again |
 | S-21 | P0 | E | Unlock a chest, tap "Speed up!" (or Watch ad in its popup) | A Test Ad plays; the chest becomes Ready; the bubble is gone and the popup reads "No ads left" for the rest of the day |
-| S-22 | P0 | E | Claim the hourly reward, then "Ad +100" in FREE COINS | +100 coins once per claim; the row returns to the countdown; gone 10 minutes after the claim |
-| S-23 | P0 | E | Claim the 12-hour reward, then "Ad +2 gems" | +2 gems once per claim, once a day |
-| S-24 | P1 | E | Watch ads until the caps bind | 6 ads a day in total (claim2x 3, bonusgems 1, skip 1, double 5 each); nothing offered afterwards; back after UTC midnight |
+| S-24 | P1 | E | Watch ads until the caps bind | 6 ads a day in total (double 5, skip 1, swap 2), the Free Rewards ladder separate (8); nothing offered afterwards; back after UTC midnight |
 | S-25 | P1 | E | Close an ad early / lose the connection mid-ad | No reward; "Watch the whole ad…" or "Couldn't confirm the ad"; trying again within 10 minutes reuses the ticket and pays if the callback arrived |
 | S-26 | P1 | B | Signed out, offline, and the web build: tap any ad button | "Ads need an account", "No connection", or "Rewarded ads are in the Android app"; nothing paid |
 | S-27 | P0 | E | Tester phone with `config/ads.live` off, then on with the uid in `testUids` | Every ad shows the "Test Ad" label; the AdMob dashboard shows no live impressions from the tester |
@@ -372,6 +377,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-07 | Free Rewards redesign (branch `challenges-redesign`, on `b30138f`) | Desktop browser pane, hidden, frames stepped by hand, local profile `?fakeads=1`, 4:3 and 20:9 | F1, F2 (timer after claim), F6, F7, F10 (badge gone when all claimed), F12 | 6 | 0 | Hourly +100 then a grey countdown; rows paid 150, 250, a Silver pack (reveal: 150 coins, Oak Longbow x2, Soldier x5, Adventurer x3) and 5 gems, coins 250 → 900, gems 5 → 10; footer "Resets in 11h 59m"; popup fits at 20:9. Typecheck + 344 unit tests pass; 40 emulator tests pass (Java 21). **Not run:** F8, F9 (12 h wait; covered by a unit test), F11 (unit test only), a real ad, signed in, a phone, the Smoke set |
 | 2026-12-07 | challenges redesign (branch `challenges-redesign`) | Desktop browser pane, hidden, frames stepped by hand, local profile `?fakeads=1`, 4:3 and 20:9 | G-3 … G-3f except G-3b, plus the layout | 6 | 0 | Free swap and fake-ad swap changed the challenge and the counter (2 of 3); claim → +15 points and 290 → 5 with one pack; OPEN played the Gold reveal (+350 coins), pack count 0; finished card had no ↻. Typecheck + 333 unit tests pass; 40 emulator tests pass (Java 21). **Not run:** G-3b (real ad), signed-in browser run, a phone, the Smoke set |
 | 2026-12-07 | uncommitted duel world zoom (on `5bc4cd0`) | Desktop browser pane, hidden, frames stepped by hand, viewport 1000×450 / 1000×562 / 800×600 | D23 (20:9, 16:9, 4:3) plus the pause modal | 4 | 0 | Typecheck + 300 unit tests pass. Shot preview, charge meter and pause modal render on the right camera. **Not run:** a real phone, a high lob into the top edge, online duel (guest mirror), a headshot/bird hit, camera shake, the rest of the Smoke set |
 | 2026-12-06 | uncommitted Archer-detail redesign + whole-number stats / arrow speed / Skill (on `1038a79`) | Desktop browser pane, hidden, frames stepped by hand | A-9 (Adventurer Lv 1) | 1 | 0 | Typecheck + 256 unit tests pass (stats, Skill, bot band updated). **A-10 not run**: no duel played with the new numbers in the browser, no online duel; Smoke set NOT run; the old Power values stored in `presence/{uid}` stay stale until each player's next update |

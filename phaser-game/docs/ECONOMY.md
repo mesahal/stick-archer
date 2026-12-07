@@ -73,7 +73,7 @@ balance can go negative; every gem sink has a free route.
 | Practice vs computer | **0** — training only (owner decision 2026-11-29) | — | — |
 | Chests | 150 / 350 / 700 / 1,200 × tour | slots + timers §8 | `chest_coins_<tier>` |
 | Hourly chest | 100 | 60 min cooldown, server time | `coins_hourly` |
-| 12-hour chest | 600 | 12 h cooldown | `coins_12h` |
+| Free Rewards ladder | 150 / 250 (× tour) | 4 rewarded ads in order, 12 h window (§11.3) | — |
 | Level up | 50 × new level | per level | `coins_per_level_up` |
 | XP past level 50 | 1 per XP | — | `overflow_xp_to_coins` |
 | Rewarded ad "double reward" | +35 × tour | 5/day | `rewarded_coins` |
@@ -92,7 +92,7 @@ balance can go negative; every gem sink has a free route.
 
 | Faucet | Amount | Cap | Key |
 |---|---|---|---|
-| 12-hour chest | 5 | 2/day | `gems_12h` |
+| Free Rewards ladder (row 4) | 5 | once per 12 h window | — |
 | Gold / Epic chest | 3 / 15 | slots | `chest_gems_<tier>` |
 | Every 5th level | 10 | — | `gems_per_milestone_level` |
 | Weekly challenge | 10 | 1/week | `challenge_gems_weekly` |
@@ -407,8 +407,9 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 
 ### 9.1 Timed chests (built)
 
-Hourly: 100 coins. 12-hour: 600 coins + 5 gems. Moved to server time (§13) so changing the
-phone's clock can't refill them.
+Hourly: 100 coins, 60 minutes, no ad. The free 12-hour chest (600 coins + 5 gems) was removed on
+2026-12-07 for the Free Rewards ad ladder (§11.3). The hourly timer is on server time (§13) so
+changing the phone's clock can't refill it.
 
 ### 9.2 Daily deals
 
@@ -653,22 +654,23 @@ device. Design: `docs/superpowers/specs/2026-12-07-play-billing-design.md`.
 |---|---|---|
 | Result screen: "Double your coins" | +35 × tour | 5 |
 | Chest: "Skip free" | one skip | 1 |
-| Hourly chest: "Claim 2×" | +100 coins | 3 |
-| 12-hour chest: "Bonus gems" | +2 gems | 1 |
 | Challenges: swap | A new daily challenge (swaps 2 and 3 of the day; ref = the challenge id) | 2 |
+| Free Rewards ladder (home: FREE COINS) | Row 1 150 coins, row 2 250 coins (× tour), row 3 a Silver pack that opens at once, row 4 5 gems; rows in order, ref = the row number | 8 (two 12-hour windows of 4) |
 
-At most **6 rewarded ads a day** in total. The per-placement caps add up to 12, so the total is what
-binds.
+At most **6 rewarded ads a day** in total, **not counting the Free Rewards ladder**, which has its own
+cap (4 per 12-hour window, so 8 a day). The ladder starts again 12 hours after its first claim of a
+window (a new UTC day does not reset it). Decision and reasoning: DECISIONS.md "Free Rewards".
 
 **Built 2026-12-07 (code only; no real ad has been shown):** rewards are fixed and shown on their
 button, never random. The result-screen button reads "Watch ad +N" (N = 35 × the tour multiplier,
 not a literal doubling of the match payout; once per match, only after a match that paid coins). The
-two chest bonuses are offered for 10 minutes after the chest was claimed (once per claim), and "Skip
+Free Rewards ladder (`ladder`) replaced the two chest bonuses of the first build, and "Skip
 free" finishes the unlocking chest. Ads need an account (the server pays them), and the web build
 says they are in the Android app. A ticket from the server is bound to the ad through AdMob's
 server-side verification, and the reward is paid only after AdMob's callback confirms it
 (ONLINE_AND_ACCOUNTS.md "1.y Rewarded ads"). Design:
-`docs/superpowers/specs/2026-12-07-rewarded-ads-design.md`.
+`docs/superpowers/specs/2026-12-07-rewarded-ads-design.md`; the ladder:
+`docs/superpowers/specs/2026-12-07-free-rewards-design.md`.
 
 ### 11.4 Interstitial ads
 
@@ -1034,7 +1036,7 @@ the art belongs to Miniclip. Prices are in BDT because the account is in Banglad
 | Cricket League | Observed | Ours |
 |---|---|---|
 | Link account bonus | Facebook link: 100 gems, plus friends, cloud save and gifts | Google link: 100 gems (§3.2) |
-| Free coins on the home screen | 100 coins free, then rewarded-ad steps: 150 → 250 coins (new) or 750 → 850 (level 85), a pack that opens immediately, 5 gems | Hourly chest + rewarded ads (§9.1, §11.3) |
+| Free coins on the home screen | 100 coins free, then rewarded-ad steps: 150 → 250 coins (new) or 750 → 850 (level 85), a pack that opens immediately, 5 gems | Hourly 100 coins + the four-row Free Rewards ad ladder (§9.1, §11.3) |
 | Daily deals | Free 100 coins · ad for 150 coins · basic pack 9 gems · single cards by rarity: Common 10 · Rare 75 · Epic 250 gems | 3 slots (§9.2) |
 | Card counts on cards | `1/4`, `1/3`, `2/3`; an over-full count like `452/200` shows when coins are short | `17 / 50` (§16) |
 | Locked roster | Silhouettes with "Find it in Tour N+" | Roster screen (§16) |

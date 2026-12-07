@@ -1750,3 +1750,13 @@ gets an error from the new one.
 Cricket League charges gems for extra challenge swaps; we use a rewarded ad (placement `swap`, 2 a day, inside the shared 6) so no gems are ever paid for a re-roll. The persistent points bar (300 points; daily 15, weekly 40) gives an instant pack from the published Gold odds table — earned by play only, never bought.
 
 **Why:** halal rule 2 and the "No gem chest skip" decision. **Ad cap:** the 6 a day is our own guess (account safety, economy, fatigue), not copied from Cricket League — a search found no published limit for it; it lives in `ADS` (`src/economy/ads.ts`) and can be raised.
+
+## Free Rewards: the 12-hour chest became an ad ladder, outside the 6-ad total
+
+**Date:** 2026-12-07 (owner). Spec: `docs/superpowers/specs/2026-12-07-free-rewards-design.md`.
+
+The Free Coins popup now copies Cricket League's Free Rewards: an hourly timer button and a four-row rewarded-ad ladder (150 coins, 250 coins, a Silver pack, 5 gems; rows in order; it starts again 12 hours after its first claim). The free 12-hour chest (600 coins + 5 gems) and the `claim2x` / `bonusgems` ad bonuses were removed.
+
+**Why the ladder is outside the 6-ad daily total:** inside it, a player who also watched match-result ads would be cut off at row 3 or 4 and the ladder would look broken. It has its own cap (4 per window, 8 a day), so the 6 still limits every other placement. Revisit if ad fatigue or account-safety data says up to 14 ads a day is too many; the numbers live in `ADS` (`src/economy/ads.ts`).
+
+**Why the free 12-hour chest was dropped:** the owner chose the ladder to replace it. Rewards stay opt-in and fixed (halal rule 2: the only random part is the Silver pack's contents, which are free and use the published odds).
