@@ -1,0 +1,138 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, signInAnonymously, signInWithCredential } from 'firebase/auth';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { initializeApp as initAdmin } from 'firebase-admin/app';
+import { getAuth as adminAuth } from 'firebase-admin/auth';
+import { getFirestore as adminDb } from 'firebase-admin/firestore';
+
+// The admin panel's callable (functions/src/admin.ts) against the emulators: the gate, grants, bans
+// (which must stop `eco`), flags and the config editor. Ads/anti-cheat config is only ever set to the
+// values the other emulator tests already expect, so files running in parallel stay unaffected.
+process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
+process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
+const admin = initAdmin({ projectId: 'demo-stick-archer' }, 'admin-test');
+const aAuth = adminAuth(admin);
+const aDb = adminDb(admin);
+
+const mk = (name: string) => {
+  const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: `demo-app-${name}`, authDomain: 'demo-stick-archer.firebaseapp.com' }, name);
+  const auth = getAuth(app);
+  const fns = getFunctions(app, 'asia-south1');
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+  const eco = httpsCallable(fns, 'eco');
+  const adm = httpsCallable(fns, 'admin');
+  return {
+    app,
+    auth,
+    eco: async (action: string, args?: unknown) => (await eco({ action, args })).data as { result: any; state: any },
+    admin: async (action: string, args?: unknown) => (await adm({ action, args })).data as any,
+  };
+};
+const owner = mk('adm-owner');
+const plain = mk('adm-plain'); // a Google account without the claim
+const player = mk('adm-player'); // an ordinary anonymous player
+
+const google = (sub: string, email: string) => GoogleAuthProvider.credential(JSON.stringify({ sub, email, email_verified: true }));
+const rejects = async (p: Promise<unknown>, code: string) => {
+  await expect(p).rejects.toMatchObject({ code: `functions/${code}` });
+};
+
+describe('admin panel callable (emulator)', () => {
+  beforeAll(async () => {
+    await signInWithCredential(owner.auth, google('g-owner', 'owner@example.com'));
+    await aAuth.setCustomUserClaims(owner.auth.currentUser!.uid, { admin: true });
+    await owner.auth.currentUser!.getIdToken(true); // pick up the claim
+    await signInWithCredential(plain.auth, google('g-plain', 'plain@example.com'));
+    await signInAnonymously(player.auth);
+    await player.eco('load'); // creates the economy doc
+  });
+  afterAll(async () => {
+    await Promise.all([deleteApp(owner.app), deleteApp(plain.app), deleteApp(player.app)]);
+  });
+
+  it('only a Google account with the admin claim gets in', async () => {
+    await rejects(plain.admin('whoami'), 'permission-denied');
+    await rejects(player.admin('whoami'), 'permission-denied');
+    await rejects(player.admin('players.grant', { uid: 'x', kind: 'coins', amount: 5, reason: 'try it' }), 'permission-denied');
+    expect(await owner.admin('whoami')).toMatchObject({ ok: true, email: 'owner@example.com' });
+  });
+
+  it('finds a player and shows their save', async () => {
+    const uid = player.auth.currentUser!.uid;
+    const r = await owner.admin('players.find', { query: uid });
+    expect(r).toMatchObject({ ok: true, player: { uid, economy: { level: 1 }, ban: null } });
+    expect((await owner.admin('players.find', { query: 'nobody-here-xyz' })).ok).toBe(false);
+  });
+
+  it('a grant changes the balance the player sees, and is audited with before and after', async () => {
+    const uid = player.auth.currentUser!.uid;
+    const before = (await player.eco('load')).state.coins as number;
+    const r = await owner.admin('players.grant', { uid, kind: 'coins', amount: 500, reason: 'lost save, ticket 7' });
+    expect(r).toMatchObject({ ok: true, coins: before + 500 });
+    expect((await player.eco('load')).state.coins).toBe(before + 500);
+    const log = await owner.admin('audit.list', { limit: 20 });
+    expect(log.rows.find((x: any) => x.action === 'players.grant' && x.target === uid)).toMatchObject({
+      adminEmail: 'owner@example.com',
+      reason: 'lost save, ticket 7',
+      before: { coins: before },
+      after: { coins: before + 500 },
+    });
+    // Taking more than they have is refused and changes nothing.
+    const over = await owner.admin('players.grant', { uid, kind: 'coins', amount: -90_000, reason: 'too much' });
+    expect(over.ok).toBe(false);
+    expect((await player.eco('load')).state.coins).toBe(before + 500);
+    await rejects(owner.admin('players.grant', { uid, kind: 'coins', amount: 5 }), 'invalid-argument'); // no reason
+  });
+
+  it('a ban stops eco at once, and an unban restores it', async () => {
+    const uid = player.auth.currentUser!.uid;
+    expect((await owner.admin('players.ban', { uid, reason: 'cheating, ticket 9' })).ok).toBe(true);
+    await rejects(player.eco('load'), 'permission-denied');
+    expect((await owner.admin('players.find', { query: uid })).player.ban).toMatchObject({ reason: 'cheating, ticket 9' });
+    expect((await owner.admin('players.unban', { uid, reason: 'appeal accepted' })).ok).toBe(true);
+    // The ban revoked the refresh token, so the player's session may need a new sign-in; eco itself works again.
+    expect((await aDb.doc(`bans/${uid}`).get()).exists).toBe(false);
+    expect((await owner.admin('players.unban', { uid, reason: 'again' })).ok).toBe(false);
+    const actions = (await owner.admin('audit.list', { limit: 30 })).rows.map((x: any) => x.action);
+    expect(actions).toEqual(expect.arrayContaining(['players.ban', 'players.unban']));
+  });
+
+  it('cannot ban yourself', async () => {
+    const r = await owner.admin('players.ban', { uid: owner.auth.currentUser!.uid, reason: 'oops' });
+    expect(r.ok).toBe(false);
+  });
+
+  it('sets and clears a cheat flag on the save and in flags/{uid}', async () => {
+    const uid = player.auth.currentUser!.uid;
+    const f = await owner.admin('players.setFlag', { uid, days: 3, reason: 'suspicious scores' });
+    expect(f.ok).toBe(true);
+    expect((await aDb.doc(`flags/${uid}`).get()).exists).toBe(true);
+    expect((await owner.admin('players.find', { query: uid })).player.economy.flag).toMatchObject({ reason: 'admin: suspicious scores' });
+    await owner.admin('players.clearFlag', { uid, reason: 'false positive' });
+    expect((await aDb.doc(`flags/${uid}`).get()).exists).toBe(false);
+    expect((await owner.admin('players.find', { query: uid })).player.economy.flag).toBeNull();
+  });
+
+  it('the config editor refuses bad values and unknown docs, and never goes live without the typed confirmation', async () => {
+    await rejects(owner.admin('config.set', { doc: 'ads', value: { live: 'yes', testUids: [], testDevices: [] }, reason: 'try' }), 'invalid-argument');
+    await rejects(owner.admin('config.set', { doc: 'billing', value: { lastSweepAt: 1 }, reason: 'try' }), 'invalid-argument');
+    await rejects(owner.admin('config.set', { doc: 'anticheat', value: { integrity: 'on', detect: 'log', pairLimit: 3 }, reason: 'try' }), 'invalid-argument');
+    await rejects(owner.admin('config.set', { doc: 'ads', value: { live: true, testUids: ['t'], testDevices: [] }, reason: 'go live' }), 'invalid-argument');
+    expect((await aDb.doc('config/ads').get()).get('live')).not.toBe(true);
+  });
+
+  it('config.set writes the value and an audit row, and config.get shows what the server uses', async () => {
+    const value = { integrity: 'log', detect: 'enforce', pairLimit: 3 }; // the defaults the other tests expect
+    const r = await owner.admin('config.set', { doc: 'anticheat', value, reason: 'reset to defaults' });
+    expect(r).toMatchObject({ ok: true, value });
+    expect((await aDb.doc('config/anticheat').get()).data()).toEqual(value);
+    const ads = { live: false, testUids: ['tester-1'], testDevices: [] };
+    await owner.admin('config.set', { doc: 'ads', value: ads, reason: 'test ads for tester-1' });
+    const got = await owner.admin('config.get');
+    expect(got.effective).toMatchObject({ ads: { live: false, testUids: ['tester-1'] }, anticheat: value });
+    const rows = (await owner.admin('audit.list', { limit: 30 })).rows;
+    expect(rows.find((x: any) => x.action === 'config.set' && x.target === 'config/ads')).toMatchObject({ after: ads });
+  });
+});

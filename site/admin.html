@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<style>
+main { max-width: 980px; }
+.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.bar .grow { flex: 1; }
+.tabs { display: flex; gap: 8px; margin: 8px 0 16px; flex-wrap: wrap; }
+button, select, input, textarea { font: inherit; color: var(--text); background: #0e1a3a; border: 1px solid #2a3f78; border-radius: 8px; padding: 8px 12px; }
+button { cursor: pointer; background: #22397a; }
+button.primary { background: var(--accent); color: #1a1a1a; border: 0; font-weight: 700; }
+button.danger { background: #8a2a2a; border-color: #b33; }
+button.on { outline: 2px solid var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+textarea { width: 100%; min-height: 84px; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+input.wide { width: 100%; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.row > input:not([type=checkbox]).grow { flex: 1; min-width: 160px; }
+.err { color: #ff9b9b; }
+.ok { color: #9be39b; }
+.warn { color: var(--accent); }
+.tag { display: inline-block; border-radius: 999px; padding: 0 10px; font-size: 13px; background: #22397a; }
+.tag.bad { background: #8a2a2a; }
+td.k { color: var(--muted); width: 34%; }
+code { font-size: 13px; word-break: break-all; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<header><img src="/icon.png" alt=""><a href="/admin">Stick Archer admin</a></header>
+
+<div id="signin" class="card" hidden>
+  <p>Sign in with the Google account that has been given the admin role.</p>
+  <button id="btn-signin" class="primary">Sign in with Google</button>
+  <p id="signin-msg" class="err"></p>
+</div>
+
+<div id="app" hidden>
+  <div class="bar">
+    <span class="muted grow" id="who"></span>
+    <span class="tag" id="envtag" hidden>emulator</span>
+    <button id="btn-signout">Sign out</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div id="msg" role="status"></div>
+  <section id="view"></section>
+</div>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

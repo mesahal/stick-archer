@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, FRESH_MS, MAX_GRANT, parseConfigValue, parseGrant, parseReason } from '../src/admin';
+import { photonAuthResult } from '../src/photonAuth';
+
+const NOW = 1_800_000_000_000;
+const sec = (ms: number) => Math.floor(ms / 1000);
+const admin = (over: Partial<AdminAuth['token']> = {}): AdminAuth => ({
+  uid: 'a1',
+  token: { admin: true, auth_time: sec(NOW - 60_000), email: 'o@example.com', firebase: { sign_in_provider: 'google.com' }, ...over },
+});
+const code = (f: () => unknown) => {
+  try {
+    f();
+  } catch (e) {
+    return (e as { code?: string }).code;
+  }
+  return 'none';
+};
+
+describe('admin gate', () => {
+  it('lets a fresh Google admin through for reads and writes', () => {
+    expect(assertAdmin(admin(), false, NOW).uid).toBe('a1');
+    expect(assertAdmin(admin(), true, NOW).uid).toBe('a1');
+  });
+
+  it('refuses anonymous callers, non-admins, claim values other than true, and non-Google sign-ins', () => {
+    expect(code(() => assertAdmin(undefined, false, NOW))).toBe('unauthenticated');
+    expect(code(() => assertAdmin(admin({ admin: undefined }), false, NOW))).toBe('permission-denied');
+    expect(code(() => assertAdmin(admin({ admin: 'true' }), false, NOW))).toBe('permission-denied');
+    expect(code(() => assertAdmin(admin({ firebase: { sign_in_provider: 'anonymous' } }), false, NOW))).toBe('permission-denied');
+  });
+
+  it('needs a recent sign-in for writes only', () => {
+    const old = admin({ auth_time: sec(NOW - FRESH_MS - 5_000) });
+    expect(assertAdmin(old, false, NOW).uid).toBe('a1');
+    expect(code(() => assertAdmin(old, true, NOW))).toBe('failed-precondition');
+    expect(code(() => assertAdmin(admin({ auth_time: undefined }), true, NOW))).toBe('failed-precondition');
+  });
+
+  it('checks who is asking before it says whether an action exists', async () => {
+    const dead = {} as never;
+    await expect(adminCall({ auth: undefined, data: { action: 'nope' } }, dead, dead, NOW)).rejects.toMatchObject({ code: 'unauthenticated' });
+    await expect(adminCall({ auth: admin({ admin: false }), data: { action: 'nope' } }, dead, dead, NOW)).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(adminCall({ auth: admin(), data: { action: 'nope' } }, dead, dead, NOW)).rejects.toMatchObject({ code: 'invalid-argument' });
+    // Inherited object keys are not actions.
+    await expect(adminCall({ auth: admin(), data: { action: 'constructor' } }, dead, dead, NOW)).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+});
+
+describe('admin input parsing', () => {
+  it('a reason is required', () => {
+    expect(parseReason('  support ticket 12 ')).toBe('support ticket 12');
+    for (const r of [undefined, '', 'no', '   ', 'x'.repeat(201), 5]) expect(code(() => parseReason(r))).toBe('invalid-argument');
+  });
+
+  it('grants are whole, non-zero, capped per action', () => {
+    expect(parseGrant({ uid: 'u', kind: 'coins', amount: 500, reason: 'lost save' })).toMatchObject({ kind: 'coins', amount: 500 });
+    expect(parseGrant({ uid: 'u', kind: 'gems', amount: -3, reason: 'refund abuse' }).amount).toBe(-3);
+    const ok = { uid: 'u', kind: 'coins', reason: 'because' };
+    for (const amount of [0, 1.5, MAX_GRANT.coins + 1, -MAX_GRANT.coins - 1, '10', NaN]) {
+      expect(code(() => parseGrant({ ...ok, amount }))).toBe('invalid-argument');
+    }
+    expect(code(() => parseGrant({ uid: 'u', kind: 'gems', amount: MAX_GRANT.gems + 1, reason: 'because' }))).toBe('invalid-argument');
+    expect(code(() => parseGrant({ ...ok, kind: 'xp', amount: 5 }))).toBe('invalid-argument');
+    expect(code(() => parseGrant({ ...ok, uid: 'a/b', amount: 5 }))).toBe('invalid-argument');
+  });
+
+  it('ads config is strict: right types, known fields, deduplicated tester lists', () => {
+    const v = parseConfigValue('ads', { live: false, testUids: ['a', 'a', ' b '], testDevices: [] });
+    expect(v).toEqual({ doc: 'ads', value: { live: false, testUids: ['a', 'b'], testDevices: [] } });
+    expect(code(() => parseConfigValue('ads', { live: 'true', testUids: [], testDevices: [] }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('ads', { live: true, testUids: [''], testDevices: [] }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('ads', { live: true, testUids: [], testDevices: [], extra: 1 }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('ads', { live: true, testUids: Array(201).fill('x'), testDevices: [] }))).toBe('invalid-argument');
+  });
+
+  it('anticheat config is strict, and only known docs can be set', () => {
+    expect(parseConfigValue('anticheat', { integrity: 'enforce', detect: 'log', pairLimit: 5 }).value).toEqual({ integrity: 'enforce', detect: 'log', pairLimit: 5 });
+    for (const value of [
+      { integrity: 'on', detect: 'log', pairLimit: 3 },
+      { integrity: 'off', detect: 'off', pairLimit: 3 },
+      { integrity: 'off', detect: 'log', pairLimit: 0 },
+      { integrity: 'off', detect: 'log', pairLimit: 2.5 },
+      { integrity: 'off', detect: 'log' },
+    ]) {
+      expect(code(() => parseConfigValue('anticheat', value))).toBe('invalid-argument');
+    }
+    for (const doc of ['billing', 'economy', '../x', undefined]) expect(code(() => parseConfigValue(doc, {}))).toBe('invalid-argument');
+    expect(ADS_GO_LIVE).toBe('GO LIVE');
+  });
+});
+
+describe('photonAuth with bans', () => {
+  const verify = async () => ({ uid: 'u1' });
+  it('refuses a banned account, and refuses when the ban lookup fails', async () => {
+    expect(await photonAuthResult({ token: 't', secret: 's' }, 's', verify, async (u) => u === 'u1')).toMatchObject({ ResultCode: 2 });
+    expect(
+      await photonAuthResult({ token: 't', secret: 's' }, 's', verify, async () => {
+        throw new Error('firestore down');
+      }),
+    ).toMatchObject({ ResultCode: 2 });
+  });
+  it('admits an account that is not banned', async () => {
+    expect(await photonAuthResult({ token: 't', secret: 's' }, 's', verify, async () => false)).toEqual({ ResultCode: 1, UserId: 'u1' });
+  });
+});

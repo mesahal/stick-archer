@@ -11,15 +11,23 @@ export async function photonAuthResult(
   q: { token?: string; secret?: string },
   expectedSecret: string,
   verify: (token: string) => Promise<{ uid: string }>,
+  /** Admin bans (bans/{uid}): a suspended account can't join a room. A lookup failure refuses too. */
+  isBanned: (uid: string) => Promise<boolean> = async () => false,
 ): Promise<PhotonAuthReply> {
   if (!expectedSecret || !sameSecret(q.secret ?? '', expectedSecret)) return { ResultCode: 2, Message: 'Not allowed' };
   if (!q.token) return { ResultCode: 2, Message: 'Sign in first' };
+  let uid: string;
   try {
-    const { uid } = await verify(q.token);
-    return { ResultCode: 1, UserId: uid };
+    uid = (await verify(q.token)).uid;
   } catch {
     return { ResultCode: 2, Message: 'Sign-in not valid' };
   }
+  try {
+    if (await isBanned(uid)) return { ResultCode: 2, Message: 'This account is suspended' };
+  } catch {
+    return { ResultCode: 2, Message: 'Try again' };
+  }
+  return { ResultCode: 1, UserId: uid };
 }
 
 function sameSecret(a: string, b: string) {

@@ -762,6 +762,13 @@ missing or malformed doc means test), and debug builds are always test. `live` i
 doc says so, the uid is not in `testUids`, and a live unit id is configured at build time
 (`VITE_ADMOB_REWARDED_UNIT`). `testDevices` are passed to the AdMob SDK.
 
+**Editing it (2026-12-13):** `config/ads` and `config/anticheat` are edited from the admin panel's
+Config tab (`/admin`, ONLINE_AND_ACCOUNTS.md §1.z) instead of by hand in the Firebase console. The panel
+validates strictly (right types, known fields only), asks for a reason, writes an `adminLog` row with the
+old and new value, and refuses to turn `live` on unless the typed words `GO LIVE` are sent. The server
+still reads the docs leniently, so a hand edit in the console keeps working. Admin coin/gem grants
+(±100,000 coins, ±500 gems per action) bypass the economy rules on purpose and are audited the same way.
+
 ---
 
 ## 12. Pacing model

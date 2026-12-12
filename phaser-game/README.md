@@ -100,7 +100,11 @@ public/assets/         game art (the source of truth; add new art here)
 ```
 
 `../functions/` is the `eco` Cloud Function (bundled with esbuild from the shared economy code),
-`photonAuth`, `botsTick`, `onAccountDeleted` (account-deletion cleanup) and their emulator tests;
+`photonAuth`, `botsTick`, `onAccountDeleted` (account-deletion cleanup), `admin` (the admin panel's
+callable, `src/admin.ts`) and their emulator tests. Give yourself the admin role with
+`node scripts/grant-admin.mjs <email>` in `functions/`, then open `/admin` (try it locally with
+`firebase emulators:start --only auth,firestore,functions,hosting --project demo-stick-archer`, JDK 21+,
+and `http://127.0.0.1:5002/admin`);
 `../firebase.json` configures deploy and the emulators. `../site/` is the public website on Firebase
 Hosting (support, privacy policy, terms, web account deletion): `firebase deploy --only hosting`,
 preview with the `site` entry in `.claude/launch.json` (hosting emulator, port 5002). Settings links

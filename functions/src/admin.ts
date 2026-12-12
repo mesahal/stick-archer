@@ -1,0 +1,337 @@
+import type { Auth } from 'firebase-admin/auth';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
+import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
+import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
+import { adsConfig } from './ads';
+
+/**
+ * Admin panel back end (site/admin.html). One callable, `admin`, dispatches by `action`; the gate is
+ * enforced here, never in the page. Every write is audited in adminLog/{id} in the same commit.
+ * See docs/superpowers/specs/2026-12-13-admin-panel-design.md.
+ */
+
+/** Writes need a sign-in at most this old, so a stolen idle tab can't ban or grant. */
+export const FRESH_MS = 60 * 60_000;
+export const MAX_GRANT = { coins: 100_000, gems: 500 } as const;
+export const ADS_GO_LIVE = 'GO LIVE';
+
+/** What the callable passes in (a subset of firebase-functions' AuthData). */
+export interface AdminAuth {
+  uid: string;
+  token: { admin?: unknown; auth_time?: number; email?: string; firebase?: { sign_in_provider?: string } };
+}
+
+/** Only the owner: custom claim `admin`, a Google sign-in, and (for writes) a recent sign-in. */
+export function assertAdmin(auth: AdminAuth | undefined, write: boolean, now: number): AdminAuth {
+  if (!auth) throw new HttpsError('unauthenticated', 'Sign in first');
+  if (auth.token.admin !== true || auth.token.firebase?.sign_in_provider !== 'google.com') {
+    throw new HttpsError('permission-denied', 'Not an admin');
+  }
+  if (write && !(typeof auth.token.auth_time === 'number' && now - auth.token.auth_time * 1000 < FRESH_MS)) {
+    throw new HttpsError('failed-precondition', 'Sign in again to make changes');
+  }
+  return auth;
+}
+
+// ── input parsing (pure, unit-tested) ─────────────────────────────────────────
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const bad = (m: string): never => {
+  throw new HttpsError('invalid-argument', m);
+};
+
+export function parseReason(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (s.length < 3 || s.length > 200) bad('A reason of 3 to 200 characters is required');
+  return s;
+}
+
+export function parseUid(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s || s.length > 128 || s.includes('/')) bad('bad uid');
+  return s;
+}
+
+export type GrantKind = 'coins' | 'gems';
+export function parseGrant(a: unknown): { uid: string; kind: GrantKind; amount: number; reason: string } {
+  const r = obj(a);
+  const kind = r.kind;
+  if (kind !== 'coins' && kind !== 'gems') return bad('kind must be coins or gems');
+  const amount = r.amount;
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount === 0) return bad('amount must be a non-zero whole number');
+  if (Math.abs(amount) > MAX_GRANT[kind]) return bad(`at most ${MAX_GRANT[kind]} ${kind} per action`);
+  return { uid: parseUid(r.uid), kind, amount, reason: parseReason(r.reason) };
+}
+
+const strList = (v: unknown, what: string): string[] => {
+  if (!Array.isArray(v) || v.length > 200) return bad(`${what} must be a list of at most 200 ids`);
+  const out = v.map((x) => (typeof x === 'string' ? x.trim() : ''));
+  if (out.some((x) => !x || x.length > 128)) bad(`${what} has an empty or too long id`);
+  return [...new Set(out)];
+};
+
+export type ConfigDoc = 'ads' | 'anticheat';
+/** Strict: the panel refuses what the server's lenient readers would silently turn into a default. */
+export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc; value: Record<string, unknown> } {
+  const v = obj(value);
+  if (doc === 'ads') {
+    const extra = Object.keys(v).filter((k) => !['live', 'testUids', 'testDevices'].includes(k));
+    if (extra.length) bad(`unknown field ${extra[0]}`);
+    if (typeof v.live !== 'boolean') bad('live must be true or false');
+    return { doc, value: { live: v.live, testUids: strList(v.testUids, 'testUids'), testDevices: strList(v.testDevices, 'testDevices') } };
+  }
+  if (doc === 'anticheat') {
+    const extra = Object.keys(v).filter((k) => !['integrity', 'detect', 'pairLimit'].includes(k));
+    if (extra.length) bad(`unknown field ${extra[0]}`);
+    if (v.integrity !== 'off' && v.integrity !== 'log' && v.integrity !== 'enforce') bad('integrity must be off, log or enforce');
+    if (v.detect !== 'log' && v.detect !== 'enforce') bad('detect must be log or enforce');
+    const pl = v.pairLimit;
+    if (typeof pl !== 'number' || !Number.isInteger(pl) || pl < 1 || pl > 100) bad('pairLimit must be a whole number from 1 to 100');
+    return { doc, value: { integrity: v.integrity, detect: v.detect, pairLimit: pl } };
+  }
+  return bad('unknown config doc');
+}
+
+// ── handler ───────────────────────────────────────────────────────────────────
+interface Ctx {
+  db: Firestore;
+  auth: Auth;
+  admin: AdminAuth;
+  now: number;
+  data: Record<string, unknown>;
+}
+
+/** The audit row for a write; callers add it to their transaction or batch. */
+function auditRow(c: Ctx, action: string, target: string, reason: string, before: unknown, after: unknown) {
+  return { at: c.now, adminUid: c.admin.uid, adminEmail: c.admin.token.email ?? '', action, target, reason, before: before ?? null, after: after ?? null };
+}
+const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
+
+async function findUser(c: Ctx, q: string) {
+  const byEmail = q.includes('@');
+  const u = await (byEmail ? c.auth.getUserByEmail(q) : c.auth.getUser(q)).catch(() => null);
+  if (u) return { uid: u.uid };
+  if (byEmail) return null;
+  const named = await c.db.collection('profiles').where('displayName', '==', q).limit(6).get();
+  if (named.size === 1) return { uid: named.docs[0]!.id };
+  if (named.size > 1) return { candidates: named.docs.map((d) => ({ uid: d.id, displayName: d.get('displayName') as string })) };
+  return null;
+}
+
+const trunc = (t: unknown) => (typeof t === 'string' ? `${t.slice(0, 8)}…` : '');
+
+async function playerView(c: Ctx, uid: string) {
+  const { db } = c;
+  const [user, eco, prof, flag, integ, ban, dev, bought, matches] = await Promise.all([
+    c.auth.getUser(uid).catch(() => null),
+    db.doc(`economy/${uid}`).get(),
+    db.doc(`profiles/${uid}`).get(),
+    db.doc(`flags/${uid}`).get(),
+    db.doc(`integrity/${uid}`).get(),
+    db.doc(`bans/${uid}`).get(),
+    db.doc(`devices/${uid}`).get(),
+    db.collection('purchases').where('uid', '==', uid).limit(20).get(),
+    db.collection('matches').where('players', 'array-contains', uid).limit(30).get(),
+  ]);
+  const e = eco.exists ? (eco.data() as EcoSnapshot) : null;
+  return {
+    uid,
+    auth: user && {
+      email: user.email ?? null,
+      displayName: user.displayName ?? null,
+      providers: user.providerData.map((p) => p.providerId),
+      created: user.metadata.creationTime,
+      lastSignIn: user.metadata.lastSignInTime,
+      disabled: user.disabled,
+    },
+    profile: prof.exists ? clean(prof.data()) : null,
+    economy: e && {
+      coins: e.coins, gems: e.gems, level: e.level, xp: e.xp, wins: e.wins, losses: e.losses, character: e.character,
+      pendingWins: e.pendingWins.length, botLog: clean((e.botLog ?? []).slice(-5)), version: e.version, flag: e.flag ?? null, device: e.device ?? null,
+      lastIntegrity: e.lastIntegrity ?? null,
+    },
+    flag: flag.exists ? clean(flag.data()) : null,
+    integrity: integ.exists ? clean(integ.data()) : null,
+    ban: ban.exists ? clean(ban.data()) : null,
+    device: dev.exists ? clean(dev.data()) : null,
+    purchases: bought.docs.map((d) => ({ id: d.id, productId: d.get('productId'), createdAt: d.get('createdAt'), voidedAt: d.get('voidedAt') ?? null, token: trunc(d.get('token')) })),
+    matches: matchRows(matches.docs, uid),
+  };
+}
+
+function matchRows(docs: FirebaseFirestore.QueryDocumentSnapshot[], uid?: string) {
+  return docs
+    .map((d) => {
+      const m = d.data() as { players: string[]; joined?: Record<string, number>; reports?: Record<string, { won?: boolean; scores?: unknown; conceded?: boolean; at?: number }> };
+      return { id: d.id, players: m.players, joined: m.joined ?? {}, reports: m.reports ?? {}, when: Math.max(0, ...Object.values(m.joined ?? {})), me: uid };
+    })
+    .sort((a, b) => b.when - a.when);
+}
+
+type Handler = (c: Ctx) => Promise<unknown>;
+const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
+  whoami: { write: false, run: async (c) => ({ ok: true, uid: c.admin.uid, email: c.admin.token.email ?? '' }) },
+
+  'players.find': {
+    write: false,
+    run: async (c) => {
+      const q = typeof c.data.query === 'string' ? c.data.query.trim() : '';
+      if (!q || q.length > 128) return bad('Type an email, uid or exact display name');
+      const found = await findUser(c, q);
+      if (!found) return { ok: false, reason: 'No player found' };
+      if ('candidates' in found) return { ok: true, candidates: found.candidates };
+      return { ok: true, player: await playerView(c, found.uid) };
+    },
+  },
+
+  'matches.get': {
+    write: false,
+    run: async (c) => {
+      const id = typeof c.data.id === 'string' ? c.data.id : '';
+      if (!id || id.length > 128 || id.includes('/')) return bad('bad match id');
+      const s = await c.db.doc(`matches/${id}`).get();
+      return s.exists ? { ok: true, match: { id, ...clean(s.data()) } } : { ok: false, reason: 'No such match' };
+    },
+  },
+
+  'players.grant': {
+    write: true,
+    run: async (c) => {
+      const g = parseGrant(c.data);
+      const ref = c.db.doc(`economy/${g.uid}`);
+      return c.db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if (!s.exists) return { ok: false, reason: 'This player has no economy save yet' };
+        const prev = s.data() as EcoSnapshot;
+        const next = prev[g.kind] + g.amount;
+        if (next < 0 && g.amount < 0) return { ok: false, reason: `Would take ${g.kind} below zero (has ${prev[g.kind]})` };
+        // The version moves like any eco write, so the player's app applies the new balance on its next call.
+        tx.update(ref, { [g.kind]: next, version: prev.version + 1, updatedAt: FieldValue.serverTimestamp() });
+        tx.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.grant', g.uid, g.reason, { [g.kind]: prev[g.kind] }, { [g.kind]: next }));
+        return { ok: true, [g.kind]: next };
+      });
+    },
+  },
+
+  'players.setFlag': {
+    write: true,
+    run: async (c) => {
+      const uid = parseUid(c.data.uid);
+      const reason = parseReason(c.data.reason);
+      const days = c.data.days;
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 90) return bad('days must be 1 to 90');
+      const flag = { until: c.now + days * 86_400_000, reason: `admin: ${reason}`.slice(0, 200) };
+      const ref = c.db.doc(`economy/${uid}`);
+      return c.db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if (!s.exists) return { ok: false, reason: 'This player has no economy save yet' };
+        const prev = s.data() as EcoSnapshot;
+        tx.update(ref, { flag, version: prev.version + 1, updatedAt: FieldValue.serverTimestamp() });
+        tx.set(c.db.doc(`flags/${uid}`), { ...flag, at: c.now });
+        tx.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.setFlag', uid, reason, prev.flag ?? null, flag));
+        return { ok: true, flag };
+      });
+    },
+  },
+
+  'players.clearFlag': {
+    write: true,
+    run: async (c) => {
+      const uid = parseUid(c.data.uid);
+      const reason = parseReason(c.data.reason);
+      const ref = c.db.doc(`economy/${uid}`);
+      return c.db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        const prev = s.exists ? (s.data() as EcoSnapshot) : null;
+        if (prev) tx.update(ref, { flag: FieldValue.delete(), version: prev.version + 1, updatedAt: FieldValue.serverTimestamp() });
+        tx.delete(c.db.doc(`flags/${uid}`));
+        tx.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.clearFlag', uid, reason, prev?.flag ?? null, null));
+        return { ok: true };
+      });
+    },
+  },
+
+  'players.ban': {
+    write: true,
+    run: async (c) => {
+      const uid = parseUid(c.data.uid);
+      const reason = parseReason(c.data.reason);
+      if (uid === c.admin.uid) return { ok: false, reason: 'You cannot ban yourself' };
+      const ban = { reason, at: c.now, by: c.admin.uid };
+      const batch = c.db.batch();
+      batch.set(c.db.doc(`bans/${uid}`), ban);
+      batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.ban', uid, reason, null, ban));
+      await batch.commit();
+      // Their current ID token stays valid up to an hour; revoking the refresh token ends the session at the next refresh.
+      await c.auth.revokeRefreshTokens(uid).catch(() => undefined);
+      return { ok: true, ban };
+    },
+  },
+
+  'players.unban': {
+    write: true,
+    run: async (c) => {
+      const uid = parseUid(c.data.uid);
+      const reason = parseReason(c.data.reason);
+      const ref = c.db.doc(`bans/${uid}`);
+      const prev = await ref.get();
+      if (!prev.exists) return { ok: false, reason: 'Not banned' };
+      const batch = c.db.batch();
+      batch.delete(ref);
+      batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.unban', uid, reason, clean(prev.data()), null));
+      await batch.commit();
+      return { ok: true };
+    },
+  },
+
+  'config.get': {
+    write: false,
+    run: async (c) => {
+      const out: Record<string, unknown> = {};
+      for (const doc of ['ads', 'anticheat', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
+      // What the server actually uses (missing or malformed values fall back to these).
+      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat) }, defaults: { anticheat: DEFAULT_ANTICHEAT } };
+    },
+  },
+
+  'config.set': {
+    write: true,
+    run: async (c) => {
+      const { doc, value } = parseConfigValue(c.data.doc, c.data.value);
+      const reason = parseReason(c.data.reason);
+      const ref = c.db.doc(`config/${doc}`);
+      const prev = clean((await ref.get()).data() ?? null);
+      // Going live shows real ads to every account that is not a tester: it needs a typed confirmation.
+      if (doc === 'ads' && value.live === true && !adsConfig(prev).live && c.data.confirm !== ADS_GO_LIVE) {
+        return bad(`Type ${ADS_GO_LIVE} to switch live ads on`);
+      }
+      const batch = c.db.batch();
+      batch.set(ref, value);
+      batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'config.set', `config/${doc}`, reason, prev, value));
+      await batch.commit();
+      return { ok: true, value };
+    },
+  },
+
+  'audit.list': {
+    write: false,
+    run: async (c) => {
+      const n = typeof c.data.limit === 'number' ? Math.min(Math.max(Math.floor(c.data.limit), 1), 100) : 50;
+      const s = await c.db.collection('adminLog').orderBy('at', 'desc').limit(n).get();
+      return { ok: true, rows: s.docs.map((d) => ({ id: d.id, ...clean(d.data()) })) };
+    },
+  },
+};
+
+export async function adminCall(request: { auth?: AdminAuth; data?: unknown }, db: Firestore, auth: Auth, now = Date.now()) {
+  const data = obj(request.data);
+  const name = typeof data.action === 'string' ? data.action : '';
+  const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined;
+  if (!action) {
+    // Check who is asking before saying whether an action exists.
+    assertAdmin(request.auth, false, now);
+    throw new HttpsError('invalid-argument', 'unknown action');
+  }
+  const admin = assertAdmin(request.auth, action.write, now);
+  return action.run({ db, auth, admin, now, data: obj(data.args) });
+}

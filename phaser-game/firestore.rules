@@ -34,6 +34,16 @@ service cloud.firestore {
     match /flags/{uid} {
       allow read, write: if false;
     }
+    // Admin panel (admin function only): bans, the audit log of every admin write, daily stats.
+    match /bans/{uid} {
+      allow read, write: if false;
+    }
+    match /adminLog/{id} {
+      allow read, write: if false;
+    }
+    match /stats/{day} {
+      allow read, write: if false;
+    }
     match /integrity/{uid} {
       allow read, write: if false;
     }

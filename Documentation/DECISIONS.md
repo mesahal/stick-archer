@@ -5,11 +5,30 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-11-30.
+**Last updated:** 2026-12-13.
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Admin panel: Firestore `config/*` docs, a ban doc, a static page
+**Date:** 2026-12-13. Owner asked for an admin panel.
+
+- **`config/*` docs, not Firebase Remote Config.** Remote Config is not built, and the server already reads
+  `config/ads` and `config/anticheat` with fail-safe defaults (missing or malformed means test ads, default
+  anti-cheat). The panel edits those same docs, so nothing about how the server reads them changed.
+  Economy tunables stay compile-time constants for now: the same pure engine runs in the browser build and
+  `economy.test.ts` pins its numbers, so making them editable needs its own design.
+- **A `bans/{uid}` doc, not just disabling the Auth user.** A disabled user's ID token stays valid for
+  about an hour. `eco` and `photonAuth` read the ban doc on every call, so a ban works at once. The cost is
+  one extra read per `eco` call.
+- **A static page, not a bundled app.** `site/admin.html` + `admin.js` need no build step and match the other
+  `site/` pages. The gate is in the `admin` function (claim + Google provider + recent sign-in for writes),
+  never in the page.
+- **Live ads need the typed words `GO LIVE`.** Closed-test devices got an account banned for live ads
+  before; flipping the switch should be deliberate. Testers in `testUids` still get test ads.
 
 ---
 

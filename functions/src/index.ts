@@ -19,6 +19,7 @@ import { accountHash, clawback, PurchaseDoc } from '../../phaser-game/src/econom
 import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { photonAuthResult } from './photonAuth';
+import { adminCall } from './admin';
 import { adsConfig, adsMode, getVerifierKeys, verifyAdSignature } from './ads';
 import { emulatorPlayApi, ledgerId, PlayApi, playApiFromSecret, PurchaseRefused, verifyPurchase } from './billing';
 
@@ -120,6 +121,8 @@ async function socialCall(uid: string, req: EcoRequest) {
 export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppCheck: false, secrets: [LOADOUT_KEY, PLAY_ACCOUNT] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
+  // An admin ban (bans/{uid}, set from the admin panel) stops every action, whatever token the app holds.
+  if ((await db.doc(`bans/${uid}`).get()).exists) throw new HttpsError('permission-denied', 'This account is suspended');
   const linked = request.auth?.token.firebase?.sign_in_provider === 'google.com';
   const req = (request.data ?? {}) as EcoRequest;
   const ref = db.doc(`economy/${uid}`);
@@ -391,8 +394,16 @@ export const adReward = onRequest({ region: 'asia-south1', maxInstances: 10 }, a
 export const photonAuth = onRequest({ region: 'asia-south1', maxInstances: 10, secrets: [PHOTON_SECRET] }, async (req, res) => {
   const q = { ...(req.query as Record<string, unknown>), ...(req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {}) };
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
-  res.json(await photonAuthResult({ token: str(q.token), secret: str(q.secret) }, PHOTON_SECRET.value(), (t) => getAuth().verifyIdToken(t)));
+  res.json(
+    await photonAuthResult({ token: str(q.token), secret: str(q.secret) }, PHOTON_SECRET.value(), (t) => getAuth().verifyIdToken(t), async (uid) => (await db.doc(`bans/${uid}`).get()).exists),
+  );
 });
+
+/**
+ * The admin panel's single entry point (site/admin.html). Gate: custom claim `admin` + Google sign-in,
+ * checked in admin.ts. Set the claim with functions/scripts/grant-admin.mjs.
+ */
+export const admin = onCall({ region: 'asia-south1', maxInstances: 3, enforceAppCheck: false }, (request) => adminCall(request, db, getAuth()));
 
 /**
  * Account deletion cleanup. Runs whenever a Firebase Auth user is deleted — from the in-app

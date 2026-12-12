@@ -336,12 +336,32 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | N9 | P1 | P | Analytics | A match event appears in Firebase Analytics DebugView |
 | N10 | P1 | B | Spam-tap every button for 10 s on each screen | No duplicated screens, popups or payments |
 
+## 15b. Admin panel (`/admin`)
+
+Run: `firebase emulators:start --only auth,firestore,functions,hosting --project demo-stick-archer` (JDK 21+),
+give an emulator Google account the claim with `node scripts/grant-admin.mjs <email> --project demo-stick-archer`
+(`FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`), open `http://127.0.0.1:5002/admin`.
+
+| ID | Pri | Run | Steps | Expected |
+|---|---|---|---|---|
+| AD1 | P0 | E | Sign in with a Google account that has no `admin` claim; then as an anonymous player call `admin` | "is not an admin" message and signed out; the callable answers `permission-denied` (emulator test) |
+| AD2 | P0 | E | Sign in with the admin account | Tabs Players / Config / Audit log; the signed-in email shown |
+| AD3 | P0 | E | Players: find by uid, by email, by exact name | The player card shows account, economy, ban/flag state, purchases, online matches. Several players with one name: a list to pick from. Unknown: "No player found" |
+| AD4 | P0 | E | Grant 100 coins with no reason, then with a reason | Refused with the reason message; then the balance moves by 100 and an Audit row shows before and after. The player's next `eco` call returns the new balance |
+| AD5 | P0 | E | Grant more than the cap, or take more than the player has | Refused; nothing changes |
+| AD6 | P0 | E | Ban a player (a second account in the app) | Every `eco` call fails with "suspended" and a Photon sign-in is refused; Unban restores both. Banning yourself is refused |
+| AD7 | P1 | E | Set a cheat flag for 3 days, then clear it | Flag shown on the card and in `flags/{uid}`; cleared in both |
+| AD8 | P0 | E | Config: save ads with live on and nothing typed; then type GO LIVE | Without it: refused, `config/ads.live` unchanged. **Never do the second step on production while any closed-test device is in use** |
+| AD9 | P1 | E | Config: save invalid values (integrity "on", pair limit 0) | Refused with the field named; doc unchanged |
+| AD10 | P1 | E | A write with a sign-in older than an hour | `failed-precondition`; the page asks Google to sign in again, then retries |
+| AD11 | P1 | B | 375 px wide window | No horizontal page scroll; forms usable |
+
 ## 16. Automated coverage map
 
 Already covered by `npm test` (198) and `test:emulator` (20) — rerun by hand only if touched:
 AI accuracy (D15), ballistics/arena, economy rewards/caps/chests/unlocks/upgrades/deals/challenges/
 achievements (R1–R9, C-*, A-*, S-*, G-*), anti-cheat tickets and agreed reports (R6–R8, O14),
-friends/gifts/invites rules (FR1–FR6), leaderboard ranking (G-6), local hub + Photon client
+friends/gifts/invites rules (FR1–FR6), admin gate, input checks, bans, grants, flags and config editor (AD1–AD10; `functions/test/admin*.test.ts`), leaderboard ranking (G-6), local hub + Photon client
 reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–O25, `src/net/chaos.test.ts`), match referee, cloud-save merge and account flow (AC3–AC5).
 
 **Not automated yet (worth adding, in order):**
@@ -377,6 +397,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 | B20 | O6, O7 | 2026-11-30 | **P0.** Over Photon, an opponent who drops for good (signal lost > 15 s, app closed or killed) never ends the match: the remaining player sits on "Opponent reconnecting… 0" forever, and the only way out (Leave) counts as a loss. Cause: photon-realtime calls `onActorLeave(actor, false)` for a real departure (including the server dropping an inactive seat after the player TTL) and `onActorLeave(actor, true)` only for its own room cleanup when *our* socket dies; `photonClient.ts` read the flag the other way round, so the final leave was treated as "inactive" again and ignored. The local hub never showed it, and the unit test encoded the same wrong assumption. A deliberate Leave still worked through the `bye` message (B1) | Fixed 2026-11-30 — `cleanup = true` ignored, every other leave is final; unit tests corrected + 1 new. Checked on the Android emulator: browser tab closed mid friend duel → Pixel counts down, then WINNER "Your opponent left the match" |
 | B21 | S1 | 2026-11-30 | **P2.** On screens taller than 16:9 (4:3 tablet), the red badge on HOME's left-column buttons (Challenges, and the new Spin & Win / Target Smash) sits ~180 px too high — on the button above. The dot was placed from the button's already top-pinned `y` and then pinned to the top edge again | Fixed 2026-11-30 — dots laid out from the 16:9 spot; checked in the browser at 4:3 (Target Smash dot on its own button) |
 | B22 | O25 | 2026-12-13 | **P1.** After a side had already shown its result by *abandon* (its connection ended), a late ROUND_START held up by a stalled/backgrounded link reopened the finished match: `finished` was reset, so the same match id reported a **second, different result** (scores 1–0, then 0–0). Found by seed 21 of the random-sequence test | Fixed 2026-12-13 — `match.ts` ignores ROUND_START for a finished match unless a rematch started; seed 21 + 99 more seeds (300 checked once) pass |
+| B23 | — | 2026-12-13 | **P2.** Five server emulator tests expect the old coin sizes: `eco.emulator.test.ts` (fresh player 250 coins, a stats-only match, a gift claim of 20) and `ads.emulator.test.ts` (ladder pays 150, 250). The economy was rescaled 10x in `4b2dbcf`, so the server now gives 2500, 1500 and 200 | Open — tests stale, not a game bug; not touched by the admin work |
 
 **Observations (not bugs, worth a look):**
 - R8: past the 40-match daily cap a win still advances daily challenges ("Win 2 duels", "Flawless"), which then pay coins on claim. ECONOMY.md §7 says "XP only" for matches but doesn't say whether challenges keep counting.
@@ -390,6 +411,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-13 | uncommitted admin panel phases 0, 2, 3 (on `4b2dbcf`) | Desktop browser pane + auth/firestore/functions/hosting emulators, 375 px and desktop | AD1, AD2, AD3 (by uid), AD4, AD11 (config tab) | 5 | 0 | Non-admin got the "not an admin" message; admin lookup showed the save; an empty reason was refused with the server message; +100 coins moved 2500 to 2600 and the Audit tab showed before/after; Config tab rendered. 10 admin unit tests and 8 admin emulator tests pass (AD6, AD7, AD8, AD9 covered there, not clicked in the page; the Ban button's confirm dialog was not clicked). `phaser-game` typecheck + 454 tests pass. **Emulator suite: 5 failures in `ads.emulator.test.ts` (2) and `eco.emulator.test.ts` (3), see B23.** **Not run:** AD10, a deployed project, the Smoke set (no game code changed) |
 | 2026-12-07 | Free Rewards redesign (branch `challenges-redesign`, on `b30138f`) | Desktop browser pane, hidden, frames stepped by hand, local profile `?fakeads=1`, 4:3 and 20:9 | F1, F2 (timer after claim), F6, F7, F10 (badge gone when all claimed), F12 | 6 | 0 | Hourly +100 then a grey countdown; rows paid 150, 250, a Silver pack (reveal: 150 coins, Oak Longbow x2, Soldier x5, Adventurer x3) and 5 gems, coins 250 → 900, gems 5 → 10; footer "Resets in 11h 59m"; popup fits at 20:9. Typecheck + 344 unit tests pass; 40 emulator tests pass (Java 21). **Not run:** F8, F9 (12 h wait; covered by a unit test), F11 (unit test only), a real ad, signed in, a phone, the Smoke set |
 | 2026-12-07 | challenges redesign (branch `challenges-redesign`) | Desktop browser pane, hidden, frames stepped by hand, local profile `?fakeads=1`, 4:3 and 20:9 | G-3 … G-3f except G-3b, plus the layout | 6 | 0 | Free swap and fake-ad swap changed the challenge and the counter (2 of 3); claim → +15 points and 290 → 5 with one pack; OPEN played the Gold reveal (+350 coins), pack count 0; finished card had no ↻. Typecheck + 333 unit tests pass; 40 emulator tests pass (Java 21). **Not run:** G-3b (real ad), signed-in browser run, a phone, the Smoke set |
 | 2026-12-07 | uncommitted duel world zoom (on `5bc4cd0`) | Desktop browser pane, hidden, frames stepped by hand, viewport 1000×450 / 1000×562 / 800×600 | D23 (20:9, 16:9, 4:3) plus the pause modal | 4 | 0 | Typecheck + 300 unit tests pass. Shot preview, charge meter and pause modal render on the right camera. **Not run:** a real phone, a high lob into the top edge, online duel (guest mirror), a headshot/bird hit, camera shake, the rest of the Smoke set |

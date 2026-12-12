@@ -168,6 +168,36 @@ own Firebase sign-in, so two tabs can befriend and challenge each other on the e
   `?fakeads=1` lets the local engine stand in for the server and the ad network, for trying the buttons
   in a browser.
 
+### 1.z Admin panel (built 2026-12-13, phases 0, 2 and 3)
+
+A private web page, `site/admin.html` (served at `/admin`, `noindex`, no caching), for the owner. The page
+is only a UI: every action goes through the `admin` callable (`functions/src/admin.ts`), which does the
+checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-admin-panel-design.md`.
+
+- **Who:** a Google sign-in whose token has the custom claim `admin: true`. Give or remove it with
+  `node scripts/grant-admin.mjs <email> [--revoke] [--project <id>]` in `functions/` (Application Default
+  Credentials; `FIREBASE_AUTH_EMULATOR_HOST` for the emulator). The person signs in again to get the claim.
+  Anything else (anonymous, no claim, claim not exactly `true`) is `permission-denied`. Writes also need a
+  sign-in under an hour old (`failed-precondition`; the page then asks Google to sign in again).
+- **Actions:** `whoami`, `players.find` (email, uid or exact display name; returns the Auth record, profile,
+  economy summary, flag, integrity log, ban, device, purchases with tokens cut to 8 characters, and the
+  online matches that name the player), `matches.get`, `players.grant` (coins ±100,000, gems ±500 per
+  action; never takes a balance below zero), `players.setFlag` / `clearFlag`, `players.ban` / `unban`,
+  `config.get` / `config.set` (only `config/ads` and `config/anticheat`, strictly validated; `billing` is
+  read only), `audit.list`.
+- **Audit:** every write needs a reason of 3 to 200 characters and adds `adminLog/{id}` (time, admin uid and
+  email, action, target, reason, before, after) in the same commit as the change.
+- **Ban:** writes `bans/{uid}` and revokes the player's refresh tokens. `eco` checks `bans/{uid}` first
+  and answers `permission-denied` ("This account is suspended"); `photonAuth` refuses the uid, and also
+  refuses if the lookup fails. An ID token already issued keeps working for `photonAuth`'s signature check
+  for up to an hour, but the ban doc is read on every call, so the ban takes effect at once. You cannot ban
+  yourself. This costs one extra Firestore read per `eco` call.
+- **Grants and flags** change `economy/{uid}` in a transaction and move `version` by one, like any `eco`
+  write, so the player's app applies them on its next call (not pushed live).
+- **Rules:** `bans`, `adminLog`, `stats` are server only. **Not built yet:** richer match records (mode, end
+  reason, payout, timestamps; today `matches/{id}` has only registration and reports), the nightly `stats`
+  rollup and dashboard, a daily cap on admin grants, `resetDevice`, and economy tunables as editable config.
+
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 
 **Why it's simpler than most shooters:** archers never move. The only things in motion are arrows
