@@ -141,6 +141,18 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | O16 | P0 | P2 | Phone: Wi-Fi + data off 5 s mid-duel | "Connection lost — reconnecting…", rejoins, match finishes |
 | O17 | P1 | P2 | Phone: incoming call / app switch 10 s | Treated as a drop: back within 15 s continues (C5) |
 | O18 | P0 | E2 | Win by forfeit (opponent leaves early or closes the app), then reload / restart within 5 min | The win stays a win and pays once; no "left unfinished" loss on launch |
+| O19 | P0 | U | Guest app backgrounded 5 s (timers frozen), then back | Host shows "reconnecting" then "here"; round replays at the same score; no result (`chaos.test.ts`). **Real phone: not run** — see the checklist in Run 13 |
+| O20 | P0 | U | Guest backgrounded past 15 s, then back | Host wins by forfeit; guest ends with one "abandon" loss, never a second result (`chaos.test.ts`) |
+| O21 | P0 | U | Host backgrounded 5 s / past 15 s | Guest referees meanwhile and keeps the match (5 s) or wins by forfeit (past 15 s); the old host never declares itself the winner (`chaos.test.ts`) |
+| O22 | P1 | U | Both phones backgrounded 5 s; backgrounded across the final kill | Match carries on; or both show the same result once (`chaos.test.ts`) |
+| O23 | P1 | U | Network stalls (traffic held, delivered in a burst): 2 s, 10 s | 2 s invisible; 10 s behaves as a drop and recovers (`chaos.test.ts`) |
+| O24 | P1 | U | Events delivered twice; 1.2 s ± 0.6 s latency | Match ends with the right score, result shown once per side (`chaos.test.ts`) |
+| O25 | P0 | U | 100 seeded random sequences of drops, stalls, freezes, latency, duplicates and kills, then healing | No conflicting results, none shown twice, nobody stuck "reconnecting", the match can always be finished (`chaos.test.ts`; raise `SEEDS` to hunt) |
+| O26 | P0 | P2 | Phone: Wi-Fi → mobile data switch mid-duel | Rejoins on the new network, no ghost seat |
+| O27 | P0 | P2 | Phone: Home button for 5 s and for 30 s, screen lock, then reopen | 5 s: continues. 30 s: loss for the leaver, win for the opponent, clear "match ended" screen on return |
+| O28 | P1 | P2 | Phone: Doze (`adb shell dumpsys deviceidle force-idle`) mid-duel, then wake | Same outcome as O27 for the time spent asleep |
+| O29 | P1 | P2 | Phone: airplane mode 5 s, 30 s, then off | 5 s rejoins; 30 s ends as a loss with a clear screen |
+| O30 | P1 | P2 | Kill the app mid-duel (swipe away), reopen | Loss reaches the server (O7); opponent paid at once |
 
 ## 8. Result screen and match rewards
 
@@ -330,7 +342,7 @@ Already covered by `npm test` (198) and `test:emulator` (20) — rerun by hand o
 AI accuracy (D15), ballistics/arena, economy rewards/caps/chests/unlocks/upgrades/deals/challenges/
 achievements (R1–R9, C-*, A-*, S-*, G-*), anti-cheat tickets and agreed reports (R6–R8, O14),
 friends/gifts/invites rules (FR1–FR6), leaderboard ranking (G-6), local hub + Photon client
-reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3–AC5).
+reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–O25, `src/net/chaos.test.ts`), match referee, cloud-save merge and account flow (AC3–AC5).
 
 **Not automated yet (worth adding, in order):**
 1. Playwright smoke flows for §3 (boot, practice to result, bot match, tabs, settings, reload).
@@ -364,6 +376,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | B19 | FR3 | 2026-11-30 | **P2.** A quick double tap on GIFTS → COLLECT ALL credits the gift once (385 → 405) but the message reads "+0 coins": the second tap sends another claim before the redraw, and its empty answer replaces the first one's "+20" | Fixed 2026-11-30 — one claim at a time, no message for 0 coins (`FriendsScene.ts`). Not re-checked on a device |
 | B20 | O6, O7 | 2026-11-30 | **P0.** Over Photon, an opponent who drops for good (signal lost > 15 s, app closed or killed) never ends the match: the remaining player sits on "Opponent reconnecting… 0" forever, and the only way out (Leave) counts as a loss. Cause: photon-realtime calls `onActorLeave(actor, false)` for a real departure (including the server dropping an inactive seat after the player TTL) and `onActorLeave(actor, true)` only for its own room cleanup when *our* socket dies; `photonClient.ts` read the flag the other way round, so the final leave was treated as "inactive" again and ignored. The local hub never showed it, and the unit test encoded the same wrong assumption. A deliberate Leave still worked through the `bye` message (B1) | Fixed 2026-11-30 — `cleanup = true` ignored, every other leave is final; unit tests corrected + 1 new. Checked on the Android emulator: browser tab closed mid friend duel → Pixel counts down, then WINNER "Your opponent left the match" |
 | B21 | S1 | 2026-11-30 | **P2.** On screens taller than 16:9 (4:3 tablet), the red badge on HOME's left-column buttons (Challenges, and the new Spin & Win / Target Smash) sits ~180 px too high — on the button above. The dot was placed from the button's already top-pinned `y` and then pinned to the top edge again | Fixed 2026-11-30 — dots laid out from the 16:9 spot; checked in the browser at 4:3 (Target Smash dot on its own button) |
+| B22 | O25 | 2026-12-13 | **P1.** After a side had already shown its result by *abandon* (its connection ended), a late ROUND_START held up by a stalled/backgrounded link reopened the finished match: `finished` was reset, so the same match id reported a **second, different result** (scores 1–0, then 0–0). Found by seed 21 of the random-sequence test | Fixed 2026-12-13 — `match.ts` ignores ROUND_START for a finished match unless a rematch started; seed 21 + 99 more seeds (300 checked once) pass |
 
 **Observations (not bugs, worth a look):**
 - R8: past the 40-match daily cap a win still advances daily challenges ("Win 2 duels", "Flawless"), which then pay coins on claim. ECONOMY.md §7 says "XP only" for matches but doesn't say whether challenges keep counting.
@@ -387,6 +400,7 @@ reconnect (O4–O8, O16), match referee, cloud-save merge and account flow (AC3�
 | 2026-11-29 | uncommitted fixes for B1–B18 | Same browser + local hub + Firebase emulator (functions rebuilt) | fix checks | 16 bugs re-checked | 0 | Run 4 by Claude: fix verification, details below |
 | 2026-11-30 | 1.0.2 debug APK (`e5ecc8a`), then + B19/B20 fixes | Android emulator (Pixel 9, Android 17 image) vs the web build in the app browser; **live** Firebase + **live Photon** | 17 | 15 | 2 | Run 5 by Claude, details below |
 | 2026-11-30 | uncommitted bows/arrows, Spin & Win, Target Smash (on `061b5c8`) | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3; Firebase emulator (Auth + Functions, reusing a running Firestore emulator; functions rebuilt) | 14 | 13 | 0 | Run 6 by Claude, details below; B21 found and fixed |
+| 2026-12-13 | uncommitted chaos tests + B22 fix (on `4b2dbcf`) | None — fake clock and fake transport only (vitest) | O19–O25 | 7 | 0 | Run 13 by Claude; B22 found and fixed. **Not run:** O15, O26–O30 on a real phone |
 
 ### Run 1 — 2026-11-29 (browser + Firebase emulator)
 
@@ -550,3 +564,12 @@ Local-only dev server on :5176, `?profile=shopqa`, frames stepped by hand, 4:3 (
 
 - **Fixed:** Restore purchases now sits inside the GEMS band instead of wedged against the COINS band; 12–28 px gaps between bands, tiles and the Refresh button (some were 8–13 px); gear, card and Starter Bundle captions went from 18 to 22–24 px and split over two lines; wild-card text no longer touches the tile edges ("+10 cards" plus a caption); gem and coin packs show a growing pile (1–6 gems, 1/3/5 coins) so the tiers read apart; soft fades where the list scrolls under the header and above the nav bar; the list window is 14 units taller. Then the cards were made taller ("long cards": daily deals 570, gear 540, wild 440, gems and coins 410, Starter Bundle 430 units) with the art scaled up to fill them; checked in every section at 4:3 and in Daily deals at 20:9 (a whole card fits the window).
 - **Not run:** a real phone, portrait, 16:9, the shop with real store prices (the Gems tiles show "—" on web) or the bonus ribbons. At 20:9 a full tile row fits in the window now, but the page is still mostly scrolling; a compact tile layout for wide phones was not attempted.
+
+### Run 13 — 2026-12-13 (bad network and app-background scenarios; unit tests only)
+
+New `src/net/chaos.test.ts` on the fake clock: `blackout` (dead link), `stalled` (traffic held, then delivered in a burst), `duplicateEvery`, latency/jitter, and `freeze`/`thaw` in `testkit.ts` (a backgrounded app whose timers stop while the server's clock runs, resuming with one big update like `net/factory.ts`'s pump).
+
+- **Pass:** O19–O24 and O25 (100 seeds; 300 seeds were run once). Typecheck + 454 unit tests pass.
+- **Found and fixed:** B22 (a late ROUND_START reopened a finished match and showed a second result).
+- **Limits of this run:** it shows the referee logic is right under these conditions. It does **not** show how a real phone behaves: whether Android freezes or kills the WebView socket in the background, how long a phone really stays "away", carrier NAT or Wi-Fi ↔ data switches. The model buffers messages for a frozen client (like TCP); a real OS may close the socket instead, which this treats as a longer drop. Packet loss and reordering are not simulated: Photon's WebSocket transport is reliable and ordered.
+- **Real-phone checklist (O15, O26–O30, N6):** two phones, one on Wi-Fi and one on mobile data, in a Forest duel. In each case note what both screens show, the time to recover, and the coins/XP afterwards. (1) Home button 5 s, then back. (2) Home button 30 s, then back. (3) Lock the screen 10 s. (4) Airplane mode 5 s, then 30 s. (5) Switch Wi-Fi off so it falls to data. (6) Swipe the app away, reopen it. (7) Take an incoming call for 10 s. (8) Walk into a lift or dead spot. Expected outcomes are in O26–O30 and O16–O17.

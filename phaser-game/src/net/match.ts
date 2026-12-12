@@ -403,6 +403,9 @@ export class OnlineMatch {
     switch (msg.t) {
       case 'roundStart':
         if (msg.round < this.state.round && !(msg.round === 1 && this.rematchStarted)) return;
+        // A match we already finished stays finished: a late ROUND_START (held up by a stalled or
+        // backgrounded connection) must not reopen it and report a second, different result.
+        if (this.finished && !this.rematchStarted) return;
         this.rematchStarted = false;
         this.finished = false;
         {

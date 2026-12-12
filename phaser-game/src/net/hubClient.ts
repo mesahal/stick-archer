@@ -15,6 +15,10 @@ export interface NetConditions {
   jitterMs: number;
   /** While true, nothing gets through in either direction (a dead connection). */
   blackout: boolean;
+  /** While true, traffic is held and delivered in order once it clears (a TCP stall, not a loss). */
+  stalled: boolean;
+  /** Every Nth incoming event is delivered twice (0 = never). Tests that handlers are idempotent. */
+  duplicateEvery: number;
 }
 
 const PING_EVERY_MS = 1_000;
@@ -33,7 +37,8 @@ export class HubClient implements NetClient {
   connection: ConnectionState = 'offline';
   actorId = 0;
   roomId: string | null = null;
-  conditions: NetConditions = { latencyMs: 0, jitterMs: 0, blackout: false };
+  conditions: NetConditions = { latencyMs: 0, jitterMs: 0, blackout: false, stalled: false, duplicateEvery: 0 };
+  private incomingEvents = 0;
 
   private link: HubLink | null = null;
   private userId = '';
@@ -138,13 +143,17 @@ export class HubClient implements NetClient {
   private pump(dtMs: number) {
     const t = this.now();
     // deliver delayed traffic
-    if (!this.conditions.blackout) {
+    if (!this.conditions.blackout && !this.conditions.stalled) {
       const out = this.outQ.filter((q) => q.at <= t);
       this.outQ = this.outQ.filter((q) => q.at > t);
       out.forEach((q) => this.link?.send(q.m));
       const inn = this.inQ.filter((q) => q.at <= t);
       this.inQ = this.inQ.filter((q) => q.at > t);
-      inn.forEach((q) => this.handle(q.m));
+      inn.forEach((q) => {
+        this.handle(q.m);
+        const n = this.conditions.duplicateEvery;
+        if (n > 0 && q.m.op === 'event' && ++this.incomingEvents % n === 0) this.handle(q.m);
+      });
     }
 
     if (this.connection === 'online') {
