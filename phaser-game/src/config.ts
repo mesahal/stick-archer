@@ -59,11 +59,11 @@ export const MAX_HP = 100;
 export const MATCH = { scoreToWin: 5, respawnDelay: 2 } as const;
 
 export const ECONOMY = {
-  coinsPerMatch: 20,
-  coinsPerWin: 30,
+  coinsPerMatch: 0,
+  coinsPerWin: 100,
   xpPerMatch: 20,
   xpPerWin: 50,
-  hourlyCoins: 1000,
+  hourlyCoins: 100,
   hourlyCooldownMs: 60 * 60 * 1000,
 } as const;
 

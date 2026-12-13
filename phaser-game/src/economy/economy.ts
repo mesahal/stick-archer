@@ -1059,10 +1059,12 @@ export class Economy {
 
   /** What each ladder row gives right now (the coin rows scale with the tour). */
   ladderRows(): { kind: 'coins' | 'pack' | 'gems'; coins: number; gems: number }[] {
-    const m = this.tour.mult;
+    // Even steps from tour 1 to tour 8 (CL: 150 / 250 at the start, 750 / 850 at the end).
+    const f = Math.min(1, this.tourIndex / 7);
+    const row = (i: 0 | 1) => Math.round(ADS.ladderCoins[i] + (ADS.ladderCoinsTop[i] - ADS.ladderCoins[i]) * f);
     return [
-      { kind: 'coins', coins: Math.round(ADS.ladderCoins[0] * m), gems: 0 },
-      { kind: 'coins', coins: Math.round(ADS.ladderCoins[1] * m), gems: 0 },
+      { kind: 'coins', coins: row(0), gems: 0 },
+      { kind: 'coins', coins: row(1), gems: 0 },
       { kind: 'pack', coins: 0, gems: 0 },
       { kind: 'gems', coins: 0, gems: ADS.ladderGems },
     ];

@@ -40,8 +40,8 @@ describe('runAction (server economy)', () => {
     expect(unconfirmed.result).toMatchObject({ ok: false, pending: true });
     expect(unconfirmed.state.coins).toBe(coins);
     const paid = runAction(req.state, 'uid-1', { action: 'grantAdReward', args: { placement: 'ladder', ticketId: 'tk1' } }, T, rng(), false, ctx({ earned: true }));
-    expect(paid.result).toMatchObject({ ok: true, coins: 1500 });
-    expect(paid.state.coins).toBe(coins + 1500);
+    expect(paid.result).toMatchObject({ ok: true, coins: 150 });
+    expect(paid.state.coins).toBe(coins + 150);
     expect(paid.adEarnedConsumed).toBe('tk1');
   });
 
@@ -96,7 +96,7 @@ describe('runAction (server economy)', () => {
 
   it('load creates a fresh player', () => {
     const r = run(null, 'load');
-    expect(r.state).toMatchObject({ coins: 2500, gems: 5, level: 1, version: 1 });
+    expect(r.state).toMatchObject({ coins: 2000, gems: 20, level: 1, version: 1 });
     expect(r.state.eco.archers.adventurer.owned).toBe(true);
   });
 
@@ -105,10 +105,10 @@ describe('runAction (server economy)', () => {
     s.eco.archers.adventurer.cards = 2;
     const ok = run(s, 'upgrade', { id: 'adventurer' });
     expect(ok.result).toMatchObject({ ok: true, level: 2 });
-    expect(ok.state.coins).toBe(1500);
+    expect(ok.state.coins).toBe(1000);
     const no = run(ok.state, 'upgrade', { id: 'adventurer' });
     expect((no.result as { ok: boolean }).ok).toBe(false);
-    expect(no.state.coins).toBe(1500);
+    expect(no.state.coins).toBe(1000);
   });
 
   it('a match without a ticket is stats only, once per matchId', () => {
@@ -236,7 +236,7 @@ describe('runAction (server economy)', () => {
     expect(a1.state.pendingWins.length).toBe(1);
     expect(a1.rankedWins).toBe(0); // held, not yet verified
     const b1 = call('B', B, 'reportMatch', { ...win, won: false, scores: [2, 5] }, now);
-    expect((b1.result as { coins: number }).coins).toBeGreaterThan(0);
+    expect((b1.result as { coins: number }).coins).toBe(0); // a loss pays no coins (win-only pay, ECONOMY.md §5)
     const a2 = call('A', a1.state, 'reportMatch', win, now); // the device's retry
     expect((a2.result as { coins: number; chest: unknown }).coins).toBeGreaterThan((b1.result as { coins: number }).coins);
     expect(a2.state.pendingWins).toEqual([]);
@@ -379,7 +379,7 @@ describe('runAction (server economy)', () => {
       const id = (t.result as { matchId: string }).matchId;
       const out = runAction(t.state, 'uid-1', { action: 'reportMatch', args: { mode, won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
       // A bot win pays (but doesn't rank without a server bot); practice pays nothing at all.
-      expect((out.result as { coins: number }).coins).toBe(mode === 'cpu' ? 0 : 50);
+      expect((out.result as { coins: number }).coins).toBe(mode === 'cpu' ? 0 : 100);
       expect(out.rankedWins).toBe(0);
     }
   });
@@ -506,7 +506,7 @@ describe('anti-cheat v2 (runAction)', () => {
       if (i === 3) expect(r.result).toMatchObject({ limited: 'pair', xp: 100 });
       s = r.state;
     }
-    expect(coins).toEqual([50, 50, 50, 0]);
+    expect(coins).toEqual([100, 100, 100, 0]);
     expect(s.pairs?.n[bots[0]!.id]).toBe(3);
   });
 
@@ -530,7 +530,7 @@ describe('anti-cheat v2 (runAction)', () => {
     // detect: 'log' records but doesn't cut pay
     const st2 = runAction(r.state, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, t0 + 600_000, rng(), false);
     const r2 = reportBot(st2.state, (st2.result as { matchId: string }).matchId, t0 + 600_000 + MIN_MATCH_MS + 60_000, [5, 2], { config: { integrity: 'log', detect: 'log', pairLimit: 3 } });
-    expect((r2.result as { coins: number }).coins).toBe(50);
+    expect((r2.result as { coins: number }).coins).toBe(100);
   });
 
   it('a deleted flags/{uid} clears the flag on the next call', () => {
@@ -545,7 +545,7 @@ describe('anti-cheat v2 (runAction)', () => {
     expect(st.state.tickets.at(-1)?.integrity).toBe('fail');
     const id = (st.result as { matchId: string }).matchId;
     const logged = reportBot(st.state, id, T + MIN_MATCH_MS + 1000);
-    expect((logged.result as { coins: number }).coins).toBe(50); // 'log' mode pays
+    expect((logged.result as { coins: number }).coins).toBe(100); // 'log' mode pays
     const st2 = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, T, rng(), false, { integrity: { verdict: 'missing', reason: 'none' } });
     const enforced = reportBot(st2.state, (st2.result as { matchId: string }).matchId, T + MIN_MATCH_MS + 1000, [5, 2], { config: { integrity: 'enforce', detect: 'enforce', pairLimit: 3 } });
     expect(enforced.result).toMatchObject({ coins: 0, limited: 'integrity' });

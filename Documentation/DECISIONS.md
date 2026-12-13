@@ -5,11 +5,20 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-13 (bot players).
+**Last updated:** 2026-12-14 (Cricket League parity).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity: a win pays their net win, a loss pays nothing
+**Date:** 2026-12-14. Owner: make the numbers as close to Cricket League (CL) as possible, within the halal rules.
+
+CL charges an entry fee and pays 2x it to the winner. We still stake nothing (§11.6 rule 3, "No entry fees"), so the closest honest copy is: **a win pays CL's net win** (prize minus fee: 100 / 250 / 1,000 / 3,000 coins in tours 1-4) **and a loss pays 0 coins** (`coinsPerMatch` 0, `coinsPerWin` 100). This reverses the 2026-12-07 choice to pay about half of CL's net win, and the 20 coins a played match gave. Also moved to CL's size in the same slice: hourly chest 1,000 -> 100, Free Rewards ladder rows 1-2 from 1,500 / 2,500 x tour to 150 / 250 at tour 1 rising evenly to 750 / 850 at tour 8, result-screen ad 350 -> 100 x tour, friend gift 200 -> 100, a new account starts with 2,000 coins and 20 gems (was 2,500 and 5).
+**Why:** a stakeless 50% player now earns about +0.5 x fee a match where CL's nets 0, so progress is faster than CL's; if the pacing model says too fast, the upgrade costs (later slices) carry the correction, not the win number the player sees on the tour card.
+**Not changed:** existing players keep their balances (no migration in this slice); only new payouts differ. Everything else stays in the slice plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md`.
 
 ---
 

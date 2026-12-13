@@ -11,9 +11,11 @@ export const ADS = {
   dailyTotal: 6,
   perDay: { double: 5, skip: 1, swap: 2, ladder: 8 } as Record<AdPlacement, number>,
   /** `double`: coins × the tour multiplier of the match it follows. */
-  doubleCoins: 350,
+  doubleCoins: 100,
   /** Free Rewards ladder: rows 1 and 2 are coins (x tour), row 3 is a Silver pack, row 4 is gems. */
-  ladderCoins: [1500, 2500] as const,
+  ladderCoins: [150, 250] as const,
+  /** Rows 1 and 2 at the last of the 8 tours; the tours between are spread evenly (ECONOMY.md §11.3). */
+  ladderCoinsTop: [750, 850] as const,
   ladderGems: 5,
   ladderRows: 4,
   /** The ladder starts again this long after its first claim of a window. */

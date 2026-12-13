@@ -186,8 +186,8 @@ export const TOURS: TourDef[] = [
 
 // ── Match rewards (ECONOMY.md §6–7) ──────────────────────────────────────────
 export const MATCH_REWARDS = {
-  coinsPerMatch: 20,
-  coinsPerWin: 30,
+  coinsPerMatch: 0,
+  coinsPerWin: 100,
   xpPerMatch: 25,
   xpPerWin: 75,
   dailyRewardedMatches: 40,
