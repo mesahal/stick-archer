@@ -18,6 +18,8 @@
 >
 > **2026-12-14, parity slice (f):** the gem packs are Cricket League's amounts per price step, **200 / 600 / 1,400 / 3,000 / 8,000 / 20,000 gems for $0.99 / $2.99 / $5.99 / $11.99 / $29.99 / $59.99** (they were 80 … 6,500 for $0.99 … $49.99), so a dollar buys about 2.5 to 2.6 times the gems it did. The Epic and Legendary archers cost 1,000 and 2,500 gems (were 450 and 1,200). The Starter Bundle gives 720 gems (was 300). Play product ids became `gems_200` … `gems_20000`: nothing had been created in the Play Console yet, so no live product changed. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §8.
 >
+> **2026-12-14, parity slice (g):** the weekly leaderboard now pays **Cricket League's League-tab prizes in coins**: 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250, collected once from the RANK screen after the week closes (§9.9). CL's Country and World tabs (gem prizes) are not built.
+>
 > **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
@@ -43,7 +45,8 @@ never the only door; a match is still decided mostly by aim and timing.
 | Daily deals, rotating offers, gem IAP ladder | ✅ (§9, §11) | |
 | Challenges, achievements, friends | ✅ (§9, §10) | owner decision |
 | — | **Headshot always kills**, whatever the target's health | the counterweight to strong power: skill can beat stats |
-| Leagues / trophies, Elite Pass | ⏸ not now | owner decision — later phases |
+| Leagues / trophies | ✅ weekly coin prizes for the top 20 (§9.9, 2026-12-14); no trophies or tiers | CL's League tab prizes, coins only |
+| Elite Pass | ⏸ not now | owner decision — later phases |
 | Equipment (bats, balls) | ✅ **bows and arrows** (§4.6), consumable, capped well below archer levels | owner decision 2026-11-30, reverses the earlier ❌ (DECISIONS "Bows and arrows change gameplay") |
 | Entry fees in some modes | ❌ off | punishes losing streaks — the players most likely to quit |
 | Friendly matches with rewards | **Friendly duels pay XP only** | stops two friends farming coins off each other |
@@ -529,11 +532,38 @@ One-time, no reset. Tracked by the server from match reports.
 
 ### 9.5 Not in scope now
 
-Login streaks, limited-time event modes, leagues/trophies with rewards, season pass. (The spin wheel
+Login streaks, limited-time event modes, league tiers and trophies, season pass. (The spin wheel
 and a daily mini-game moved into scope on 2026-11-30: §9.6, §9.7.)
-(A reward-free weekly leaderboard of coins won in verified online wins is built — ONLINE_AND_ACCOUNTS.md §3.1.) They slot in
+(The weekly leaderboard of coins won in verified online wins and its coin prizes are built — §9.9, ONLINE_AND_ACCOUNTS.md §3.1.) They slot in
 later without changing anything here. Cricket League's numbers for the spin wheel, leagues and
 season pass are recorded in Appendix A as a starting point.
+
+### 9.9 Weekly league prizes
+
+Cricket League pays its weekly rankings; its League tab pays **coins**, which is what we copied (parity slice g,
+2026-12-14). The board is the existing one (RANK → LEADERBOARD, ranked by coins won in verified online wins and
+capped server-bot wins; ONLINE_AND_ACCOUNTS.md §3.1), and a week runs Monday 00:00 UTC to the next.
+
+| Final place | Prize |
+|---|---|
+| 1st | 5,000 coins |
+| 2nd | 2,500 coins |
+| 3rd – 6th | 1,000 coins |
+| 7th – 20th | 250 coins |
+
+- **Collecting:** after the week closes, RANK shows a **LAST WEEK #n 🪙 prize** button while I have an uncollected prize. It
+  calls the `eco` action `claimLeaguePrize`, and the **function** reads my row on that week's closed board and counts the rows
+  with more coins (ties share a place); the device is never trusted for the rank. Only the week just ended can be collected
+  (an unclaimed prize lapses when the next week closes), once per week (`eco.league.claimedWeek`).
+- **Conditions:** at least **3 ranked wins** that week (one lucky win on a new account is not a prize), a signed-in account,
+  and no active anti-cheat flag (§7). Bots can sit on the board and push players down, as they do on the screen, but they are
+  never paid.
+- **Halal check:** nothing is staked or bought to enter, the prizes are known and fixed, and they come from the game, so
+  rules 1–3 of §11.6 hold. They are small next to a day's income at tour 4 (about 37,000 coins).
+- **Not built:** CL's **Country** (gems: 500 / 250 / 75 / 15) and **World** (gems: 1,750 / 1,200 / 700 / 300) tabs. They pay a
+  scarce currency to ranks 11–99 of millions of players; with our board that would be gems for anyone who wins a few
+  matches, farmable with guest accounts. Revisit with a real player count, a country on each row and a Google-linked or
+  minimum-activity condition.
 
 ### 9.6 Spin & Win (free, once a day)
 

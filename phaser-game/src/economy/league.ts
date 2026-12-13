@@ -12,6 +12,26 @@ const DAY_MS = 86_400_000;
 /** How many rows the board shows. */
 export const LEADERBOARD_SIZE = 20;
 
+/**
+ * Weekly prizes (parity slice g): Cricket League's "League" tab prizes, in coins, for the places the board
+ * shows (the top LEADERBOARD_SIZE). 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250. Nothing is staked
+ * and nothing is random; the prize comes from the game. CL's Country and World tabs pay gems and need more
+ * players than we have, so they are not built (DECISIONS "Cricket League parity, slice (g)").
+ */
+export const LEAGUE_PRIZES: { upTo: number; coins: number }[] = [
+  { upTo: 1, coins: 5000 },
+  { upTo: 2, coins: 2500 },
+  { upTo: 6, coins: 1000 },
+  { upTo: 20, coins: 250 },
+];
+/** Counted wins a player needs in the week to be paid, so one lucky win on a fresh account is not a prize. */
+export const LEAGUE_MIN_WINS = 3;
+/** Coins for a final rank (1-based, ties share a rank), 0 when the rank is outside the prizes. */
+export function leaguePrize(rank: number): number {
+  if (!Number.isFinite(rank) || rank < 1) return 0;
+  return LEAGUE_PRIZES.find((p) => rank <= p.upTo)?.coins ?? 0;
+}
+
 /** Weeks since 1970 counted from Mondays (1970-01-01 was a Thursday, so shift by 3 days). */
 export function weekIndex(now: number): number {
   return Math.floor((Math.floor(now / DAY_MS) + 3) / 7);

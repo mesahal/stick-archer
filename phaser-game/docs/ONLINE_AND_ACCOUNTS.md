@@ -465,12 +465,12 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 - Two accounts run by the same cheater can agree on fake online results; they stay within the
   daily caps (ECONOMY.md §7).
 - Two accounts run by the same cheater can also climb the weekly leaderboard together (§3.1);
-  it pays no rewards, so the damage is a fake name on the board.
+  the board pays small coin prizes to the top 20 (§3.1, ECONOMY.md §9.9: at most 5,000 coins a week), so the damage is a fake name on the board and those coins, bounded by the same daily and per-opponent caps as any win.
 
 ### 3.1 Weekly leaderboard (RANK tab)
 
 Built 2026-11-28 (owner decision, DECISIONS.md). One world board per week, Monday 00:00 UTC to
-the next Monday, ranked by **coins earned** this week from counted wins (2026-12-06, owner request; it was wins before). No rewards yet.
+the next Monday, ranked by **coins earned** this week from counted wins (2026-12-06, owner request; it was wins before). **Prizes (2026-12-14):** the top 20 are paid coins for the week once it closes (ECONOMY.md §9.9), collected from the RANK screen.
 
 - **What counts:** a public online duel (`mode: 'online'`) the server pays as a win — both
   players' reports agree, or the opponent never reported within 5 minutes (anti-cheat
@@ -489,6 +489,12 @@ the next Monday, ranked by **coins earned** this week from counted wins (2026-12
   Google-linked winner (the ID token's `picture`, else the Google provider entry via the Admin
   SDK), kept only if it is an https `googleusercontent.com` URL (`boardPhoto`); guests and bots
   get `null`. Old weeks are left in place.
+- **Prize claim (2026-12-14):** the `eco` action `claimLeaguePrize {week}` is answered by the function: it reads
+  `leaderboards/w{week}/players/{uid}` and counts the rows with more coins (an aggregation query, outside the
+  transaction), passes `{week, rank, wins}` to `runAction`, and the engine pays `leaguePrize(rank)` (economy/league.ts) once
+  per week (`eco.league.claimedWeek`), only for the week just closed, only with 3 or more ranked wins, never to a flagged
+  account. A player with no row that week gets "You had no ranked wins that week". The client reads the closed week with the
+  same board query (`readLeaderboard(uid, week)`) only to decide whether to show the button.
 - **Rules:** any signed-in player reads; only the function writes; the owner may delete their own
   row (account deletion removes this week's row).
 - **Client:** RANK → LEADERBOARD shows the top 20 (one centred column up to 10 rows, two

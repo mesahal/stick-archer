@@ -5,11 +5,23 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity, slice f).
+**Last updated:** 2026-12-14 (Cricket League parity, slice g).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity, slice (g): weekly prizes in coins for the top 20, no gem tabs
+**Date:** 2026-12-14. Owner chose to build the optional slice; the plan is `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §12.
+
+- **What was built:** CL's League-tab prizes, in coins (1st 5,000 · 2nd 2,500 · 3rd-6th 1,000 · 7th-20th 250), on the board we already have, whose 20 rows match the 20 paid places. This reverses the earlier "reward-free leaderboard" choice (the 2026-11-28 board shipped with no rewards on purpose, and the owner noted that ranking by coins earned rewards grinding rather than skill). The prizes are small (7th-20th is under 1% of a day's income at tour 4, 1st about 14%), so the grinding incentive is mild, and the 3-ranked-wins condition keeps one lucky win from paying.
+- **Not built, on purpose: CL's Country and World tabs.** They pay **gems** (up to 1,750) to ranks up to 99 of millions of players. Our board has a few dozen players and 60 server bots, so "top 99" would mean gems for anyone with a handful of wins, and guest accounts are free and each can win 10 bot matches a day. Gems are now worth far more (slice f: one card = 10-250 gems). If this is wanted later it needs a real player count, a country on each board row, and a stricter condition (a Google-linked account, a minimum number of matches).
+- **The rank is read by the server, never sent by the device.** `claimLeaguePrize {week}` makes the function look up the player's row on that closed week and count the rows with more coins; the engine pays once per week, only for the week just ended, only to an account without an active anti-cheat flag. An unclaimed prize therefore lapses after one week. The client reads the closed board only to decide whether to draw the button.
+- **Bots occupy places.** They are on the board (so the screen and the prize agree on who is 3rd) and are never paid; a human can finish 5th behind three bots and still get 1,000.
+- **Known weakness:** two colluding accounts can still climb the board together (ONLINE_AND_ACCOUNTS.md §2); the same daily and per-opponent caps limit it, and the most it can win a week is 5,000 coins per account.
+**Slices done:** (b) to (g). Everything marked est. in the parity spec still waits for six more CL screenshots.
 
 ---
 

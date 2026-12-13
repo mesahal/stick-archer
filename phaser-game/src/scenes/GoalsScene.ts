@@ -4,7 +4,7 @@ import { account } from '../account/account';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ACHIEVEMENTS } from '../economy/data';
-import { untilWeekEnd, type Leaderboard, type LeaderRow } from '../economy/league';
+import { LEAGUE_MIN_WINS, leaguePrize, untilWeekEnd, weekIndex, type Leaderboard, type LeaderRow } from '../economy/league';
 import type { ArcherId } from '../economy/data';
 import { profile } from '../state/save';
 import { buildShell, goTo, NAV_H } from '../ui/shell';
@@ -34,7 +34,8 @@ export class GoalsScene extends Phaser.Scene {
   // ── weekly world leaderboard: coins from verified online wins (economy/league.ts) ──
   private leaderboard() {
     this.add.text(GAME_W / 2 + 700, 202, `Resets in ${untilWeekEnd()}`, bodyText(22, CSS.secondary, 800)).setOrigin(1, 0.5);
-    this.add.text(GAME_W / 2, 262, 'Coins won online this week · whole world', bodyText(22, CSS.tertiary, 800)).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 262, 'Coins won online this week · whole world · top 20 win coins: 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250', bodyText(22, CSS.tertiary, 800)).setOrigin(0.5);
+    this.lastWeekPrize();
     const status = this.add.text(GAME_W / 2, 560, 'Loading…', bodyText(28, CSS.secondary, 800)).setOrigin(0.5);
     void account.readLeaderboard().then((board) => {
       if (!this.sys.isActive() || !status.active) return;
@@ -45,6 +46,33 @@ export class GoalsScene extends Phaser.Scene {
       if (!board.top.length) status.setText('No ranked coins yet this week.\nWin an online match to top the board!').setAlign('center');
       else status.destroy();
       this.drawBoard(board);
+    });
+  }
+
+  /**
+   * Last week's result (economy/league.ts LEAGUE_PRIZES): when I finished in a paid place and haven't collected,
+   * a button pays it. The server reads my place again, so this only decides whether to show the button.
+   */
+  private lastWeekPrize() {
+    if (!economy.leagueClaimable() || !account.state.uid) return;
+    const week = weekIndex(Date.now()) - 1;
+    void account.readLeaderboard(`w${week}`).then((board) => {
+      const me = board?.me;
+      if (!me || !this.sys.isActive()) return;
+      const coins = me.wins >= LEAGUE_MIN_WINS ? leaguePrize(me.rank) : 0;
+      if (coins <= 0) return;
+      const btn = makeButton(this, GAME_W / 2 - 40, 202, 360, 64, `LAST WEEK #${me.rank}`, async () => {
+        btn.setEnabled(false);
+        const r = await economy.claimLeaguePrize(week);
+        if (!this.sys.isActive()) return;
+        if (!r.ok) {
+          btn.setEnabled(true);
+          return toast(this, r.reason ?? 'Try again', CSS.danger);
+        }
+        Sfx.victory();
+        toast(this, `+${r.coins} coins`, CSS.gold);
+        btn.destroy();
+      }, { skin: 'lime', size: 26, price: { text: `${coins}`, icon: 'coin', inline: true } });
     });
   }
 

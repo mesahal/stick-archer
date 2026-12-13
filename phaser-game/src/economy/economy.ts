@@ -52,6 +52,7 @@ import {
   WildRarity,
 } from './data';
 import { defaultTunables, matchCoinsOf, Tunables } from './tunables';
+import { LEAGUE_MIN_WINS, leaguePrize, weekIndex } from './league';
 import { Grant, grantOf, isProductId, ProductId, STARTER } from './purchases';
 import { ADS, AD_PLACEMENTS, AdPlacement, AdsState, TOTAL_EXEMPT, defaultAds, migrateAds, zeroCounts } from './ads';
 
@@ -110,6 +111,8 @@ export interface EcoState {
   packsReady: number;
   /** Upgrade points (UPGRADE_POINTS): points in the current bar, and how many bars have been filled. */
   upgrade: { points: number; bar: number };
+  /** The latest weekly league prize paid, as a week index (league.ts weekIndex); -1 = none yet. */
+  league: { claimedWeek: number };
   daily: {
     challenges: ChallengeState[];
     /** Challenge swaps used today (CHALLENGES.freeSwaps are free, the rest need an ad). */
@@ -222,6 +225,7 @@ export function defaultEco(): EcoState {
     points: 0,
     packsReady: 0,
     upgrade: { points: 0, bar: 0 },
+    league: { claimedWeek: -1 },
     daily: { challenges: [], swaps: 0, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
     weekStats: { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 },
@@ -246,6 +250,7 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   e.daily.swaps = Math.min(CHALLENGES.swapsPerDay, Math.max(0, Math.floor(Number(raw?.daily?.swaps ?? (oldFlag ? 1 : 0)) || 0)));
   e.points = Math.max(0, Math.floor(Number(raw?.points) || 0));
   e.packsReady = Math.max(0, Math.floor(Number(raw?.packsReady) || 0));
+  e.league = { claimedWeek: Math.floor(Number(raw?.league?.claimedWeek)) >= 0 ? Math.floor(Number(raw?.league?.claimedWeek)) : -1 };
   e.upgrade = { points: Math.max(0, Math.floor(Number(raw?.upgrade?.points) || 0)), bar: Math.max(0, Math.floor(Number(raw?.upgrade?.bar) || 0)) };
   e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
   e.deals.sold = [0, 1, 2, 3].map((i) => !!e.deals.sold?.[i]) as EcoState['deals']['sold'];
@@ -400,6 +405,28 @@ export class Economy {
   canUpgrade(id: ArcherId) {
     const c = this.upgradeCost(id);
     return !!c && this.archer(id).cards >= c.cards && this.prof.coins >= c.coins;
+  }
+
+  /**
+   * Last week's league prize (league.ts LEAGUE_PRIZES), paid once. The server read the rank and win count from
+   * the closed board (`rank` ties share a place); only the week just ended can be claimed.
+   */
+  claimLeaguePrize(week: number, rank: number, wins: number): Result<{ coins: number; rank: number }> {
+    const current = weekIndex(this.now());
+    if (!Number.isInteger(week) || week !== current - 1) return { ok: false, reason: 'That week is closed' };
+    if (week <= this.e.league.claimedWeek) return { ok: false, reason: 'Already collected' };
+    if (wins < LEAGUE_MIN_WINS) return { ok: false, reason: `Win ${LEAGUE_MIN_WINS} ranked matches in a week to be paid` };
+    const coins = leaguePrize(rank);
+    if (coins <= 0) return { ok: false, reason: 'No prize for that place' };
+    this.prof.coins += coins;
+    this.e.league.claimedWeek = week;
+    this.commit();
+    return { ok: true, coins, rank };
+  }
+
+  /** True when last week's prize could still be collected (the screen then asks the server for the rank). */
+  leagueClaimable(): boolean {
+    return this.e.league.claimedWeek < weekIndex(this.now()) - 1;
   }
 
   /** The upgrade-points bar as the Archers screen draws it: points in the bar, its size, and what it pays. */

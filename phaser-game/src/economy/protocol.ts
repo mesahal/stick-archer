@@ -21,6 +21,8 @@ export type EcoAction =
   | 'buyWildCard' | 'buyCoinPack' | 'buyGearPack'
   /** Real-money purchases (docs/superpowers/specs/2026-12-07-play-billing-design.md). */
   | 'redeemPurchase' | 'ackRefund'
+  /** Last week's league prize (economy/league.ts): the function reads the rank from the closed board. */
+  | 'claimLeaguePrize'
   /** Rewarded ads (docs/superpowers/specs/2026-12-07-rewarded-ads-design.md). */
   | 'requestAdTicket' | 'grantAdReward'
   /** Spin & Win and Daily Target Smash (ECONOMY.md §9.6, §9.7). */
@@ -73,6 +75,8 @@ export interface ActionContext {
   purchase?: { ledger: PurchaseDoc | null };
   /** For requestAdTicket: the one-time id the function minted. For grantAdReward: the ad network confirmed this ticket for this account (the function checked adEarned). */
   ad?: { ticketId?: string; earned?: boolean };
+  /** For claimLeaguePrize: the caller's place on that week's closed board, read by the function. */
+  league?: { week: number; rank: number; wins: number };
   /** The owner deleted flags/{uid}: drop the snapshot's flag. */
   flagCleared?: boolean;
 }
@@ -414,6 +418,17 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       break;
     }
     case 'ackRefund': result = eco.ackRefund(); break;
+    case 'claimLeaguePrize': {
+      const week = int(a.week, 0, 1_000_000, 'week');
+      const l = ctx.league;
+      if (!l || l.week !== week) {
+        result = { ok: false, reason: 'You had no ranked wins that week' };
+        break;
+      }
+      // A flagged account is paid nothing until the flag ends (anti-cheat v2).
+      result = activeFlag(flag, now) ? { ok: false, reason: 'Prizes are paused for this account' } : eco.claimLeaguePrize(week, l.rank, l.wins);
+      break;
+    }
     case 'requestAdTicket': {
       if (!isAdPlacement(a.placement)) throw new ArgError('bad placement');
       const ref = str(a.ref, 64, 'ref');

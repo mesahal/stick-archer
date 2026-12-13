@@ -57,8 +57,8 @@ export interface AccountBackend {
   /** Heartbeat: my name and state, stamped with the server's time. */
   setPresence(uid: string, p: { name: string; state: 'online' | 'match' }): Promise<void>;
   readPresence(uids: string[]): Promise<Record<string, Presence>>;
-  /** This week's top rows plus my own row and rank (economy/league.ts). */
-  readLeaderboard(uid: string | null): Promise<Leaderboard>;
+  /** This week's top rows plus my own row and rank (economy/league.ts); `week` (a `w####` key) reads a closed week instead. */
+  readLeaderboard(uid: string | null, week?: string): Promise<Leaderboard>;
   /** Open challenges sent to me, live. Returns an unsubscribe function. */
   watchInvites(uid: string, fn: (invites: (Invite & { id: string })[]) => void): () => void;
   /** My social doc, live. */
