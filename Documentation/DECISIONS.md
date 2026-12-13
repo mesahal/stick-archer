@@ -5,11 +5,24 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity, slice g).
+**Last updated:** 2026-12-14 (Cricket League parity, slice h).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity, slice (h): numbers read off a live first session
+**Date:** 2026-12-14. Owner asked for the gaps found in a real-phone walkthrough to be built (`CRICKET_LEAGUE_REFERENCE.md` §17.9).
+
+- **Tour unlock levels are 1 / 3 / 5 / 8 here** (CL: 1 / 3 / 5 / 8 / 10 / 12 / 14 / 16; the last four are for tours 5-8, which still have no art). They were 1 / 3 / 6 / 10 and a planned 15 / 22 / 32 / 45, which were estimates. This is the largest pacing change of the whole parity work: an engaged free player now reaches tour 4 on day 3 (it was 5 after slice e) and a planned tour 8 on **day 9** (it was 94).
+- **A loss pays 50 XP** (seen: `50/136` after one loss); a **win keeps its 100 XP total** because CL's win XP was not seen. If a win turns out to pay more (likely, as in most games), raise `xpPerWin`; the owner can already change it in the admin panel's Config tab, within a quarter to four times.
+- **The XP curve is refitted**, because the profile bar read **136 at level 1 and 240 at level 2** while slice (e)'s straight line gave 253. It is now a gentle curve through 136, 240 and about 10,000 at level 85. Between levels 3 and 81 it is slightly cheaper than the slice (e) line and always dearer than the pre-parity curve, so no saved level is invalidated; a player whose banked XP now exceeds the cheaper bar simply levels up on the next match.
+- **Reaching level 2 pays 20 gems and no coins** (seen: gems 20 to 40, wallet unchanged apart from the fee). Only level 2 is known, so `LEVEL_UP_SEEN` holds that one level and every other level keeps 500 x level coins and +10 gems every 5th; nothing was invented for the levels between.
+- **Not done, deliberately:** a forced tutorial, cosmetics for money, clubs, and a "players online" count on the tour card. They are content or social features, not numbers; the live count would also have to be real, and ours is not. A match tie in CL is a loss for the player who did not win the toss-up; ours has no ties.
+- **Still open, and now urgent:** the planned tours 5-8 pay up to 240,000 coins a win with a loss paying 0, and a player reaches them by day 9. Decide their payouts (or hold their art) before they ship.
+**Not seen yet:** a win's XP and its pack, the Challenges screen, the level-up reward beyond level 2.
 
 ---
 

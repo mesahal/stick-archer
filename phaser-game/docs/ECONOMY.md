@@ -18,6 +18,8 @@
 >
 > **2026-12-14, parity slice (f):** the gem packs are Cricket League's amounts per price step, **200 / 600 / 1,400 / 3,000 / 8,000 / 20,000 gems for $0.99 / $2.99 / $5.99 / $11.99 / $29.99 / $59.99** (they were 80 … 6,500 for $0.99 … $49.99), so a dollar buys about 2.5 to 2.6 times the gems it did. The Epic and Legendary archers cost 1,000 and 2,500 gems (were 450 and 1,200). The Starter Bundle gives 720 gems (was 300). Play product ids became `gems_200` … `gems_20000`: nothing had been created in the Play Console yet, so no live product changed. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §8.
 >
+> **2026-12-14, parity slice (h), from a live first session on a real phone (CRICKET_LEAGUE_REFERENCE.md §17.9):** the tours unlock at levels **1 / 3 / 5 / 8** (planned tours 5–8: 10 / 12 / 14 / 16; they were 1 / 3 / 6 / 10 / 15 / 22 / 32 / 45), a **loss pays 50 XP** (was 25; a win stays 100, an estimate because a win was not seen), the XP bar needs **136 at level 1 and 240 at level 2** (it is now a gentle curve, about 10,000 at level 85), and **reaching level 2 pays 20 gems and no coins**. The engaged player reaches tour 4 on day 3 and the planned tour 8 on day 9.
+>
 > **2026-12-14, parity slice (g):** the weekly leaderboard now pays **Cricket League's League-tab prizes in coins**: 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250, collected once from the RANK screen after the week closes (§9.9). CL's Country and World tabs (gem prizes) are not built.
 >
 > **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
@@ -327,12 +329,12 @@ e.g. `Arrow speed +8 bow`.
 |---|---|---|---|---|---|
 | 1 | Forest | 1 | 1.00 | 1 → 100 coins | ✅ |
 | 2 | Canyon | 3 | 1.20 | 2.5 → 250 | ✅ |
-| 3 | Fortress | 6 | 1.45 | 10 → 1,000 | ✅ |
-| 4 | Duel Grounds | 10 | 1.75 | 30 → 3,000 | ✅ |
-| 5 | TBD | 15 | 2.10 | 100 → 10,000 (planned) | needs art |
-| 6 | TBD | 22 | 2.50 | 300 → 30,000 (planned) | needs art |
-| 7 | TBD | 32 | 3.00 | 950 → 95,000 (planned) | needs art |
-| 8 | TBD | 45 | 3.60 | 2,400 → 240,000 (planned) | needs art |
+| 3 | Fortress | 5 | 1.45 | 10 → 1,000 | ✅ |
+| 4 | Duel Grounds | 8 | 1.75 | 30 → 3,000 | ✅ |
+| 5 | TBD | 10 | 2.10 | 100 → 10,000 (planned) | needs art |
+| 6 | TBD | 12 | 2.50 | 300 → 30,000 (planned) | needs art |
+| 7 | TBD | 14 | 3.00 | 950 → 95,000 (planned) | needs art |
+| 8 | TBD | 16 | 3.60 | 2,400 → 240,000 (planned) | needs art |
 
 - The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
   HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
@@ -351,10 +353,10 @@ e.g. `Arrow speed +8 bow`.
 
 ## 6. Account level and XP
 
-- Curve (2026-12-14): `XP to next level = 136 + (L − 1) × 117` (built: `xpToAdvance`, `MATCH_REWARDS.xpFirst` / `xpStep`), a straight line through CL's 136 at level 1 and 10,000 at level 85 (the points in between are interpolated; the real curve may bend). No level costs less than before, so every saved level and its banked XP stay valid and nobody drops a level; a player at the old cap simply keeps climbing.
-- **XP per match:** 25, +75 for a win (up from today's 20/+50, the earlier approved values).
-- **Level cap 100** (was 50); XP beyond it pays 10 coins per XP. Reaching level 100 takes 581,031 XP in total, so the cap is a long-term goal: an engaged free player (about 1,250 XP a day) reaches level 10 on day 5, level 45 around day 94 and the cap after about 15 months.
-- **Every 5th level:** +10 gems. **Tour gate levels:** a celebration screen naming the new tour.
+- Curve (2026-12-14, refitted by slice h): `XP to next level = 136 + 104 × (L − 1) + 0.1618 × (L − 1)(L − 2)` (built: `xpToAdvance`, `MATCH_REWARDS.xpFirst` / `xpStep` / `xpCurve`): 136 at level 1, **240 at level 2** (both read off a live CL profile bar), 344 at level 3 and about 10,000 at level 85 (the CL point). Levels 3 to 81 now cost a little less than slice (e)'s straight line (344 against 370 at level 3), but every level still costs more than the pre-parity 100 + 50 × (L − 1), so a saved level is never invalidated. No level costs less than before, so every saved level and its banked XP stay valid and nobody drops a level; a player at the old cap simply keeps climbing.
+- **XP per match:** **50, +50 for a win** (a loss pays 50, a win 100). CL's loss at Tour 1 was seen paying 50; its win XP was not seen, so the win total keeps 100 (est.). Was 25 + 75.
+- **Level cap 100** (was 50); XP beyond it pays 10 coins per XP. Reaching level 100 takes about 570,000 XP in total, so the cap is a long-term goal: an engaged free player (about 1,500 XP a day) reaches level 8 (tour 4) on day 3, level 16 on day 9 and the cap after about 380 days.
+- **Level-up reward:** **level 2: 20 gems and no coins** (seen in CL); every other level keeps 500 × level coins and +10 gems every 5th (est. until more CL levels are seen; `LEVEL_UP_SEEN` in `data.ts`). **Tour gate levels:** a celebration screen naming the new tour.
 
 ---
 
@@ -362,10 +364,10 @@ e.g. `Arrow speed +8 bow`.
 
 | Mode | Coins | XP | Chest on win | Counts for challenges |
 |---|---|---|---|---|
-| Online duel | win only: 100 × tour match × (a loss pays 0) | 25 + 75 win | ✅ | ✅ |
+| Online duel | win only: 100 × tour match × (a loss pays 0) | 50 + 50 win | ✅ | ✅ |
 | Disguised bot | same as online | same | ✅ | ✅ |
 | Practice vs computer | 0 | 0 | ❌ | ❌ — training only; not in the win/loss record either (2026-11-29) |
-| Friendly (private) duel | 0 | 25 + 75 win | ❌ | only "play a friend" |
+| Friendly (private) duel | 0 | 50 + 50 win | ❌ | only "play a friend" |
 | Left / lost connection | 0 | 0 | ❌ | ❌ — and counts as a loss |
 
 **Rewarded-match cap:** 40 online/bot matches per day pay full rewards; after that, XP only.
@@ -871,8 +873,8 @@ their gems on that archer's cards):
 | Light payer | 11 | 3 / 28 | 13 / 39 | 90 / 133 |
 | Payer | 7 | 1 / 16 | 6 / 30 | 32 / 61 |
 
-**Tours:** (pre-parity) an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
-casual player day 6 and ~day 104. **With the 2026-12-14 XP curve** the engaged player reaches tour 2 on day 1, tour 3 on day 2, tour 4 on **day 5** and level 45 (the planned tour 8) around **day 94**; the days to max an archer barely move (Rare 51, Legendary 167 with the daily deal).
+**Tours (slice h, 2026-12-14):** with tours at levels 3 / 5 / 8 / 10 / 12 / 14 / 16 and 1,500 XP a day, an engaged player reaches tour 2 and 3 on day 1, tour 4 on **day 3**, the planned tour 5 on day 4 and the planned tour 8 on **day 9**, and level 100 after about 380 days; the days to max an archer do not move (Rare 49, Legendary 165 with the daily deal, because four tours cap the income). **Tours 5–8 would flood coins within nine days of playing; their payouts must be decided before their art ships (§5, DECISIONS).** (Older notes:) (pre-parity) an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
+casual player day 6 and ~day 104. (Superseded by slice h, above: tour 4 on day 3, planned tour 8 on day 9.)
 
 Targets met: the first Rare maxes in ~6 weeks for an engaged free player; the Legendary is a
 half-year goal; payers are ~2.5× faster. Maxing the *whole* roster takes an engaged free player
@@ -1037,7 +1039,7 @@ multipliers, ads, anti-cheat limits) is still a constant in `data.ts`.
   `score_to_win` 5.
 - **Level:** `max_account_level` 100 · `coins_per_level_up` 500 · `gems_per_milestone_level` 10 ·
   `milestone_level_interval` 5 · `overflow_xp_to_coins` 1.
-- **Tours:** `tour_levels` [1,3,6,10,15,22,32,45] · `tour_coin_multipliers` [1,1.2,1.45,1.75,2.1,2.5,3,3.6].
+- **Tours:** `tour_levels` [1,3,5,8,10,12,14,16] · `tour_coin_multipliers` [1,1.2,1.45,1.75,2.1,2.5,3,3.6].
 - **Archers:** `archer_base_stats_<rarity>` · `upgrade_step_health` 0.05 · `upgrade_step_damage` 0.04 ·
   `upgrade_step_draw` 0.03 · `card_upgrade_costs_<rarity>` · `coin_upgrade_base_<rarity>` ·
   `card_unlock_count_<rarity>` · `archer_unlock_coins` · `card_overflow_coins_<rarity>`.

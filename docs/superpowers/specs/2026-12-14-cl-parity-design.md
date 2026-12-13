@@ -206,3 +206,7 @@ Each slice gets its own branch, tests, docs and deploy (CLAUDE.md §5).
 - **e.** XP curve and level cap. **Built 2026-12-14** (no "recompute from total XP" step: it could only lower a level, see DECISIONS).
 - **f.** Gem pack amounts and the Starter Bundle (owner edits Play Console). **Built 2026-12-14**; the Starter Bundle keeps its shape with 720 gems (CL's bundle shape is an open owner decision), the product ids were renamed, and the owner still has to create the products.
 - **g.** Weekly league prizes. **Built 2026-12-14 for the League tab only** (5,000 / 2,500 / 1,000 / 250 coins to the top 20); the Country and World gem tabs were not built (see DECISIONS).
+
+## 13. Slice (h): numbers read off a live first session (2026-12-14)
+
+Built from `CRICKET_LEAGUE_REFERENCE.md` §17.9: tours unlock at levels 1 / 3 / 5 / 8 (planned 10 / 12 / 14 / 16), a loss pays 50 XP, the XP curve passes 136 and 240, and reaching level 2 pays 20 gems and no coins. This **replaces the est. values** in §2 (curve and tour levels) and in the "Screens still needed" list items 1 (locked tour card) and 3 (level-up popup, partly). Still est.: a win's XP, the level-up reward from level 3, tour payouts for tours 5–8.

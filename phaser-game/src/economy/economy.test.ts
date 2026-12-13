@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHALLENGES, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
+import { ARCHERS, CHALLENGES, CHESTS, DEALS, TOURS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco, xpToAdvance } from './economy';
 import { LEAGUE_PRIZES, leaguePrize, weekIndex } from './league';
 import { STARTER } from './purchases';
@@ -116,11 +116,11 @@ describe('match rewards', () => {
     expect(eco.reportMatch(win())).toMatchObject({ coins: 0, capped: true, chest: null });
   });
 
-  it('levels pay 500 × level and every 5th level 10 gems; level 100 is the cap', () => {
+  it('levels pay 500 × level and every 5th level 10 gems, except level 2 (CL: 20 gems, no coins); level 100 is the cap', () => {
     const { prof, eco } = setup();
-    const r = eco.addXp(136 + 253 + 370 + 487); // → level 5 (136 + 117 per level)
+    const r = eco.addXp(136 + 240 + 344 + 449); // → level 5
     expect(prof.level).toBe(5);
-    expect(r).toMatchObject({ levels: 4, coins: 500 * (2 + 3 + 4 + 5), gems: 10 });
+    expect(r).toMatchObject({ levels: 4, coins: 500 * (3 + 4 + 5), gems: 20 + 10 }); // level 2 pays 20 gems and no coins; level 5 is a milestone
     eco.addXp(10_000_000);
     expect(prof.level).toBe(100);
     expect(prof.xp).toBe(0);
@@ -927,8 +927,8 @@ describe('upgrade points bar (parity slice d)', () => {
 });
 
 describe('account XP curve and level cap (parity slice e)', () => {
-  it('goes from 136 at level 1 in steps of 117, and about 10,000 at level 85 (Cricket League)', () => {
-    expect([1, 2, 3].map(xpToAdvance)).toEqual([136, 253, 370]);
+  it('goes 136, 240, 344… and is about 10,000 at level 85 (Cricket League)', () => {
+    expect([1, 2, 3].map(xpToAdvance)).toEqual([136, 240, 344]);
     expect(Math.abs(xpToAdvance(85) - 10_000)).toBeLessThan(100);
     for (let l = 2; l <= 100; l++) expect(xpToAdvance(l)).toBeGreaterThan(xpToAdvance(l - 1));
   });
@@ -957,10 +957,10 @@ describe('account XP curve and level cap (parity slice e)', () => {
     expect(prof.xp).toBe(0);
   });
 
-  it('every tour still unlocks at its level, and level 45 (the planned tour 8) now takes about twice the XP', () => {
+  it('level 45 takes about twice the XP of the pre-parity curve (53,900)', () => {
     let total = 0;
     for (let l = 1; l < 45; l++) total += xpToAdvance(l);
-    expect(total).toBe(116_666);
+    expect(total).toBe(108_654);
   });
 });
 
@@ -993,5 +993,47 @@ describe('weekly league prizes (parity slice g)', () => {
     expect(migrateEco(old, false).league).toEqual({ claimedWeek: -1 });
     expect(migrateEco({ league: { claimedWeek: 2920.7 } } as never, false).league).toEqual({ claimedWeek: 2920 });
     expect(migrateEco({ league: { claimedWeek: 'x' } } as never, false).league).toEqual({ claimedWeek: -1 });
+  });
+});
+
+describe('numbers seen in a live Cricket League first session (parity slice h)', () => {
+  it('a loss pays 50 XP and a win 100 (the loss was seen; the win is an estimate)', () => {
+    const { prof, eco } = setup();
+    expect(eco.reportMatch({ ...win(), won: false, scores: [2, 5] }).xp).toBe(50);
+    expect(prof.xp).toBe(50);
+    expect(eco.reportMatch(win()).xp).toBe(100);
+  });
+
+  it('three losses take a new account to level 2 with 14 XP banked, 20 gems and no level-up coins, as in CL', () => {
+    const { prof, eco } = setup();
+    const gems = prof.gems;
+    const coins = prof.coins;
+    for (let i = 0; i < 3; i++) eco.reportMatch({ ...win(), won: false, scores: [2, 5], matchId: `m${i}` });
+    expect(prof.level).toBe(2);
+    expect(prof.xp).toBe(14); // the bar read 14/240
+    expect(prof.gems).toBe(gems + 20);
+    expect(prof.coins).toBe(coins); // a loss pays no coins and level 2 pays none
+  });
+
+  it('the tours unlock at levels 1 / 3 / 5 / 8 (CL: 1 / 3 / 5 / 8 / 10 / 12 / 14 / 16)', () => {
+    expect(TOURS.map((t) => t.level)).toEqual([1, 3, 5, 8]);
+    const { prof, eco } = setup();
+    prof.level = 4;
+    expect(eco.unlockedTours()).toBe(2);
+    prof.level = 5;
+    expect(eco.unlockedTours()).toBe(3);
+    prof.level = 8;
+    expect(eco.unlockedTours()).toBe(4);
+  });
+
+  it('a level-2 reward is the only seen one; the next levels keep 500 × level coins', () => {
+    const { prof, eco } = setup();
+    prof.level = 2;
+    prof.xp = 0;
+    const coins = prof.coins;
+    const r = eco.addXp(xpToAdvance(2));
+    expect(prof.level).toBe(3);
+    expect(r).toMatchObject({ coins: 1500, gems: 0 });
+    expect(prof.coins).toBe(coins + 1500);
   });
 });
