@@ -5,11 +5,23 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity, slice d).
+**Last updated:** 2026-12-14 (Cricket League parity, slice e).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity, slice (e): account XP is 136 + 117 a level, level cap 100
+**Date:** 2026-12-14. Owner approved the plan in `docs/superpowers/specs/2026-12-14-cl-parity-design.md` (§2).
+
+- **The curve is a straight line through the two CL points we saw**: 136 XP at level 1 and 10,000 at level 85 (`xpFirst` 136, `xpStep` 117). CL's real curve between them may bend; one more screenshot (the XP bar at a mid level) would show it.
+- **No save is touched.** Every level costs at least what it did (136 against 100, +117 against +50), so a saved `level` with its banked `xp` is always still valid, and nobody drops a level. The plan's "recompute the level from total XP" step was left out because it could only ever lower a level. A player at the old cap of 50 with nothing banked keeps climbing.
+- **There is now one curve**: the device's `state/save.ts` had its own copy of the old formula, and it now re-exports the engine's, so the screen and the server cannot disagree.
+- **The cap is 100** (CL's players pass 85). Past it, XP still pays 10 coins each; the level-up coins (500 x level) and gems every 5th level are unchanged until CL's real rewards are seen, so levels 51-100 add about 1.9 million coins and 100 gems over the long run.
+- **Cost, accepted:** early levels take about twice the XP, so an engaged free player reaches tour 4 on day 5 instead of day 3, and level 45 (the planned tour 8) on day 94 instead of day 42. That also postpones the tours 5-8 coin flood noted in slice (d).
+**Not changed:** XP per match (25, +75 for a win), tour unlock levels, the achievement levels (10 / 25 / 50). Slices left: (f) gem packs, (g) league prizes.
 
 ---
 

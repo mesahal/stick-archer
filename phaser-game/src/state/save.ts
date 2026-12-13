@@ -1,6 +1,6 @@
 import { CharacterId, Difficulty, ECONOMY } from '../config';
 import { NAME_ADJ, NAME_NOUN } from './names';
-import { defaultEco, EcoState, MatchEvent, migrateEco } from '../economy/economy';
+import { defaultEco, EcoState, MatchEvent, migrateEco, xpToAdvance } from '../economy/economy';
 import { guessCountry } from './country';
 import { STARTING } from '../economy/snapshot';
 import { ARCHERS } from '../economy/data';
@@ -134,10 +134,8 @@ export function commitSettings() {
   save(SETTINGS_KEY, settings);
 }
 
-/** XP needed to go from level L to L+1 — Unity ProfileManager curve. */
-export function xpToAdvance(level: number) {
-  return 100 + (level - 1) * 50;
-}
+/** XP needed to go from level L to L+1: one curve for the device and the server (economy.ts). */
+export { xpToAdvance };
 
 /** Level and in-level XP for a lifetime XP total. */
 export function levelFromTotalXp(total: number): { level: number; xp: number } {
