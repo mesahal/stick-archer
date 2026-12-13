@@ -9,7 +9,7 @@
 
 | # | Check | How |
 |---|---|---|
-| 0.1 | The deploy is live | `firebase functions:list --project prod` shows `eco`, `botsTick`, `admin` **and `botAnswerInvite`** (a task-queue function), all `asia-south1` |
+| 0.1 | The deploy is live (done 2026-12-13: functions, indexes, hosting) | `firebase functions:list --project prod` shows `eco`, `botsTick`, `admin` **and `botAnswerInvite`** (a task-queue function), all `asia-south1` |
 | 0.2 | The Cloud Tasks queue exists | Google Cloud console → Cloud Tasks (project `stick-archer-ea654`, region asia-south1): a queue named `botAnswerInvite`. If it is missing, the challenge cases (BP9–BP11) cannot pass |
 | 0.3 | The roster was upgraded | Admin → Players → **Bots**: 60 rows with a BOT badge; open one: it has a join date, recent matches, settings. No two bots share a name |
 | 0.4 | A new app build is on the phone | The profile screen and play style are client changes. An older build still plays (bots look as before) but has no profile screen. Note the version code |
