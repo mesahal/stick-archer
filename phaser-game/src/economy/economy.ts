@@ -31,6 +31,7 @@ import {
   ChestTier,
   CHESTS,
   LEGACY_CHEST_MINUTES,
+  LEVEL_UP_SEEN,
   CHALLENGES,
   ChallengeDef,
   ChallengeMetric,
@@ -206,8 +207,9 @@ export type GearItemRef = { kind: 'bow'; id: BowId } | { kind: 'arrow'; id: Arro
 export type GearGrant = { kind: 'bow'; id: BowId; n: number } | { kind: 'arrow'; id: ArrowId; n: number };
 
 export const DAY_MS = 86_400_000;
-/** XP to go from `level` to the next (ECONOMY.md §6): 136 at level 1, +117 a level, 10,000 around level 85. */
-export const xpToAdvance = (level: number) => MATCH_REWARDS.xpFirst + (level - 1) * MATCH_REWARDS.xpStep;
+/** XP to go from `level` to the next (ECONOMY.md §6): 136 at level 1, 240 at level 2, about 10,000 at level 85. */
+export const xpToAdvance = (level: number) =>
+  Math.round(MATCH_REWARDS.xpFirst + (level - 1) * MATCH_REWARDS.xpStep + (level - 1) * (level - 2) * MATCH_REWARDS.xpCurve);
 
 export function defaultEco(): EcoState {
   const archers = {} as Record<ArcherId, ArcherState>;
@@ -658,8 +660,10 @@ export class Economy {
       p.xp -= xpToAdvance(p.level);
       p.level++;
       levels++;
-      coins += 500 * p.level;
-      if (p.level % MATCH_REWARDS.milestoneEvery === 0) gems += MATCH_REWARDS.milestoneGems;
+      const seen = LEVEL_UP_SEEN[p.level];
+      coins += seen ? seen.coins : 500 * p.level;
+      if (seen) gems += seen.gems;
+      else if (p.level % MATCH_REWARDS.milestoneEvery === 0) gems += MATCH_REWARDS.milestoneGems;
     }
     if (p.level >= MATCH_REWARDS.maxLevel && p.xp > 0) {
       coins += p.xp * 10; // past the cap, XP pays 10 coins each

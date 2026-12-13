@@ -210,24 +210,33 @@ export interface TourDef {
 export const TOURS: TourDef[] = [
   { name: 'FOREST', level: 1, mult: 1.0, matchMult: 1, bg: 'arena_forest' },
   { name: 'CANYON', level: 3, mult: 1.2, matchMult: 2.5, bg: 'arena_canyon' },
-  { name: 'FORTRESS', level: 6, mult: 1.45, matchMult: 10, bg: 'arena_fortress' },
-  { name: 'DUEL GROUNDS', level: 10, mult: 1.75, matchMult: 30, bg: 'arena_duel' },
+  { name: 'FORTRESS', level: 5, mult: 1.45, matchMult: 10, bg: 'arena_fortress' },
+  { name: 'DUEL GROUNDS', level: 8, mult: 1.75, matchMult: 30, bg: 'arena_duel' },
 ];
 
 // ── Match rewards (ECONOMY.md §6–7) ──────────────────────────────────────────
 export const MATCH_REWARDS = {
   coinsPerMatch: 0,
   coinsPerWin: 100,
-  xpPerMatch: 25,
-  xpPerWin: 75,
+  // A loss pays 50 XP at Tour 1 in Cricket League (seen 2026-12-14); a win's XP was not seen, so a win keeps its 100 total (est.).
+  xpPerMatch: 50,
+  xpPerWin: 50,
   dailyRewardedMatches: 40,
   maxLevel: 100,
-  /** Account XP to go from level L to L+1: `xpFirst + (L − 1) × xpStep`. A straight line through Cricket League's 136 (level 1) and 10,000 (level 85). */
+  /** Account XP to go from level L to L+1: `xpFirst + (L − 1) × xpStep + (L − 1)(L − 2) × xpCurve`, through Cricket League's 136 (level 1), 240 (level 2) and about 10,000 (level 85). */
   xpFirst: 136,
-  xpStep: 117,
+  xpStep: 104,
+  /** Curvature fitted so level 85 needs about 10,000 (CL seen: level 1 = 136, level 2 = 240, level 85 ≈ 10,000). */
+  xpCurve: 0.1618,
   milestoneEvery: 5,
   milestoneGems: 10,
 };
+
+/**
+ * What reaching a level pays when Cricket League's own reward was seen: level 2 gave 20 gems and no coins
+ * (a fresh account, 2026-12-14). Every other level keeps our rule (500 × level coins, gems every 5th) until seen.
+ */
+export const LEVEL_UP_SEEN: Record<number, { coins: number; gems: number }> = { 2: { coins: 0, gems: 20 } };
 
 /** Coins a rewarded match pays at a tour's `matchMult`. Shown on the tour cards. */
 export const matchCoins = (mult: number, won: boolean) => Math.round((MATCH_REWARDS.coinsPerMatch + (won ? MATCH_REWARDS.coinsPerWin : 0)) * mult);

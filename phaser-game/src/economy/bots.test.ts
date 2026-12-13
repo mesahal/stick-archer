@@ -61,8 +61,8 @@ describe('a bot record', () => {
     const won = recordBotMatch(d0, true, T);
     expect(won).toMatchObject({ wins: 1, losses: 0, xp: 100, level: 1, weekWins: 1, week: weekKey(T), lastWinAt: T, lastSeen: T });
     const lost = recordBotMatch(won, false, T + 1);
-    expect(lost).toMatchObject({ wins: 1, losses: 1, weekWins: 1, xp: 125 });
-    expect(botBoardRow(lost, T + 1)).toMatchObject({ name: d0.name, wins: 1, level: 1, archer: d0.character });
+    expect(lost).toMatchObject({ wins: 1, losses: 1, weekWins: 1, xp: 14, level: 2 }); // 100 + 50 = 150, minus the 136 for level 1
+    expect(botBoardRow(lost, T + 1)).toMatchObject({ name: d0.name, wins: 1, level: 2, archer: d0.character });
     expect(botBoardRow(lost, T + 8 * DAY_MS)).toBeNull(); // next week: no row until it wins again
   });
 
