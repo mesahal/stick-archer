@@ -476,3 +476,36 @@ Upgrade steps seen (cards needed, then coins):
 - **Balls:** Default ∞, then counts such as x36, x75 and x87.
 - **Tiers:** blue, gold and purple.
 - **Not seen:** effect numbers and shop prices.
+
+### 17.9 Live first-session walkthrough (2026-12-14, fresh install on the owner's Redmi)
+
+Driven over USB debugging (adb screenshots and taps) on a **fresh guest account**: no Facebook or Play Games
+sign-in (both cancelled), notifications declined, nothing bought, no ad watched. Three matches were played (all
+lost; the timing-based batting could not be automated well enough to win one), so **the XP and prize of a win
+were not seen**. Account: Guest, country BD.
+
+**Sequence**
+1. Miniclip splash → a Google Play Games profile prompt (Cancel keeps a guest; it appears twice) → a loading bar with a percentage (about 30 s on first launch).
+2. "Welcome to Cricket League" with a big **Play** button; the line under it says pressing Play accepts the Terms & Conditions and Privacy Policy.
+3. **Forced hands-on tutorial before any menu**, about 4 minutes: "Pull and release to swing the bat!" → "Awesome! Let's try facing a bowler… keep pulling to increase the power" → **Hit 3 balls** (an EARLY / LATE meter says TOO EARLY / TOO LATE) → "Drag the marker over the dotted circle. The ball will land inside the smaller circle" → "Tap on the Bowl button" → "Time your delivery in the green or blue (Perfect!) zone" → **Bowl 3 deliveries** → "Congratulations! You are ready for a real match!" → Play.
+4. Home: **20 gems, 2,000 coins, level 1**, a Challenges button (with a "!"), Free Coins (badge 5), **4 chest slots** (all "FREE SLOT"), Play, and tabs Home / Friends / Team / Shop / Leagues. Opening Friends or Leagues first shows "Connect to Facebook: Get Free 100 Gems! · Play with your friends instantly · Safely save your progress! · Exchange Gifts!".
+
+**Numbers**
+
+| Thing | Seen |
+|---|---|
+| Free Rewards | `100 Collect now!` then ad rows **150 · 250 · pack (opens immediately) · 5 gems** (matches the New-account ladder in §17.5) |
+| Tour card | Mumbai (Tour 1): Prize **200**, Players online **750**, Entry fee **100** |
+| **Tour unlock levels** | Tour 2 **3** · Tour 3 **5** · Tour 4 **8** · Tour 5 **10** · Tour 6 **12** · Tour 7 **14** · Tour 8 **16** |
+| Match | One over each way (6 balls), batting then bowling (or the reverse), found an opponent within seconds, pot 200 shown before the first ball; the entry fee comes off the wallet at once (2,000 → 1,900) |
+| Loss | 0–4: wallet unchanged after the fee, **no popup, no pack**, straight back to Home; Rematch and Continue buttons |
+| Tie | 0–0 was declared a **loss** (the opponent shown as WINNER) and the fee was lost |
+| **XP** | Profile bar `50/136` after one loss, so **a loss at Tour 1 pays 50 XP** |
+| **Level 2** | reached after three losses; the bar then read **`14/240`**, so level 2 needs **240** XP (level 1 needs 136; a straight line of 117 would give 253) |
+| **Level-up reward** | gems **20 → 40** at level 2, no coins, no popup |
+| Profile | "Unlock Clubs at level 6!"; tabs Overall / Batting / Bowling / Trophies; Matches played, Coins earned, Wins, Win rate, win streaks, World best, Country best |
+| Team | Starts with 3 players, all level 1 with `1/4` cards: Vikas (batsman), Bhaskar (fast bowler), Suhas (off spinner). The roster shows ~25 locked bowlers each tagged "Find it in Tour N+" (N from 1 to 8), and locked batsmen from Tour 2+. P bar `0/30` with a gem icon. Balls tab: 8 balls (Default ∞ plus 7 at x0); Bats: 6; **Customize**: fan, bowler and victory celebrations, some locked behind Unlock |
+| Shop | Daily deals: Free Coins 100 · Free Rewards 150 (ad) · a **Deluxe pack for 29 gems** · single cards **10 gems (Common) and 250 gems (Epic)**; card packs 90 / 390 / 790 gems; wild cards, bats, balls; gems and coins on the same BDT ladder (+0 to +100% bonus shown against a struck-through "was"); **Cosmetics** (a kit, an effect, a celebration, BDT 360 each, a 23 h 48 min timer); a Players tab with bundles |
+| Leagues | Rookie league "B": 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250 coins, a **Last Week's Result** button, Season ends in 10 h 13 min; the fresh account was placed **#49**, so the league already held more than 48 players; the leaders had 1,000 / 700 / 600 coins |
+
+**Not reached:** the Challenges screen (the button animates when tapped but nothing opened in three tries at level 1 and 2), a win's XP and pack, Friends content, Settings, the Country and World tabs.
