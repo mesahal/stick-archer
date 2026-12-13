@@ -80,6 +80,8 @@ export class FriendsScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     if (!data?.noRefresh) void social.refresh();
+    // Presence goes stale after 150 s; each refresh also tops up the presence of any friend the server plays.
+    this.time.addEvent({ delay: 60_000, loop: true, callback: () => void social.refresh() });
   }
 
   private nameOf(uid: string) {

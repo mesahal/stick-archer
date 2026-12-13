@@ -4,7 +4,7 @@ import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
-import { BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { botAnswer, BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { runBotsTick } from '../src/botRoster';
 
 // Bot players against the emulators: backfill, history on both sides, the hourly tick.
@@ -26,6 +26,17 @@ export const mk = (name: string) => {
     eco: async (action: string, args?: unknown) => (await eco({ action, args })).data as { result: any; state: any },
   };
 };
+
+/** A stored bot whose answer to `uid` today is `answer` (the answer is a pure function of bot, requester and day). */
+async function botWhoAnswers(uid: string, answer: 'accept' | 'decline' | 'ignore'): Promise<string> {
+  for (const id of BOT_IDS) {
+    const d = upgradeBotDoc(id, (await aDb.doc(`bots/${id}`).get()).data() as BotDoc, Date.now());
+    if (!d.lapsed && botAnswer(id, uid, d, Date.now()).answer === answer) return id;
+  }
+  throw new Error(`no bot answers ${answer}`);
+}
+const friendsOf = async (uid: string) => ((await aDb.doc(`social/${uid}`).get()).get('friends') ?? {}) as Record<string, unknown>;
+const requestsOutOf = async (uid: string) => Object.keys(((await aDb.doc(`social/${uid}`).get()).get('requestsOut') ?? {}) as object);
 
 const a = mk('bots-a');
 const b = mk('bots-b');
@@ -89,5 +100,35 @@ describe('bot players (emulator)', () => {
     expect(JSON.stringify(asBot)).not.toMatch(/isBot/i);
     expect((await a.eco('profile', { uid: 'nobody' })).result).toEqual({ ok: false, reason: 'Player not found' });
     expect((await a.eco('profile', { uid: 'a/b' })).result).toEqual({ ok: false, reason: 'Player not found' });
+  });
+
+  it('friend request to a bot: stored, answered lazily once due, presence topped up', async () => {
+    const botId = await botWhoAnswers(a.uid, 'accept');
+    expect((await a.eco('friendRequest', { uid: botId })).result).toMatchObject({ ok: true, friends: false });
+    const bot = (await aDb.doc(`bots/${botId}`).get()).data() as BotDoc;
+    expect(bot.pending[a.uid]!.answer).toBe('accept');
+    await a.eco('social'); // not due yet
+    expect(Object.keys(await friendsOf(a.uid))).not.toContain(botId);
+    await aDb.doc(`bots/${botId}`).update({ [`pending.${a.uid}.at`]: Date.now() - 1000 });
+    await a.eco('social');
+    expect(Object.keys(await friendsOf(a.uid))).toContain(botId);
+    expect(Object.keys(await friendsOf(botId))).toContain(a.uid);
+    expect((await aDb.doc(`bots/${botId}`).get()).get(`pending.${a.uid}`)).toBeUndefined();
+    expect((await aDb.doc(`presence/${botId}`).get()).data()).toMatchObject({ name: bot.name, level: bot.level, archer: bot.character });
+  });
+
+  it('a declined request leaves no friendship; an ignored one stays pending', async () => {
+    const no = await botWhoAnswers(b.uid, 'decline');
+    await b.eco('friendRequest', { uid: no });
+    await aDb.doc(`bots/${no}`).update({ [`pending.${b.uid}.at`]: Date.now() - 1000 });
+    await b.eco('social');
+    expect(Object.keys(await friendsOf(b.uid))).not.toContain(no);
+    expect(await requestsOutOf(b.uid)).not.toContain(no);
+
+    const ghost = await botWhoAnswers(b.uid, 'ignore');
+    await b.eco('friendRequest', { uid: ghost });
+    await b.eco('social');
+    expect(Object.keys(await friendsOf(b.uid))).not.toContain(ghost);
+    expect(await requestsOutOf(b.uid)).toContain(ghost);
   });
 });

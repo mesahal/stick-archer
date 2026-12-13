@@ -1,12 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import * as authV1 from 'firebase-functions/v1';
-import { BOT_IDS, BotDoc, botBoardRow, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BOT_IDS, BotDoc, botAnswer, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
 import { profileOfBot, profileOfPlayer } from '../../phaser-game/src/economy/profileBuild';
@@ -17,7 +17,7 @@ import { ArgError, botsNeeded, EcoRequest, FinishedMatch, isStaleDevice, matchId
 import { readConfig } from '../../phaser-game/src/economy/guard';
 import { readTunables } from '../../phaser-game/src/economy/tunables';
 import { checkIntegrity } from './integrity';
-import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
+import { freshSocial, Invite, newCode, respond, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
 import { accountHash, clawback, PurchaseDoc } from '../../phaser-game/src/economy/purchases';
 import { powerOf } from '../../phaser-game/src/economy/stats';
@@ -86,17 +86,64 @@ async function socialCall(uid: string, req: EcoRequest) {
         if (!(await tx.get(db.doc(`codes/${c}`))).exists) freshCode = c;
       }
     }
+    // Bots I asked, befriended or am about to ask: their answers may be due and their presence needs a top-up.
+    const botNow = Date.now();
+    const botIds = [...new Set([...Object.keys(mine?.requestsOut ?? {}), ...Object.keys(mine?.friends ?? {}), ...(otherUid ? [otherUid] : [])])].filter((id) => BOT_IDS.includes(id));
+    const botSnaps = botIds.length ? await tx.getAll(...botIds.map((id) => db.doc(`bots/${id}`)), ...botIds.map((id) => db.doc(`social/${id}`))) : [];
+    const botDocs: Record<string, BotDoc> = {};
+    const botSocial: Record<string, SocialDoc> = {};
+    botIds.forEach((id, i) => {
+      const b = botSnaps[i]!;
+      if (b.exists) botDocs[id] = upgradeBotDoc(id, b.data() as BotDoc, botNow);
+      const sc = botSnaps[botIds.length + i]!;
+      botSocial[id] = sc.exists ? (sc.data() as SocialDoc) : freshSocial('');
+    });
+    // Answers that are due: accept/decline through the same transform a human's answer uses.
+    let mineNow = mine;
+    const botWrites: Record<string, BotDoc> = {};
+    const socialWrites: Record<string, SocialDoc> = {};
+    for (const id of botIds) {
+      const d = botDocs[id];
+      const p = d?.pending[uid];
+      if (!d || !p || p.at > botNow || p.answer === 'ignore' || !mineNow) continue;
+      const r = respond(botSocial[id]!, id, mineNow, uid, p.answer === 'accept', botNow);
+      const { [uid]: _gone, ...rest } = d.pending;
+      botWrites[id] = { ...d, pending: rest };
+      if (r.ok) {
+        botSocial[id] = r.me;
+        mineNow = r.them;
+        socialWrites[id] = r.me;
+      }
+    }
     const out = runSocial(ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null, uid, req, Date.now(), rng, {
-      mine,
-      other: otherSnap?.exists ? (otherSnap.data() as SocialDoc) : null,
+      mine: mineNow,
+      other: otherUid && botSocial[otherUid] ? botSocial[otherUid]! : otherSnap?.exists ? (otherSnap.data() as SocialDoc) : null,
       otherUid,
       invite,
       inviteId: t.inviteId ?? null,
       freshCode,
       myName: (presence.get('name') as string | undefined) ?? '',
     });
+    const finalMine = out.social[uid] ?? mineNow;
+    // A new request to a bot: decide its answer now and keep it on the bot until it is due.
+    const res = out.result as { ok?: boolean; friends?: boolean };
+    if (req.action === 'friendRequest' && otherUid && botDocs[otherUid] && res.ok && !res.friends) {
+      const d = botWrites[otherUid] ?? botDocs[otherUid]!;
+      botWrites[otherUid] = { ...d, pending: { ...d.pending, [uid]: botAnswer(otherUid, uid, botDocs[otherUid]!, botNow) } };
+    }
     tx.set(db.doc(`economy/${uid}`), { ...out.state, updatedAt: FieldValue.serverTimestamp() });
     for (const [id, d] of Object.entries(out.social)) tx.set(db.doc(`social/${id}`), d);
+    // A lazily applied answer that runSocial's own writes did not already carry.
+    for (const [id, sc] of Object.entries(socialWrites)) if (!(id in out.social)) tx.set(db.doc(`social/${id}`), sc);
+    if (mineNow && mineNow !== mine && !(uid in out.social)) tx.set(db.doc(`social/${uid}`), mineNow);
+    for (const [id, d] of Object.entries(botWrites)) tx.set(db.doc(`bots/${id}`), d);
+    // Presence of my bot friends: online inside their window, otherwise stamped with their real last-seen time.
+    for (const id of Object.keys(finalMine?.friends ?? {})) {
+      const d = botDocs[id];
+      if (!d) continue;
+      const p = botPresence(d, botNow);
+      tx.set(db.doc(`presence/${id}`), { name: d.name, state: 'online', at: Timestamp.fromMillis(p.lastSeen), level: d.level, archer: d.character, power: botPower(d) });
+    }
     if (out.invite) tx.set(db.doc(`invites/${out.invite.id}`), out.invite.doc);
     if (out.newCode) tx.set(db.doc(`codes/${out.newCode}`), { uid });
     return { result: out.result, state: out.state };

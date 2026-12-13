@@ -359,6 +359,16 @@ export function botPresence(d: BotDoc, now: number): ProfilePresence {
   return playsNow(d, now) ? { state: 'online', lastSeen: now } : { state: 'offline', lastSeen: d.lastSeen };
 }
 
+/** How a bot answers a friend request, decided when it arrives (deterministic, so repeat calls agree). */
+export function botAnswer(botId: string, requester: string, d: BotDoc, now: number): PendingAnswer {
+  const r = mulberry32(hashStr(`${botId}|${requester}|${Math.floor(now / DAY_MS)}`));
+  const u = r();
+  const answer: PendingAnswer['answer'] = d.lapsed ? 'ignore' : u < 0.7 ? 'accept' : u < 0.85 ? 'decline' : 'ignore';
+  const hour = new Date(now).getUTCHours();
+  const wait = botActive(d, now) ? 0 : ((d.activeFrom - hour + 24) % 24) * 3_600_000;
+  return { answer, at: now + wait + Math.floor((1 + r() * 89) * 60_000) };
+}
+
 function matchesThisHour(d: BotDoc, rng: () => number): number {
   return d.style === 'grinder' ? 1 + (rng() < 0.4 ? 1 : 0) : d.style === 'regular' ? (rng() < 0.6 ? 1 : 0) + (rng() < 0.15 ? 1 : 0) : rng() < 0.3 ? 1 : 0;
 }
