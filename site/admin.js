@@ -432,7 +432,7 @@ async function configTab(v) {
       h('div', { class: 'row' },
         h('button', { class: 'primary', onclick: () => act(() => call('config.set', { doc: 'economy', value: ecoValue(), reason: ecoReason.value }), 'Saved').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Save economy numbers'),
         h('button', { onclick: () => confirm('Put every economy number back to the built-in default?') && act(() => call('config.set', { doc: 'economy', value: { v: 1 }, reason: ecoReason.value }), 'Back to the defaults').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Reset all to defaults'))) : null,
-    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), h('code', null, JSON.stringify(c.raw.billing))));
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), h('code', { class: 'wrap' }, JSON.stringify(c.raw.billing))));
 }
 
 // ── games ─────────────────────────────────────────────────────────────────────
@@ -502,7 +502,7 @@ async function catalogTab(v) {
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tours and match rewards'),
         grid(['Tour', 'Unlocks at level', 'Chest/ad multiplier', 'Match coin multiplier'], c.tours.map((t) => [t.name, t.level, t.mult, t.matchMult])),
         h('p', { class: 'muted' }, `Match rewards now: ${JSON.stringify(c.matchRewards)}${JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Config)' : ''}`)),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), h('code', null, JSON.stringify(c.ads))));
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), h('code', { class: 'wrap' }, JSON.stringify(c.ads))));
   } catch (e) { fail(v, e); }
 }
 
