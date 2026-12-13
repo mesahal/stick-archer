@@ -509,3 +509,34 @@ were not seen**. Account: Guest, country BD.
 | Leagues | Rookie league "B": 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250 coins, a **Last Week's Result** button, Season ends in 10 h 13 min; the fresh account was placed **#49**, so the league already held more than 48 players; the leaders had 1,000 / 700 / 600 coins |
 
 **Not reached:** the Challenges screen (the button animates when tapped but nothing opened in three tries at level 1 and 2), a win's XP and pack, Friends content, Settings, the Country and World tabs.
+
+### 17.10 The owner's level-85 account, read-only (2026-12-14)
+
+The owner restored their Facebook account on the phone (level 85, 61 gems, 155,595 coins) and I only **opened
+screens**: no upgrade, purchase, pack, ad, spin, club join or collect was pressed. Several buttons sit next to
+destructive ones (REMOVE under Danny's card), so I tapped only UPGRADE-to-open and close buttons.
+
+**Upgrade steps newly seen** (cards in the bar's denominator, coins on the button, points on the P badge)
+
+| Player | Step | Cards | Coins | P | Skill gain |
+|---|---|---|---|---|---|
+| Kabili, Common | Lv6 → 7 | **100** (had 700) | **40,000** | +10 | +5 |
+| Danny, Common | Lv9 → 10 | **250** (had 250) | **220,000** | +10 | +5 (40 → 45) |
+| Hardeep, Rare | Lv4 → 5 | **15** (had 120) | **100,000** | +50 | **+6** (32 → 38) |
+| Byron, Epic | Lv1 → 2 | **3** (had 5) | **150,000** | +100 | +10 (20 → 30) |
+
+Together with §17.3: Common 4 / 6 / ? / 20 / ? / **100** / ? / 200 / **250** cards and ? / 3,000 / ? / ? / ? / **40,000** / ? / 150,000 / **220,000** coins; Rare Lv1 → 2 is 4 cards and 50,000 coins, **Lv4 → 5 is 15 cards and 100,000**; Epic **Lv1 → 2 and Lv2 → 3 both cost 150,000 coins** (3 and 4 cards). A Rare's skill gains read +8, +7, +7, +6 (10, 18, 25, 32, 38). The P bar on this account read `90/150` and its reward icon is a **crown** (a VIP card), not coins or gems.
+
+**Packs** (the info popup and its "?" odds screen)
+
+| Pack | Contents | Unlock | Open now |
+|---|---|---|---|
+| Basic, Tour 1 | 3 cards + 100 coins | 3 h | 18 gems at 2 h 59 m |
+| Deluxe, Tour 4 | 9 cards + 300 coins + 2 balls + 2–3 gems | 4 h 4 m | 25 gems at 4 h 4 m |
+| **Elite, Tour 4** | **13 cards + 600 coins**, guaranteed **1 Rare**, bonus **1 Common bat + 3 Common balls + 3–4 gems** | **8 h 12 m** | 50 gems at 8 h 12 m |
+
+The "Open now" price is **one gem per 10 minutes left, rounded up** (492 min = 50, 489 min = 49, 179 = 18, 95 = 10); an ad skips 1 h 30 m. The odds screen reads: **Basic**: guaranteed coins and Common cards, 17% a Rare, 1% an Epic. **Deluxe**: guaranteed coins, gems, Common cards, 1 to 3 custom balls; 70% a Rare, 2% a VIP card. **Elite**: guaranteed up to 900 coins, gems, Common cards and 1 Rare; 26% an extra Rare, 3% an Epic, 90% up to 5 balls, 10% 1 bat.
+
+**Leagues come in tiers, and the prize currency changes.** The account sits in **Grand Master** ("GM"): 1st **150 gems**, 2nd **80**, 3rd–6th **50**, 7th–20th **15 gems** (Rookie pays 5,000 / 2,500 / 1,000 / 250 **coins**, §17.7). The week's leaders had 3,262,562 / 2,852,700 / 1,818,960 coins won; this account was #54 with 45,267 and finished last week #90 with 237. A "Last Week's Result" popup lists the closed board.
+
+**Other screens:** Daily Challenges (Superstar Pack bar 130/500; 500 coins + 15 pts, 300 coins + 15, 1 gem + 15; the screen took about 7 s to open). Super Over season: 40 points a tier, tier 6 here, free track Basic pack at tier 4, 500 coins at tier 5, 2 mystery cards at tier 6, Elite track 20 gems at tiers 4 and 5 and a spin at tier 6, season ends in 4 d 6 h. Clubs: up to **12 members**, tabs Clubs / Create / World. Shop (restored account): Epic Batsman Pack (20,000 coins + 1 Epic card + 200 gems, BDT 290, 2× value) and a full piggy bank (225 gems + 2,000 coins + 2 cards, open for 200 gems). Roster seen: Suhas L8, James L8, Kabili L6, Saad L6 (Common bowlers), Brad L2 and Joshua, Lakshya, Leo, Mike (Epic bowlers), Danny L9 and Vikas L7 (Common batsmen), Hardeep L4 (Rare batsman), Byron, CJ, Kane, Virudh (Epic batsmen). Still unseen: a win's XP and pack.
