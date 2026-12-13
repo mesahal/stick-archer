@@ -5,11 +5,23 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity, slice e).
+**Last updated:** 2026-12-14 (Cricket League parity, slice f).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity, slice (f): gem packs at CL's amounts, product ids renamed, Starter Bundle gems scaled
+**Date:** 2026-12-14. Owner approved the plan in `docs/superpowers/specs/2026-12-14-cl-parity-design.md` (§8).
+
+- **Gem packs** are 200 / 600 / 1,400 / 3,000 / 8,000 / 20,000 gems, CL's amounts per price step, at the nearest Play USD prices ($0.99 / 2.99 / 5.99 / 11.99 / 29.99 / 59.99). A dollar now buys about 2.5 times the gems (Handful 202 a dollar, Vault 334). This is what makes the one-card gem deals (10 / 75 / 250 gems) of slice (c) affordable.
+- **Product ids were renamed** from `gems_80` ... `gems_6500` to `gems_200` ... `gems_20000`, because an id that says 80 and grants 200 would mislead whoever sets up the Play Console. It was safe only because **no Play product existed yet** (PLAY_STORE_RELEASE.md B5 was still open); the app and server now accept only the new ids. **If the owner had already created the old products, say so and the ids go back.**
+- **Gem prices for archers** are 1,000 (Epic) and 2,500 (Legendary), about 2.2 times the old 450 / 1,200, in line with the pack ladder and CL's 250-gem Epic card. Both are estimates.
+- **The Starter Bundle keeps its shape** (a chosen Rare archer: 50,000 coins, which is its unlock price, plus 50 cards) and its price ($2.99); its gems went from 300 to **720**, the same 1.2 times the Pouch it had before. The plan's idea of copying CL's bundle (20,000 coins + one Epic card + 200 gems) was **not** done: it needs the owner to decide whether a bundle may contain a single named card, so this is left open.
+- **Money still buys gems only.** No coin pack, no card pack and no chest was added, whatever CL sells (halal rules 1 and 2 unchanged); the shop's `+n%` ribbon is still computed from the store's real prices.
+**Needs the owner:** create the seven products in the Play Console with the new ids and prices (PLAY_STORE_RELEASE.md B5). Nothing was bought or can be bought until then. Slice left: (g) weekly league prizes, optional.
 
 ---
 
