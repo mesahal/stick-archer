@@ -9,6 +9,8 @@
 
 **Created:** 2026-11-29
 
+> Real-phone checklist for the bot players work (profiles, friend requests, challenges, how bots play): [QA_BOT_PLAYERS_PHONE.md](QA_BOT_PLAYERS_PHONE.md).
+
 ## 1. How to use this plan
 
 **What "passing QA" means here.** No test plan proves a game has no bugs. A release passes QA
