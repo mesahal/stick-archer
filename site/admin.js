@@ -134,7 +134,7 @@ function openPlayer(uid) {
 }
 const uidLink = (uid, name) => (uid && uid !== 'deleted' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPlayer(uid); } }, name || short(uid)) : name || uid || '—');
 /** A scrollable table from a header list and rows of cells (strings, numbers or nodes). */
-const grid = (heads, rows) => h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, heads.map((t) => h('th', null, t)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((cell) => h('td', null, cell == null ? '—' : typeof cell === 'number' ? String(cell) : cell)))))));
+const grid = (heads, rows) => h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, heads.map((t) => h('th', null, t)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((cell) => h('td', null, cell == null ? '—' : typeof cell === 'number' ? String(cell) : cell)))))));
 // ── pagination ────────────────────────────────────────────────────────────────
 // Every data table in the view gets a pager. Rows already loaded are paged on the client;
 // server-cursor lists (players, games, purchases) pass `more` so Next fetches the next batch.
@@ -184,7 +184,7 @@ function attachPager(table, opts = {}) {
   };
   st.go = go;
   table._pager = st;
-  const anchor = table.parentElement?.style.overflowX === 'auto' ? table.parentElement : table;
+  const anchor = table.parentElement?.classList.contains('tablewrap') ? table.parentElement : table;
   anchor.after(nav);
   st.render();
 }
@@ -198,7 +198,8 @@ new MutationObserver((muts) => {
 }).observe($('view'), { childList: true, subtree: true });
 const botTag = () => h('span', { class: 'tag bot' }, 'BOT');
 const tags = (r) => [r.bot ? botTag() : null, r.banned ? h('span', { class: 'tag bad' }, 'banned') : null, r.flagged ? h('span', { class: 'tag bad' }, 'flagged') : null];
-const loading = (v) => v.append(h('p', { class: 'muted' }, 'Loading…'));
+const loadingEl = () => h('div', { class: 'loading', role: 'status' }, 'Loading…');
+const loading = (v) => v.append(loadingEl());
 const fail = (v, e) => v.replaceChildren(h('p', { class: 'err' }, e.message));
 
 function playerList(v) {
@@ -223,7 +224,7 @@ function playerList(v) {
   kind.addEventListener('change', () => { sort.hidden = kind.value === 'bots'; load(true); });
   const bans = h('div');
   const showBans = h('button', { onclick: async () => { try { const r = await call('bans.list', {}); bans.replaceChildren(r.rows.length ? grid(['Player', 'Banned', 'Reason'], r.rows.map((b) => [uidLink(b.uid, b.name), fmt(b.at), b.reason])) : h('p', { class: 'muted' }, 'Nobody is banned.')); } catch (e) { fail(bans, e); } } }, 'Show banned players');
-  v.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('b', null, 'All players'), kind, sort, showBans), bans, body);
+  v.append(h('div', { class: 'toolbar', style: 'margin-top:24px' }, h('b', null, 'All players'), kind, sort, showBans), bans, body);
   load(true);
 }
 
@@ -239,7 +240,7 @@ function playersTab(v) {
     else out.append(playerCard(r.player, () => find(r.player.uid, true)));
   };
   q.addEventListener('keydown', (e) => e.key === 'Enter' && q.value.trim() && find(q.value.trim()));
-  v.append(h('div', { class: 'row' }, q, h('button', { class: 'primary', onclick: () => q.value.trim() && find(q.value.trim()) }, 'Find')), out);
+  v.append(h('div', { class: 'toolbar' }, q, h('button', { class: 'primary', onclick: () => q.value.trim() && find(q.value.trim()) }, 'Find')), out);
   if (pendingFind) { const id = pendingFind; pendingFind = null; q.value = id; find(id); } else playerList(v);
 }
 
@@ -358,7 +359,7 @@ function matchResult(m, names = {}) {
 
 // ── config ────────────────────────────────────────────────────────────────────
 async function configTab(v) {
-  v.append(h('p', { class: 'muted' }, 'Loading…'));
+  v.append(loadingEl());
   let c;
   try {
     c = await call('config.get');
@@ -455,7 +456,7 @@ async function gamesTab(v) {
   };
   mode.addEventListener('change', () => load(true));
   reason.addEventListener('change', () => load(true));
-  v.append(h('p', { class: 'muted' }, 'Online and friend duels, newest first (practice and bot matches leave no record). Older records without a start time are only in a player\'s own list.'), h('div', { class: 'row' }, mode, reason), body);
+  v.append(h('p', { class: 'muted' }, 'Online and friend duels, newest first (practice and bot matches leave no record). Older records without a start time are only in a player\'s own list.'), h('div', { class: 'toolbar' }, mode, reason), body);
   load(true);
 }
 
@@ -492,7 +493,7 @@ async function catalogTab(v) {
     const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
     v.replaceChildren(
       h('p', { class: 'muted' }, n ? `Ownership counts from ${n.scanned} saves at ${fmt(n.at)}${n.truncated ? ' (stopped at the scan limit, partial)' : ''}.` : 'No ownership counts yet: the nightly job writes them' + (owner() ? ', or press Recount.' : '.')),
-      owner() ? h('div', { class: 'row' }, reason, h('button', { onclick: async () => { const r = await act(() => call('catalog.rescan', { reason: reason.value }), 'Counted'); if (r?.ok) show(); } }, 'Recount ownership')) : null,
+      owner() ? h('div', { class: 'toolbar' }, reason, h('button', { onclick: async () => { const r = await act(() => call('catalog.rescan', { reason: reason.value }), 'Counted'); if (r?.ok) show(); } }, 'Recount ownership')) : null,
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Archers'),
         grid(['Archer', 'Rarity', 'HP', 'Body dmg', 'Arrow speed', 'Unlock coins', 'Unlock gems', 'Unlock cards', 'Owned by', 'Selected by', 'Maxed by'],
           c.archers.map((a) => [a.name, a.rarity, a.base.hp, a.base.body, a.base.speed, a.unlockCoins, a.unlockGems ?? '—', a.unlockCards, own('archers', a.id).owned, own('archers', a.id).selected, own('archers', a.id).maxed]))),
@@ -512,7 +513,7 @@ async function boardTab(v, week) {
     const r = await call('leaderboard.get', week ? { week } : {});
     const pick = h('select', { 'aria-label': 'Week', onchange: (e) => { v.replaceChildren(); boardTab(v, e.target.value); } }, (r.weeks.includes(r.week) ? r.weeks : [r.week, ...r.weeks]).map((w) => h('option', { value: w, ...(w === r.week ? { selected: true } : {}) }, w === r.current ? `${w} (this week)` : w)));
     v.replaceChildren(
-      h('div', { class: 'row' }, h('label', null, 'Week ', pick), h('span', { class: 'muted' }, 'Ranked by coins paid by counted wins; bots (grey tag) are rows from server bot accounts.')),
+      h('div', { class: 'toolbar' }, h('label', null, 'Week ', pick), h('span', { class: 'muted' }, 'Ranked by coins paid by counted wins; bots (grey tag) are rows from server bot accounts.')),
       r.rows.length ? grid(['#', 'Player', 'Coins', 'Wins', 'Level', 'Archer', 'Last win'], r.rows.map((x) => [x.rank, x.bot ? h('span', null, uidLink(x.id, x.name), ' ', botTag()) : uidLink(x.id, x.name), x.coins, x.wins, x.level, x.archer, fmt(x.at)])) : h('p', { class: 'muted' }, 'No rows this week.'));
   } catch (e) { fail(v, e); }
 }
@@ -524,13 +525,14 @@ function spark(values) {
   const w = 160, hgt = 36, max = Math.max(1, ...values), step = values.length > 1 ? w / (values.length - 1) : 0;
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`);
-  svg.setAttribute('width', '160');
-  svg.setAttribute('height', '36');
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', `trend, latest ${values[values.length - 1] ?? 0}`);
   const line = document.createElementNS(SVG, 'polyline');
   line.setAttribute('fill', 'none');
-  line.setAttribute('stroke', '#ffb020');
+  line.setAttribute('stroke', 'var(--accent)');
+  line.setAttribute('vector-effect', 'non-scaling-stroke');
+  line.setAttribute('stroke-linejoin', 'round');
   line.setAttribute('stroke-width', '2');
   line.setAttribute('points', values.map((x, i) => `${(i * step).toFixed(1)},${(hgt - 3 - (x / max) * (hgt - 6)).toFixed(1)}`).join(' '));
   svg.append(line);
@@ -541,7 +543,7 @@ const DASH = [
   ['New cheat flags', (d) => d.flagsNew], ['New bans', (d) => d.bansNew], ['Purchases', (d) => d.purchases], ['Coins paid by online matches', (d) => d.onlineCoinsPaid],
 ];
 async function dashboardTab(v) {
-  v.append(h('p', { class: 'muted' }, 'Loading…'));
+  v.append(loadingEl());
   try {
     const { days } = await call('stats.range', { days: 30 });
     const day = h('input', { type: 'date', 'aria-label': 'Day to fill in' });
@@ -550,8 +552,8 @@ async function dashboardTab(v) {
       h('p', { class: 'muted' }, 'One row per UTC day, written by the nightly job. Flags and bans totals are as of that run. Crashes, retention and revenue are in the Firebase console (Analytics, Crashlytics, Play Console).'),
       days.length
         ? h('div', null,
-          h('div', { class: 'row' }, DASH.map(([label, f]) => h('div', { class: 'card', style: 'margin:0' }, h('div', { class: 'muted' }, label), h('div', null, h('b', null, String(f(days[days.length - 1])))), spark(days.map(f))))),
-          h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, ['Day', ...DASH.map((x) => x[0]), 'Flags now', 'Bans total'].map((t) => h('th', null, t)))),
+          h('div', { class: 'stats' }, DASH.map(([label, f]) => h('div', { class: 'stat' }, h('div', { class: 'lab' }, label), h('div', { class: 'val' }, String(f(days[days.length - 1]))), spark(days.map(f))))),
+          h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, ['Day', ...DASH.map((x) => x[0]), 'Flags now', 'Bans total'].map((t) => h('th', null, t)))),
             h('tbody', null, [...days].reverse().map((d) => h('tr', null, h('td', null, d.day), DASH.map(([, f]) => h('td', null, String(f(d)))), h('td', null, String(d.flagsActive)), h('td', null, String(d.bansTotal)))))))
           )
         : h('p', { class: 'muted' }, 'No days recorded yet. The job writes yesterday at 00:20 UTC; fill a past day below.'),
@@ -565,13 +567,13 @@ async function dashboardTab(v) {
 
 // ── audit ─────────────────────────────────────────────────────────────────────
 async function auditTab(v) {
-  v.append(h('p', { class: 'muted' }, 'Loading…'));
+  v.append(loadingEl());
   try {
     const { rows } = await call('audit.list', { limit: 100 });
     v.replaceChildren(rows.length
-      ? h('table', null, h('thead', null, h('tr', null, ['When', 'Admin', 'Action', 'Target', 'Reason', 'Change'].map((t) => h('th', null, t)))),
-        h('tbody', null, rows.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.adminEmail), h('td', null, r.action), h('td', null, h('code', null, r.target)), h('td', null, r.reason), h('td', null, h('code', null, `${JSON.stringify(r.before)} → ${JSON.stringify(r.after)}`))))))
-      : h('p', { class: 'muted' }, 'No admin actions yet.'));
+      ? h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Admin', 'Action', 'Target', 'Reason', 'Change'].map((t) => h('th', null, t)))),
+        h('tbody', null, rows.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.adminEmail), h('td', null, r.action), h('td', null, h('code', null, r.target)), h('td', null, r.reason), h('td', null, h('code', null, `${JSON.stringify(r.before)} → ${JSON.stringify(r.after)}`)))))))
+      : h('p', { class: 'empty' }, 'No admin actions yet.'));
   } catch (e) {
     v.replaceChildren(h('p', { class: 'err' }, e.message));
   }
@@ -600,6 +602,7 @@ onAuthStateChanged(auth, async (user) => {
     role = me.role === 'support' ? 'support' : 'owner';
     $('who').textContent = `${me.email} (${role})`;
     $('who').title = $('who').textContent;
+    $('avatar').textContent = (me.email || '?').slice(0, 1).toUpperCase();
     if (!tabs()[tab]) tab = 'players';
     $('app').hidden = false;
     drawTabs();
