@@ -33,6 +33,9 @@
   setup and `grant-admin.mjs` keep working); the limited role is `adminRole: 'support'` and takes precedence if
   both are present, so a downgrade done by setting the new claim cannot be undone by a leftover `admin: true`.
   Only the server decides (a per-action `owner` flag in `ACTIONS`); the page merely hides buttons.
+- **Editable economy numbers: designed, deliberately not built.** The server half alone makes the app show one
+  price and charge another (21 UI files read `data.ts` directly), and the client half is a cross-app change that
+  needs a device pass. Spec: `docs/superpowers/specs/2026-12-13-economy-overrides-design.md`.
 - **Resetting a device releases the lock, it does not kick.** After `players.resetDevice` the holder is not
   signed out; see ONLINE_AND_ACCOUNTS.md §1.z for why.
 - **Match records are logging only, and a deleted player's uid stays in them.** `winner`/`reason`/`payouts`

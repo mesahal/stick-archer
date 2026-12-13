@@ -261,8 +261,9 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   5. Make one harmless write in the panel (a flag set and cleared on a test account) and confirm the email arrives.
   An email per write is by design, since the owner is the only admin; add `jsonPayload.adminEmail!="<owner>"` to
   the filter to alert only on someone else. Also alert on `jsonPayload.event="admin_write" AND jsonPayload.action="config.set"` if that is all you want.
-- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built yet:** economy tunables
-  as editable config.
+- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built:** economy tunables as
+  editable config; designed in `docs/superpowers/specs/2026-12-13-economy-overrides-design.md` (stopped at the spec: the
+  server half alone would make the app show one price and charge another).
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 
