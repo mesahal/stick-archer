@@ -71,9 +71,44 @@ let role = 'owner';
 const owner = () => role === 'owner';
 const tabs = () => Object.fromEntries(Object.entries(ALL_TABS).filter(([k]) => owner() || k !== 'config'));
 let tab = 'players';
-function drawTabs() {
-  $('tabs').replaceChildren(...Object.entries(tabs()).map(([k, label]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; say(''); drawTabs(); show(); } }, label)));
+const ICONS = {
+  players: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+  games: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 10.5v4M5 12.5h4M16 11.5h.01M18 13.5h.01"/>',
+  shop: '<path d="M4 7h16l-1.5 12.5h-13zM8 7a4 4 0 0 1 8 0"/>',
+  catalog: '<path d="M12 3 3 7.5l9 4.5 9-4.5zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>',
+  board: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 20h8"/>',
+  dashboard: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  audit: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>',
+  config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+};
+function navBtn(k, label) {
+  const b = h('button', { class: k === tab ? 'on' : '', title: label, onclick: () => { tab = k; say(''); setDrawer(false); drawTabs(); show(); } });
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] ?? ''}</svg>`;
+  b.append(h('span', { class: 'lbl' }, label));
+  return b;
 }
+function drawTabs() {
+  const all = Object.entries(tabs());
+  $('tabs').replaceChildren(...all.filter(([k]) => k !== 'config').map(([k, l]) => navBtn(k, l)));
+  $('tabs-bottom').replaceChildren(...all.filter(([k]) => k === 'config').map(([k]) => navBtn(k, 'Settings')));
+  $('title').textContent = tab === 'config' ? 'Settings' : (ALL_TABS[tab] ?? '');
+}
+const shell = () => $('app');
+const COLLAPSE_KEY = 'adminSidebarCollapsed';
+const mobile = () => window.matchMedia('(max-width:760px)').matches;
+const saved = localStorage.getItem(COLLAPSE_KEY);
+// No saved choice yet: start as an icon rail on tablet widths, expanded on desktop.
+shell().classList.toggle('collapsed', saved === null ? window.matchMedia('(max-width:1024px)').matches : saved === '1');
+const setDrawer = (open) => { document.body.classList.toggle('mopen', open); $('btn-menu').setAttribute('aria-expanded', String(open)); };
+$('btn-menu').addEventListener('click', () => setDrawer(!document.body.classList.contains('mopen')));
+$('btn-collapse').addEventListener('click', () => {
+  const c = shell().classList.toggle('collapsed');
+  localStorage.setItem(COLLAPSE_KEY, c ? '1' : '0');
+  $('btn-collapse').title = c ? 'Expand sidebar' : 'Collapse sidebar';
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
+window.matchMedia('(max-width:760px)').addEventListener('change', (e) => { if (!e.matches) setDrawer(false); });
+$('scrim').addEventListener('click', () => setDrawer(false));
 function show() {
   const v = $('view');
   v.replaceChildren();
@@ -100,6 +135,67 @@ function openPlayer(uid) {
 const uidLink = (uid, name) => (uid && uid !== 'deleted' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPlayer(uid); } }, name || short(uid)) : name || uid || '—');
 /** A scrollable table from a header list and rows of cells (strings, numbers or nodes). */
 const grid = (heads, rows) => h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, heads.map((t) => h('th', null, t)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((cell) => h('td', null, cell == null ? '—' : typeof cell === 'number' ? String(cell) : cell)))))));
+// ── pagination ────────────────────────────────────────────────────────────────
+// Every data table in the view gets a pager. Rows already loaded are paged on the client;
+// server-cursor lists (players, games, purchases) pass `more` so Next fetches the next batch.
+let pageSize = Number(localStorage.getItem('adminPageSize')) || 20;
+function attachPager(table, opts = {}) {
+  if (!table?.tBodies[0]) return;
+  if (table._pager) { Object.assign(table._pager.opts, opts); table._pager.render(); return; }
+  const nav = h('div', { class: 'pager' });
+  const st = { page: 0, opts, busy: false };
+  const rows = () => [...table.tBodies[0].rows];
+  const canMore = () => !!(st.opts.hasMore && st.opts.hasMore());
+  const go = async (p) => {
+    const pages = Math.max(1, Math.ceil(rows().length / pageSize));
+    if (p >= pages && canMore() && !st.busy) {
+      st.busy = true; st.render();
+      try { await st.opts.more(); } finally { st.busy = false; }
+    }
+    st.page = Math.max(0, Math.min(p, Math.ceil(rows().length / pageSize) - 1));
+    st.render();
+  };
+  st.render = () => {
+    const all = rows(), n = all.length, pages = Math.max(1, Math.ceil(n / pageSize));
+    if (st.page >= pages) st.page = pages - 1;
+    all.forEach((r, i) => { r.hidden = Math.floor(i / pageSize) !== st.page; });
+    const more = canMore();
+    if (n <= pageSize && !more) { nav.hidden = true; nav.replaceChildren(); return; }
+    nav.hidden = false;
+    const a = n ? st.page * pageSize + 1 : 0, b = Math.min(n, (st.page + 1) * pageSize);
+    const btn = (label, p, extra = {}) => h('button', { onclick: () => go(p), ...extra }, label);
+    const nums = [];
+    const win = new Set([0, pages - 1, st.page - 1, st.page, st.page + 1].filter((x) => x >= 0 && x < pages));
+    let last = -1;
+    [...win].sort((x, y) => x - y).forEach((x) => {
+      if (x - last > 1) nums.push(h('span', { class: 'gap' }, '…'));
+      nums.push(btn(String(x + 1), x, { class: x === st.page ? 'on' : '', 'aria-current': x === st.page ? 'page' : null }));
+      last = x;
+    });
+    if (more) nums.push(h('span', { class: 'gap' }, '…'));
+    const size = h('select', { 'aria-label': 'Rows per page', onchange: (e) => { pageSize = Number(e.target.value); localStorage.setItem('adminPageSize', String(pageSize)); st.page = 0; document.querySelectorAll('#view table').forEach((t) => t._pager?.render()); } },
+      [10, 20, 50, 100].map((k) => h('option', { value: String(k), ...(k === pageSize ? { selected: true } : {}) }, `${k} / page`)));
+    nav.replaceChildren(
+      h('span', { class: 'info' }, st.busy ? 'Loading…' : `${a}–${b} of ${n}${more ? '+' : ''}`),
+      btn('‹ Prev', st.page - 1, { disabled: st.page === 0 || st.busy, 'aria-label': 'Previous page' }),
+      ...nums,
+      btn('Next ›', st.page + 1, { disabled: (st.page >= pages - 1 && !more) || st.busy, 'aria-label': 'Next page' }),
+      size);
+  };
+  st.go = go;
+  table._pager = st;
+  const anchor = table.parentElement?.style.overflowX === 'auto' ? table.parentElement : table;
+  anchor.after(nav);
+  st.render();
+}
+// Catch every table any tab renders (including rows appended later), without touching each tab.
+new MutationObserver((muts) => {
+  for (const m of muts) {
+    if (m.target.closest?.('.pager') || [...m.addedNodes].some((n) => n.classList?.contains('pager'))) continue;
+    $('view').querySelectorAll('table:not(.kv)').forEach((t) => { if (t._pager) t._pager.render(); else if (t.tBodies[0]?.rows.length > pageSize) attachPager(t); });
+    return;
+  }
+}).observe($('view'), { childList: true, subtree: true });
 const botTag = () => h('span', { class: 'tag bot' }, 'BOT');
 const tags = (r) => [r.bot ? botTag() : null, r.banned ? h('span', { class: 'tag bad' }, 'banned') : null, r.flagged ? h('span', { class: 'tag bad' }, 'flagged') : null];
 const loading = (v) => v.append(h('p', { class: 'muted' }, 'Loading…'));
@@ -109,7 +205,6 @@ function playerList(v) {
   const sort = h('select', { 'aria-label': 'Sort players' }, ['recent', 'coins', 'gems', 'level', 'wins', 'flagged'].map((k) => h('option', { value: k }, { recent: 'Most recently active', coins: 'Most coins', gems: 'Most gems', level: 'Highest level', wins: 'Most wins', flagged: 'Cheat-flagged' }[k])));
   const kind = h('select', { 'aria-label': 'Players or bots' }, h('option', { value: 'humans' }, 'Players'), h('option', { value: 'bots' }, 'Bots'));
   const body = h('div');
-  const more = h('button', { hidden: true }, 'Load more');
   let next = null;
   const load = async (reset) => {
     if (reset) { body.replaceChildren(); next = null; }
@@ -121,15 +216,14 @@ function playerList(v) {
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(grid(['Player', '', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
       next = r.next;
-      more.hidden = !next;
+      attachPager(body.querySelector('table'), { more: () => load(false), hasMore: () => !!next });
     } catch (e) { fail(body, e); }
   };
   sort.addEventListener('change', () => load(true));
   kind.addEventListener('change', () => { sort.hidden = kind.value === 'bots'; load(true); });
-  more.addEventListener('click', () => load(false));
   const bans = h('div');
   const showBans = h('button', { onclick: async () => { try { const r = await call('bans.list', {}); bans.replaceChildren(r.rows.length ? grid(['Player', 'Banned', 'Reason'], r.rows.map((b) => [uidLink(b.uid, b.name), fmt(b.at), b.reason])) : h('p', { class: 'muted' }, 'Nobody is banned.')); } catch (e) { fail(bans, e); } } }, 'Show banned players');
-  v.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('b', null, 'All players'), kind, sort, showBans), bans, body, h('div', { class: 'row' }, more));
+  v.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('b', null, 'All players'), kind, sort, showBans), bans, body);
   load(true);
 }
 
@@ -149,7 +243,7 @@ function playersTab(v) {
   if (pendingFind) { const id = pendingFind; pendingFind = null; q.value = id; find(id); } else playerList(v);
 }
 
-const table = (rows) => h('table', null, h('tbody', null, rows.map(([k, val]) => h('tr', null, h('td', { class: 'k' }, k), h('td', null, val)))));
+const table = (rows) => h('table', { class: 'kv' }, h('tbody', null, rows.map(([k, val]) => h('tr', null, h('td', { class: 'k' }, k), h('td', null, val)))));
 
 /** A server-played account: read-only, with the settings players never see. */
 function botCard(p) {
@@ -345,7 +439,6 @@ async function gamesTab(v) {
   const mode = h('select', { 'aria-label': 'Mode' }, [['', 'All modes'], ['online', 'Online'], ['friend', 'Friend duels']].map(([k, l]) => h('option', { value: k }, l)));
   const reason = h('select', { 'aria-label': 'End reason' }, [['', 'Any ending'], ['score', 'Score'], ['abandon', 'Abandon'], ['forfeit', 'Forfeit']].map(([k, l]) => h('option', { value: k }, l)));
   const body = h('div');
-  const more = h('button', { hidden: true }, 'Load more');
   let next = null;
   const load = async (reset) => {
     if (reset) { body.replaceChildren(); next = null; }
@@ -357,13 +450,12 @@ async function gamesTab(v) {
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(rows.length ? grid(['When', 'Match', 'Mode', 'Players', 'Result', 'Paid'], rows) : h('p', { class: 'muted' }, 'No matches recorded.'));
       next = r.next;
-      more.hidden = !next;
+      attachPager(body.querySelector('table'), { more: () => load(false), hasMore: () => !!next });
     } catch (e) { fail(body, e); }
   };
   mode.addEventListener('change', () => load(true));
   reason.addEventListener('change', () => load(true));
-  more.addEventListener('click', () => load(false));
-  v.append(h('p', { class: 'muted' }, 'Online and friend duels, newest first (practice and bot matches leave no record). Older records without a start time are only in a player\'s own list.'), h('div', { class: 'row' }, mode, reason), body, h('div', { class: 'row' }, more));
+  v.append(h('p', { class: 'muted' }, 'Online and friend duels, newest first (practice and bot matches leave no record). Older records without a start time are only in a player\'s own list.'), h('div', { class: 'row' }, mode, reason), body);
   load(true);
 }
 
@@ -375,18 +467,18 @@ async function shopTab(v) {
     const d = cat.deals;
     const rows = (o) => Object.entries(o).map(([k, val]) => [k, JSON.stringify(val)]);
     const body = h('div');
-    const more = h('button', { hidden: !buys.next }, 'Load more');
     let next = buys.next;
     const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), uidLink(x.uid, names[x.uid]), x.productId, JSON.stringify(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
     body.append(buys.rows.length ? grid(['When', 'Player', 'Product', 'Grant', 'Archer', 'Status'], buyRows(buys.rows, buys.names)) : h('p', { class: 'muted' }, 'No real-money purchases yet.'));
-    more.addEventListener('click', async () => { try { const r = await call('purchases.list', { limit: 50, before: next }); body.querySelector('table')?.tBodies[0].append(...grid([], buyRows(r.rows, r.names)).querySelectorAll('tbody tr')); next = r.next; more.hidden = !next; } catch (e) { say(e.message, 'err'); } });
+    const moreBuys = async () => { try { const r = await call('purchases.list', { limit: 50, before: next }); body.querySelector('table')?.tBodies[0].append(...grid([], buyRows(r.rows, r.names)).querySelectorAll('tbody tr')); next = r.next; } catch (e) { say(e.message, 'err'); } };
     v.replaceChildren(
       h('p', { class: 'muted' }, 'What the shop sells today. These are the numbers in the deployed code; editing them is not possible yet.'),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Coin packs and bundles (gems)'), grid(['', 'Value'], [['coin bundle', JSON.stringify(d.coinBundle)], ['coin packs', JSON.stringify(d.coinPacks)], ['refresh deals', `${d.refreshGems} gems`], ['wild cards', JSON.stringify(d.wildCards)]])),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Card deals [cards, price] by rarity'), grid(['', 'Value'], [['pick cards (coins)', JSON.stringify(d.pickCards)], ['gem cards', JSON.stringify(d.gemCards)], ['gear (uses, coins)', JSON.stringify(d.gear)], ['gear odds', JSON.stringify(d.gearOdds)]])),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Real-money products'), grid(['Id', 'Details'], cat.gemPacks.map((p) => [p.id, JSON.stringify(p)]))),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Chests'), grid(['Tier', 'Name', 'Minutes', 'Coins', 'Gems', 'Cards'], cat.chests.map((c) => [c.tier, c.label, c.minutes, c.coins, c.gems, c.cards]))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases (newest first)'), body, h('div', { class: 'row' }, more)));
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases (newest first)'), body));
+    attachPager(body.querySelector('table'), { more: moreBuys, hasMore: () => !!next });
   } catch (e) { fail(v, e); }
 }
 
@@ -507,6 +599,7 @@ onAuthStateChanged(auth, async (user) => {
     const me = await call('whoami');
     role = me.role === 'support' ? 'support' : 'owner';
     $('who').textContent = `${me.email} (${role})`;
+    $('who').title = $('who').textContent;
     if (!tabs()[tab]) tab = 'players';
     $('app').hidden = false;
     drawTabs();

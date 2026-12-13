@@ -277,10 +277,10 @@ export class EconomyFacade {
    * Matchmaking found nobody: a bot match ticket plus the server bot to play (economy/bots.ts).
    * null = local economy or no connection (the caller makes up a local opponent instead).
    */
-  async startBotMatch(friendBot?: string): Promise<{ matchId: string; bot: (BotOpponent & { uid: string }) | null } | null> {
+  async startBotMatch(friendBot?: string): Promise<{ matchId: string; bot: (BotOpponent & { uid: string; play: { s: number } }) | null } | null> {
     if (!this.remote || !(await this.reconnectIfDown())) return null;
     const extra = await this.integrityArgs(null);
-    const r = (await this.send({ action: 'startMatch', args: { mode: 'bot', ...extra, ...(friendBot ? { friendBot } : {}) } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent & { uid: string } } | null;
+    const r = (await this.send({ action: 'startMatch', args: { mode: 'bot', ...extra, ...(friendBot ? { friendBot } : {}) } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent & { uid: string; play: { s: number } } } | null;
     return r?.ok && r.matchId ? { matchId: r.matchId, bot: r.bot ?? null } : null;
   }
 

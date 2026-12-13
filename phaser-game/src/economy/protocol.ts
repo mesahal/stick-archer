@@ -481,7 +481,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         if (a.mode === 'bot') eco.useGear();
         tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined, !!friendBot && !!bot);
         if (bot && !friendBot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
-        result = { ok: true, matchId: id, ...(bot ? { bot: { ...botOpponent(bot.doc), uid: bot.id } } : {}) };
+        result = { ok: true, matchId: id, ...(bot ? { bot: { ...botOpponent(bot.doc), uid: bot.id, play: { s: bot.doc.skill } } } : {}) };
       } else throw new ArgError('bad mode');
       break;
     }

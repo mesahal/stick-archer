@@ -211,6 +211,13 @@ describe('runAction (server economy)', () => {
     expect(bots.find((b) => b.id === bot.uid)?.doc.name).toBe(bot.name);
   });
 
+  it('a bot handed out by matchmaking carries its skill for the game to play it by', () => {
+    const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
+    const out = runAction(run(null, 'load').state, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, { bots });
+    const bot = (out.result as { bot: { uid: string; play: { s: number } } }).bot;
+    expect(bot.play.s).toBe(bots.find((b) => b.id === bot.uid)!.doc.skill);
+  });
+
   it('online: registered by both, the loser is paid at once and the winner after agreement', () => {
     const now = T + MIN_MATCH_MS;
     const matches: Record<string, MatchDoc | null> = {};

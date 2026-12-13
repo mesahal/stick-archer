@@ -7,6 +7,7 @@ import { loadoutNearPower, powerOf } from '../economy/stats';
 import { archerAvatar } from '../ui/widgets';
 import { Sfx } from '../audio/sfx';
 import { AIController } from '../game/ai';
+import { playStyleFor } from '../game/playStyle';
 import { ARROW_TRAIL, arrowSprite } from '../ui/gear';
 import { Archer } from '../game/archer';
 import { ArenaLayout, generateArena } from '../game/arena';
@@ -42,6 +43,8 @@ export interface OpponentInfo {
   gear?: Gear;
   /** The opponent's account id (online players and server-played accounts): opens their profile. */
   uid?: string;
+  /** A server-played account's skill: its play style comes from this and its uid (game/playStyle.ts). */
+  play?: { s: number };
 }
 
 export interface GameSceneData {
@@ -267,7 +270,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
         this.ai.fire = () => this.fire(this.mySeat);
       }
     } else {
-      this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids);
+      // A server-played account shoots like a person (sway-riding release, by its skill and id); the rest use the tiers.
+      const o = this.d.opponent;
+      const style = this.d.mode === 'bot' && o?.play && o.uid ? playStyleFor(o.play.s, o.uid) : undefined;
+      this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids, style);
       this.ai.fire = () => this.fire(1);
     }
 

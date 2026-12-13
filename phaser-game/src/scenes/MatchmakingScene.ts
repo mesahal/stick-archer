@@ -348,7 +348,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     let opponent: OpponentInfo;
     if (server?.bot) {
       const b = server.bot;
-      opponent = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel, uid: b.uid };
+      opponent = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel, uid: b.uid, play: b.play };
       // Like a human opponent, it shows under RECENT OPPONENTS in FRIENDS (where it can be added).
       rememberOpponent(b.uid, b.name);
     } else {
@@ -376,7 +376,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     if (this.state !== 'pickingBot' || !this.scene.isActive()) return; // backed out meanwhile
     if (!server?.bot) return this.showOffline('Could not start the match. Try again soon');
     const b = server.bot;
-    const opponent: OpponentInfo = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel, uid: b.uid };
+    const opponent: OpponentInfo = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel, uid: b.uid, play: b.play };
     this.state = 'found';
     this.showOpponent(opponent.name, opponent.level, opponent.character);
     const difficulty: Difficulty = opponent.level >= 10 ? 'hard' : opponent.level >= 3 ? 'normal' : 'easy';
