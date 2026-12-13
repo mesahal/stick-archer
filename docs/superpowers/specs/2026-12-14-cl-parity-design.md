@@ -114,7 +114,7 @@ CL packs hold far fewer cards than ours, matching its lower card tables.
 | Ours (shown / key) | CL equivalent | Now: time · coins · cards · gems · gear | **New** |
 |---|---|---|---|
 | Silver / `basic` | Basic | 15 min · 1,500 × tour · 8 · 0 · 2 | **3 h · 100 × tour · 3 · 0 · 1** |
-| Gold / `silver` | Deluxe | 1 h · 3,500 · 20 · 0 · 4 | **4 h · 300 × tour ÷ 1.75 · 9 · 2 · 2** (equals CL's 300 coins at Tour 4) |
+| Gold / `silver` | Deluxe | 1 h · 3,500 · 20 · 0 · 4 | **4 h · 170 × tour · 9 · 2 · 2** (about CL's 300 coins at the 1.75 tour; built) |
 | Platinum / `gold` | Elite | 3 h · 7,000 · 45 · 3 · 6 | **8 h · 700 × tour · 20 · 5 · 4** (est.) |
 | Epic / `epic` | Superstar | 8 h · 12,000 · 100 · 15 · 10 | **12 h · 1,500 × tour · 45 · 15 · 8** (est.) |
 
@@ -200,8 +200,8 @@ For comparison, CL's level-85 sample earned about 3,300 coins a match over 3,588
 
 Each slice gets its own branch, tests, docs and deploy (CLAUDE.md §5).
 
-- **b.** Tours, match pay, hourly, ladder, result-screen ad, start balance, gifts.
-- **c.** Chests, spin, challenges, gem card prices, wild cards, coin rate.
+- **b.** Tours, match pay, hourly, ladder, result-screen ad, start balance, gifts. **Built and deployed 2026-12-14.**
+- **c.** Chests, spin, challenges, gem card prices, wild cards, coin rate. **Built 2026-12-14.**
 - **d.** Upgrade cards and coins, unlock prices, skill display and matchmaking bands, upgrade points, and the `rescaleToV2` migration.
 - **e.** XP curve and level cap.
 - **f.** Gem pack amounts and the Starter Bundle (owner edits Play Console).

@@ -119,19 +119,20 @@ export type DailyPrize =
   | { kind: 'coins'; n: number }
   | { kind: 'gear'; rarity: Rarity; n: number }
   | { kind: 'cards'; n: number }
-  | { kind: 'chest' }
+  | { kind: 'chest'; tier: ChestTier }
   | { kind: 'gems'; n: number };
 /** Wheel slices in drawing order (clockwise from the top); weights sum to 100. */
 export const SPIN_PRIZES: { prize: DailyPrize; weight: number }[] = [
-  { prize: { kind: 'coins', n: 5000 }, weight: 24 },
-  { prize: { kind: 'gear', rarity: 'common', n: 5 }, weight: 20 },
-  { prize: { kind: 'cards', n: 10 }, weight: 15 },
-  { prize: { kind: 'gear', rarity: 'rare', n: 3 }, weight: 12 },
-  { prize: { kind: 'coins', n: 15000 }, weight: 12 },
-  { prize: { kind: 'chest' }, weight: 8 },
-  { prize: { kind: 'gear', rarity: 'epic', n: 2 }, weight: 5 },
-  { prize: { kind: 'gems', n: 5 }, weight: 3 },
-  { prize: { kind: 'gear', rarity: 'legendary', n: 1 }, weight: 1 },
+  { prize: { kind: 'coins', n: 250 }, weight: 24 },
+  { prize: { kind: 'gear', rarity: 'common', n: 5 }, weight: 18 },
+  { prize: { kind: 'cards', n: 10 }, weight: 13 },
+  { prize: { kind: 'gear', rarity: 'rare', n: 3 }, weight: 11 },
+  { prize: { kind: 'coins', n: 10000 }, weight: 5 },
+  { prize: { kind: 'chest', tier: 'basic' }, weight: 12 },
+  { prize: { kind: 'chest', tier: 'silver' }, weight: 8 },
+  { prize: { kind: 'gems', n: 10 }, weight: 3 },
+  { prize: { kind: 'gear', rarity: 'epic', n: 2 }, weight: 4 },
+  { prize: { kind: 'chest', tier: 'gold' }, weight: 2 },
 ];
 /** What a bird pays in Daily Target Smash (ECONOMY.md §9.7). */
 export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
@@ -151,7 +152,7 @@ export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
 export const SMASH = { birds: 6, minHitMs: 600 };
 
 /** Bow/arrow uses inside a chest (ECONOMY.md §8). */
-export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', number> = { basic: 2, silver: 4, gold: 6, epic: 10 };
+export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', number> = { basic: 1, silver: 2, gold: 4, epic: 8 };
 
 // ── Costs (ECONOMY.md §4.4) — index = current level − 1 ──────────────────────
 export const UPGRADE_CARDS: Record<Rarity, number[]> = {
@@ -213,11 +214,15 @@ export const CHEST_PLATE: Record<ChestTier, [string, string]> = {
 export const CHESTS: Record<ChestTier, { label: string; minutes: number; coins: number; gems: number; cards: number; color: number }> = {
   // Shown names are one step up from the keys (owner request 2026-11-28): basic → SILVER,
   // silver → GOLD, gold → PLATINUM. Keys stay as they are — saves and the server use them.
-  basic: { label: 'SILVER', minutes: 15, coins: 1500, gems: 0, cards: 8, color: 0xd4e2fa },
-  silver: { label: 'GOLD', minutes: 60, coins: 3500, gems: 0, cards: 20, color: 0xffc933 },
-  gold: { label: 'PLATINUM', minutes: 180, coins: 7000, gems: 3, cards: 45, color: 0x3fe4f5 },
-  epic: { label: 'EPIC', minutes: 480, coins: 12000, gems: 15, cards: 100, color: 0xb35cff },
+  // Sized to Cricket League's packs (ECONOMY.md §8, parity slice c): Basic 3 cards + 100 coins in 3 h,
+  // Deluxe 9 cards + about 300 coins (at the 1.75 tour) + 2 gems in 4 h; Platinum and Epic are estimates.
+  basic: { label: 'SILVER', minutes: 180, coins: 100, gems: 0, cards: 3, color: 0xd4e2fa },
+  silver: { label: 'GOLD', minutes: 240, coins: 170, gems: 2, cards: 9, color: 0xffc933 },
+  gold: { label: 'PLATINUM', minutes: 480, coins: 700, gems: 5, cards: 20, color: 0x3fe4f5 },
+  epic: { label: 'EPIC', minutes: 720, coins: 1500, gems: 15, cards: 45, color: 0xb35cff },
 };
+/** The unlock times before parity slice (c): a chest already unlocking when it shipped keeps its old timer. */
+export const LEGACY_CHEST_MINUTES: Record<ChestTier, number> = { basic: 15, silver: 60, gold: 180, epic: 480 };
 export const CHEST_ODDS_WIN: Record<ChestTier, number> = { basic: 0.55, silver: 0.3, gold: 0.13, epic: 0.02 };
 export const CHEST_ODDS_FLAWLESS: Record<ChestTier, number> = { basic: 0.2, silver: 0.4, gold: 0.32, epic: 0.08 };
 export const CHEST_RARITY_SPLIT: Record<ChestTier, Partial<Record<Rarity, number>>> = {
@@ -233,14 +238,16 @@ export const WILD_RARITIES = ['common', 'rare', 'epic'] as const;
 export type WildRarity = (typeof WILD_RARITIES)[number];
 
 export const DEALS = {
-  coinBundle: { gems: 100, coins: 100_000 },
+  // Coins are cheap in gems, as in Cricket League: 50 coins per gem (ECONOMY.md §3.2).
+  coinBundle: { gems: 100, coins: 5000 },
   pickCards: { common: [20, 4000], rare: [6, 10_000], epic: [3, 15_000], legendary: [1, 30_000] } as Record<Rarity, [number, number]>,
-  gemCards: { common: [10, 2], rare: [10, 6], epic: [5, 15], legendary: [2, 40] } as Record<Rarity, [number, number]>,
+  // One card per deal, at Cricket League's single-card prices: [cards, gems per card].
+  gemCards: { common: [1, 10], rare: [1, 75], epic: [1, 250], legendary: [1, 600] } as Record<Rarity, [number, number]>,
   refreshGems: 20,
   /** Shop wild cards: fixed cards for an archer of that rarity you pick, once per rarity per day. */
-  wildCards: { common: { cards: 10, gems: 20 }, rare: { cards: 10, gems: 60 }, epic: { cards: 5, gems: 75 } } as Record<WildRarity, { cards: number; gems: number }>,
-  /** Shop coin packs, gems → coins at a flat 100 coins per gem; no daily limit. */
-  coinPacks: [{ coins: 100_000, gems: 100 }, { coins: 500_000, gems: 500 }, { coins: 1_500_000, gems: 1500 }] as { coins: number; gems: number }[],
+  wildCards: { common: { cards: 10, gems: 100 }, rare: { cards: 10, gems: 750 }, epic: { cards: 5, gems: 1250 } } as Record<WildRarity, { cards: number; gems: number }>,
+  /** Shop coin packs, gems → coins at a flat 50 coins per gem; no daily limit. */
+  coinPacks: [{ coins: 5000, gems: 100 }, { coins: 25_000, gems: 500 }, { coins: 75_000, gems: 1500 }] as { coins: number; gems: number }[],
   /** Slot 4 (ECONOMY.md §9.2): [uses, coins] of the day's rolled bow or arrow; coins only. */
   gear: { common: [5, 6000], rare: [3, 15_000], epic: [2, 40_000], legendary: [1, 90_000] } as Record<Rarity, [number, number]>,
   /** The day's gear-deal rarity. */
@@ -256,7 +263,7 @@ export const CHALLENGES = {
   dailyPoints: 15,
   weeklyPoints: 40,
   /** Points that fill the bar and give one pack. */
-  packPoints: 300,
+  packPoints: 500,
   /** Swaps a day in all; the first `freeSwaps` are free, the rest need a rewarded ad. */
   swapsPerDay: 3,
   freeSwaps: 1,
@@ -279,19 +286,19 @@ type RawChallenge = Omit<ChallengeDef, 'points'>;
 const withPoints = (list: RawChallenge[], points: number): ChallengeDef[] => list.map((c) => ({ ...c, points }));
 
 export const DAILY_CHALLENGES: ChallengeDef[] = withPoints([
-  { id: 'win2', text: 'Win 2 duels', desc: 'Win 2 duels against players or bots', metric: 'wins', target: 2, coins: 1000 },
-  { id: 'win4', text: 'Win 4 duels', desc: 'Win 4 duels against players or bots', metric: 'wins', target: 4, coins: 2000 },
-  { id: 'hs5', text: 'Land 5 headshots', desc: 'Land 5 headshots over any number of duels', metric: 'headshots', target: 5, coins: 1500 },
-  { id: 'hs3one', text: 'Land 3 headshots in one match', desc: 'Hit 3 headshots inside a single duel', metric: 'headshotsOneMatch', target: 3, coins: 2000 },
-  { id: 'flawless', text: 'Win without losing a round', desc: 'Win a duel 5–0', metric: 'flawless', target: 1, coins: 2000 },
-  { id: 'toptour', text: 'Win a duel in your highest tour', desc: 'Win a duel in the highest tour you have unlocked', metric: 'winTopTour', target: 1, coins: 1500 },
-  { id: 'bird', text: 'Hit a bird', desc: 'Shoot a bird out of the sky in a duel', metric: 'birds', target: 1, coins: 500 },
-  { id: 'chest2', text: 'Open 2 chests', desc: 'Open 2 chests from your slots', metric: 'chestsOpened', target: 2, coins: 1000, cards: 5 },
-  { id: 'play5', text: 'Play 5 duels', desc: 'Play 5 duels, win or lose', metric: 'plays', target: 5, coins: 1000 },
-  { id: 'rarewin', text: 'Win with a Rare-or-better archer', desc: 'Win a duel with a Rare, Epic or Legendary archer', metric: 'winRarePlus', target: 1, coins: 1500 },
-  { id: 'friend1', text: 'Play a friend', desc: 'Finish a friendly duel with a friend', metric: 'friendDuels', target: 1, coins: 1000 },
-  { id: 'gift3', text: 'Send 3 gifts', desc: 'Send 3 gifts to your friends', metric: 'giftsSent', target: 3, coins: 500 },
-  { id: 'smash2', text: 'Hit 2 Target Smash birds', desc: 'Hit 2 birds in today’s Target Smash', metric: 'smashCards', target: 2, coins: 1000 },
+  { id: 'win2', text: 'Win 2 duels', desc: 'Win 2 duels against players or bots', metric: 'wins', target: 2, coins: 500 },
+  { id: 'win4', text: 'Win 4 duels', desc: 'Win 4 duels against players or bots', metric: 'wins', target: 4, coins: 1000 },
+  { id: 'hs5', text: 'Land 5 headshots', desc: 'Land 5 headshots over any number of duels', metric: 'headshots', target: 5, coins: 700 },
+  { id: 'hs3one', text: 'Land 3 headshots in one match', desc: 'Hit 3 headshots inside a single duel', metric: 'headshotsOneMatch', target: 3, coins: 1000 },
+  { id: 'flawless', text: 'Win without losing a round', desc: 'Win a duel 5–0', metric: 'flawless', target: 1, coins: 1000 },
+  { id: 'toptour', text: 'Win a duel in your highest tour', desc: 'Win a duel in the highest tour you have unlocked', metric: 'winTopTour', target: 1, coins: 700 },
+  { id: 'bird', text: 'Hit a bird', desc: 'Shoot a bird out of the sky in a duel', metric: 'birds', target: 1, coins: 300 },
+  { id: 'chest2', text: 'Open 2 chests', desc: 'Open 2 chests from your slots', metric: 'chestsOpened', target: 2, coins: 500, cards: 5 },
+  { id: 'play5', text: 'Play 5 duels', desc: 'Play 5 duels, win or lose', metric: 'plays', target: 5, coins: 500 },
+  { id: 'rarewin', text: 'Win with a Rare-or-better archer', desc: 'Win a duel with a Rare, Epic or Legendary archer', metric: 'winRarePlus', target: 1, coins: 700 },
+  { id: 'friend1', text: 'Play a friend', desc: 'Finish a friendly duel with a friend', metric: 'friendDuels', target: 1, coins: 500 },
+  { id: 'gift3', text: 'Send 3 gifts', desc: 'Send 3 gifts to your friends', metric: 'giftsSent', target: 3, coins: 300 },
+  { id: 'smash2', text: 'Hit 2 Target Smash birds', desc: 'Hit 2 birds in today’s Target Smash', metric: 'smashCards', target: 2, coins: 500 },
 ], CHALLENGES.dailyPoints);
 export const WEEKLY_CHALLENGES: ChallengeDef[] = withPoints([
   { id: 'w_win15', text: 'Win 15 duels', desc: 'Win 15 duels this week', metric: 'wins', target: 15, coins: 0, gems: 10 },

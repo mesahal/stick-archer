@@ -14,17 +14,17 @@ const run = (prev: ReturnType<typeof freshSnapshot> | null, action: string, args
 describe('runAction (server economy)', () => {
   it('the shop purchases run on the server and refuse bad arguments', () => {
     const s = run(null, 'load').state;
-    s.gems = 1000;
+    s.gems = 2000;
     s.coins = 50_000;
     const wild = run(s, 'buyWildCard', { rarity: 'rare', id: 'ranger' });
     expect(wild.result).toMatchObject({ ok: true, cards: 10 });
-    expect(wild.state.gems).toBe(940);
+    expect(wild.state.gems).toBe(1250);
     const pack = run(wild.state, 'buyCoinPack', { i: 0 });
-    expect(pack.result).toMatchObject({ ok: true, coins: 100_000 });
-    expect(pack.state.coins).toBe(150_000);
+    expect(pack.result).toMatchObject({ ok: true, coins: 5000 });
+    expect(pack.state.coins).toBe(55_000);
     const gear = run(pack.state, 'buyGearPack', { kind: 'bow', id: 'oak' });
     expect(gear.result).toMatchObject({ ok: true, uses: 5 });
-    expect(gear.state.coins).toBe(144_000);
+    expect(gear.state.coins).toBe(49_000);
     expect(() => run(s, 'buyWildCard', { rarity: 'legendary', id: 'phoenix' })).toThrow(ArgError);
     expect(() => run(s, 'buyCoinPack', { i: 99 })).toThrow(ArgError);
     expect(() => run(s, 'buyGearPack', { kind: 'bow', id: 'nope' })).toThrow(ArgError);

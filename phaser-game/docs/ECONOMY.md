@@ -10,6 +10,8 @@
 >
 > **2026-12-14, Cricket League parity slice (b):** a rewarded match pays only a win, at Cricket League's *net* win per tour (their prize minus entry fee): 100 / 250 / 1,000 / 3,000 coins in tours 1–4 (planned 10,000 / 30,000 / 95,000 / 240,000 in tours 5–8), and a loss pays 0 coins. Hourly chest 100, Free Rewards ladder rows 1–2 150 / 250 at tour 1 rising evenly to 750 / 850 at tour 8, result-screen ad +100 × tour, friend gift 100, start 2,000 coins and 20 gems. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md`; observed CL numbers: `Documentation/CRICKET_LEAGUE_REFERENCE.md` §17. The 2026-12-07 note below is superseded for these numbers.
 >
+> **2026-12-14, parity slice (c):** chests are sized to Cricket League's packs (3 / 9 / 20 / 45 cards, 3 h / 4 h / 8 h / 12 h; est. for the top two), the single-card gem prices are CL's (10 / 75 / 250 / 600, one card per deal), coins cost 50 per gem, the challenge pack bar is 500 points and opens Epic-table contents, challenge coins are 300–1,000, and the wheel pays 250 or 10,000 coins, 10 gems, a Silver / Gold / Platinum chest or gear. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §6–§7.
+>
 > **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
@@ -75,16 +77,16 @@ balance can go negative; every gem sink has a free route.
 | Match played (online, bot) | 0 (a loss pays no coins) | rewarded-match cap §7 | `coins_per_match` |
 | Match won (online, bot) | 100 × tour match × (100 at tour 1, 3,000 at tour 4, §5) | same | `coins_per_win` |
 | Practice vs computer | **0** — training only (owner decision 2026-11-29) | — | — |
-| Chests | 1,500 / 3,500 / 7,000 / 12,000 × tour | slots + timers §8 | `chest_coins_<tier>` |
+| Chests | 100 / 170 / 700 / 1,500 × tour | slots + timers §8 | `chest_coins_<tier>` |
 | Hourly chest | 100 | 60 min cooldown, server time | `coins_hourly` |
 | Free Rewards ladder | 150 / 250 at tour 1 → 750 / 850 at tour 8 | 4 rewarded ads in order, 12 h window (§11.3) | — |
 | Level up | 500 × new level | per level | `coins_per_level_up` |
 | XP past level 50 | 1 per XP | — | `overflow_xp_to_coins` |
 | Rewarded ad "double reward" | +100 × tour | 5/day | `rewarded_coins` |
-| Daily challenges | 50–200 each | 3/day | §9 |
+| Daily challenges | 300–1,000 each | 3/day | §9 |
 | Friend gifts | 100 each | receive ≤ 10/day | `gift_coins` |
 | Surplus cards on a maxed archer | 50 / 100 / 250 / 600 per card | — | `card_overflow_coins_<rarity>` |
-| Gem → coin bundle | 100 gems → 100,000 coins | 1/day in daily deals | `gem_coin_bundle_rate` |
+| Gem → coin bundle | 100 gems → 5,000 coins (50 coins per gem) | 1/day in daily deals | `gem_coin_bundle_rate` |
 
 | Sink | Cost |
 |---|---|
@@ -107,10 +109,10 @@ balance can go negative; every gem sink has a free route.
 
 | Sink | Cost |
 |---|---|
-| Wild card (§9.8) | 20 / 60 / 75 gems (Common / Rare / Epic), once per rarity per day |
-| Coin pack (§9.8) | 100 / 500 / 1,500 gems → 10,000 / 50,000 / 150,000 coins |
-| Targeted card bundle | 2 / 6 / 15 / 40 gems per card by rarity (§9.2) |
-| Coin bundle | 100 gems → 100,000 coins |
+| Wild card (§9.8) | 100 / 750 / 1,250 gems (Common +10 / Rare +10 / Epic +5 cards), once per rarity per day |
+| Coin pack (§9.8) | 100 / 500 / 1,500 gems → 5,000 / 25,000 / 75,000 coins |
+| Targeted card deal | one card for 10 / 75 / 250 / 600 gems by rarity (§9.2) |
+| Coin bundle | 100 gems → 5,000 coins |
 | Epic archer direct buy | 450 gems |
 | Legendary archer direct buy | 1,200 gems |
 | Extra daily-deal refresh | 20 gems, 1/day |
@@ -363,10 +365,10 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 
 | Tier (shown / key) | Unlock time | Coins (× tour) | Gems | Cards |
 |---|---|---|---|---|
-| Silver / `basic` | 15 min | 150 | — | 8 |
-| Gold / `silver` | 1 h | 350 | — | 20 |
-| Platinum / `gold` | 3 h | 700 | 3 | 45 |
-| Epic / `epic` | 8 h | 1,200 | 15 | 100 |
+| Silver / `basic` | 3 h | 100 | — | 3 |
+| Gold / `silver` | 4 h | 170 | 2 | 9 |
+| Platinum / `gold` | 8 h | 700 | 5 | 20 |
+| Epic / `epic` | 12 h | 1,500 | 15 | 45 |
 
 - **4 slots.** A win earns a chest if a slot is free. One chest unlocks at a time; the rest wait.
   Each filled slot is painted in its tier's colour (silver, gold, platinum, purple) with a matching
@@ -387,6 +389,7 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
   bonus coins from maxed archers — each flipping out of the chest with its total or card bar
   filling up, a rewards-left counter, and a "You got:" summary. The economy has already paid out
   when it starts, so closing early (Android back) loses nothing.
+- **Unlock time is fixed when the timer starts** (2026-12-14: the chest remembers it, so resizing the table never changes a running chest; a save from before keeps the old 15 min / 1 h / 3 h / 8 h for a chest already unlocking).
 - **No gem skip** (decided 2026-12-07, halal rule 2: gems can be bought, so paying them to open an unseen random chest is money for chance; DECISIONS "No gem chest skip"). A chest opens when its timer ends, or sooner by **one free skip a day** from a rewarded ad (§11.3).
 - **Tier odds on a win:** Silver 55% · Gold 30% · Platinum 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
 - **Card rarities inside a chest:**
@@ -400,7 +403,7 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 
   Within a rarity, the archer is drawn evenly across **all** archers of that rarity, owned or not.
   Tours multiply coins and gems, **not** cards.
-- **Gear uses inside a chest (§4.6):** Silver 2 · Gold 4 · Platinum 6 · Epic 10 uses of one bow or
+- **Gear uses inside a chest (§4.6):** Silver 1 · Gold 2 · Platinum 4 · Epic 8 uses of one bow or
   arrow (even chance of either), its rarity drawn from the card-rarity table above.
 - **Odds screen:** every chest has an "odds" button showing both tables above. Chests can't be
   bought with money or gems — only earned. Their timer is shortened only by waiting or a rewarded ad.
@@ -421,9 +424,9 @@ Three slots, new every day at 00:00 UTC, chosen by the server:
 
 | Slot | Offer | Price |
 |---|---|---|
-| 1 | Coin bundle — 100,000 coins | 100 gems |
+| 1 | Coin bundle — 5,000 coins | 100 gems |
 | 2 | **Cards for an archer you choose** — Common 20 · Rare 6 · Epic 3 · Legendary 1 card | 4,000 · 10,000 · 15,000 · 30,000 coins |
-| 3 | Gem card bundle for a rolled archer — 10 / 10 / 5 / 2 cards | 2 / 6 / 15 / 40 gems per card |
+| 3 | One card for a rolled archer (Cricket League's single-card deal) | 10 / 75 / 250 / 600 gems by rarity (Legendary is est.) |
 | 4 | **Gear pack** (§4.6) for a bow or arrow the server rolls (rarity: Common 55% · Rare 30% · Epic 12% · Legendary 3%; bow or arrow 50/50) — Common 5 · Rare 3 · Epic 2 · Legendary 1 uses | 6,000 · 15,000 · 40,000 · 90,000 coins (coins only) |
 
 One purchase per slot per day; a sold slot shows "Sold". 20 gems refreshes all four once a day:
@@ -439,18 +442,18 @@ the RANK tab (formerly GOALS) holds the leaderboard and achievements. 3 daily (n
 
 | Daily | Reward |
 |---|---|
-| Win 2 duels | 100 coins |
-| Win 4 duels | 200 coins |
-| Land 5 headshots | 150 coins |
-| Hit 3 headshots in one match | 200 coins |
-| Win without losing a round | 200 coins |
-| Win a duel in your highest tour | 150 coins |
-| Hit a bird | 50 coins |
-| Open 2 chests | 100 coins + 5 cards |
-| Play 5 duels | 100 coins |
-| Win a duel with a Rare-or-better archer | 150 coins |
-| Play a friend (private duel) | 100 coins |
-| Send 3 gifts | 50 coins |
+| Win 2 duels | 500 coins |
+| Win 4 duels | 1,000 coins |
+| Land 5 headshots | 700 coins |
+| Hit 3 headshots in one match | 1,000 coins |
+| Win without losing a round | 1,000 coins |
+| Win a duel in your highest tour | 700 coins |
+| Hit a bird | 300 coins |
+| Open 2 chests | 500 coins + 5 cards |
+| Play 5 duels | 500 coins |
+| Win a duel with a Rare-or-better archer | 700 coins |
+| Play a friend (private duel) | 500 coins |
+| Send 3 gifts | 300 coins |
 
 | Weekly | Reward |
 |---|---|
@@ -462,8 +465,8 @@ Rules: online and bot duels count; practice counts for nothing; friendly duels
 count only for "play a friend".
 
 **Points bar (2026-12-07):** each claimed challenge adds points to a persistent bar (daily 15, weekly 40).
-At 300 the bar gives one **Challenge Pack**, which opens at once (no slot, no timer) in the chest reveal
-with the Gold chest's contents and published odds (§8); extra points carry over, and an unopened pack
+At 500 the bar gives one **Challenge Pack**, which opens at once (no slot, no timer) in the chest reveal
+with the Epic chest's contents and published odds (§8); extra points carry over, and an unopened pack
 waits (the OPEN button on the bar). **Swaps:** 3 a day on daily challenges. The first is free; swaps 2
 and 3 each need one rewarded ad (§11.3), never gems. A finished or claimed challenge and the weekly
 can't be swapped, and the new challenge starts at 0 (points already earned stay).
@@ -509,15 +512,18 @@ then there is no second spin. The server rolls the prize (`spin` action) and the
 
 | Slice | Prize | Odds |
 |---|---|---|
-| 1 | 5,000 coins (× tour) | 24% |
-| 2 | 15,000 coins (× tour) | 12% |
-| 3 | 5 uses of a Common bow or arrow | 20% |
-| 4 | 3 uses of a Rare bow or arrow | 12% |
-| 5 | 2 uses of an Epic bow or arrow | 5% |
-| 6 | 1 use of a Legendary bow or arrow | 1% |
-| 7 | 10 archer cards (Gold-chest rarities, §8) | 15% |
-| 8 | A Gold chest (into a free slot; with no free slot its contents are paid at once) | 8% |
-| 9 | 5 gems | 3% |
+| 1 | 250 coins (× tour) | 24% |
+| 2 | 5 uses of a Common bow or arrow | 18% |
+| 3 | 10 archer cards (Gold-chest rarities, §8) | 13% |
+| 4 | 3 uses of a Rare bow or arrow | 11% |
+| 5 | 10,000 coins (× tour) | 5% |
+| 6 | A Silver chest | 12% |
+| 7 | A Gold chest | 8% |
+| 8 | 10 gems | 3% |
+| 9 | 2 uses of an Epic bow or arrow | 4% |
+| 10 | A Platinum chest | 2% |
+
+A chest prize goes into a free slot (with no free slot its contents are paid at once).
 
 The odds button on the wheel shows this table.
 
@@ -575,10 +581,10 @@ Sections, top to bottom:
 |---|---|---|
 | Featured | Starter Bundle (300 gems + 50,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
 | Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and no ad button (rewarded ads live in the §11.3 placements, not in the shop) | as §9.2; the timer is real (00:00 UTC) |
-| Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 20 / 60 / 75 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
+| Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 100 / 750 / 1,250 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
 | Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (6,000 / 15,000 / 40,000 / 90,000); no daily limit; Starter gear is never sold |
 | Gems | Handful … Vault (§11.2), real purchases through Google Play, plus a Restore purchases button | the store's own localized price; the `+n%` ribbon is computed from the store's real price in micros |
-| Coins | 10,000 / 50,000 / 150,000 coins | 100 / 500 / 1,500 gems (flat 100 coins per gem), no daily limit |
+| Coins | 5,000 / 25,000 / 75,000 coins | 100 / 500 / 1,500 gems (flat 50 coins per gem), no daily limit |
 
 Not in the shop on purpose: card packs (random), a piggy bank (its rewards were hidden), a chest
 skip, a remove-ads purchase (§11.2). Tunables live in `DEALS` (`data.ts`): `wildCards`, `coinPacks`,

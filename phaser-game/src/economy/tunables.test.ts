@@ -45,9 +45,9 @@ describe('tunables override', () => {
 
   it('a valid override changes only what it names; a missing or invalid doc means the defaults', () => {
     const d = defaultTunables();
-    const t = readTunables({ v: 1, match: { coinsPerWin: 60 }, chests: { gold: { coins: 9000, gems: 5 } } });
+    const t = readTunables({ v: 1, match: { coinsPerWin: 60 }, chests: { gold: { coins: 1400, gems: 8 } } });
     expect(t.match).toEqual({ ...d.match, coinsPerWin: 60 });
-    expect(t.chests.gold).toEqual({ ...d.chests.gold, coins: 9000, gems: 5 });
+    expect(t.chests.gold).toEqual({ ...d.chests.gold, coins: 1400, gems: 8 });
     expect(t.chests.basic).toEqual(d.chests.basic);
     for (const bad of [undefined, null, {}, { v: 2 }, { v: 1, match: { coinsPerWin: 61.5 } }, { v: 1, match: { coinsPerWin: 1_000_000 } }, { v: 1, match: { coinsPerWin: 60 }, chests: { gold: { coins: -1 } } }, 'x', []]) {
       expect(readTunables(bad)).toEqual(d);
@@ -78,7 +78,7 @@ describe('tunables override', () => {
   });
 
   it('the engine pays what the override says: match coins and XP, and chest contents', () => {
-    const tun = readTunables({ v: 1, match: { coinsPerMatch: 10, coinsPerWin: 60, xpPerMatch: 50, xpPerWin: 100 }, chests: { basic: { coins: 3000, gems: 2, cards: 16 } } });
+    const tun = readTunables({ v: 1, match: { coinsPerMatch: 10, coinsPerWin: 60, xpPerMatch: 50, xpPerWin: 100 }, chests: { basic: { coins: 300, gems: 2, cards: 12 } } });
     const ctx = { tunables: tun };
     const s0 = runAction(null, 'u', { action: 'load' }, T, rng(), false, ctx);
     expect((s0.result as { tunables: unknown }).tunables).toEqual(tun); // the device is told
@@ -88,8 +88,8 @@ describe('tunables override', () => {
     // First tour, matchMult 1: (10 + 60) coins and 150 XP, against 100 coins and 100 XP by default.
     expect(paid.result).toMatchObject({ coins: 70, xp: 150 });
     const box = engineFor(paid.state, 'u', T, rng(), tun).eco.rollChest('basic', 1);
-    expect(box).toMatchObject({ coins: 3000, gems: 2 });
-    expect(Object.values(box.cards).reduce((a, n) => a + (n ?? 0), 0)).toBe(16);
+    expect(box).toMatchObject({ coins: 300, gems: 2 });
+    expect(Object.values(box.cards).reduce((a, n) => a + (n ?? 0), 0)).toBe(12);
     // A device that was never sent numbers keeps the defaults.
     expect(runAction(null, 'u', { action: 'load' }, T, rng(), false).result).toEqual({ ok: true });
   });
