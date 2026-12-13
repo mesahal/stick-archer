@@ -15,6 +15,8 @@ import { isDayKey, rollupDay, type DayStats } from './stats';
 /** Writes need a sign-in at most this old, so a stolen idle tab can't ban or grant. */
 export const FRESH_MS = 60 * 60_000;
 export const MAX_GRANT = { coins: 100_000, gems: 500 } as const;
+/** On top of MAX_GRANT: the most one admin can move (counting gives and takes alike) in one UTC day. */
+export const DAILY_GRANT_CAP = { coins: 500_000, gems: 2_000 } as const;
 export const ADS_GO_LIVE = 'GO LIVE';
 
 /** What the callable passes in (a subset of firebase-functions' AuthData). */
@@ -91,6 +93,16 @@ export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc
     return { doc, value: { integrity: v.integrity, detect: v.detect, pairLimit: pl } };
   }
   return bad('unknown config doc');
+}
+
+/** The quota doc for one admin and day: adminQuota/{adminUid}_{yyyy-mm-dd}, holding what has been moved so far. */
+export const quotaId = (adminUid: string, now: number) => `${adminUid}_${new Date(now).toISOString().slice(0, 10)}`;
+
+/** null = fine; otherwise why the grant is refused. `used` is the absolute total already moved today. */
+export function dailyCapRefusal(used: number, kind: GrantKind, amount: number): string | null {
+  const cap = DAILY_GRANT_CAP[kind];
+  if (used + Math.abs(amount) <= cap) return null;
+  return `Daily limit: ${cap} ${kind} per admin per day (${used} already moved today, ${Math.max(0, cap - used)} left)`;
 }
 
 // ── handler ───────────────────────────────────────────────────────────────────
@@ -249,12 +261,18 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
     run: async (c) => {
       const g = parseGrant(c.data);
       const ref = c.db.doc(`economy/${g.uid}`);
+      const quota = c.db.doc(`adminQuota/${quotaId(c.admin.uid, c.now)}`);
       return c.db.runTransaction(async (tx) => {
-        const s = await tx.get(ref);
+        // Reads first: the save and this admin's total for today (two grants at once cannot both pass the cap).
+        const [s, q] = await Promise.all([tx.get(ref), tx.get(quota)]);
         if (!s.exists) return { ok: false, reason: 'This player has no economy save yet' };
         const prev = s.data() as EcoSnapshot;
+        const used = (q.get(g.kind) as number | undefined) ?? 0;
+        const over = dailyCapRefusal(used, g.kind, g.amount);
+        if (over) return { ok: false, reason: over };
         const next = prev[g.kind] + g.amount;
         if (next < 0 && g.amount < 0) return { ok: false, reason: `Would take ${g.kind} below zero (has ${prev[g.kind]})` };
+        tx.set(quota, { adminUid: c.admin.uid, [g.kind]: used + Math.abs(g.amount), at: c.now }, { merge: true });
         // The version moves like any eco write, so the player's app applies the new balance on its next call.
         tx.update(ref, { [g.kind]: next, version: prev.version + 1, updatedAt: FieldValue.serverTimestamp() });
         tx.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.grant', g.uid, g.reason, { [g.kind]: prev[g.kind] }, { [g.kind]: next }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, FRESH_MS, MAX_GRANT, parseConfigValue, parseGrant, parseReason } from '../src/admin';
+import { ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, DAILY_GRANT_CAP, dailyCapRefusal, FRESH_MS, MAX_GRANT, quotaId, parseConfigValue, parseGrant, parseReason } from '../src/admin';
 import { photonAuthResult } from '../src/photonAuth';
 import { Timestamp } from 'firebase-admin/firestore';
 import { dayKey, dayStart, isDayKey, previousDay } from '../src/stats';
@@ -133,5 +133,24 @@ describe('stats days', () => {
   it('only real calendar days are accepted', () => {
     for (const ok of ['2026-12-13', '2024-02-29']) expect(isDayKey(ok)).toBe(true);
     for (const bad of ['2026-13-01', '2026-02-30', '2026-1-1', '', '../x', 20261213, undefined]) expect(isDayKey(bad)).toBe(false);
+  });
+});
+
+describe('daily grant cap', () => {
+  it('counts gives and takes alike and refuses what would pass the cap, naming what is left', () => {
+    expect(dailyCapRefusal(0, 'coins', MAX_GRANT.coins)).toBeNull();
+    expect(dailyCapRefusal(DAILY_GRANT_CAP.coins - 10, 'coins', 10)).toBeNull();
+    expect(dailyCapRefusal(DAILY_GRANT_CAP.coins - 10, 'coins', -11)).toMatch(/Daily limit.*10 left/);
+    expect(dailyCapRefusal(DAILY_GRANT_CAP.gems, 'gems', 1)).toMatch(/0 left/);
+    // Coins and gems have their own caps.
+    expect(dailyCapRefusal(0, 'gems', DAILY_GRANT_CAP.gems)).toBeNull();
+    expect(dailyCapRefusal(0, 'gems', DAILY_GRANT_CAP.gems + 1)).not.toBeNull();
+  });
+  it('the cap is bigger than one action and the quota is per admin per UTC day', () => {
+    expect(DAILY_GRANT_CAP.coins).toBeGreaterThan(MAX_GRANT.coins);
+    expect(DAILY_GRANT_CAP.gems).toBeGreaterThan(MAX_GRANT.gems);
+    expect(quotaId('a1', Date.parse('2026-12-13T23:59:00Z'))).toBe('a1_2026-12-13');
+    expect(quotaId('a1', Date.parse('2026-12-14T00:00:00Z'))).not.toBe(quotaId('a1', Date.parse('2026-12-13T23:59:00Z')));
+    expect(quotaId('a2', 0)).not.toBe(quotaId('a1', 0));
   });
 });

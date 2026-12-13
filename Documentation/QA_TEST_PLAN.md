@@ -349,6 +349,7 @@ give an emulator Google account the claim with `node scripts/grant-admin.mjs <em
 | AD3 | P0 | E | Players: find by uid, by email, by exact name | The player card shows account, economy, ban/flag state, purchases, online matches. Several players with one name: a list to pick from. Unknown: "No player found" |
 | AD4 | P0 | E | Grant 100 coins with no reason, then with a reason | Refused with the reason message; then the balance moves by 100 and an Audit row shows before and after. The player's next `eco` call returns the new balance |
 | AD5 | P0 | E | Grant more than the cap, or take more than the player has | Refused; nothing changes |
+| AD15 | P0 | E | Grant 500 gems four times, then once more (same admin, same UTC day) | The fifth is refused with "Daily limit: 2000 gems per admin per day (… left)"; a take counts too; nothing changes and no Audit row is added for the refusal (emulator test incl. two at once) |
 | AD6 | P0 | E | Ban a player (a second account in the app) | Every `eco` call fails with "suspended" and a Photon sign-in is refused; Unban restores both. Banning yourself is refused |
 | AD7 | P1 | E | Set a cheat flag for 3 days, then clear it | Flag shown on the card and in `flags/{uid}`; cleared in both |
 | AD8 | P0 | E | Config: save ads with live on and nothing typed; then type GO LIVE | Without it: refused, `config/ads.live` unchanged. **Never do the second step on production while any closed-test device is in use** |

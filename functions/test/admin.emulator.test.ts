@@ -136,6 +136,32 @@ describe('admin panel callable (emulator)', () => {
     await rejects(owner.admin('players.grant', { uid, kind: 'coins', amount: 5 }), 'invalid-argument'); // no reason
   });
 
+  it('an admin cannot move more than the daily cap, counting takes, and two grants at once cannot both pass it', async () => {
+    const uid = player.auth.currentUser!.uid;
+    const quota = aDb.collection('adminQuota').doc(`${owner.auth.currentUser!.uid}_${new Date().toISOString().slice(0, 10)}`);
+    await quota.delete();
+    const gems0 = (await player.eco('load')).state.gems as number;
+    for (let i = 0; i < 3; i++) expect((await owner.admin('players.grant', { uid, kind: 'gems', amount: 500, reason: `cap test ${i}` })).ok).toBe(true);
+    expect((await quota.get()).get('gems')).toBe(1500);
+    // 500 left: two 400s race; exactly one passes.
+    const race = await Promise.all([1, 2].map((i) => owner.admin('players.grant', { uid, kind: 'gems', amount: 400, reason: `race ${i}` })));
+    expect(race.filter((r: any) => r.ok).length).toBe(1);
+    const refused = race.find((r: any) => !r.ok);
+    expect(refused.reason).toMatch(/Daily limit.*100 left/);
+    expect((await quota.get()).get('gems')).toBe(1900);
+    // Taking away counts too, and a refusal changes nothing and writes no audit row.
+    const rowsBefore = (await owner.admin('audit.list', { limit: 100 })).rows.length;
+    const take = await owner.admin('players.grant', { uid, kind: 'gems', amount: -101, reason: 'over by one' });
+    expect(take).toMatchObject({ ok: false });
+    expect((await quota.get()).get('gems')).toBe(1900);
+    expect((await player.eco('load')).state.gems).toBe(gems0 + 1500 + 400);
+    expect((await owner.admin('audit.list', { limit: 100 })).rows.length).toBe(rowsBefore);
+    expect((await owner.admin('players.grant', { uid, kind: 'gems', amount: -100, reason: 'exactly the rest' })).ok).toBe(true);
+    // Coins have their own total; the earlier coin grants are far below it.
+    expect((await owner.admin('players.grant', { uid, kind: 'coins', amount: 1, reason: 'still fine' })).ok).toBe(true);
+    await quota.delete();
+  });
+
   it('a ban stops eco at once, and an unban restores it', async () => {
     const uid = player.auth.currentUser!.uid;
     expect((await owner.admin('players.ban', { uid, reason: 'cheating, ticket 9' })).ok).toBe(true);

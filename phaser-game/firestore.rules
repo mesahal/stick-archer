@@ -41,6 +41,9 @@ service cloud.firestore {
     match /adminLog/{id} {
       allow read, write: if false;
     }
+    match /adminQuota/{id} {
+      allow read, write: if false;
+    }
     match /stats/{day} {
       allow read, write: if false;
     }

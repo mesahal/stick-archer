@@ -224,8 +224,13 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   field because the emulator rejects descending document-id scans) and `stats.rollup {day, reason}` (fills a
   past day by hand, audited). The Dashboard tab shows sparklines (inline SVG) and a table. Needs the
   `mode`+`createdAt` composite index in `firestore.indexes.json`.
-- **Rules:** `bans`, `adminLog`, `stats` are server only. **Not built yet:** a daily cap on admin grants,
-  `resetDevice`, and economy tunables as editable config.
+- **Daily grant cap (built 2026-12-13):** on top of the per-action limit, one admin can move at most 500,000
+  coins and 2,000 gems per UTC day, counting gives and takes alike (`DAILY_GRANT_CAP`). The running total is
+  `adminQuota/{adminUid}_{yyyy-mm-dd}`, read and written inside the grant transaction together with the
+  economy save, so two grants at once cannot both pass; a refused grant changes nothing and writes no audit
+  row. The refusal says how much is left. Editing the cap needs a deploy.
+- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built yet:** `resetDevice`, and
+  economy tunables as editable config.
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 
