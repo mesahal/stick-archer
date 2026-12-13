@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHALLENGES, CHESTS, DEALS, TOURS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
+import { ARCHERS, CHALLENGES, CHESTS, DEALS, PLANNED_TOURS, TOURS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco, xpToAdvance } from './economy';
 import { LEAGUE_PRIZES, leaguePrize, weekIndex } from './league';
 import { STARTER } from './purchases';
@@ -1035,5 +1035,28 @@ describe('numbers seen in a live Cricket League first session (parity slice h)',
     expect(prof.level).toBe(3);
     expect(r).toMatchObject({ coins: 1500, gems: 0 });
     expect(prof.coins).toBe(coins + 1500);
+  });
+});
+
+describe('planned tours 5-8 payouts (decided 2026-12-14)', () => {
+  const win = (t: { matchMult: number }) => matchCoins(t.matchMult, true);
+
+  it('unlock at CL\'s levels and pay 3,500 / 4,000 / 4,500 / 5,000 coins a win', () => {
+    expect(PLANNED_TOURS.map((t) => t.level)).toEqual([10, 12, 14, 16]);
+    expect(PLANNED_TOURS.map(win)).toEqual([3500, 4000, 4500, 5000]);
+  });
+
+  it('keep every tour above the last, with no jump above 20%, so the coins cannot flood', () => {
+    const all = [...TOURS, ...PLANNED_TOURS];
+    for (let i = 1; i < all.length; i++) {
+      expect(all[i]!.level).toBeGreaterThan(all[i - 1]!.level);
+      expect(all[i]!.mult).toBeGreaterThan(all[i - 1]!.mult);
+      if (i >= TOURS.length) {
+        expect(win(all[i]!)).toBeGreaterThan(win(all[i - 1]!));
+        expect(win(all[i]!) / win(all[i - 1]!)).toBeLessThanOrEqual(1.2);
+      }
+    }
+    // Tour 8 earns under twice what tour 4 does, so four tours' pacing (the whole roster in about a year) holds.
+    expect(win(PLANNED_TOURS[3]!) / win(TOURS[3]!)).toBeLessThan(2);
   });
 });
