@@ -74,14 +74,20 @@ function playOne(planner: ShotPlanner, solve: ShotCtx['solve'], seed: number, dt
 describe('ShotPlanner', () => {
   const full = { angle: 30, charge: 1, err: 0 };
 
-  it('releases when the sway is within tolerance of the solved angle, never far from it', () => {
+  it('releases as the sway passes a goal within its spread of the solved angle, on both sides of it', () => {
     const style = { ...playStyleFor(0.52, 'x'), mistime: 0, habitShort: 0 };
-    for (let seed = 1; seed <= 40; seed++) {
-      const planner = new ShotPlanner(style, makeRng(seed));
-      const shot = playOne(planner, () => full, seed);
-      expect(Math.abs(shot.aimDeg - 30)).toBeLessThanOrEqual(style.tolerance * 1.25 + 1e-6);
+    let above = 0;
+    let below = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const shot = playOne(new ShotPlanner(style, makeRng(seed)), () => full, seed);
+      expect(Math.abs(shot.aimDeg - 30)).toBeLessThanOrEqual(style.tolerance + 2.5);
       expect(shot.charge).toBeCloseTo(1, 1);
+      if (shot.aimDeg > 30) above++;
+      else below++;
     }
+    // Not always the same side of the target: a systematic lean would be a tell.
+    expect(above).toBeGreaterThan(15);
+    expect(below).toBeGreaterThan(15);
   });
 
   it('waits for its reaction time before drawing', () => {
@@ -98,7 +104,7 @@ describe('ShotPlanner', () => {
       const shot = playOne(new ShotPlanner(style, makeRng(seed)), solve, seed);
       expect(shot.charge).toBeGreaterThanOrEqual(0.6 - 0.05);
       // It aimed for the power it really had when it let go (the draw rises while it waits for the sway).
-      expect(Math.abs(shot.aimDeg - (25 + Math.round(shot.charge * 20) / 20 * 5))).toBeLessThanOrEqual(style.tolerance * 1.25 + 0.5);
+      expect(Math.abs(shot.aimDeg - (25 + Math.round(shot.charge * 20) / 20 * 5))).toBeLessThanOrEqual(style.tolerance + 3);
       charges.add(Math.round(shot.charge * 20));
     }
     expect(charges.size).toBeGreaterThan(3);

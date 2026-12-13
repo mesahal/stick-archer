@@ -8,7 +8,7 @@ import { clamp, lerp, makeRng } from '../util/math';
  * perfect steering. Pure (no Phaser), so the duel simulator and the tests can run it.
  */
 export interface PlayStyle {
-  /** Degrees either side of the solved angle within which it releases. */
+  /** Half-width, degrees, of how far off the solved angle it aims: each shot's goal is drawn from ±tolerance. */
   tolerance: number;
   /** Chance a release is deliberately off-target (a mistimed release). */
   mistime: number;
@@ -32,11 +32,11 @@ export const MAX_HOLD_S = 2.5;
  * `scripts/calibrate-ai.ts` so a bot of skill s wins about s of simulated duels against the Normal AI.
  */
 export const CALIBRATION = {
-  // Measured 2026-12-13 with `CAL="6.1 5.35 0.09 0.072 1.5 1.38 40 10" npm run calibrate:ai` (400 duels per skill):
-  // skill 0.42 won 41.0%, 0.52 won 52.8%, 0.62 won 61.5% against the Normal AI.
-  tolerance: [6.1, 5.35] as [number, number],
+  // Measured 2026-12-13 with `CAL="7.9 6.9 0.09 0.072 1.45 1.4 40 10" npm run calibrate:ai` (400 duels per skill):
+  // skill 0.42 won 44.3%, 0.52 won 54.0%, 0.62 won 60.0% against the Normal AI.
+  tolerance: [7.9, 6.9] as [number, number],
   mistime: [0.09, 0.072] as [number, number],
-  reaction: [1.5, 1.38] as [number, number],
+  reaction: [1.45, 1.4] as [number, number],
 };
 
 /** The bot's style from its skill (0..1; the profile's record) and its uid (fixes its habits for good). */
@@ -77,6 +77,7 @@ export class ShotPlanner {
   private wait: number;
   private plan: { target: number; charge: number; off: number } | null = null;
   private holding = 0;
+  private lastAim: number | null = null;
 
   constructor(
     private readonly style: PlayStyle,
@@ -102,6 +103,7 @@ export class ShotPlanner {
       if (this.wait > 0) return 'wait';
       this.plan = this.decide(ctx);
       this.holding = 0;
+      this.lastAim = null;
       return 'begin';
     }
     // The draw was cancelled (round reset, pause): drop the plan and think again.
@@ -119,10 +121,14 @@ export class ShotPlanner {
       this.plan = { charge: c, target: clamp(alt.angle + this.plan.off, SWAY.minDeg, SWAY.maxDeg), off: this.plan.off };
     }
     this.holding += dt;
-    const tolerance = this.style.tolerance * (1 - 0.25 * this.form);
-    if (Math.abs(ctx.aimDeg - this.plan.target) <= tolerance || this.holding > MAX_HOLD_S) {
+    // It lets go as the sway passes its goal (a person times the swing; the sweep never "enters a band" and stops).
+    const goal = this.plan.target;
+    const crossed = this.lastAim !== null && (this.lastAim - goal) * (ctx.aimDeg - goal) <= 0;
+    this.lastAim = ctx.aimDeg;
+    if (crossed || Math.abs(ctx.aimDeg - goal) <= 1 || this.holding > MAX_HOLD_S) {
       this.form = nextForm(this.form, this.rng);
       this.plan = null;
+      this.lastAim = null;
       this.wait = this.reaction();
       return 'release';
     }
@@ -143,8 +149,9 @@ export class ShotPlanner {
     }
     // A mistimed release: it lets go a few degrees early or late.
     const mistime = clamp(s.mistime * (1 - 0.5 * this.form), 0, 1);
-    let off = 0;
-    if (this.rng() < mistime) off = (this.rng() < 0.5 ? -1 : 1) * (s.tolerance * 1.2 + this.rng() * s.mistimeDeg);
+    const tolerance = s.tolerance * (1 - 0.25 * this.form);
+    let off = (this.rng() * 2 - 1) * tolerance; // where inside its normal spread this shot is aimed
+    if (this.rng() < mistime) off += (this.rng() < 0.5 ? -1 : 1) * (tolerance + this.rng() * s.mistimeDeg);
     return { target: clamp(angle + off, SWAY.minDeg, SWAY.maxDeg), charge, off };
   }
 }
