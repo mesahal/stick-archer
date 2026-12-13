@@ -41,7 +41,7 @@ describe('pickBot', () => {
   it('picks among the bots nearest the player Power, never a recent one', () => {
     const bots = roster();
     const power = powerOf('adventurer', 3);
-    const sorted = [...bots].sort((a, b) => Math.abs(botPower(a.doc) - power) - Math.abs(botPower(b.doc) - power));
+    const sorted = bots.filter((b) => !b.doc.lapsed).sort((a, b) => Math.abs(botPower(a.doc) - power) - Math.abs(botPower(b.doc) - power));
     const recent = [sorted[0]!.id];
     for (let i = 0; i < 20; i++) {
       const b = pickBot(bots, power, recent, makeRng(i))!;
@@ -170,5 +170,76 @@ describe('bot matches on the server (runAction)', () => {
     const r = runAction(s.state, 'uid-1', { action: 'reportMatch', args: { mode: 'cpu', won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, makeRng(5), false);
     expect(r.botResults).toEqual([]);
     expect(r.rankedWins).toBe(0);
+  });
+});
+
+import { ARCHERS, MAX_ARCHER_LEVEL } from './data';
+import { archerLevelFor, botCollection, hashStr, upgradeBotDoc, type BotDocV1 } from './bots';
+import { RECENT_MAX } from './profile';
+
+describe('bot document v2', () => {
+  it('every new bot has a past that adds up', () => {
+    for (const { doc: d } of roster()) {
+      expect(d.joinedAt).toBeLessThan(T);
+      expect(d.recent.length).toBe(Math.min(RECENT_MAX, d.wins + d.losses));
+      const times = d.recent.map((e) => e.at);
+      expect([...times].sort((a, b) => b - a)).toEqual(times); // newest first
+      if (times.length) expect(d.joinedAt).toBeLessThan(times[times.length - 1]!);
+      for (const e of d.recent) {
+        expect(e.won ? e.scores[0] : e.scores[1]).toBe(5);
+        expect(e.won ? e.scores[1] : e.scores[0]).toBeLessThan(5);
+      }
+      expect(d.headshots).toBeGreaterThanOrEqual(d.wins);
+      expect(d.flawless).toBeLessThanOrEqual(d.wins);
+    }
+  });
+
+  it('about one bot in ten is lapsed and was last seen days ago', () => {
+    const lapsed = roster().filter((b) => b.doc.lapsed);
+    expect(lapsed.length).toBeGreaterThan(2);
+    expect(lapsed.length).toBeLessThan(12);
+    for (const b of lapsed) expect(T - b.doc.lastSeen).toBeGreaterThanOrEqual(4 * DAY_MS);
+  });
+
+  it('backfills an old document without moving level, record or archer', () => {
+    const { id, doc } = makeBot(5, T);
+    const { joinedAt: _j, recent: _r, headshots: _h, flawless: _f, lapsed: _l, pending: _p, ...v1 } = doc;
+    const up = upgradeBotDoc(id, v1 as BotDocV1, T);
+    for (const k of ['name', 'level', 'xp', 'wins', 'losses', 'character', 'archerLevel', 'skill'] as const) expect(up[k]).toEqual(doc[k]);
+    expect(upgradeBotDoc(id, up, T)).toEqual(up); // idempotent
+  });
+
+  it('archer level follows the real card costs', () => {
+    expect(archerLevelFor('common', 0)).toBe(1);
+    expect(archerLevelFor('common', 4)).toBe(2); // 2 cards
+    expect(archerLevelFor('common', 1_000_000)).toBe(MAX_ARCHER_LEVEL);
+    expect(archerLevelFor('legendary', 100)).toBeGreaterThan(1);
+  });
+
+  it('collection obeys the unlock rules and grows with level', () => {
+    const order = ['common', 'rare', 'epic', 'legendary'];
+    for (const { doc: d } of roster()) {
+      const c = botCollection(d);
+      expect(c.archers.find((a) => a.id === d.character)?.level).toBe(d.archerLevel);
+      const allowed = d.level >= 20 ? 4 : d.level >= 10 ? 3 : d.level >= 4 ? 2 : 1;
+      for (const a of c.archers) expect(order.indexOf(ARCHERS[a.id].rarity)).toBeLessThan(Math.max(allowed, order.indexOf(ARCHERS[d.character].rarity) + 1));
+      for (const a of c.archers) expect(a.level).toBeLessThanOrEqual(MAX_ARCHER_LEVEL);
+      expect(new Set(c.archers.map((a) => a.id)).size).toBe(c.archers.length);
+      if (d.wins >= 1) expect(c.achievements).toContain('win1');
+      const up = botCollection({ ...d, level: Math.min(60, d.level + 6) });
+      for (const a of c.archers) expect(up.archers.map((x) => x.id)).toContain(a.id);
+    }
+  });
+
+  it('matchmaking never hands out a lapsed bot', () => {
+    const bots = roster();
+    const picked = new Set<string>();
+    for (let i = 0; i < 200; i++) picked.add(pickBot(bots, 120, [], makeRng(i))!.id);
+    for (const id of picked) expect(bots.find((b) => b.id === id)!.doc.lapsed).toBe(false);
+  });
+
+  it('hashStr is stable', () => {
+    expect(hashStr('abc')).toBe(hashStr('abc'));
+    expect(hashStr('abc')).not.toBe(hashStr('abd'));
   });
 });

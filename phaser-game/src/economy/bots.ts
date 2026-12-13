@@ -8,9 +8,10 @@
  * Pure: shared by the eco Cloud Function (functions/src/index.ts), which stores them in
  * `bots/{id}` (server-only) and their weekly rows in `leaderboards/{week}/players/{id}`.
  */
-import { ARCHERS, ARCHER_IDS, ArcherId, MATCH_REWARDS, MAX_ARCHER_LEVEL, matchCoins, Rarity, TOURS } from './data';
-import { xpToAdvance } from './economy';
+import { ARCHERS, ARCHER_IDS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, MATCH_REWARDS, MAX_ARCHER_LEVEL, matchCoins, Rarity, TOURS, UPGRADE_CARDS } from './data';
+import { DAY_MS, xpToAdvance } from './economy';
 import { LeaderRow, weekKey } from './league';
+import { earnedAchievements, MatchEntry, ProfileCollection, RECENT_MAX } from './profile';
 import { powerOf } from './stats';
 import { NAME_ADJ, NAME_NOUN } from '../state/names';
 
@@ -49,7 +50,22 @@ export interface BotDoc {
   /** Coins this week's wins paid (the board's score); absent on bots saved before coin ranking. */
   weekCoins?: number;
   lastWinAt: number;
+  /** When the account was made (backdated to fit the level). Shown on the profile as member since. */
+  joinedAt: number;
+  /** Last 10 matches, newest first, scores [bot, opponent]. */
+  recent: MatchEntry[];
+  headshots: number;
+  flawless: number;
+  /** Stopped playing: never active, never handed out, "last seen days ago". */
+  lapsed: boolean;
+  /** Friend requests waiting for this bot's answer, by requester uid. */
+  pending: Record<string, PendingAnswer>;
 }
+
+export type PendingAnswer = { at: number; answer: 'accept' | 'decline' | 'ignore' };
+
+/** `bots/{id}` as first deployed (before profiles); `upgradeBotDoc` brings it forward. */
+export type BotDocV1 = Omit<BotDoc, 'joinedAt' | 'recent' | 'headshots' | 'flawless' | 'lapsed' | 'pending'>;
 
 export interface Bot {
   id: string;
@@ -91,6 +107,18 @@ export function botId(n: number): string {
 export const BOT_IDS: readonly string[] = Array.from({ length: BOT_COUNT }, (_, n) => botId(n));
 export const isBotId = (id: string) => BOT_IDS.includes(id);
 
+/** FNV-1a: a stable seed from a string. */
+export function hashStr(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+/** One seed per bot, from fields that never change. */
+const seedOf = (d: Pick<BotDoc, 'name' | 'country'>) => hashStr(`${d.name}|${d.country}`);
+
 /** Handles real players pick for themselves (the rest use the generated "SwiftHawk42" style). */
 const HANDLES = [
   'Rafi_09', 'ArrowKing', 'Tanvir99', 'NightShot', 'Ayaan7', 'Zara_X', 'HawkEye21', 'Sami.bd', 'QuickDraw', 'Imran_77',
@@ -108,6 +136,11 @@ function archerFor(level: number, r: () => number): ArcherId {
 
 /** Bot n as first created: a plausible history for its play style. */
 export function makeBot(n: number, now: number): Bot {
+  const v1 = makeBotV1(n, now);
+  return { id: v1.id, doc: upgradeBotDoc(v1.id, v1.doc, now) };
+}
+
+function makeBotV1(n: number, now: number): { id: string; doc: BotDocV1 } {
   const r = mulberry32(ROSTER_SEED ^ (n * 104729 + 17));
   const style: BotStyle = n % 15 < 2 ? 'grinder' : n % 15 < 9 ? 'regular' : 'casual';
   const [lo, hi] = style === 'grinder' ? [12, 30] : style === 'regular' ? [5, 18] : [1, 9];
@@ -142,6 +175,94 @@ export function makeBot(n: number, now: number): Bot {
   };
 }
 
+function opponentNameFor(r: () => number): string {
+  if (r() < 0.4) return HANDLES[Math.floor(r() * HANDLES.length)]!;
+  return `${NAME_ADJ[Math.floor(r() * NAME_ADJ.length)]}${NAME_NOUN[Math.floor(r() * NAME_NOUN.length)]}${10 + Math.floor(r() * 890)}`;
+}
+
+const CARDS_PER_MATCH = 0.5;
+/** The main archer's level after `matches` matches, paying the real card costs (data.ts UPGRADE_CARDS). */
+export function archerLevelFor(rarity: Rarity, matches: number): number {
+  let cards = Math.floor(matches * CARDS_PER_MATCH);
+  let level = 1;
+  for (const need of UPGRADE_CARDS[rarity]) {
+    if (cards < need) break;
+    cards -= need;
+    level++;
+  }
+  return Math.min(level, MAX_ARCHER_LEVEL);
+}
+
+function synthRecent(id: string, d: BotDocV1): MatchEntry[] {
+  const r = mulberry32(hashStr(id) ^ 0x9e3779b9);
+  const out: MatchEntry[] = [];
+  let at = d.lastSeen;
+  const n = Math.min(RECENT_MAX, d.wins + d.losses);
+  for (let i = 0; i < n; i++) {
+    const won = r() < d.skill;
+    const loserScore = Math.floor(r() * 5);
+    out.push({ opponent: opponentNameFor(r), scores: won ? [5, loserScore] : [loserScore, 5], won, at });
+    at -= Math.floor((8 + r() * 40) * 60_000);
+    if (r() < 0.25) at -= Math.floor((3 + r() * 20) * 3_600_000);
+  }
+  return out;
+}
+
+/** Brings a stored bot to the current shape. Never changes level, XP, record or archer; safe to repeat. */
+export function upgradeBotDoc(id: string, d: BotDocV1 | BotDoc, now: number): BotDoc {
+  if ('joinedAt' in d && typeof d.joinedAt === 'number') return d;
+  const v1 = d as BotDocV1;
+  const r = mulberry32(hashStr(id) ^ 0x51ed27);
+  const lapsed = hashStr(id) % 10 === 0;
+  const seen = lapsed ? now - (4 + Math.floor(r() * 6)) * DAY_MS : v1.lastSeen;
+  const recent = synthRecent(id, { ...v1, lastSeen: seen });
+  const perDay = v1.style === 'grinder' ? 8 : v1.style === 'regular' ? 3 : 1.2;
+  const days = Math.min(160, Math.max(3, Math.round((v1.wins + v1.losses) / perDay)));
+  const oldest = recent.length ? recent[recent.length - 1]!.at : seen;
+  return {
+    ...v1,
+    lastSeen: seen,
+    recent,
+    joinedAt: Math.min(now - days * DAY_MS - Math.floor(r() * DAY_MS), oldest - DAY_MS),
+    headshots: Math.round(v1.wins * (1.5 + r() * 1.5)),
+    flawless: Math.floor(v1.wins * (0.02 + r() * 0.05)),
+    lapsed,
+    pending: {},
+  };
+}
+
+const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+const allowedRarities = (level: number): Rarity[] => RARITY_ORDER.slice(0, level >= 20 ? 4 : level >= 10 ? 3 : level >= 4 ? 2 : 1);
+const OWN_CHANCE: Record<Rarity, number> = { common: 0.9, rare: 0.6, epic: 0.4, legendary: 0.25 };
+const unit = (seed: number, key: string) => mulberry32(seed ^ hashStr(key))();
+
+/** What the bot owns: derived from level and a fixed per-bot seed, so it only ever grows with level. */
+export function botCollection(d: BotDoc): ProfileCollection {
+  const seed = seedOf(d);
+  const allowed = allowedRarities(d.level);
+  const archers: { id: ArcherId; level: number }[] = [{ id: d.character, level: d.archerLevel }];
+  for (const id of ARCHER_IDS) {
+    if (id === d.character) continue;
+    const rarity = ARCHERS[id].rarity;
+    if (id === 'adventurer' || (allowed.includes(rarity) && unit(seed, id) < OWN_CHANCE[rarity])) {
+      archers.push({ id, level: Math.max(1, Math.min(MAX_ARCHER_LEVEL, Math.floor(d.archerLevel * (0.3 + 0.6 * unit(seed, `${id}:lv`))))) });
+    }
+  }
+  const gearOwned = <T extends string>(ids: readonly T[], rarityOf: (id: T) => string) =>
+    ids.filter((id) => rarityOf(id) === 'starter' || (allowed.includes(rarityOf(id) as Rarity) && unit(seed, `g:${id}`) < 0.5));
+  const bows = gearOwned(BOW_IDS, (id) => BOWS[id].rarity);
+  const arrows = gearOwned(ARROW_IDS, (id) => ARROWS[id].rarity);
+  const rares = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === 'rare');
+  const matches = d.wins + d.losses;
+  const achievements = earnedAchievements({
+    wins: d.wins, headshots: d.headshots, flawless: d.flawless, unlocked: archers.length,
+    maxed: archers.filter((a) => a.level >= MAX_ARCHER_LEVEL).length,
+    tour: TOURS.filter((t) => t.level <= d.level).length, level: d.level, chestsOpened: Math.floor(d.wins * 0.4 + matches * 0.05),
+    friends: seed % 8, friendWins: (seed >>> 3) % 12, rareUnlockedAll: rares.every((id) => archers.some((a) => a.id === id)), linked: seed % 3 === 0,
+  });
+  return { archers, bows, arrows, achievements };
+}
+
 export const botPower = (d: BotDoc) => powerOf(d.character, d.archerLevel);
 
 export function botOpponent(d: BotDoc): BotOpponent {
@@ -150,8 +271,9 @@ export function botOpponent(d: BotDoc): BotOpponent {
 
 /** Matchmaking: a bot near the player's Power, not one they met in their last few matches. */
 export function pickBot(bots: Bot[], playerPower: number, recent: readonly string[], rng: () => number): Bot | null {
-  const pool = bots.filter((b) => !recent.includes(b.id));
-  const from = pool.length ? pool : bots;
+  const awake = bots.filter((b) => !b.doc.lapsed);
+  const pool = awake.filter((b) => !recent.includes(b.id));
+  const from = pool.length ? pool : awake;
   if (!from.length) return null;
   const near = [...from].sort((a, b) => Math.abs(botPower(a.doc) - playerPower) - Math.abs(botPower(b.doc) - playerPower)).slice(0, NEAREST);
   return near[Math.floor(rng() * near.length)] ?? null;
