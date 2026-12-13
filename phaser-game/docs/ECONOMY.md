@@ -1057,6 +1057,11 @@ shop pack icons.
 
 ## Appendix A. Cricket League reference (screenshots, 2026-11-28)
 
+> **Superseded for numbers (2026-12-13):** the full set of observed CL numbers (all 8 tours, upgrade
+> steps, packs, shop, leagues) is in `Documentation/CRICKET_LEAGUE_REFERENCE.md` §17, and the proposed
+> move to CL's numbers is `docs/superpowers/specs/2026-12-14-cl-parity-design.md` (draft, awaiting
+> owner sign-off; nothing in this document has changed yet). The notes below are kept for history.
+
 What the live game showed on 2026-11-28, from 20 phone screenshots of two accounts: a brand-new
 guest account (2,000 coins, 20 gems) and a Facebook-linked account (130,840 coins, 41 gems, level
 85). **This is reference only.** It records what Cricket League does, not what we adopt. The
