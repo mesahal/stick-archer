@@ -33,6 +33,6 @@ Items 1 to 3 below, the alert log line and the `support` role. The list is kept 
    are built; the third is a design only, see `2026-12-13-economy-overrides-design.md`.
 
 ## Deploy order
-Functions, then rules, then hosting (`firebase deploy --only functions,firestore:rules,hosting --project prod`).
+Functions, then rules and indexes, then hosting (`firebase deploy --only functions,firestore:rules,firestore:indexes,hosting --project prod`). The indexes build in the background; the player view needs the `players`+`createdAt` one, the stats job the `mode`+`createdAt` one, and the TTL policy on `matches.expireAt` shows "Serving" in the console when ready. Then check the alert steps in ONLINE_AND_ACCOUNTS.md §1.z.
 Then `node scripts/grant-admin.mjs <owner email>` and add the hosting domain to Firebase Auth's authorized domains
 if Google sign-in is refused. Check on production that `config/ads` exists before relying on the Config tab.

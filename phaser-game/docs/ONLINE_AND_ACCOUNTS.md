@@ -168,7 +168,7 @@ own Firebase sign-in, so two tabs can befriend and challenge each other on the e
   `?fakeads=1` lets the local engine stand in for the server and the ad network, for trying the buttons
   in a browser.
 
-### 1.z Admin panel (built 2026-12-13, phases 0, 2 and 3)
+### 1.z Admin panel (built 2026-12-13; status in PROJECT_DOCUMENTATION.md §3)
 
 A private web page, `site/admin.html` (served at `/admin`, `noindex`, no caching), for the owner. The page
 is only a UI: every action goes through the `admin` callable (`functions/src/admin.ts`), which does the
