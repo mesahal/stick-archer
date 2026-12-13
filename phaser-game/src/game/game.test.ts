@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, CHARGE } from '../config';
-import { solveShot } from './ai';
+import { ARENA, CHARGE, SWAY } from '../config';
+import { solveAt, solveShot } from './ai';
 import { generateArena } from './arena';
 import { envFor, envForArrow, segmentZones, shotError, speedForCharge, step, velocityFor } from './ballistics';
 import { validateFire } from '../net/protocol';
@@ -61,6 +61,33 @@ describe('AI solver', () => {
       }
     }
     expect(solved / total).toBeGreaterThanOrEqual(0.97);
+  });
+
+  it('solveAt finds an angle for a chosen charge, and the range limits the sweep', () => {
+    const L = generateArena(42);
+    const env = envFor(L);
+    const origin = bowPointFor(feetOf(L, 0), 1);
+    const zones = zonesFor(feetOf(L, 1), -1);
+    const target = centerFor(feetOf(L, 1));
+    const at = solveAt(origin, 1, target, zones, env, L.solids, 1);
+    const full = solveShot(origin, 1, target, zones, env, L.solids);
+    expect(at.angle).toBe(full.angle); // solveShot starts from the full-power search
+    const narrow = solveAt(origin, 1, target, zones, env, L.solids, 1, 1, [SWAY.minDeg, SWAY.maxDeg]);
+    expect(narrow.angle).toBeGreaterThanOrEqual(SWAY.minDeg);
+    expect(narrow.angle).toBeLessThanOrEqual(SWAY.maxDeg);
+    const none = solveAt(origin, 1, target, zones, env, L.solids, 1, 1, [70, 80]);
+    expect(none.angle).toBeGreaterThanOrEqual(70);
+    expect(none.err).toBeGreaterThan(0); // nothing in a range that cannot reach
+  });
+
+  it('solveShot with the sway range never returns an angle a human cannot reach', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const L = generateArena(seed);
+      const env = envFor(L);
+      const best = solveShot(bowPointFor(feetOf(L, 0), 1), 1, centerFor(feetOf(L, 1)), zonesFor(feetOf(L, 1), -1), env, L.solids, 1, [SWAY.minDeg, SWAY.maxDeg]);
+      expect(best.angle).toBeGreaterThanOrEqual(SWAY.minDeg);
+      expect(best.angle).toBeLessThanOrEqual(SWAY.maxDeg);
+    }
   });
 
   it('a solved shot really hits when replayed through the shared integrator', () => {

@@ -80,9 +80,42 @@ export class AIController {
   }
 }
 
+/** Best angle (deg) for one charge, sweeping `range` in 0.5° steps; err 0 = lands on a hit zone. */
+export function solveAt(
+  origin: Vec,
+  facing: 1 | -1,
+  target: Vec,
+  zones: HitZones,
+  env: Env,
+  solids: Rect[],
+  charge: number,
+  speedMul = 1,
+  range: [number, number] = [-20, 80],
+): { angle: number; err: number } {
+  // Where a run of angles all land on the opponent, aim at the middle of the longest run: the first
+  // hitting angle only grazes the feet (15 dmg), and the middle keeps hitting under the difficulty's aim noise.
+  let best = { angle: Math.max(range[0], Math.min(range[1], 30)), err: Infinity };
+  let run: number[] = [];
+  let bestRun: number[] = [];
+  for (let a = range[0]; a <= range[1]; a += 0.5) {
+    const v = velocityFor(a, facing, speedForCharge(charge, speedMul));
+    const err = shotError(origin, v, env, solids, target, zones);
+    if (err < best.err) best = { angle: a, err };
+    if (err === 0) {
+      run.push(a);
+      if (run.length > bestRun.length) bestRun = run;
+    } else {
+      run = [];
+    }
+  }
+  if (bestRun.length) best = { angle: bestRun[Math.floor(bestRun.length / 2)]!, err: 0 };
+  return best;
+}
+
 /**
  * Noise-free best shot: angle (deg) and charge (0..1) with its miss distance (0 = lands on a
  * hit zone). Full power first; weaker charges only when full power misses by more than 0.6.
+ * `range` limits the angles considered (a human's bow only sways through SWAY.minDeg…maxDeg).
  */
 export function solveShot(
   origin: Vec,
@@ -94,32 +127,12 @@ export function solveShot(
   solids: Rect[],
   /** The shooter's bow speed factor (ECONOMY.md §4.6). */
   speedMul = 1,
+  range: [number, number] = [-20, 80],
 ): { angle: number; charge: number; err: number } {
-  // Sweep in 0.5° steps. Where a run of angles all land on the opponent, aim at the middle of
-  // the longest run: the first hitting angle only grazes the feet (15 dmg), and the middle
-  // keeps hitting under the difficulty's aim noise.
-  const search = (charge: number) => {
-    let best = { angle: 30, err: Infinity };
-    let run: number[] = [];
-    let bestRun: number[] = [];
-    for (let a = -20; a <= 80; a += 0.5) {
-      const v = velocityFor(a, facing, speedForCharge(charge, speedMul));
-      const err = shotError(origin, v, env, solids, target, zones);
-      if (err < best.err) best = { angle: a, err };
-      if (err === 0) {
-        run.push(a);
-        if (run.length > bestRun.length) bestRun = run;
-      } else {
-        run = [];
-      }
-    }
-    if (bestRun.length) best = { angle: bestRun[Math.floor(bestRun.length / 2)], err: 0 };
-    return best;
-  };
-  let best = { ...search(1), charge: 1 };
+  let best = { ...solveAt(origin, facing, target, zones, env, solids, 1, speedMul, range), charge: 1 };
   if (best.err > 0.6) {
     for (let c = 0.9; c >= 0.1 - 1e-9; c -= 0.1) {
-      const s = search(c);
+      const s = solveAt(origin, facing, target, zones, env, solids, c, speedMul, range);
       if (s.err < best.err) best = { ...s, charge: c };
       if (best.err === 0) break;
     }
