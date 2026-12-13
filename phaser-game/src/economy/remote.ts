@@ -1,5 +1,6 @@
 import { ChestContents, Economy, EcoProfile, MatchEvent, MatchReward, Result } from './economy';
 import type { BotOpponent } from './bots';
+import type { PlayerProfile } from './profile';
 import type { ArcherId, ArrowId, BowId, WildRarity } from './data';
 import type { EcoRequest, EcoResponse } from './protocol';
 import type { AdPlacement } from './ads';
@@ -281,6 +282,13 @@ export class EconomyFacade {
     const extra = await this.integrityArgs(null);
     const r = (await this.send({ action: 'startMatch', args: { mode: 'bot', ...extra } })) as { ok?: boolean; matchId?: string; bot?: BotOpponent } | null;
     return r?.ok && r.matchId ? { matchId: r.matchId, bot: r.bot ?? null } : null;
+  }
+
+  /** Another player's profile (bots look the same); null offline or when the player is gone. */
+  async profile(uid: string): Promise<PlayerProfile | null> {
+    if (!this.remote) return null;
+    const r = (await this.send({ action: 'profile', args: { uid } })) as { ok?: boolean; profile?: PlayerProfile } | null;
+    return r?.ok && r.profile ? r.profile : null;
   }
 
   /** A server-signed loadout for matchmaking; null = local economy or no connection. */

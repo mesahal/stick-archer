@@ -8,7 +8,8 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import * as authV1 from 'firebase-functions/v1';
 import { BOT_IDS, BotDoc, botBoardRow, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
-import { pushRecent } from '../../phaser-game/src/economy/profile';
+import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
+import { profileOfBot, profileOfPlayer } from '../../phaser-game/src/economy/profileBuild';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
 import { boardPhoto, LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
@@ -102,6 +103,51 @@ async function socialCall(uid: string, req: EcoRequest) {
   });
 }
 
+/** How many rows beat this player's coins on this week's board, plus one; null without a row. */
+async function weekRankOf(uid: string, now: number): Promise<number | null> {
+  const col = db.collection(`leaderboards/${weekKey(now)}/players`);
+  const row = await col.doc(uid).get();
+  if (!row.exists) return null;
+  const ahead = await col.where('coins', '>', row.get('coins') as number).count().get();
+  return ahead.data().count + 1;
+}
+
+/** Another player's profile: one function, one shape, for humans and bots alike (read-only). */
+async function profileCall(uid: string, req: EcoRequest, linked: boolean) {
+  const now = Date.now();
+  const target = (req.args as { uid?: unknown } | undefined)?.uid;
+  const mine = await db.doc(`economy/${uid}`).get();
+  const state = mine.exists ? stripTs(mine.data() as EcoSnapshot) : runAction(null, uid, { action: 'load' }, now, rng, linked).state;
+  const notFound = { result: { ok: false, reason: 'Player not found' }, state };
+  if (typeof target !== 'string' || !target || target.length > 128 || target.includes('/')) return notFound;
+  const weekRank = await weekRankOf(target, now);
+  if (BOT_IDS.includes(target)) {
+    const snap = await db.doc(`bots/${target}`).get();
+    if (!snap.exists) return notFound;
+    return { result: { ok: true, profile: profileOfBot(target, upgradeBotDoc(target, snap.data() as BotDoc, now), { now, weekRank }) }, state };
+  }
+  const [eco, prof, presence, row, user] = await Promise.all([
+    db.doc(`economy/${target}`).get(),
+    db.doc(`profiles/${target}`).get(),
+    db.doc(`presence/${target}`).get(),
+    db.doc(`leaderboards/${weekKey(now)}/players/${target}`).get(),
+    getAuth().getUser(target).catch(() => null),
+  ]);
+  if (!eco.exists || !user) return notFound;
+  const at = (presence.get('at') as FirebaseFirestore.Timestamp | undefined)?.toMillis() ?? 0;
+  const fresh = now - at < PRESENCE_STALE_MS;
+  const profile = profileOfPlayer(target, stripTs(eco.data() as EcoSnapshot), {
+    name: String(prof.get('displayName') || presence.get('name') || 'Archer').slice(0, 24),
+    photo: boardPhoto(row.get('photo')),
+    country: String(prof.get('country') ?? ''),
+    joinedAt: user.metadata.creationTime ? Date.parse(user.metadata.creationTime) : now,
+    weekRank,
+    presence: { state: fresh ? (presence.get('state') === 'match' ? 'match' : 'online') : 'offline', lastSeen: at },
+    linked: user.providerData.some((p) => p.providerId === 'google.com'),
+  });
+  return { result: { ok: true, profile }, state };
+}
+
 // Same region as the Firestore database (asia-south1, Mumbai). maxInstances caps the bill if traffic
 // or a bug ever spikes: extra calls queue or fail instead of scaling without limit.
 export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppCheck: false, secrets: [LOADOUT_KEY, PLAY_ACCOUNT] }, async (request) => {
@@ -139,6 +185,8 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       return { result: { ok: true }, state: stripTs(state) };
     });
   }
+
+  if (req.action === 'profile') return profileCall(uid, req, linked);
 
   try {
     if (SOCIAL_ACTIONS.has(req.action)) {

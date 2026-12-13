@@ -77,4 +77,17 @@ describe('bot players (emulator)', () => {
     expect(gain('wins')).toBe(gain('losses'));
     expect(gain('wins')).toBeGreaterThan(0);
   });
+
+  it('profile: a bot and a human come back in the same shape, a bad uid is refused', async () => {
+    const botId = BOT_IDS[0]!;
+    const asBot = (await a.eco('profile', { uid: botId })).result;
+    const asHuman = (await a.eco('profile', { uid: b.uid })).result;
+    expect(asBot.ok).toBe(true);
+    expect(asHuman.ok).toBe(true);
+    expect(Object.keys(asBot.profile).sort()).toEqual(Object.keys(asHuman.profile).sort());
+    expect(Object.keys(asBot.profile.collection).sort()).toEqual(Object.keys(asHuman.profile.collection).sort());
+    expect(JSON.stringify(asBot)).not.toMatch(/isBot/i);
+    expect((await a.eco('profile', { uid: 'nobody' })).result).toEqual({ ok: false, reason: 'Player not found' });
+    expect((await a.eco('profile', { uid: 'a/b' })).result).toEqual({ ok: false, reason: 'Player not found' });
+  });
 });

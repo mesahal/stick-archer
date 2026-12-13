@@ -29,6 +29,8 @@ export type EcoAction =
   | 'startMatch' | 'issueLoadout'
   /** Friends, gifts, private-duel invites — socialServer.ts (the function routes them). */
   | 'social' | 'friendRequest' | 'respondFriend' | 'removeFriend' | 'sendGift' | 'claimGifts' | 'invite' | 'respondInvite' | 'cancelInvite'
+  /** Another player's card — handled in functions/src/index.ts (read-only), never by runAction. */
+  | 'profile'
   /** Account moves — handled in functions/src/index.ts (Firestore), never by runAction. */
   | 'transferOut' | 'transferIn'
   /** One device per account: this device takes the account over (newest wins). */

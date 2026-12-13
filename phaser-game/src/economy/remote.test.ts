@@ -306,6 +306,24 @@ describe('EconomyFacade', () => {
     expect((await facade.startBotMatch())?.matchId).toMatch(/^t/);
   });
 
+  it('profile: asks the server for a player\'s card; null without a server or when the player is gone', async () => {
+    const { facade, transport, server } = setup();
+    expect(await facade.profile('someone')).toBeNull(); // local economy
+    facade.setRemote(transport as EcoTransport, 'uid-1');
+    await facade.load();
+    const card = { uid: 'someone', name: 'Rafi_09' };
+    const answers: unknown[] = [{ ok: true, profile: card }, { ok: false, reason: 'Player not found' }];
+    const real = transport.call.bind(transport);
+    transport.call = async (req: EcoRequest) => {
+      if (req.action !== 'profile') return real(req);
+      transport.calls.push(req);
+      return { result: answers.shift(), state: server() } as EcoResponse;
+    };
+    expect(await facade.profile('someone')).toEqual(card);
+    expect(await facade.profile('gone')).toBeNull();
+    expect(transport.calls.filter((c) => c.action === 'profile').map((c) => c.args)).toEqual([{ uid: 'someone' }, { uid: 'gone' }]);
+  });
+
   it('the first call that succeeds after being down sends the queued matches', async () => {
     const { prof, facade, transport } = setup();
     facade.setRemote(transport as EcoTransport, 'uid-1');
