@@ -36,6 +36,7 @@
 - **Editable economy numbers: designed, deliberately not built.** The server half alone makes the app show one
   price and charge another (21 UI files read `data.ts` directly), and the client half is a cross-app change that
   needs a device pass. Spec: `docs/superpowers/specs/2026-12-13-economy-overrides-design.md`.
+- **Admin lists are read-only and read the catalog from the code.** `catalog.get` returns `data.ts` as deployed rather than a copy in Firestore, so the page can never show numbers the server is not using. Ownership counts are a capped scan stored in `stats/catalog` instead of a count per request (a scan reads every save).
 - **Resetting a device releases the lock, it does not kick.** After `players.resetDevice` the holder is not
   signed out; see ONLINE_AND_ACCOUNTS.md §1.z for why.
 - **Match records are logging only, and a deleted player's uid stays in them.** `winner`/`reason`/`payouts`
