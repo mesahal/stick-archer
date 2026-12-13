@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { MIN_MATCH_MS } from './anticheat';
-import { BOT_BOARD_DAILY_CAP, BOT_COUNT, BOT_IDS, Bot, botActive, botBoardRow, botPower, isBotId, makeBot, pickBot, recordBotMatch, tickBot } from './bots';
+import { BOT_BOARD_DAILY_CAP, BOT_COUNT, BOT_IDS, Bot, botActive, botBoardRow, botPower, isBotId, makeBot, pickBot, recordBotMatch, tickRoster } from './bots';
 import { DAY_MS, xpToAdvance } from './economy';
 import { weekKey } from './league';
 import { runAction } from './protocol';
@@ -67,23 +67,28 @@ describe('a bot record', () => {
   });
 
   it('plays only in its daily window, a few matches an hour', () => {
-    const d = { ...makeBot(1, T).doc, activeFrom: 10, activeHours: 4 };
     const at = (h: number) => Math.floor(T / DAY_MS) * DAY_MS + h * 3_600_000;
-    expect(botActive(d, at(11))).toBe(true);
-    expect(botActive(d, at(15))).toBe(false);
-    expect(tickBot(d, at(15), makeRng(1))).toBeNull();
-    const grinder = { ...d, style: 'grinder' as const };
-    const after = tickBot(grinder, at(11), makeRng(2))!;
-    expect(after.wins + after.losses - (d.wins + d.losses)).toBeGreaterThanOrEqual(1);
-    expect(after.wins + after.losses - (d.wins + d.losses)).toBeLessThanOrEqual(2);
+    const bots = roster().map((b) => ({ ...b, doc: { ...b.doc, lapsed: false, activeFrom: 10, activeHours: 4, style: 'grinder' as const } }));
+    expect(botActive(bots[0]!.doc, at(11))).toBe(true);
+    expect(botActive(bots[0]!.doc, at(15))).toBe(false);
+    expect(tickRoster(bots, at(15), makeRng(1))).toEqual([]);
+    const changed = tickRoster(bots, at(11), makeRng(2));
+    expect(changed.length).toBeGreaterThan(10);
+    for (const c of changed) {
+      const before = bots.find((b) => b.id === c.id)!.doc;
+      expect(c.doc.wins + c.doc.losses).toBeGreaterThanOrEqual(before.wins + before.losses);
+    }
   });
 
   it('a week of ticks gives grinders a reachable, not impossible, win count', () => {
-    let week = roster(T).map((b) => ({ ...b.doc, week: weekKey(T), weekWins: 0 }));
+    let bots = roster(T).map((b) => ({ ...b, doc: { ...b.doc, week: weekKey(T), weekWins: 0 } }));
     const r = makeRng(9);
     const start = Math.floor(T / (7 * DAY_MS)) * 7 * DAY_MS; // tick through one board week
-    for (let h = 0; h < 7 * 24; h++) week = week.map((d) => tickBot(d, start + DAY_MS * 4 + h * 3_600_000, r) ?? d);
-    const best = Math.max(...week.map((d) => d.weekWins));
+    for (let h = 0; h < 7 * 24; h++) {
+      const changed = new Map(tickRoster(bots, start + DAY_MS * 4 + h * 3_600_000, r).map((b) => [b.id, b]));
+      bots = bots.map((b) => changed.get(b.id) ?? b);
+    }
+    const best = Math.max(...bots.map((b) => b.doc.weekWins));
     expect(best).toBeGreaterThan(15);
     expect(best).toBeLessThan(80);
   });
@@ -131,7 +136,7 @@ describe('bot matches on the server (runAction)', () => {
     const { matchId } = s.result as { matchId: string };
     const botId = s.state.tickets[0]!.botId!;
     const r = report(s.state, matchId, true, T + MIN_MATCH_MS);
-    expect(r.botResults).toEqual([{ botId, botWon: false }]);
+    expect(r.botResults).toEqual([{ botId, botWon: false, scores: [5, 2] }]);
     expect(r.rankedWins).toBe(1);
     expect(r.rankedCoins).toBeGreaterThan(0);
     expect(r.rankedCoins).toBe((r.result as { coins: number }).coins); // the board's score is what the win paid
@@ -174,7 +179,7 @@ describe('bot matches on the server (runAction)', () => {
 });
 
 import { ARCHERS, MAX_ARCHER_LEVEL } from './data';
-import { archerLevelFor, botCollection, hashStr, upgradeBotDoc, type BotDocV1 } from './bots';
+import { archerLevelFor, botCollection, fixDuplicateNames, hashStr, upgradeBotDoc, type BotDocV1 } from './bots';
 import { RECENT_MAX } from './profile';
 
 describe('bot document v2', () => {
@@ -241,5 +246,107 @@ describe('bot document v2', () => {
   it('hashStr is stable', () => {
     expect(hashStr('abc')).toBe(hashStr('abc'));
     expect(hashStr('abc')).not.toBe(hashStr('abd'));
+  });
+});
+
+describe('match history on both sides', () => {
+  it('a real match writes the same entry on the bot (names swapped, same score)', () => {
+    const b = makeBot(3, T);
+    const after = recordBotMatch(b.doc, true, T, { opponent: 'Rafi_09', scores: [5, 2] });
+    expect(after.recent[0]).toEqual({ opponent: 'Rafi_09', scores: [5, 2], won: true, at: T });
+    expect(after.recent).toHaveLength(Math.min(10, b.doc.recent.length + 1));
+  });
+
+  it('a flawless win counts, the headshot tally grows on wins only', () => {
+    const b = makeBot(3, T);
+    const w = recordBotMatch(b.doc, true, T, { opponent: 'X', scores: [5, 0] });
+    expect(w.flawless).toBe(b.doc.flawless + 1);
+    expect(w.headshots).toBeGreaterThan(b.doc.headshots);
+    const l = recordBotMatch(b.doc, false, T, { opponent: 'X', scores: [1, 5] });
+    expect(l.headshots).toBe(b.doc.headshots);
+  });
+
+  it('the main archer upgrades by card cost, one level at a time', () => {
+    let d = makeBot(40, T).doc;
+    const start = d.archerLevel;
+    for (let i = 0; i < 400; i++) {
+      const next = recordBotMatch(d, i % 2 === 0, T + i);
+      expect(next.archerLevel - d.archerLevel).toBeLessThanOrEqual(1);
+      d = next;
+    }
+    expect(d.archerLevel).toBeGreaterThanOrEqual(start);
+    expect(d.archerLevel).toBeLessThanOrEqual(MAX_ARCHER_LEVEL);
+  });
+
+  it('crossing a rarity gate can switch the main to a rarer archer it owns, never a weaker one', () => {
+    const order = ['common', 'rare', 'epic', 'legendary'];
+    let switched = 0;
+    for (let n = 0; n < BOT_COUNT; n++) {
+      const d0 = { ...makeBot(n, T).doc, level: 3, xp: xpToAdvance(3) - 1 };
+      const d1 = recordBotMatch(d0, true, T);
+      expect(d1.level).toBe(4);
+      expect(order.indexOf(ARCHERS[d1.character].rarity)).toBeGreaterThanOrEqual(order.indexOf(ARCHERS[d0.character].rarity));
+      if (d1.character !== d0.character) switched++;
+    }
+    expect(switched).toBeLessThan(BOT_COUNT); // occasional, not always
+  });
+});
+
+describe('tickRoster', () => {
+  const noon = DAY_MS * 20_000 + 12 * 3_600_000;
+  const awake = () => roster(noon).map((b) => ({ ...b, doc: { ...b.doc, lapsed: false, activeFrom: 8, activeHours: 10, style: 'grinder' as const } }));
+
+  it('pairs bots so both records and both histories move together', () => {
+    const bots = awake();
+    const before = new Map(bots.map((b) => [b.id, b.doc]));
+    const changed = tickRoster(bots, noon, makeRng(7));
+    expect(changed.length).toBeGreaterThan(1);
+    const by = new Map(changed.map((b) => [b.id, b.doc]));
+    const nameToId = new Map(bots.map((b) => [b.doc.name, b.id]));
+    let mirrored = 0;
+    for (const [id, d] of by) {
+      const old = before.get(id)!;
+      const fresh = d.recent.filter((e) => !old.recent.some((o) => o.at === e.at && o.opponent === e.opponent));
+      for (const e of fresh) {
+        const oid = nameToId.get(e.opponent);
+        if (!oid) continue;
+        const mirror = (by.get(oid) ?? before.get(oid)!).recent.find((m) => m.at === e.at && m.opponent === d.name);
+        expect(mirror, `${d.name} vs ${e.opponent}`).toBeDefined();
+        expect(mirror!.scores).toEqual([e.scores[1], e.scores[0]]);
+        expect(mirror!.won).toBe(!e.won);
+        mirrored++;
+      }
+    }
+    expect(mirrored).toBeGreaterThan(0);
+  });
+
+  it('wins gained across the roster equal losses gained', () => {
+    const bots = awake();
+    const changed = tickRoster(bots, noon, makeRng(11));
+    const gain = (k: 'wins' | 'losses') => changed.reduce((s, b) => s + b.doc[k] - bots.find((x) => x.id === b.id)!.doc[k], 0);
+    expect(gain('wins')).toBe(gain('losses'));
+  });
+
+  it('lapsed and sleeping bots do not play', () => {
+    const bots = awake().map((b, i) => (i < 5 ? { ...b, doc: { ...b.doc, lapsed: true } } : b));
+    const ids = new Set(tickRoster(bots, noon, makeRng(3)).map((b) => b.id));
+    for (const b of bots.slice(0, 5)) expect(ids.has(b.id)).toBe(false);
+    const night = DAY_MS * 20_000 + 3 * 3_600_000;
+    expect(tickRoster(bots.map((b) => ({ ...b, doc: { ...b.doc, activeFrom: 12, activeHours: 4 } })), night, makeRng(3))).toEqual([]);
+  });
+});
+
+describe('bot names are unique', () => {
+  it('a fresh roster has no two bots with the same name', () => {
+    const names = roster().map((b) => b.doc.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+  it('fixDuplicateNames renames only the later duplicate and leaves the rest alone', () => {
+    const bots = roster();
+    const dup = bots.map((b, i) => (i === 40 ? { ...b, doc: { ...b.doc, name: bots[3]!.doc.name } } : b));
+    const fixed = fixDuplicateNames(dup);
+    expect(fixed.map((b) => b.id)).toEqual([bots[40]!.id]);
+    expect(fixed[0]!.doc.name).not.toBe(bots[3]!.doc.name);
+    expect(fixDuplicateNames(dup.map((b) => fixed.find((f) => f.id === b.id) ?? b))).toEqual([]);
   });
 });

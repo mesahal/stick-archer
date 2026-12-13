@@ -11,7 +11,7 @@
 import { ARCHERS, ARCHER_IDS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, MATCH_REWARDS, MAX_ARCHER_LEVEL, matchCoins, Rarity, TOURS, UPGRADE_CARDS } from './data';
 import { DAY_MS, xpToAdvance } from './economy';
 import { LeaderRow, weekKey } from './league';
-import { earnedAchievements, MatchEntry, ProfileCollection, RECENT_MAX } from './profile';
+import { earnedAchievements, MatchEntry, ProfileCollection, pushRecent, RECENT_MAX } from './profile';
 import { powerOf } from './stats';
 import { NAME_ADJ, NAME_NOUN } from '../state/names';
 
@@ -148,9 +148,9 @@ function makeBotV1(n: number, now: number): { id: string; doc: BotDocV1 } {
   const skill = Math.round((0.42 + r() * 0.2) * 100) / 100;
   const matches = Math.round(level * (7 + r() * 4));
   const wins = Math.round(matches * skill);
-  const name = n % 5 < 3
+  const name = n % 5 < 3 || n >= HANDLES.length
     ? `${NAME_ADJ[Math.floor(r() * NAME_ADJ.length)]}${NAME_NOUN[Math.floor(r() * NAME_NOUN.length)]}${10 + Math.floor(r() * 890)}`
-    : HANDLES[n % HANDLES.length]!;
+    : HANDLES[n]!;
   return {
     id: BOT_IDS[n]!,
     doc: {
@@ -178,6 +178,24 @@ function makeBotV1(n: number, now: number): { id: string; doc: BotDocV1 } {
 function opponentNameFor(r: () => number): string {
   if (r() < 0.4) return HANDLES[Math.floor(r() * HANDLES.length)]!;
   return `${NAME_ADJ[Math.floor(r() * NAME_ADJ.length)]}${NAME_NOUN[Math.floor(r() * NAME_NOUN.length)]}${10 + Math.floor(r() * 890)}`;
+}
+
+/** Two bots must never share a name. Returns only the bots that had to be renamed (a later duplicate gets a generated name). */
+export function fixDuplicateNames(bots: Bot[]): Bot[] {
+  const taken = new Set<string>();
+  const out: Bot[] = [];
+  for (const b of [...bots].sort((x, y) => BOT_IDS.indexOf(x.id) - BOT_IDS.indexOf(y.id))) {
+    if (!taken.has(b.doc.name)) {
+      taken.add(b.doc.name);
+      continue;
+    }
+    const r = mulberry32(hashStr(b.id) ^ 0x2545f491);
+    let name = b.doc.name;
+    while (taken.has(name)) name = `${NAME_ADJ[Math.floor(r() * NAME_ADJ.length)]}${NAME_NOUN[Math.floor(r() * NAME_NOUN.length)]}${10 + Math.floor(r() * 890)}`;
+    taken.add(name);
+    out.push({ id: b.id, doc: { ...b.doc, name } });
+  }
+  return out;
 }
 
 const CARDS_PER_MATCH = 0.5;
@@ -285,9 +303,23 @@ export function botWinCoins(level: number): number {
   return matchCoins(tour.matchMult, true);
 }
 
-/** One finished match on the bot's record, exactly as a real player's would progress. */
-export function recordBotMatch(d: BotDoc, botWon: boolean, now: number): BotDoc {
+const GATES = [4, 10, 20];
+const rank = (id: ArcherId) => RARITY_ORDER.indexOf(ARCHERS[id].rarity);
+
+/** On crossing a rarity gate, sometimes move to a rarer archer the bot owns (never a weaker one). */
+function maybeSwitchMain(before: number, d: BotDoc): BotDoc {
+  if (!GATES.some((g) => before < g && d.level >= g)) return d;
+  if (mulberry32(seedOf(d) ^ d.level)() < 0.5) return d;
+  const better = botCollection(d).archers
+    .filter((a) => rank(a.id) > rank(d.character))
+    .sort((a, b) => rank(b.id) - rank(a.id) || b.level - a.level)[0];
+  return better ? { ...d, character: better.id, archerLevel: better.level } : d;
+}
+
+/** One finished match on the bot's record, exactly as a real player's would progress. `entry.scores` = [bot, opponent]. */
+export function recordBotMatch(d: BotDoc, botWon: boolean, now: number, entry?: { opponent: string; scores: [number, number] }): BotDoc {
   const b: BotDoc = { ...d };
+  const levelBefore = b.level;
   const week = weekKey(now);
   if (b.week !== week) {
     b.week = week;
@@ -299,16 +331,19 @@ export function recordBotMatch(d: BotDoc, botWon: boolean, now: number): BotDoc 
     b.weekWins++;
     b.weekCoins = (b.weekCoins ?? 0) + botWinCoins(b.level);
     b.lastWinAt = now;
-    // Cards from winning slowly upgrade the main archer.
-    if (b.wins % 20 === 0 && b.archerLevel < MAX_ARCHER_LEVEL) b.archerLevel++;
+    b.headshots += 2 + (b.wins % 3);
+    if (entry && entry.scores[1] === 0) b.flawless++;
   } else b.losses++;
+  // Cards from playing slowly upgrade the main archer, at the real card costs, one level at a time.
+  if (b.archerLevel < MAX_ARCHER_LEVEL && archerLevelFor(ARCHERS[b.character].rarity, b.wins + b.losses) > b.archerLevel) b.archerLevel++;
   b.xp += MATCH_REWARDS.xpPerMatch + (botWon ? MATCH_REWARDS.xpPerWin : 0);
   while (b.level < MATCH_REWARDS.maxLevel && b.xp >= xpToAdvance(b.level)) {
     b.xp -= xpToAdvance(b.level);
     b.level++;
   }
   b.lastSeen = now;
-  return b;
+  if (entry) b.recent = pushRecent(b.recent, { opponent: entry.opponent, scores: entry.scores, won: botWon, at: now });
+  return maybeSwitchMain(levelBefore, b);
 }
 
 /** Is the bot in its daily play window at this time? */
@@ -317,17 +352,45 @@ export function botActive(d: BotDoc, now: number): boolean {
   return (hour - d.activeFrom + 24) % 24 < d.activeHours;
 }
 
+const playsNow = (d: BotDoc, now: number) => !d.lapsed && botActive(d, now);
+
+function matchesThisHour(d: BotDoc, rng: () => number): number {
+  return d.style === 'grinder' ? 1 + (rng() < 0.4 ? 1 : 0) : d.style === 'regular' ? (rng() < 0.6 ? 1 : 0) + (rng() < 0.15 ? 1 : 0) : rng() < 0.3 ? 1 : 0;
+}
+
 /**
- * One hour of the bot's life when no player happens to meet it: while in its play window it
- * plays a few matches against "other players" at its skill. Returns null when nothing changed.
+ * One hour of the bots' lives when no player happens to meet them: each bot in its play window plays a few
+ * matches against another bot in its window, so both records and both histories agree. Returns the changed bots.
  */
-export function tickBot(d: BotDoc, now: number, rng: () => number): BotDoc | null {
-  if (!botActive(d, now)) return null;
-  const n = d.style === 'grinder' ? 1 + (rng() < 0.4 ? 1 : 0) : d.style === 'regular' ? (rng() < 0.6 ? 1 : 0) + (rng() < 0.15 ? 1 : 0) : rng() < 0.3 ? 1 : 0;
-  let b = d;
-  for (let i = 0; i < n; i++) b = recordBotMatch(b, rng() < d.skill, now - (n - i) * 600_000);
-  if (n === 0) b = { ...d, lastSeen: now - Math.floor(rng() * 50) * 60_000 };
-  return b;
+export function tickRoster(bots: Bot[], now: number, rng: () => number): Bot[] {
+  const docs = new Map(bots.map((b) => [b.id, b.doc]));
+  const changed = new Set<string>();
+  const awake = () => bots.filter((b) => playsNow(docs.get(b.id)!, now));
+  for (const me of awake()) {
+    // A match involves two bots, so each one starts about half of its hourly share.
+    const n = Math.floor(matchesThisHour(docs.get(me.id)!, rng) / 2 + rng());
+    if (n === 0) {
+      if (!changed.has(me.id)) {
+        docs.set(me.id, { ...docs.get(me.id)!, lastSeen: now - Math.floor(rng() * 50) * 60_000 });
+        changed.add(me.id);
+      }
+      continue;
+    }
+    for (let i = 0; i < n; i++) {
+      const others = awake().filter((o) => o.id !== me.id);
+      if (!others.length) break;
+      const other = others[Math.floor(rng() * others.length)]!;
+      const a = docs.get(me.id)!;
+      const o = docs.get(other.id)!;
+      const aWins = rng() < a.skill / (a.skill + o.skill);
+      const lose = Math.floor(rng() * 5);
+      const at = now - (n - i) * 600_000;
+      docs.set(me.id, recordBotMatch(a, aWins, at, { opponent: o.name, scores: aWins ? [5, lose] : [lose, 5] }));
+      docs.set(other.id, recordBotMatch(o, !aWins, at, { opponent: a.name, scores: aWins ? [lose, 5] : [5, lose] }));
+      changed.add(me.id).add(other.id);
+    }
+  }
+  return [...changed].map((id) => ({ id, doc: docs.get(id)! }));
 }
 
 /** The bot's row on the current week's board (null = no wins this week). */

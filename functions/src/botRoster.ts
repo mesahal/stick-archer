@@ -1,0 +1,62 @@
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, fixDuplicateNames, makeBot, tickRoster, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { weekKey } from '../../phaser-game/src/economy/league';
+
+/**
+ * Server bot accounts (economy/bots.ts): creates any of the 60 that don't exist yet (first deploy,
+ * or a roster grown later), brings stored ones to the current shape, and renames a later duplicate.
+ * Ids and starting records are fixed, so this is safe to repeat.
+ */
+export async function ensureBots(db: Firestore, now: number) {
+  const refs = BOT_IDS.map((id) => db.doc(`bots/${id}`));
+  const snaps = await db.getAll(...refs);
+  const batch = db.batch();
+  let writes = 0;
+  const have: Bot[] = [];
+  snaps.forEach((s, n) => {
+    if (!s.exists) {
+      const bot = makeBot(n, now);
+      batch.set(refs[n]!, bot.doc);
+      have.push(bot);
+      writes++;
+      return;
+    }
+    const raw = s.data() as BotDoc;
+    const doc = upgradeBotDoc(s.id, raw, now);
+    have.push({ id: s.id, doc });
+    // A stored bot from before profiles gets its past once; progress never moves.
+    if (doc !== raw) {
+      batch.set(refs[n]!, doc);
+      writes++;
+    }
+  });
+  // Two bots must never share a name (the first roster had two "NightShot").
+  for (const fixed of fixDuplicateNames(have)) {
+    batch.set(db.doc(`bots/${fixed.id}`), fixed.doc);
+    writes++;
+  }
+  if (writes) await batch.commit();
+}
+
+export async function loadBots(db: Firestore, tx: Transaction): Promise<Bot[]> {
+  const now = Date.now();
+  const snaps = await tx.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
+  return snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
+}
+
+/** One hour of the bots' lives (economy/bots.ts tickRoster); returns how many bots changed. */
+export async function runBotsTick(db: Firestore, now: number, rng: () => number) {
+  await ensureBots(db, now);
+  const snaps = await db.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
+  const bots = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
+  const changed = tickRoster(bots, now, rng);
+  const batch = db.batch();
+  for (const b of changed) {
+    batch.set(db.doc(`bots/${b.id}`), b.doc);
+    const row = botBoardRow(b.doc, now);
+    if (row) batch.set(db.doc(`leaderboards/${weekKey(now)}/players/${b.id}`), row);
+  }
+  if (changed.length) await batch.commit();
+  console.log(`botsTick: ${changed.length}/${BOT_COUNT} bots played`);
+  return changed.length;
+}

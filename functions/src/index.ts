@@ -6,11 +6,13 @@ import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import * as authV1 from 'firebase-functions/v1';
-import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, makeBot, recordBotMatch, tickBot } from '../../phaser-game/src/economy/bots';
+import { BOT_IDS, BotDoc, botBoardRow, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { ensureBots, loadBots, runBotsTick } from './botRoster';
+import { pushRecent } from '../../phaser-game/src/economy/profile';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
 import { boardPhoto, LeaderRow, weekKey } from '../../phaser-game/src/economy/league';
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
-import { ArgError, botsNeeded, EcoRequest, isStaleDevice, matchIdsNeeded, matchKeyOf, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
+import { ArgError, botsNeeded, EcoRequest, FinishedMatch, isStaleDevice, matchIdsNeeded, matchKeyOf, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import { readConfig } from '../../phaser-game/src/economy/guard';
 import { readTunables } from '../../phaser-game/src/economy/tunables';
 import { checkIntegrity } from './integrity';
@@ -51,25 +53,6 @@ function stripTs(s: EcoSnapshot & { updatedAt?: unknown }): EcoSnapshot {
 async function publishCard(uid: string, s: EcoSnapshot) {
   const level = s.eco.archers[s.character]?.level ?? 1;
   await db.doc(`presence/${uid}`).set({ level: s.level, archer: s.character, power: powerOf(s.character, level) }, { merge: true });
-}
-
-/**
- * Server bot accounts (economy/bots.ts): creates any of the 60 that don't exist yet (first deploy,
- * or a roster grown later). Ids and starting records are fixed, so this is safe to repeat.
- */
-async function ensureBots(now: number) {
-  const refs = BOT_IDS.map((id) => db.doc(`bots/${id}`));
-  const snaps = await db.getAll(...refs);
-  const missing = snaps.map((s, n) => (s.exists ? -1 : n)).filter((n) => n >= 0);
-  if (!missing.length) return;
-  const batch = db.batch();
-  for (const n of missing) batch.set(refs[n]!, makeBot(n, now).doc);
-  await batch.commit();
-}
-
-async function loadBots(tx: FirebaseFirestore.Transaction): Promise<Bot[]> {
-  const snaps = await tx.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
-  return snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: s.data() as BotDoc }));
 }
 
 /** Friends, gifts and invites: one transaction over both players' social docs (socialServer.ts). */
@@ -163,7 +146,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       await publishCard(uid, s.state);
       return s;
     }
-    if (botsNeeded(req)) await ensureBots(Date.now());
+    if (botsNeeded(req)) await ensureBots(db, Date.now());
     // The Google photo for a board row (league.ts boardPhoto): the token's picture, else the Google
     // provider entry (a guest who linked Google may have no top-level photo). Once per call.
     let photo: Promise<string | null> | null = null;
@@ -233,7 +216,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const ids = matchIdsNeeded(prev, req);
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
       const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? matchFromStore(docs[i]!.data()!) : null]));
-      const bots = botsNeeded(req) ? await loadBots(tx) : undefined;
+      const bots = botsNeeded(req) ? await loadBots(db, tx) : undefined;
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
       const now = Date.now();
@@ -252,13 +235,27 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const botIds = [...new Set(r.botResults.map((b) => b.botId))].filter((id) => BOT_IDS.includes(id));
       const botSnaps = botIds.length ? await tx.getAll(...botIds.map((id) => db.doc(`bots/${id}`))) : [];
       const botWrites: { id: string; doc: BotDoc }[] = [];
+      // Names for the history rings (reads happen before any write).
+      const meName = r.finished.length || r.botResults.length
+        ? (((await tx.get(db.doc(`presence/${uid}`))).get('name') as string | undefined) ?? '').slice(0, 24) || 'Archer'
+        : 'Archer';
+      const oppUids = [...new Set(r.finished.map((f) => f.opponentUid).filter((u): u is string => !!u))];
+      const oppPresence = oppUids.length ? await tx.getAll(...oppUids.map((u) => db.doc(`presence/${u}`))) : [];
+      const oppNames: Record<string, string> = {};
+      oppPresence.forEach((p, i) => { oppNames[oppUids[i]!] = ((p.get('name') as string | undefined) ?? '').slice(0, 24) || 'Archer'; });
+      const botNames: Record<string, string> = {};
       botSnaps.forEach((s, i) => {
         if (!s.exists) return;
-        let d = s.data() as BotDoc;
-        for (const b of r.botResults) if (b.botId === botIds[i]) d = recordBotMatch(d, b.botWon, now);
+        let d = upgradeBotDoc(s.id, s.data() as BotDoc, now);
+        botNames[botIds[i]!] = d.name;
+        for (const b of r.botResults) if (b.botId === botIds[i]) d = recordBotMatch(d, b.botWon, now, { opponent: meName, scores: [b.scores[1], b.scores[0]] });
         botWrites.push({ id: botIds[i]!, doc: d });
       });
-      tx.set(ref, { ...r.state, updatedAt: FieldValue.serverTimestamp() });
+      const nameOf = (f: FinishedMatch) => (f.botId ? botNames[f.botId] : oppNames[f.opponentUid ?? '']) ?? 'Archer';
+      const state = r.finished.length
+        ? { ...r.state, recent: r.finished.reduce((ring, f) => pushRecent(ring, { opponent: nameOf(f), scores: f.scores, won: f.won, at: f.at }), r.state.recent) }
+        : r.state;
+      tx.set(ref, { ...state, updatedAt: FieldValue.serverTimestamp() });
       // The replaced device listens to this doc and leaves at once (even mid-match).
       if (req.action === 'claimDevice' && r.state.device) tx.set(db.doc(`devices/${uid}`), { device: r.state.device, at: now });
       if (board) tx.set(board.ref, board.row);
@@ -271,7 +268,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       for (const [token, d] of Object.entries(r.purchaseWrites ?? {})) tx.set(db.doc(`purchases/${ledgerId(token)}`), d);
       if (r.adEarnedConsumed) tx.delete(db.doc(`adEarned/${r.adEarnedConsumed}`));
       if (r.newFlag) tx.set(db.doc(`flags/${uid}`), { reason: r.newFlag.reason, at: now, until: r.newFlag.until });
-      return { result: r.result, state: r.state };
+      return { result: r.result, state };
     });
     // Consume after the credit is committed (best-effort: a failure never undoes it; a replay retries it).
     // A consumable is consumed here; the non-consumable Starter Bundle is acknowledged by the app.
@@ -303,26 +300,11 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
 });
 
 /**
- * Every hour the server bots live a little (economy/bots.ts tickBot): in their daily play window
- * they play a few matches against "other players", level up, and their weekly board rows grow.
+ * Every hour the server bots live a little (economy/bots.ts tickRoster): in their daily play window
+ * they play a few matches against each other, level up, and their weekly board rows grow.
  */
 export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
-  const now = Date.now();
-  await ensureBots(now);
-  const snaps = await db.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
-  const batch = db.batch();
-  let writes = 0;
-  for (const s of snaps) {
-    if (!s.exists) continue;
-    const d = tickBot(s.data() as BotDoc, now, rng);
-    if (!d) continue;
-    batch.set(s.ref, d);
-    const row = botBoardRow(d, now);
-    if (row) batch.set(db.doc(`leaderboards/${weekKey(now)}/players/${s.id}`), row);
-    writes++;
-  }
-  if (writes) await batch.commit();
-  console.log(`botsTick: ${writes}/${BOT_COUNT} bots played`);
+  await runBotsTick(db, Date.now(), rng);
 });
 
 /**

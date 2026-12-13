@@ -1,6 +1,7 @@
 import type { PendingWin, Ticket } from './anticheat';
 import type { BotLogEntry, Flag, IntegrityVerdict, Pairs } from './guard';
 import type { ArcherId } from './data';
+import type { MatchEntry } from './profile';
 import { defaultEco, EcoProfile, EcoState, migrateEco } from './economy';
 
 /** New players start with these (same as the local save's defaults). */
@@ -38,6 +39,8 @@ export interface EcoSnapshot {
   flag?: Flag;
   /** Anti-cheat v2: the latest online/friend registration's integrity verdict. */
   lastIntegrity?: { verdict: IntegrityVerdict; at: number };
+  /** Last 10 finished matches, newest first, scores [me, opponent]; written by the eco function, shown on the profile. */
+  recent?: MatchEntry[];
   version: number;
 }
 
@@ -48,11 +51,11 @@ export function freshSnapshot(): EcoSnapshot {
   };
 }
 
-type ServerOnly = Pick<EcoSnapshot, 'tickets' | 'pendingWins' | 'device' | 'recentBots' | 'boardBot' | 'pairs' | 'botLog' | 'flag' | 'lastIntegrity'>;
+type ServerOnly = Pick<EcoSnapshot, 'tickets' | 'pendingWins' | 'device' | 'recentBots' | 'boardBot' | 'pairs' | 'botLog' | 'flag' | 'lastIntegrity' | 'recent'>;
 
 /** `extra` carries the server-only fields the live profile doesn't hold. */
 export function snapshotOf(p: EcoProfile, version: number, extra: ServerOnly = { tickets: [], pendingWins: [] }): EcoSnapshot {
-  const { device, recentBots, boardBot, pairs, botLog, flag, lastIntegrity, ...rest } = extra;
+  const { device, recentBots, boardBot, pairs, botLog, flag, lastIntegrity, recent, ...rest } = extra;
   return {
     ...rest,
     ...(device ? { device } : {}),
@@ -62,6 +65,7 @@ export function snapshotOf(p: EcoProfile, version: number, extra: ServerOnly = {
     ...(botLog?.length ? { botLog } : {}),
     ...(flag ? { flag } : {}),
     ...(lastIntegrity ? { lastIntegrity } : {}),
+    ...(recent?.length ? { recent } : {}),
     coins: p.coins, gems: p.gems, level: p.level, xp: p.xp, totalXp: p.totalXp, wins: p.wins, losses: p.losses,
     character: p.character, rewardedMatchIds: [...p.rewardedMatchIds], lastHourlyClaim: p.lastHourlyClaim,
     last12hClaim: p.last12hClaim, eco: structuredClone(p.eco), version,

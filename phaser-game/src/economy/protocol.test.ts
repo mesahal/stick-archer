@@ -167,6 +167,23 @@ describe('runAction (server economy)', () => {
     expect((paid.result as { coins: number }).coins).toBeGreaterThan(0);
   });
 
+  it('a finished bot match is reported for the history rings; practice is not', () => {
+    const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
+    const s = run(null, 'load').state;
+    const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, { bots });
+    const { matchId, bot } = t.result as { matchId: string; bot: { name: string } };
+    const ev = { mode: 'bot', won: true, matchId, scores: [5, 2], headshots: 1, birds: 0 };
+    const out = runAction(t.state, 'uid-1', { action: 'reportMatch', args: ev }, T + MIN_MATCH_MS, rng(), false, { bots });
+    const botId = bots.find((b) => b.doc.name === bot.name)!.id;
+    expect(out.finished).toEqual([{ botId, won: true, scores: [5, 2], at: T + MIN_MATCH_MS }]);
+    expect(out.botResults).toEqual([{ botId, botWon: false, scores: [5, 2] }]);
+
+    const c = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'cpu' } }, T, rng(), false);
+    const cid = (c.result as { matchId: string }).matchId;
+    const cpu = runAction(c.state, 'uid-1', { action: 'reportMatch', args: { mode: 'cpu', won: true, matchId: cid, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
+    expect(cpu.finished).toEqual([]);
+  });
+
   it('online: registered by both, the loser is paid at once and the winner after agreement', () => {
     const now = T + MIN_MATCH_MS;
     const matches: Record<string, MatchDoc | null> = {};

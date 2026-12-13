@@ -77,6 +77,18 @@ export interface ActionContext {
 export interface BotResult {
   botId: string;
   botWon: boolean;
+  /** [player, bot] — the player's view of the final score. */
+  scores: [number, number];
+}
+
+/** A finished match that belongs in the player's history (practice vs the computer does not). */
+export interface FinishedMatch {
+  opponentUid?: string;
+  botId?: string;
+  won: boolean;
+  /** [me, opponent] */
+  scores: [number, number];
+  at: number;
 }
 
 /** Does this call need the server bots read first? */
@@ -93,6 +105,8 @@ export interface RunOutput extends EcoResponse {
   rankedCoins: number;
   /** Finished matches against server bots, for the bots' own records. */
   botResults: BotResult[];
+  /** Matches this call finished for the player's history ring (index.ts writes the names). */
+  finished: FinishedMatch[];
   /** A cheat flag set by this call: the function writes flags/{uid}. */
   newFlag?: Flag;
   /** purchases/{sha256(token)} ledger docs to write in the same transaction, keyed by purchase token. */
@@ -188,7 +202,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const stale = isStaleDevice(prev, req);
   if (stale && req.action !== 'reportMatch' && req.action !== 'reportMatches') {
     // Replaced by a newer device: nothing changes; the answer carries the state so it can tell.
-    return { result: { ok: false, reason: OTHER_DEVICE, otherDevice: true }, state: prev!, matchWrites: {}, rankedWins: 0, rankedCoins: 0, botResults: [] };
+    return { result: { ok: false, reason: OTHER_DEVICE, otherDevice: true }, state: prev!, matchWrites: {}, rankedWins: 0, rankedCoins: 0, botResults: [], finished: [] };
   }
   // A replaced device's match ended when the account moved: a loss, no rewards, conceding.
   const parse = (e: unknown): MatchEvent => {
@@ -212,6 +226,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   let rankedWins = 0;
   let rankedCoins = 0;
   const botResults: BotResult[] = [];
+  const finished: FinishedMatch[] = [];
   let recentBots: string[] = base.recentBots ?? [];
   const today = Math.floor(now / 86_400_000);
   let boardBot = base.boardBot?.day === today ? base.boardBot : { day: today, n: 0 };
@@ -269,7 +284,10 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       tickets = t.tickets;
       const pays = t.verdict === 'pay' && !ev.abandon;
       // A server bot's record takes every real result, a player leaving included (the bot won).
-      if (botId && (pays || ev.abandon)) botResults.push({ botId, botWon: !ev.won });
+      if (botId && (pays || ev.abandon)) {
+        botResults.push({ botId, botWon: !ev.won, scores: ev.scores });
+        finished.push({ botId, won: ev.won, scores: ev.scores, at: now });
+      }
       let botRanked = false;
       if (botId && pays && ev.won && boardBot.n < BOT_BOARD_DAILY_CAP) {
         rankedWins++;
@@ -294,6 +312,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now, ...(ev.abandon ? { conceded: true as const } : {}) }, now);
     if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);
     const paid = payJudged(ev, id, j.verdict);
+    finished.push({ opponentUid: opponentIn(id) ?? matches[id]?.players.find((p) => p !== uid), won: ev.won, scores: ev.scores, at: now });
     // Logging only: what this report paid, and how the match ended.
     if (j.doc) putMatch(id, recordOutcome(matches[id] ?? j.doc, uid, { verdict: j.verdict, coins: paid.coins, xp: paid.xp, won: ev.won, abandon: ev.abandon, mode: ev.mode === 'friend' ? 'friend' : 'online' }, now));
     return paid;
@@ -467,11 +486,12 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const boardOut = boardBot.n > 0 ? boardBot : undefined;
   return {
     result,
-    state: snapshotOf(prof, base.version + 1, { tickets, pendingWins, device, recentBots, boardBot: boardOut, pairs, botLog, flag, lastIntegrity }),
+    state: snapshotOf(prof, base.version + 1, { tickets, pendingWins, device, recentBots, boardBot: boardOut, pairs, botLog, flag, lastIntegrity, recent: base.recent }),
     matchWrites,
     rankedWins,
     rankedCoins,
     botResults,
+    finished,
     ...(newFlag ? { newFlag } : {}),
     ...(Object.keys(purchaseWrites).length ? { purchaseWrites } : {}),
     ...(adEarnedConsumed ? { adEarnedConsumed } : {}),
