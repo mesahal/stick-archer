@@ -1,0 +1,158 @@
+import type { Firestore } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
+import { BOT_IDS } from '../../phaser-game/src/economy/bots';
+import {
+  ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, RARITY_BASE, TOURS, UNLOCK_CARDS, UPGRADE_CARDS, UPGRADE_COIN_BASE,
+} from '../../phaser-game/src/economy/data';
+import { ADS } from '../../phaser-game/src/economy/ads';
+import { weekKey } from '../../phaser-game/src/economy/league';
+import { GEM_PACKS, STARTER } from '../../phaser-game/src/economy/purchases';
+import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
+
+/**
+ * Read-only lists for the admin panel (players, games, purchases, leaderboard, catalog). Called from
+ * admin.ts after the gate; nothing here writes. Cursors are plain ids or timestamps so a page can ask for the next one.
+ */
+export interface ViewCtx {
+  db: Firestore;
+  data: Record<string, unknown>;
+  now: number;
+}
+
+const bad = (m: string): never => {
+  throw new HttpsError('invalid-argument', m);
+};
+const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
+const limitOf = (v: unknown, def: number, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.floor(v), 1), max) : def);
+const idOf = (v: unknown, what: string): string | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || v.length > 128 || v.includes('/')) return bad(`bad ${what}`);
+  return v;
+};
+
+/** uid → display name, one batched read (a deleted account or a bot has none). */
+export async function namesOf(db: Firestore, uids: string[]): Promise<Record<string, string>> {
+  const ids = [...new Set(uids.filter((u) => u && u !== 'deleted'))].slice(0, 300);
+  if (!ids.length) return {};
+  const docs = await db.getAll(...ids.map((u) => db.doc(`profiles/${u}`)));
+  return Object.fromEntries(docs.filter((d) => d.exists && d.get('displayName')).map((d) => [d.id, String(d.get('displayName'))]));
+}
+
+export const PLAYER_SORTS = { recent: 'updatedAt', coins: 'coins', gems: 'gems', level: 'level', wins: 'wins', flagged: 'flag.until' } as const;
+
+export async function playersList(c: ViewCtx) {
+  const sort = typeof c.data.sort === 'string' && Object.hasOwn(PLAYER_SORTS, c.data.sort) ? (c.data.sort as keyof typeof PLAYER_SORTS) : 'recent';
+  const n = limitOf(c.data.limit, 25, 50);
+  const after = idOf(c.data.after, 'cursor');
+  let q: FirebaseFirestore.Query = c.db.collection('economy');
+  if (sort === 'flagged') q = q.where('flag.until', '>', c.now);
+  q = q.orderBy(PLAYER_SORTS[sort], 'desc');
+  if (after) {
+    const snap = await c.db.doc(`economy/${after}`).get();
+    if (snap.exists) q = q.startAfter(snap);
+  }
+  const [page, total] = await Promise.all([q.limit(n).get(), c.db.collection('economy').count().get()]);
+  const uids = page.docs.map((d) => d.id);
+  const [names, bans] = await Promise.all([namesOf(c.db, uids), uids.length ? c.db.getAll(...uids.map((u) => c.db.doc(`bans/${u}`))) : []]);
+  const banned = new Set(bans.filter((b) => b.exists).map((b) => b.id));
+  const rows = page.docs.map((d) => {
+    const e = d.data() as EcoSnapshot & { updatedAt?: FirebaseFirestore.Timestamp };
+    return {
+      uid: d.id,
+      name: names[d.id] ?? null,
+      coins: e.coins, gems: e.gems, level: e.level, wins: e.wins, losses: e.losses, character: e.character,
+      tour: e.eco?.tour ?? 0,
+      archersOwned: Object.values(e.eco?.archers ?? {}).filter((a) => a?.owned).length,
+      updatedAt: e.updatedAt?.toMillis?.() ?? null,
+      flagged: !!e.flag && e.flag.until > c.now,
+      banned: banned.has(d.id),
+      device: !!e.device,
+    };
+  });
+  return { ok: true, rows, total: total.data().count, next: page.size === n ? uids[uids.length - 1] : null, sort };
+}
+
+export async function bansList(c: ViewCtx) {
+  const s = await c.db.collection('bans').orderBy('at', 'desc').limit(limitOf(c.data.limit, 50, 100)).get();
+  const names = await namesOf(c.db, s.docs.map((d) => d.id));
+  return { ok: true, rows: s.docs.map((d) => ({ uid: d.id, name: names[d.id] ?? null, ...clean(d.data()) })) };
+}
+
+type Stored = { players: string[]; joined?: Record<string, number>; reports?: Record<string, unknown>; mode?: string; createdAt?: number; endedAt?: number; winner?: string | null; reason?: string; payouts?: Record<string, unknown> };
+
+/** One row for the games table; `when` falls back to the last join time for records from before createdAt. */
+export function gameRow(id: string, m: Stored) {
+  const joined = m.joined ?? {};
+  return {
+    id, players: m.players, mode: m.mode ?? null, when: m.createdAt ?? Math.max(0, ...Object.values(joined)), endedAt: m.endedAt ?? null,
+    winner: m.winner === undefined ? null : m.winner, decided: m.winner !== undefined, reason: m.reason ?? null, payouts: m.payouts ?? {}, reports: m.reports ?? {},
+  };
+}
+
+export async function matchesList(c: ViewCtx) {
+  const n = limitOf(c.data.limit, 50, 100);
+  const mode = c.data.mode === 'online' || c.data.mode === 'friend' ? c.data.mode : undefined;
+  const reason = c.data.reason === 'score' || c.data.reason === 'forfeit' || c.data.reason === 'abandon' ? c.data.reason : undefined;
+  let before = typeof c.data.before === 'number' && Number.isFinite(c.data.before) ? c.data.before : undefined;
+  // `reason` is filtered after the read (a query on it would need another index per combination): scan up to 4 pages for a full one.
+  const rows: ReturnType<typeof gameRow>[] = [];
+  let more = false;
+  for (let i = 0; i < 4 && rows.length < n; i++) {
+    let q: FirebaseFirestore.Query = c.db.collection('matches');
+    if (mode) q = q.where('mode', '==', mode);
+    if (before !== undefined) q = q.where('createdAt', '<', before);
+    const s = await q.orderBy('createdAt', 'desc').limit(n).get();
+    for (const d of s.docs) {
+      const r = gameRow(d.id, d.data() as Stored);
+      if (!reason || r.reason === reason) rows.push(r);
+    }
+    more = s.size === n;
+    if (!more) break;
+    before = (s.docs[s.size - 1]!.get('createdAt') as number | undefined) ?? before;
+  }
+  const page = rows.slice(0, n);
+  const names = await namesOf(c.db, page.flatMap((r) => r.players));
+  return { ok: true, rows: page, names, next: more && page.length ? page[page.length - 1]!.when : null };
+}
+
+export async function purchasesList(c: ViewCtx) {
+  const n = limitOf(c.data.limit, 50, 100);
+  let q: FirebaseFirestore.Query = c.db.collection('purchases').orderBy('createdAt', 'desc');
+  if (typeof c.data.before === 'number' && Number.isFinite(c.data.before)) q = q.where('createdAt', '<', c.data.before);
+  const s = await q.limit(n).get();
+  const names = await namesOf(c.db, s.docs.map((d) => String(d.get('uid') ?? '')));
+  const rows = s.docs.map((d) => ({
+    id: d.id, uid: d.get('uid') as string, productId: d.get('productId') as string, createdAt: d.get('createdAt') as number, voidedAt: (d.get('voidedAt') as number | null) ?? null,
+    grant: clean(d.get('grant')), archerId: (d.get('archerId') as string | null) ?? null,
+  }));
+  return { ok: true, rows, names, next: s.size === n ? rows[rows.length - 1]!.createdAt : null };
+}
+
+/** `w2968` etc.: the weekly boards, newest first, and one board's rows. */
+export async function leaderboardGet(c: ViewCtx) {
+  const ids = (await c.db.collection('leaderboards').listDocuments()).map((d) => d.id).filter((id) => /^w\d+$/.test(id));
+  ids.sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
+  const current = weekKey(c.now);
+  const week = typeof c.data.week === 'string' && /^w\d+$/.test(c.data.week) ? c.data.week : current;
+  const s = await c.db.collection(`leaderboards/${week}/players`).orderBy('coins', 'desc').limit(100).get();
+  const rows = s.docs.map((d, i) => ({ rank: i + 1, id: d.id, bot: BOT_IDS.includes(d.id), ...clean(d.data()) }));
+  return { ok: true, week, current, weeks: ids.slice(0, 12), rows };
+}
+
+/** The tables the game runs on (read from the code, so they are what is deployed), and who owns what. */
+export async function catalogGet(c: ViewCtx) {
+  const counts = (await c.db.doc('stats/catalog').get()).data() ?? null;
+  return {
+    ok: true,
+    counts: clean(counts),
+    archers: ARCHER_IDS.map((id) => ({ ...ARCHERS[id], base: RARITY_BASE[ARCHERS[id].rarity], unlockCards: UNLOCK_CARDS[ARCHERS[id].rarity], upgradeCoinBase: UPGRADE_COIN_BASE[ARCHERS[id].rarity], upgradeCards: UPGRADE_CARDS[ARCHERS[id].rarity], overflowCoins: OVERFLOW_COINS[ARCHERS[id].rarity] })),
+    bows: BOW_IDS.map((id) => BOWS[id]),
+    arrows: ARROW_IDS.map((id) => ARROWS[id]),
+    chests: Object.entries(CHESTS).map(([tier, v]) => ({ tier, label: v.label, minutes: v.minutes, coins: v.coins, gems: v.gems, cards: v.cards })),
+    tours: TOURS.map(({ bg: _bg, ...t }) => t),
+    matchRewards: MATCH_REWARDS,
+    deals: DEALS,
+    gemPacks: [...GEM_PACKS, STARTER],
+    ads: ADS,
+  };
+}

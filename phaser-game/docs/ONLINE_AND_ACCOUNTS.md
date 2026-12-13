@@ -261,6 +261,27 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   5. Make one harmless write in the panel (a flag set and cleared on a test account) and confirm the email arrives.
   An email per write is by design, since the owner is the only admin; add `jsonPayload.adminEmail!="<owner>"` to
   the filter to alert only on someone else. Also alert on `jsonPayload.event="admin_write" AND jsonPayload.action="config.set"` if that is all you want.
+- **Lists and views (built 2026-12-13, read-only; owner and support):** tabs Players, Games, Shop, Catalog,
+  Leaderboard beside Dashboard, Config and Audit. `functions/src/adminViews.ts`:
+  - `players.list {sort, limit ≤ 50, after}`: every save, sorted by `recent` (economy `updatedAt`), `coins`,
+    `gems`, `level`, `wins` or `flagged` (active cheat flags); an unknown sort falls back to `recent`; the
+    cursor is the last uid (the doc is re-read to continue, no repeats or gaps); returns name, level, coins,
+    gems, wins/losses, archer, archers owned, last active, flagged/banned tags and the total (`count()`).
+    `bans.list` shows banned players with reasons. A name click opens the player card, which now also shows
+    every archer (owned, level, cards), bows and arrows with uses left, equipped gear, tour, chest slots,
+    lifetime and weekly totals and ads used today.
+  - `matches.list {mode?, reason?, before?, limit ≤ 100}`: all online and friend duels, newest first by
+    `createdAt` (so records from before that field are only in a player's own list); `reason` is filtered
+    after the read, over at most four pages. Bot and practice matches have no `matches/` doc and cannot be listed.
+  - `purchases.list {before?}`: the purchase ledger newest first (the token is not sent), with voids.
+  - `leaderboard.get {week?}`: any weekly board (`w####`, top 100 by coins, bots tagged); a malformed week means this week.
+  - `catalog.get`: the archers, bows, arrows, chests, tours, deals, gem packs and ad ladder as the deployed
+    code defines them (so they are always what the server uses), plus ownership counts from `stats/catalog`
+    (who owns, selected, maxed each archer; owns, equipped each bow and arrow). `catalog.rescan {reason}`
+    (owner, audited) refreshes the counts with a capped scan (20,000 saves, then `truncated`); the nightly
+    `statsRollup` does it too.
+  - Needs the `mode`+`createdAt` (descending) index in `firestore.indexes.json`. Changing the shop and
+    economy numbers from the page is not built (see the economy-overrides design).
 - **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built:** economy tunables as
   editable config; designed in `docs/superpowers/specs/2026-12-13-economy-overrides-design.md` (stopped at the spec: the
   server half alone would make the app show one price and charge another).

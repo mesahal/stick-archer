@@ -65,7 +65,7 @@ async function act(fn, okText) {
 }
 
 // ── tabs ──────────────────────────────────────────────────────────────────────
-const ALL_TABS = { players: 'Players', dashboard: 'Dashboard', config: 'Config', audit: 'Audit log' };
+const ALL_TABS = { players: 'Players', games: 'Games', shop: 'Shop', catalog: 'Catalog', board: 'Leaderboard', dashboard: 'Dashboard', config: 'Config', audit: 'Audit log' };
 // The server enforces the role; the page just doesn't offer what the support role would be refused.
 let role = 'owner';
 const owner = () => role === 'owner';
@@ -78,12 +78,58 @@ function show() {
   const v = $('view');
   v.replaceChildren();
   if (tab === 'players') playersTab(v);
+  else if (tab === 'games') gamesTab(v);
+  else if (tab === 'shop') shopTab(v);
+  else if (tab === 'catalog') catalogTab(v);
+  else if (tab === 'board') boardTab(v);
   else if (tab === 'dashboard') dashboardTab(v);
   else if (tab === 'config') configTab(v);
   else auditTab(v);
 }
 
 // ── players ───────────────────────────────────────────────────────────────────
+let pendingFind = null;
+/** Opens a player's card from any list: switches to the Players tab and looks them up. */
+function openPlayer(uid) {
+  pendingFind = uid;
+  tab = 'players';
+  say('');
+  drawTabs();
+  show();
+}
+const uidLink = (uid, name) => (uid && uid !== 'deleted' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPlayer(uid); } }, name || short(uid)) : name || uid || '—');
+/** A scrollable table from a header list and rows of cells (strings, numbers or nodes). */
+const grid = (heads, rows) => h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, heads.map((t) => h('th', null, t)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((cell) => h('td', null, cell == null ? '—' : typeof cell === 'number' ? String(cell) : cell)))))));
+const tags = (r) => [r.banned ? h('span', { class: 'tag bad' }, 'banned') : null, r.flagged ? h('span', { class: 'tag bad' }, 'flagged') : null];
+const loading = (v) => v.append(h('p', { class: 'muted' }, 'Loading…'));
+const fail = (v, e) => v.replaceChildren(h('p', { class: 'err' }, e.message));
+
+function playerList(v) {
+  const sort = h('select', { 'aria-label': 'Sort players' }, ['recent', 'coins', 'gems', 'level', 'wins', 'flagged'].map((k) => h('option', { value: k }, { recent: 'Most recently active', coins: 'Most coins', gems: 'Most gems', level: 'Highest level', wins: 'Most wins', flagged: 'Cheat-flagged' }[k])));
+  const body = h('div');
+  const more = h('button', { hidden: true }, 'Load more');
+  let next = null;
+  const load = async (reset) => {
+    if (reset) { body.replaceChildren(); next = null; }
+    try {
+      const r = await call('players.list', { sort: sort.value, limit: 25, ...(next ? { after: next } : {}) });
+      if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, `${r.total} players with a save`));
+      const t = body.querySelector('table');
+      const rows = r.rows.map((p) => [uidLink(p.uid, p.name), tags(p), p.level, p.coins, p.gems, `${p.wins} / ${p.losses}`, p.character, p.archersOwned, fmt(p.updatedAt)]);
+      if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
+      else body.append(grid(['Player', '', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
+      next = r.next;
+      more.hidden = !next;
+    } catch (e) { fail(body, e); }
+  };
+  sort.addEventListener('change', () => load(true));
+  more.addEventListener('click', () => load(false));
+  const bans = h('div');
+  const showBans = h('button', { onclick: async () => { try { const r = await call('bans.list', {}); bans.replaceChildren(r.rows.length ? grid(['Player', 'Banned', 'Reason'], r.rows.map((b) => [uidLink(b.uid, b.name), fmt(b.at), b.reason])) : h('p', { class: 'muted' }, 'Nobody is banned.')); } catch (e) { fail(bans, e); } } }, 'Show banned players');
+  v.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('b', null, 'All players'), sort, showBans), bans, body, h('div', { class: 'row' }, more));
+  load(true);
+}
+
 function playersTab(v) {
   const q = h('input', { class: 'grow', placeholder: 'email, uid, or exact display name', 'aria-label': 'Find a player' });
   const out = h('div');
@@ -97,6 +143,7 @@ function playersTab(v) {
   };
   q.addEventListener('keydown', (e) => e.key === 'Enter' && q.value.trim() && find(q.value.trim()));
   v.append(h('div', { class: 'row' }, q, h('button', { class: 'primary', onclick: () => q.value.trim() && find(q.value.trim()) }, 'Find')), out);
+  if (pendingFind) { const id = pendingFind; pendingFind = null; q.value = id; find(id); } else playerList(v);
 }
 
 const table = (rows) => h('table', null, h('tbody', null, rows.map(([k, val]) => h('tr', null, h('td', { class: 'k' }, k), h('td', null, val)))));
@@ -157,6 +204,20 @@ function playerCard(p, reload) {
             h('td', null, Object.entries(m.payouts).map(([u, o]) => `${short(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`).join(' | ') || '—'),
             h('td', null, Object.entries(m.reports).map(([u, r]) => `${short(u)}: ${r.conceded ? 'conceded' : r.won ? 'won' : 'lost'} ${JSON.stringify(r.scores ?? '')}`).join(' | ') || 'none yet')))))
         : h('p', { class: 'muted' }, 'No online matches recorded.')),
+    e ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Archers, gear and progress'),
+      grid(['Archer', 'Owned', 'Level', 'Cards'], Object.entries(e.archers).map(([id, a]) => [id + (id === e.character ? ' (selected)' : ''), a.owned ? 'yes' : 'no', a.owned ? a.level : '—', a.cards])),
+      e.gear ? table([
+        ['bows (uses left)', Object.entries(e.gear.bows).map(([k, n]) => `${k}: ${n}`).join(', ') || 'none'],
+        ['arrows (uses left)', Object.entries(e.gear.arrows).map(([k, n]) => `${k}: ${n}`).join(', ') || 'none'],
+        ['equipped', `${e.gear.bow} / ${e.gear.arrow}`],
+      ]) : null,
+      table([
+        ['tour', e.tour],
+        ['chests', e.chests.map((c) => (c ? `${c.tier}${c.startedAt ? '' : ' (waiting)'}` : 'empty')).join(', ') || '—'],
+        ['lifetime', e.totals ? `${e.totals.wins} wins, ${e.totals.headshots} headshots, ${e.totals.flawless} flawless, ${e.totals.birds} birds, ${e.totals.chestsOpened} chests, best streak ${e.totals.bestStreak}` : '—'],
+        ['this week', e.weekStats ? `${e.weekStats.matches} matches, ${e.weekStats.wins} wins, best streak ${e.weekStats.bestStreak}` : '—'],
+        ['ads today', e.adsToday ? JSON.stringify(e.adsToday) : '—'],
+      ])) : null,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases'),
       p.purchases.length
         ? table(p.purchases.map((x) => [fmt(x.createdAt), `${x.productId} ${x.voidedAt ? `(voided ${fmt(x.voidedAt)})` : ''} ${x.token}`]))
@@ -164,9 +225,9 @@ function playerCard(p, reload) {
 }
 
 /** Winner and how the match ended; old records (before match logging) have neither. */
-function matchResult(m) {
+function matchResult(m, names = {}) {
   if (!m.decided) return m.endedAt ? 'ended' : 'open / unrecorded';
-  return `${m.winner ? `${short(m.winner)} won` : 'disputed'} (${m.reason || '—'})`;
+  return `${m.winner ? `${names[m.winner] || short(m.winner)} won` : 'disputed'} (${m.reason || '—'})`;
 }
 
 // ── config ────────────────────────────────────────────────────────────────────
@@ -212,6 +273,91 @@ async function configTab(v) {
       h('div', { class: 'row' }, acReason),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('anticheat', { integrity: integ.value, detect: detect.value, pairLimit: Number(pair.value) }, acReason) }, 'Save anti-cheat config'))),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), h('code', null, JSON.stringify(c.raw.billing))));
+}
+
+// ── games ─────────────────────────────────────────────────────────────────────
+async function gamesTab(v) {
+  const mode = h('select', { 'aria-label': 'Mode' }, [['', 'All modes'], ['online', 'Online'], ['friend', 'Friend duels']].map(([k, l]) => h('option', { value: k }, l)));
+  const reason = h('select', { 'aria-label': 'End reason' }, [['', 'Any ending'], ['score', 'Score'], ['abandon', 'Abandon'], ['forfeit', 'Forfeit']].map(([k, l]) => h('option', { value: k }, l)));
+  const body = h('div');
+  const more = h('button', { hidden: true }, 'Load more');
+  let next = null;
+  const load = async (reset) => {
+    if (reset) { body.replaceChildren(); next = null; }
+    try {
+      const r = await call('matches.list', { limit: 50, ...(mode.value ? { mode: mode.value } : {}), ...(reason.value ? { reason: reason.value } : {}), ...(next ? { before: next } : {}) });
+      const nm = (u) => uidLink(u, r.names[u]);
+      const rows = r.rows.map((m) => [fmt(m.when), h('code', null, short(m.id)), m.mode || '—', h('span', null, nm(m.players[0]), ' vs ', nm(m.players[1])), matchResult(m, r.names), Object.entries(m.payouts).map(([u, o]) => `${r.names[u] || short(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`).join(' | ') || '—']);
+      const t = body.querySelector('table');
+      if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
+      else body.append(rows.length ? grid(['When', 'Match', 'Mode', 'Players', 'Result', 'Paid'], rows) : h('p', { class: 'muted' }, 'No matches recorded.'));
+      next = r.next;
+      more.hidden = !next;
+    } catch (e) { fail(body, e); }
+  };
+  mode.addEventListener('change', () => load(true));
+  reason.addEventListener('change', () => load(true));
+  more.addEventListener('click', () => load(false));
+  v.append(h('p', { class: 'muted' }, 'Online and friend duels, newest first (practice and bot matches leave no record). Older records without a start time are only in a player\'s own list.'), h('div', { class: 'row' }, mode, reason), body, h('div', { class: 'row' }, more));
+  load(true);
+}
+
+// ── shop ──────────────────────────────────────────────────────────────────────
+async function shopTab(v) {
+  loading(v);
+  try {
+    const [cat, buys] = await Promise.all([call('catalog.get', {}), call('purchases.list', { limit: 50 })]);
+    const d = cat.deals;
+    const rows = (o) => Object.entries(o).map(([k, val]) => [k, JSON.stringify(val)]);
+    const body = h('div');
+    const more = h('button', { hidden: !buys.next }, 'Load more');
+    let next = buys.next;
+    const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), uidLink(x.uid, names[x.uid]), x.productId, JSON.stringify(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
+    body.append(buys.rows.length ? grid(['When', 'Player', 'Product', 'Grant', 'Archer', 'Status'], buyRows(buys.rows, buys.names)) : h('p', { class: 'muted' }, 'No real-money purchases yet.'));
+    more.addEventListener('click', async () => { try { const r = await call('purchases.list', { limit: 50, before: next }); body.querySelector('table')?.tBodies[0].append(...grid([], buyRows(r.rows, r.names)).querySelectorAll('tbody tr')); next = r.next; more.hidden = !next; } catch (e) { say(e.message, 'err'); } });
+    v.replaceChildren(
+      h('p', { class: 'muted' }, 'What the shop sells today. These are the numbers in the deployed code; editing them is not possible yet.'),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Coin packs and bundles (gems)'), grid(['', 'Value'], [['coin bundle', JSON.stringify(d.coinBundle)], ['coin packs', JSON.stringify(d.coinPacks)], ['refresh deals', `${d.refreshGems} gems`], ['wild cards', JSON.stringify(d.wildCards)]])),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Card deals [cards, price] by rarity'), grid(['', 'Value'], [['pick cards (coins)', JSON.stringify(d.pickCards)], ['gem cards', JSON.stringify(d.gemCards)], ['gear (uses, coins)', JSON.stringify(d.gear)], ['gear odds', JSON.stringify(d.gearOdds)]])),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Real-money products'), grid(['Id', 'Details'], cat.gemPacks.map((p) => [p.id, JSON.stringify(p)]))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Chests'), grid(['Tier', 'Name', 'Minutes', 'Coins', 'Gems', 'Cards'], cat.chests.map((c) => [c.tier, c.label, c.minutes, c.coins, c.gems, c.cards]))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases (newest first)'), body, h('div', { class: 'row' }, more)));
+  } catch (e) { fail(v, e); }
+}
+
+// ── catalog ───────────────────────────────────────────────────────────────────
+async function catalogTab(v) {
+  loading(v);
+  try {
+    const c = await call('catalog.get', {});
+    const n = c.counts;
+    const own = (kind, id) => { const x = n?.[kind]?.[id]; return x ? x : { owned: 0, selected: 0, maxed: 0, equipped: 0 }; };
+    const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
+    v.replaceChildren(
+      h('p', { class: 'muted' }, n ? `Ownership counts from ${n.scanned} saves at ${fmt(n.at)}${n.truncated ? ' (stopped at the scan limit, partial)' : ''}.` : 'No ownership counts yet: the nightly job writes them' + (owner() ? ', or press Recount.' : '.')),
+      owner() ? h('div', { class: 'row' }, reason, h('button', { onclick: async () => { const r = await act(() => call('catalog.rescan', { reason: reason.value }), 'Counted'); if (r?.ok) show(); } }, 'Recount ownership')) : null,
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Archers'),
+        grid(['Archer', 'Rarity', 'HP', 'Body dmg', 'Arrow speed', 'Unlock coins', 'Unlock gems', 'Unlock cards', 'Owned by', 'Selected by', 'Maxed by'],
+          c.archers.map((a) => [a.name, a.rarity, a.base.hp, a.base.body, a.base.speed, a.unlockCoins, a.unlockGems ?? '—', a.unlockCards, own('archers', a.id).owned, own('archers', a.id).selected, own('archers', a.id).maxed]))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Bows'), grid(['Bow', 'Rarity', 'Extra HP', 'Speed x', 'Owned by', 'Equipped by'], c.bows.map((b) => [b.name, b.rarity, b.hp, b.speed, own('bows', b.id).owned, own('bows', b.id).equipped]))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Arrows'), grid(['Arrow', 'Rarity', 'Damage x', 'Wind x', 'Owned by', 'Equipped by'], c.arrows.map((a) => [a.name, a.rarity, a.dmg, a.wind, own('arrows', a.id).owned, own('arrows', a.id).equipped]))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tours and match rewards'),
+        grid(['Tour', 'Unlocks at level', 'Chest/ad multiplier', 'Match coin multiplier'], c.tours.map((t) => [t.name, t.level, t.mult, t.matchMult])),
+        h('p', { class: 'muted' }, JSON.stringify(c.matchRewards))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), h('code', null, JSON.stringify(c.ads))));
+  } catch (e) { fail(v, e); }
+}
+
+// ── leaderboard ───────────────────────────────────────────────────────────────
+async function boardTab(v, week) {
+  loading(v);
+  try {
+    const r = await call('leaderboard.get', week ? { week } : {});
+    const pick = h('select', { 'aria-label': 'Week', onchange: (e) => { v.replaceChildren(); boardTab(v, e.target.value); } }, (r.weeks.includes(r.week) ? r.weeks : [r.week, ...r.weeks]).map((w) => h('option', { value: w, ...(w === r.week ? { selected: true } : {}) }, w === r.current ? `${w} (this week)` : w)));
+    v.replaceChildren(
+      h('div', { class: 'row' }, h('label', null, 'Week ', pick), h('span', { class: 'muted' }, 'Ranked by coins paid by counted wins; bots (grey tag) are rows from server bot accounts.')),
+      r.rows.length ? grid(['#', 'Player', 'Coins', 'Wins', 'Level', 'Archer', 'Last win'], r.rows.map((x) => [x.rank, x.bot ? h('span', null, x.name, ' ', h('span', { class: 'tag' }, 'bot')) : uidLink(x.id, x.name), x.coins, x.wins, x.level, x.archer, fmt(x.at)])) : h('p', { class: 'muted' }, 'No rows this week.'));
+  } catch (e) { fail(v, e); }
 }
 
 // ── dashboard ─────────────────────────────────────────────────────────────────

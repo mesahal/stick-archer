@@ -6,6 +6,9 @@ import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
 import { dayKey, rollupDay } from '../src/stats';
+import { BOT_IDS } from '../../phaser-game/src/economy/bots';
+import { ARCHER_IDS, BOW_IDS, DEALS } from '../../phaser-game/src/economy/data';
+import { weekKey } from '../../phaser-game/src/economy/league';
 
 // The admin panel's callable (functions/src/admin.ts) against the emulators: the gate, grants, bans
 // (which must stop `eco`), flags and the config editor. Ads/anti-cheat config is only ever set to the
@@ -33,6 +36,8 @@ const mk = (name: string) => {
 };
 const owner = mk('adm-owner');
 const support = mk('adm-support'); // the limited role
+const p2 = mk('adm-p2'); // two more players for the lists
+const p3 = mk('adm-p3');
 const plain = mk('adm-plain'); // a Google account without the claim
 const player = mk('adm-player'); // an ordinary anonymous player
 
@@ -52,9 +57,13 @@ describe('admin panel callable (emulator)', () => {
     await signInWithCredential(plain.auth, google('g-plain', 'plain@example.com'));
     await signInAnonymously(player.auth);
     await player.eco('load'); // creates the economy doc
+    await signInAnonymously(p2.auth);
+    await signInAnonymously(p3.auth);
+    await p2.eco('load');
+    await p3.eco('load');
   });
   afterAll(async () => {
-    await Promise.all([deleteApp(owner.app), deleteApp(support.app), deleteApp(plain.app), deleteApp(player.app)]);
+    await Promise.all([deleteApp(owner.app), deleteApp(support.app), deleteApp(plain.app), deleteApp(player.app), deleteApp(p2.app), deleteApp(p3.app)]);
   });
 
   it('only a Google account with the admin claim gets in', async () => {
@@ -118,6 +127,102 @@ describe('admin panel callable (emulator)', () => {
     await rejects(owner.admin('stats.rollup', { day: '2020-13-45', reason: 'junk' }), 'invalid-argument');
     expect((await owner.admin('audit.list', { limit: 10 })).rows.some((x: any) => x.action === 'stats.rollup' && x.target === `stats/${day}`)).toBe(true);
     await Promise.all(['matches/st-1', 'matches/st-2', 'matches/st-3', 'matches/st-4', 'flags/st-flag', 'bans/st-ban', 'purchases/st-buy', `stats/${day}`].map((p) => aDb.doc(p).delete()));
+  });
+
+  it('players.list sorts, pages without repeats or gaps, marks bans, and shows names', async () => {
+    const mine = [player, p2, p3].map((p) => p.auth.currentUser!.uid);
+    await aAuth.updateUser(mine[1]!, { displayName: 'ListedTwo' });
+    await aDb.doc(`profiles/${mine[1]}`).set({ displayName: 'ListedTwo' });
+    await aDb.doc(`bans/${mine[2]}`).set({ reason: 'list test', at: Date.now(), by: 'x' });
+    const seen: string[] = [];
+    let after: string | undefined;
+    for (let i = 0; i < 100; i++) {
+      const r = await owner.admin('players.list', { sort: 'coins', limit: 2, ...(after ? { after } : {}) });
+      expect(r.rows.length).toBeLessThanOrEqual(2);
+      seen.push(...r.rows.map((x: any) => x.uid));
+      expect(r.total).toBeGreaterThanOrEqual(3);
+      const coins = r.rows.map((x: any) => x.coins);
+      expect(coins).toEqual([...coins].sort((a: number, b: number) => b - a));
+      if (!r.next) break;
+      after = r.next;
+    }
+    expect(new Set(seen).size).toBe(seen.length); // no repeats
+    for (const u of mine) expect(seen).toContain(u); // no gaps
+    const all = (await owner.admin('players.list', { sort: 'recent', limit: 50 })).rows;
+    expect(all.find((x: any) => x.uid === mine[1])).toMatchObject({ name: 'ListedTwo', banned: false, level: 1 });
+    // The ban shows in the list and in bans.list; support can read both.
+    expect((await support.admin('players.list', { sort: 'level', limit: 50 })).rows.find((x: any) => x.uid === mine[2])).toMatchObject({ banned: true });
+    expect((await owner.admin('bans.list', {})).rows.find((x: any) => x.uid === mine[2])).toMatchObject({ reason: 'list test' });
+    await rejects(owner.admin('players.list', { after: 'a/b' }), 'invalid-argument');
+    // An unknown sort falls back to recent instead of building a query from user text.
+    expect((await owner.admin('players.list', { sort: 'password' })).sort).toBe('recent');
+    await aDb.doc(`bans/${mine[2]}`).delete();
+  });
+
+  it('matches.list filters by mode and reason, pages newest first, and names the players', async () => {
+    const t = 1_600_000_000_000; // 2020: older than anything the other tests create
+    await aAuth.createUser({ uid: 'gl-a', displayName: 'GamesA' }).catch(() => undefined);
+    await aDb.doc('profiles/gl-a').set({ displayName: 'GamesA' });
+    const seed = (id: string, d: object) => aDb.doc(`matches/${id}`).set({ players: ['gl-a', 'gl-b'], joined: {}, reports: {}, ...d });
+    await Promise.all([
+      seed('gl-1', { mode: 'online', createdAt: t + 1000, winner: 'gl-a', reason: 'score' }),
+      seed('gl-2', { mode: 'online', createdAt: t + 2000, winner: 'gl-b', reason: 'abandon' }),
+      seed('gl-3', { mode: 'friend', createdAt: t + 3000, winner: 'gl-a', reason: 'score' }),
+      seed('gl-4', { mode: 'online', createdAt: t + 4000, winner: 'gl-a', reason: 'score' }),
+    ]);
+    const bound = t + 10_000;
+    const ids = async (args: object) => (await owner.admin('matches.list', { before: bound, ...args })).rows.filter((r: any) => r.id.startsWith('gl-')).map((r: any) => r.id);
+    expect(await ids({})).toEqual(['gl-4', 'gl-3', 'gl-2', 'gl-1']);
+    expect(await ids({ mode: 'online' })).toEqual(['gl-4', 'gl-2', 'gl-1']);
+    expect(await ids({ mode: 'friend' })).toEqual(['gl-3']);
+    expect(await ids({ reason: 'abandon' })).toEqual(['gl-2']);
+    const p1 = await owner.admin('matches.list', { before: bound, limit: 2 });
+    expect(p1.rows.map((r: any) => r.id)).toEqual(['gl-4', 'gl-3']);
+    expect(p1.next).toBe(t + 3000);
+    expect((await owner.admin('matches.list', { before: p1.next, limit: 2 })).rows.map((r: any) => r.id)).toEqual(['gl-2', 'gl-1']);
+    expect(p1.names['gl-a']).toBe('GamesA');
+    await Promise.all(['gl-1', 'gl-2', 'gl-3', 'gl-4'].map((id) => aDb.doc(`matches/${id}`).delete()));
+  });
+
+  it('purchases.list, leaderboard.get and catalog.get read what is stored and what the code defines', async () => {
+    const t = 1_600_000_000_000;
+    await aDb.doc('purchases/pl-1').set({ uid: 'gl-a', productId: 'gems_100', token: 'secret-token-value', grant: { gems: 100 }, archerId: null, createdAt: t, voidedAt: null, taken: null });
+    const buys = await owner.admin('purchases.list', { before: t + 1 });
+    const row = buys.rows.find((x: any) => x.id === 'pl-1');
+    expect(row).toMatchObject({ uid: 'gl-a', productId: 'gems_100', voidedAt: null });
+    expect(JSON.stringify(buys)).not.toContain('secret-token-value'); // the token never leaves the server
+    await aDb.doc('purchases/pl-1').delete();
+
+    const wk = weekKey(Date.now());
+    await aDb.doc(`leaderboards/${wk}/players/lb-human`).set({ name: 'Human', coins: 900, wins: 3, level: 4, archer: 'ranger', at: 5 });
+    await aDb.doc(`leaderboards/${wk}/players/${BOT_IDS[0]}`).set({ name: 'BotGuy', coins: 1500, wins: 5, level: 6, archer: 'soldier', at: 6 });
+    const board = await owner.admin('leaderboard.get', {});
+    expect(board).toMatchObject({ week: wk, current: wk });
+    expect(board.weeks).toContain(wk);
+    const rows = board.rows.filter((r: any) => ['lb-human', BOT_IDS[0]].includes(r.id));
+    expect(rows.map((r: any) => [r.id, r.bot])).toEqual([[BOT_IDS[0], true], ['lb-human', false]]); // coins order, bot flagged
+    expect((await owner.admin('leaderboard.get', { week: '../x' })).week).toBe(wk); // junk falls back to this week, never into a path
+    await aDb.doc(`leaderboards/${wk}/players/lb-human`).delete();
+    await aDb.doc(`leaderboards/${wk}/players/${BOT_IDS[0]}`).delete();
+
+    const cat = await support.admin('catalog.get', {});
+    expect(cat.archers.map((a: any) => a.id)).toEqual(ARCHER_IDS);
+    expect(cat.bows).toHaveLength(BOW_IDS.length);
+    expect(cat.chests.map((c: any) => c.tier)).toEqual(['basic', 'silver', 'gold', 'epic']);
+    expect(cat.deals.coinBundle).toEqual(DEALS.coinBundle);
+  });
+
+  it('catalog.rescan counts who owns what, is owner-only and audited', async () => {
+    await rejects(support.admin('catalog.rescan', { reason: 'nope' }), 'permission-denied');
+    await rejects(owner.admin('catalog.rescan', {}), 'invalid-argument');
+    const r = await owner.admin('catalog.rescan', { reason: 'test count' });
+    expect(r.counts.scanned).toBeGreaterThanOrEqual(3);
+    expect(r.counts.truncated).toBe(false);
+    expect(r.counts.archers.adventurer.owned).toBeGreaterThanOrEqual(3); // every new player owns the starter
+    expect(r.counts.archers.adventurer.selected).toBeGreaterThanOrEqual(3);
+    expect(r.counts.bows.training.equipped).toBeGreaterThanOrEqual(3);
+    expect((await support.admin('catalog.get', {})).counts.scanned).toBe(r.counts.scanned);
+    expect((await owner.admin('audit.list', { limit: 5 })).rows.some((x: any) => x.action === 'catalog.rescan')).toBe(true);
   });
 
   it('a grant changes the balance the player sees, and is audited with before and after', async () => {

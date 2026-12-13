@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { adminWriteLog, roleOf, ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, DAILY_GRANT_CAP, dailyCapRefusal, FRESH_MS, MAX_GRANT, quotaId, parseConfigValue, parseGrant, parseReason } from '../src/admin';
 import { photonAuthResult } from '../src/photonAuth';
 import { Timestamp } from 'firebase-admin/firestore';
+import { gameRow, PLAYER_SORTS } from '../src/adminViews';
 import { dayKey, dayStart, isDayKey, previousDay } from '../src/stats';
 import { matchFromStore, matchToStore } from '../src/matchStore';
 
@@ -214,7 +215,7 @@ describe('admin roles', () => {
 
   it('the server refuses support the owner actions before touching any data', async () => {
     const dead = {} as never; // any database access would throw a TypeError, not permission-denied
-    for (const action of ['players.ban', 'players.unban', 'config.set', 'players.resetDevice', 'stats.rollup']) {
+    for (const action of ['players.ban', 'players.unban', 'config.set', 'players.resetDevice', 'stats.rollup', 'catalog.rescan']) {
       await expect(adminCall({ auth: support(), data: { action, args: { uid: 'v', reason: 'try it', doc: 'ads', value: {} } } }, dead, dead, NOW)).rejects.toMatchObject({ code: 'permission-denied' });
     }
     // The same call from the owner gets past the gate (and then fails on the dead stub).
@@ -225,9 +226,25 @@ describe('admin roles', () => {
     const dead = {} as never;
     await expect(adminCall({ auth: support(), data: { action: 'whoami' } }, dead, dead, NOW)).resolves.toMatchObject({ ok: true, role: 'support' });
     await expect(adminCall({ auth: admin(), data: { action: 'whoami' } }, dead, dead, NOW)).resolves.toMatchObject({ role: 'owner' });
-    for (const action of ['players.grant', 'players.setFlag', 'players.clearFlag', 'players.find', 'config.get', 'audit.list', 'stats.range']) {
+    for (const action of ['players.grant', 'players.setFlag', 'players.clearFlag', 'players.find', 'config.get', 'audit.list', 'stats.range', 'players.list', 'bans.list', 'matches.list', 'purchases.list', 'leaderboard.get', 'catalog.get']) {
       // Not refused for role: it reaches the handler, which fails on the dead stub or on its own validation.
       await expect(adminCall({ auth: support(), data: { action, args: {} } }, dead, dead, NOW)).rejects.not.toMatchObject({ code: 'permission-denied' });
     }
+  });
+});
+
+describe('admin list views', () => {
+  it('a game row falls back to the last join time and tells decided from unrecorded', () => {
+    const old = gameRow('m1', { players: ['A', 'B'], joined: { A: 5, B: 9 } });
+    expect(old).toMatchObject({ when: 9, mode: null, decided: false, winner: null, reason: null, endedAt: null });
+    const done = gameRow('m2', { players: ['A', 'B'], joined: {}, createdAt: 7, endedAt: 8, winner: 'A', reason: 'score', mode: 'online' });
+    expect(done).toMatchObject({ when: 7, decided: true, winner: 'A' });
+    // A disputed result is decided, with no winner.
+    expect(gameRow('m3', { players: ['A', 'B'], winner: null })).toMatchObject({ decided: true, winner: null });
+  });
+
+  it('only known fields can be sorted on', () => {
+    expect(Object.values(PLAYER_SORTS)).toEqual(['updatedAt', 'coins', 'gems', 'level', 'wins', 'flag.until']);
+    expect(Object.hasOwn(PLAYER_SORTS, 'password')).toBe(false);
   });
 });

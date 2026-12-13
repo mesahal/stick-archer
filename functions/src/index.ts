@@ -20,7 +20,7 @@ import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { photonAuthResult } from './photonAuth';
 import { adminCall } from './admin';
-import { previousDay, rollupDay } from './stats';
+import { previousDay, rollupDay, scanCatalog } from './stats';
 import { matchFromStore, matchToStore } from './matchStore';
 import { adsConfig, adsMode, getVerifierKeys, verifyAdSignature } from './ads';
 import { emulatorPlayApi, ledgerId, PlayApi, playApiFromSecret, PurchaseRefused, verifyPurchase } from './billing';
@@ -416,6 +416,7 @@ export const statsRollup = onSchedule({ schedule: '20 0 * * *', timeZone: 'UTC',
   const key = previousDay(now);
   const stats = await rollupDay(db, getAuth(), key, now);
   await db.doc(`stats/${key}`).set(stats);
+  await db.doc('stats/catalog').set(await scanCatalog(db, now));
 });
 
 /**

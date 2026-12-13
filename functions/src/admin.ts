@@ -4,7 +4,8 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
-import { isDayKey, rollupDay, type DayStats } from './stats';
+import { isDayKey, rollupDay, scanCatalog, type DayStats } from './stats';
+import { bansList, catalogGet, leaderboardGet, matchesList, playersList, purchasesList } from './adminViews';
 
 /**
  * Admin panel back end (site/admin.html). One callable, `admin`, dispatches by `action`; the gate is
@@ -188,6 +189,8 @@ async function playerView(c: Ctx, uid: string) {
       coins: e.coins, gems: e.gems, level: e.level, xp: e.xp, wins: e.wins, losses: e.losses, character: e.character,
       pendingWins: e.pendingWins.length, botLog: clean((e.botLog ?? []).slice(-5)), version: e.version, flag: e.flag ?? null, device: e.device ?? null,
       lastIntegrity: e.lastIntegrity ?? null,
+      tour: e.eco?.tour ?? 0, archers: clean(e.eco?.archers ?? {}), gear: clean(e.eco?.gear ?? null), chests: clean(e.eco?.chests ?? []),
+      totals: clean(e.eco?.totals ?? null), weekStats: clean(e.eco?.weekStats ?? null), starter: clean(e.eco?.starter ?? null), adsToday: clean(e.eco?.ads?.count ?? null),
     },
     flag: flag.exists ? clean(flag.data()) : null,
     integrity: integ.exists ? clean(integ.data()) : null,
@@ -270,6 +273,28 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
       if (!id || id.length > 128 || id.includes('/')) return bad('bad match id');
       const s = await c.db.doc(`matches/${id}`).get();
       return s.exists ? { ok: true, match: { id, ...clean(s.data()) } } : { ok: false, reason: 'No such match' };
+    },
+  },
+
+  'players.list': { write: false, run: (c) => playersList(c) },
+  'bans.list': { write: false, run: (c) => bansList(c) },
+  'matches.list': { write: false, run: (c) => matchesList(c) },
+  'purchases.list': { write: false, run: (c) => purchasesList(c) },
+  'leaderboard.get': { write: false, run: (c) => leaderboardGet(c) },
+  'catalog.get': { write: false, run: (c) => catalogGet(c) },
+
+  // Counts who owns which archer, bow and arrow (a capped scan of every save); the nightly job does it too.
+  'catalog.rescan': {
+    write: true,
+    owner: true,
+    run: async (c) => {
+      const reason = parseReason(c.data.reason);
+      const counts = await scanCatalog(c.db, c.now);
+      const batch = c.db.batch();
+      batch.set(c.db.doc('stats/catalog'), counts);
+      batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'catalog.rescan', 'stats/catalog', reason, null, { scanned: counts.scanned, truncated: counts.truncated }));
+      await batch.commit();
+      return { ok: true, counts };
     },
   },
 

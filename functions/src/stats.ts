@@ -1,5 +1,6 @@
 import type { Auth } from 'firebase-admin/auth';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { MAX_ARCHER_LEVEL } from '../../phaser-game/src/economy/data';
 
 /**
  * Nightly numbers for the admin Dashboard: stats/{yyyy-mm-dd} (UTC days). Counts use Firestore `count()`
@@ -98,4 +99,45 @@ export async function rollupDay(db: Firestore, auth: Auth, key: string, now: num
     purchasesVoided,
     onlineCoinsPaid,
   };
+}
+
+// ── catalog ownership (which archers, bows and arrows players have) ─────────────
+export const CATALOG_SCAN_CAP = 20_000;
+export interface CatalogCounts {
+  at: number;
+  scanned: number;
+  /** The scan stopped at CATALOG_SCAN_CAP saves: the counts cover only those. */
+  truncated: boolean;
+  archers: Record<string, { owned: number; selected: number; maxed: number }>;
+  bows: Record<string, { owned: number; equipped: number }>;
+  arrows: Record<string, { owned: number; equipped: number }>;
+}
+
+/** Reads only the few fields it needs from every save; one pass, capped. Written to `stats/catalog`. */
+export async function scanCatalog(db: Firestore, now: number): Promise<CatalogCounts> {
+  const archers: CatalogCounts['archers'] = {};
+  const bows: CatalogCounts['bows'] = {};
+  const arrows: CatalogCounts['arrows'] = {};
+  let scanned = 0;
+  const q = db.collection('economy').select('character', 'eco.archers', 'eco.gear').limit(CATALOG_SCAN_CAP + 1);
+  for await (const snap of q.stream() as AsyncIterable<FirebaseFirestore.QueryDocumentSnapshot>) {
+    if (scanned === CATALOG_SCAN_CAP) return { at: now, scanned, truncated: true, archers, bows, arrows };
+    scanned++;
+    const own = (m: Record<string, { owned: number; selected: number; maxed: number }>, id: string) => (m[id] ??= { owned: 0, selected: 0, maxed: 0 });
+    const a = (snap.get('eco.archers') ?? {}) as Record<string, { owned?: boolean; level?: number }>;
+    for (const [id, st] of Object.entries(a)) {
+      if (st?.owned) own(archers, id).owned++;
+      if (st?.owned && (st.level ?? 0) >= MAX_ARCHER_LEVEL) own(archers, id).maxed++;
+    }
+    const ch = snap.get('character') as string | undefined;
+    if (ch) own(archers, ch).selected++;
+    const g = (snap.get('eco.gear') ?? {}) as { bows?: Record<string, number>; arrows?: Record<string, number>; bow?: string; arrow?: string };
+    const gear = (m: CatalogCounts['bows'], owned: Record<string, number> | undefined, equipped: string | undefined) => {
+      for (const id of Object.keys(owned ?? {})) (m[id] ??= { owned: 0, equipped: 0 }).owned++;
+      if (equipped) (m[equipped] ??= { owned: 0, equipped: 0 }).equipped++;
+    };
+    gear(bows, g.bows, g.bow);
+    gear(arrows, g.arrows, g.arrow);
+  }
+  return { at: now, scanned, truncated: false, archers, bows, arrows };
 }
