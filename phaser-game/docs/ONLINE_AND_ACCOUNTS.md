@@ -394,7 +394,10 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
     admin write whose `uid` is a bot is refused; friend lists in a player's card mark bot friends.
   - **Known limit:** the app's code and network traffic still show `mode: 'bot'` for matchmaking and the `l:` room
     prefix to anyone who reads them. The aim is players who cannot tell.
-  - **Not built:** how a bot *plays* (aim, timing, mistakes) and the queue wait are unchanged; bots do not send
+  - **Play style (2026-12-13, design `docs/superpowers/specs/2026-12-13-bot-play-style-design.md`):** the bot handed out by
+    `startMatch` also carries `play: { s }` (its stored skill); the game derives its habits from `s` and its uid
+    (`game/playStyle.ts`), so the same bot always shoots the same way. See PROJECT_DOCUMENTATION.md §5.
+  - **Not built:** score-based adaptation of a bot (deliberately none); the queue wait is unchanged; before play style, how a bot *plays* (aim, timing, mistakes) and the queue wait are unchanged; bots do not send
     requests or gifts; gifts sent to a bot are accepted silently; dashboard split of bot vs human matches.
   - **Tests:** 40+ unit (bots, profile contract, protocol) and 6 emulator tests (`functions/test/bots.emulator.test.ts`).
 

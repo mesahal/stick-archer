@@ -13,6 +13,25 @@
 
 ---
 
+## Bots ride the sway; the release is a goal the sway passes
+**Date:** 2026-12-13. Owner: bots must play like people and agree with their profile; accuracy fixed per bot (no catch-up).
+
+- **Sway riding, not steering.** A human's bow oscillates and is released when it looks right; the old AI steered straight
+  to the solved angle. Server-played accounts now keep the sway (`aimOverride` stays null). Practice, made-up opponents and
+  `?autoplay=1` keep the old tiers.
+- **A per-shot goal, released on crossing, not "first frame inside a band".** The first version released the moment the
+  sway entered a tolerance band, which always lands on the band's edge, on the side the sway came from: a systematic lean,
+  found by logging the release angles in the browser (4.7–5.8° against a 0.5° solution). Now each shot draws a goal
+  uniformly within ±tolerance of the solved angle and lets go as the sway crosses it.
+- **Re-aim for the power it has.** The draw keeps rising while the bot waits for the sway, as a person's does, so the
+  planner re-solves the angle for the current draw (0.05 steps) instead of firing a short-draw angle at full power.
+- **Calibrated in a simplified duel simulator** (a hit wins the round, equal Power, against the Normal AI), not against
+  humans; `npm run calibrate:ai`, pinned by an on-demand test (`CALIBRATE=1`). Real win rates against people show up in the
+  admin panel's bot records over time.
+- **The skill number is visible to anyone reading the app or its traffic** (`play: { s }`): the aim is players who cannot tell.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 
