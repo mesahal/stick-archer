@@ -16,6 +16,8 @@
 >
 > **2026-12-14, parity slice (e):** the account XP curve is Cricket League's: **136 XP from level 1, +117 a level (about 10,000 at level 85)**, and the level cap is **100** (it was 100 + 50 per level, cap 50). Everything else about levels is unchanged until a CL screenshot shows it: 500 × level coins per level, 10 gems every 5th, 25 XP a match + 75 for a win, tour unlock levels 1 / 3 / 6 / 10 (planned 15 / 22 / 32 / 45). Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §2.
 >
+> **2026-12-14, parity slice (f):** the gem packs are Cricket League's amounts per price step, **200 / 600 / 1,400 / 3,000 / 8,000 / 20,000 gems for $0.99 / $2.99 / $5.99 / $11.99 / $29.99 / $59.99** (they were 80 … 6,500 for $0.99 … $49.99), so a dollar buys about 2.5 to 2.6 times the gems it did. The Epic and Legendary archers cost 1,000 and 2,500 gems (were 450 and 1,200). The Starter Bundle gives 720 gems (was 300). Play product ids became `gems_200` … `gems_20000`: nothing had been created in the Play Console yet, so no live product changed. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §8.
+>
 > **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
@@ -117,8 +119,8 @@ balance can go negative; every gem sink has a free route.
 | Coin pack (§9.8) | 100 / 500 / 1,500 gems → 5,000 / 25,000 / 75,000 coins |
 | Targeted card deal | one card for 10 / 75 / 250 / 600 gems by rarity (§9.2) |
 | Coin bundle | 100 gems → 5,000 coins |
-| Epic archer direct buy | 450 gems |
-| Legendary archer direct buy | 1,200 gems |
+| Epic archer direct buy | 1,000 gems |
+| Legendary archer direct buy | 2,500 gems |
 | Extra daily-deal refresh | 20 gems, 1/day |
 
 ### 3.3 Archer cards
@@ -143,8 +145,8 @@ A data table (`ArcherDef[]`), so adding an archer is a row plus art.
 | 2 | TBD | Rare | 50,000 coins | needs art |
 | 3 | TBD | Rare | 50,000 coins | needs art |
 | 4 | TBD | Rare | 50,000 coins | needs art |
-| 5 | TBD | Epic | 150,000 coins **or** 450 gems | needs art |
-| 6 | TBD | Legendary | 400,000 coins **or** 1,200 gems | needs art |
+| 5 | TBD | Epic | 150,000 coins **or** 1,000 gems | needs art |
+| 6 | TBD | Legendary | 400,000 coins **or** 2,500 gems | needs art |
 
 Buying with coins keeps any cards already collected; they go into the upgrade track. Each unlock
 also grants 1 card of that archer.
@@ -608,7 +610,7 @@ Sections, top to bottom:
 
 | Section | Tiles | Price |
 |---|---|---|
-| Featured | Starter Bundle (300 gems + 50,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
+| Featured | Starter Bundle (720 gems + 50,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
 | Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and no ad button (rewarded ads live in the §11.3 placements, not in the shop) | as §9.2; the timer is real (00:00 UTC) |
 | Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 100 / 750 / 1,250 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
 | Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (6,000 / 15,000 / 40,000 / 90,000); no daily limit; Starter gear is never sold |
@@ -660,16 +662,22 @@ free route (§3).
 
 | Pack | Gems | Price (USD) | Gems per $ |
 |---|---|---|---|
-| Handful | 80 | $0.99 | 81 |
-| Pouch | 250 | $2.99 | 84 |
-| Bag | 500 | $4.99 | 100 |
-| Chest | 1,200 | $9.99 | 120 |
-| Crate | 2,500 | $19.99 | 125 |
-| Vault | 6,500 | $49.99 | 130 |
+| Handful | 200 | $0.99 | 202 |
+| Pouch | 600 | $2.99 | 201 |
+| Bag | 1,400 | $5.99 | 234 |
+| Chest | 3,000 | $11.99 | 250 |
+| Crate | 8,000 | $29.99 | 267 |
+| Vault | 20,000 | $59.99 | 334 |
 
-**Starter Bundle** — $2.99, once per account, offered after the 3rd match for 72 h: 300 gems +
-50,000 coins + 50 cards for a Rare archer of your choice (exactly enough to unlock it). It's priced
-below the Bag to read as obvious value.
+These are Cricket League's gem amounts per price step (BDT 145 / 360 / 729 / 1,450 / 3,645 / 7,290 there), at
+Play's nearest USD prices; the owner sets the real prices in the Play Console, and regional pricing covers BDT.
+The `+n%` ribbon is still computed from the store's own prices, so Bag shows about +16% and Pouch none.
+
+**Starter Bundle** — $2.99, once per account, offered after the 3rd match for 72 h: 720 gems +
+50,000 coins + 50 cards for a Rare archer of your choice (the coins are exactly its unlock price). The
+gems follow the pack ladder (Pouch ×2.4 → 300 became 720, still 1.2× the Pouch). Cricket League's own
+bundle is shaped differently (20,000 coins + one Epic card + 200 gems for about $2.40); adopting that shape
+is left for the owner to decide.
 
 **Limited offer** — one featured bundle at a time, rotating daily (e.g. *Archer's Cache*:
 500 gems + 40 cards + 5,000 coins for $9.99), shown as "Save n%". The saving is **calculated
@@ -678,8 +686,8 @@ against real gem prices** — never a made-up "was" price. One purchase per rota
 **No "Remove ads" purchase** (existing decision): rewarded ads are opt-in, and interstitials are
 fenced too tightly to be worth paying to remove.
 
-**Built 2026-12-07 (code only; no real purchase has been made):** Play products `gems_80`,
-`gems_250`, `gems_500`, `gems_1200`, `gems_2500`, `gems_6500` (consumable) and `starter_bundle`
+**Built 2026-12-07 (code only; no real purchase has been made):** Play products `gems_200`,
+`gems_600`, `gems_1400`, `gems_3000`, `gems_8000`, `gems_20000` (consumable; renamed from `gems_80` … `gems_6500` on 2026-12-14) and `starter_bundle`
 (non-consumable). The Limited offer / Archer's Cache is deferred (it needs several extra products
 and a computed "Save n%" valuation). Flow: the app buys with an obfuscated account id (a hash of the
 uid, `accountHash`), sends the purchase token to the `eco` action `redeemPurchase`, and the server

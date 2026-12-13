@@ -59,12 +59,12 @@ describe('runAction (server economy)', () => {
 
   it('redeemPurchase credits once, replays are no-ops, and another account is refused', () => {
     const s = run(null, 'load').state;
-    const args = { productId: 'gems_500', token: 'tok-1' };
+    const args = { productId: 'gems_1400', token: 'tok-1' };
     const ok = runAction(s, 'uid-1', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: null } });
-    expect(ok.result).toMatchObject({ ok: true, grant: { gems: 500 } });
-    expect(ok.state.gems).toBe(s.gems + 500);
+    expect(ok.result).toMatchObject({ ok: true, grant: { gems: 1400 } });
+    expect(ok.state.gems).toBe(s.gems + 1400);
     const doc = ok.purchaseWrites!['tok-1']!;
-    expect(doc).toMatchObject({ uid: 'uid-1', productId: 'gems_500', createdAt: T, voidedAt: null });
+    expect(doc).toMatchObject({ uid: 'uid-1', productId: 'gems_1400', createdAt: T, voidedAt: null });
 
     const again = runAction(ok.state, 'uid-1', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: doc } });
     expect(again.result).toMatchObject({ ok: true, alreadyProcessed: true });
@@ -79,8 +79,8 @@ describe('runAction (server economy)', () => {
     const s = run(null, 'load').state;
     const call = (args: unknown) => runAction(s, 'uid-1', { action: 'redeemPurchase', args }, T, rng(), false, { purchase: { ledger: null } });
     expect(() => call({ productId: 'remove_ads', token: 'x' })).toThrow(ArgError);
-    expect(() => call({ productId: 'gems_80', token: '' })).toThrow(ArgError);
-    expect(() => runAction(s, 'uid-1', { action: 'redeemPurchase', args: { productId: 'gems_80', token: 'x' } }, T, rng(), false)).toThrow(ArgError);
+    expect(() => call({ productId: 'gems_200', token: '' })).toThrow(ArgError);
+    expect(() => runAction(s, 'uid-1', { action: 'redeemPurchase', args: { productId: 'gems_200', token: 'x' } }, T, rng(), false)).toThrow(ArgError);
   });
 
   it('ackRefund clears the refund notice', () => {

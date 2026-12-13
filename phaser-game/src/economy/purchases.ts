@@ -1,19 +1,24 @@
 import type { ArcherId } from './data';
 import type { EcoSnapshot } from './snapshot';
 
-/** Gem packs sold for real money through Google Play (ECONOMY.md §11.2); consumables. */
+/**
+ * Gem packs sold for real money through Google Play (ECONOMY.md §11.2); consumables. Cricket League's
+ * gem amounts per price step (200 / 600 / 1,400 / 3,000 / 8,000 / 20,000), at Play's nearest USD prices
+ * ($0.99 / 2.99 / 5.99 / 11.99 / 29.99 / 59.99). The product id carries the amount (parity slice f,
+ * 2026-12-14); the Play Console products had not been created yet, so nothing live uses the old ids.
+ */
 export const GEM_PACKS = [
-  { id: 'gems_80', gems: 80 },
-  { id: 'gems_250', gems: 250 },
-  { id: 'gems_500', gems: 500 },
-  { id: 'gems_1200', gems: 1200 },
-  { id: 'gems_2500', gems: 2500 },
-  { id: 'gems_6500', gems: 6500 },
+  { id: 'gems_200', gems: 200 },
+  { id: 'gems_600', gems: 600 },
+  { id: 'gems_1400', gems: 1400 },
+  { id: 'gems_3000', gems: 3000 },
+  { id: 'gems_8000', gems: 8000 },
+  { id: 'gems_20000', gems: 20000 },
 ] as const;
 export type GemPackId = (typeof GEM_PACKS)[number]['id'];
 
 /** The one-time Starter Bundle (non-consumable): offered after the 3rd match, for 72 hours, once per account. */
-export const STARTER = { id: 'starter_bundle', gems: 300, coins: 50_000, cards: 50, afterMatches: 3, windowMs: 72 * 3_600_000 } as const;
+export const STARTER = { id: 'starter_bundle', gems: 720, coins: 50_000, cards: 50, afterMatches: 3, windowMs: 72 * 3_600_000 } as const;
 
 export type ProductId = GemPackId | typeof STARTER.id;
 export const PRODUCT_IDS: readonly ProductId[] = [...GEM_PACKS.map((p) => p.id), STARTER.id];

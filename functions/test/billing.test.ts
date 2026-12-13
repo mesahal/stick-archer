@@ -11,22 +11,22 @@ const fake = (over: Partial<Awaited<ReturnType<PlayApi['getPurchase']>>> = {}): 
 describe('verifyPurchase', () => {
   it('accepts a purchased token bound to this account', async () => {
     const play = fake({ obfuscatedExternalAccountId: await accountHash('uid-1') });
-    await expect(verifyPurchase(play, 'gems_500', 'tok', 'uid-1')).resolves.toBeUndefined();
+    await expect(verifyPurchase(play, 'gems_1400', 'tok', 'uid-1')).resolves.toBeUndefined();
   });
   it('refuses a token bought by another account', async () => {
     const play = fake({ obfuscatedExternalAccountId: await accountHash('uid-2') });
-    await expect(verifyPurchase(play, 'gems_500', 'tok', 'uid-1')).rejects.toBeInstanceOf(PurchaseRefused);
+    await expect(verifyPurchase(play, 'gems_1400', 'tok', 'uid-1')).rejects.toBeInstanceOf(PurchaseRefused);
   });
   it('refuses a purchase with no account binding', async () => {
-    await expect(verifyPurchase(fake(), 'gems_500', 'tok', 'uid-1')).rejects.toBeInstanceOf(PurchaseRefused);
+    await expect(verifyPurchase(fake(), 'gems_1400', 'tok', 'uid-1')).rejects.toBeInstanceOf(PurchaseRefused);
   });
   it('refuses a token that is not in the purchased state (pending or cancelled)', async () => {
     const play = fake({ purchaseState: 1, obfuscatedExternalAccountId: await accountHash('uid-1') });
-    await expect(verifyPurchase(play, 'gems_500', 'tok', 'uid-1')).rejects.toBeInstanceOf(PurchaseRefused);
+    await expect(verifyPurchase(play, 'gems_1400', 'tok', 'uid-1')).rejects.toBeInstanceOf(PurchaseRefused);
   });
   it('turns a Play API failure into a retryable refusal', async () => {
     const play: PlayApi = { getPurchase: async () => { throw new Error('boom'); }, consume: async () => {}, listVoided: async () => [] };
-    await expect(verifyPurchase(play, 'gems_500', 'tok', 'uid-1')).rejects.toThrow(/Could not verify/);
+    await expect(verifyPurchase(play, 'gems_1400', 'tok', 'uid-1')).rejects.toThrow(/Could not verify/);
   });
   it('keys the ledger by a hash of the token, safe as a document id', () => {
     expect(ledgerId('a/b.c-d')).toMatch(/^[0-9a-f]{64}$/);

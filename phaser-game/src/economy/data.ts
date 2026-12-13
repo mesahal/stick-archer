@@ -35,8 +35,8 @@ export const ARCHERS: Record<ArcherId, ArcherDef> = {
   ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'ranger', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null },
   hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'hunter', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null },
   knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'knight', tint: null, avatar: 'avatar_p2', unlockCoins: 50000, unlockGems: null },
-  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 450 },
-  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 400000, unlockGems: 1200 },
+  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 1000 },
+  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 400000, unlockGems: 2500 },
 };
 export const ARCHER_IDS = Object.keys(ARCHERS) as ArcherId[];
 export const archersOf = (r: Rarity) => ARCHER_IDS.filter((id) => ARCHERS[id].rarity === r);

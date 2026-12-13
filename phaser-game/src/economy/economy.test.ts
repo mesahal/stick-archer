@@ -145,7 +145,7 @@ describe('archers', () => {
     prof.eco.archers.ranger.cards = 999;
     expect(eco.unlock('ranger', 'cards' as never)).toEqual({ ok: false, reason: 'Bad route' }); // cards never unlock
     expect(prof.eco.archers.ranger.owned).toBe(false);
-    prof.gems = 450;
+    prof.gems = 1000;
     expect(eco.unlock('shadow', 'gems').ok).toBe(true);
     expect(eco.unlock('knight', 'gems').ok).toBe(false); // rares aren't sold for gems
 
@@ -759,8 +759,8 @@ describe('purchases credited by the engine (ECONOMY.md §11.2)', () => {
 
   it('a gem pack adds its gems', () => {
     const { prof, eco } = setup();
-    expect(eco.grantPurchase('gems_500')).toMatchObject({ ok: true, grant: { gems: 500, coins: 0, cards: 0 }, archerId: null });
-    expect(prof.gems).toBe(500);
+    expect(eco.grantPurchase('gems_1400')).toMatchObject({ ok: true, grant: { gems: 1400, coins: 0, cards: 0 }, archerId: null });
+    expect(prof.gems).toBe(1400);
   });
 
   it('the Starter Bundle opens after the 3rd match and not before', () => {
@@ -780,8 +780,8 @@ describe('purchases credited by the engine (ECONOMY.md §11.2)', () => {
     play(eco, 3);
     const gems = prof.gems;
     const coins = prof.coins;
-    expect(eco.grantPurchase('starter_bundle', 'hunter')).toMatchObject({ ok: true, archerId: 'hunter', grant: { gems: 300, coins: 50_000, cards: 50 } });
-    expect(prof.gems).toBe(gems + 300);
+    expect(eco.grantPurchase('starter_bundle', 'hunter')).toMatchObject({ ok: true, archerId: 'hunter', grant: { gems: 720, coins: 50_000, cards: 50 } });
+    expect(prof.gems).toBe(gems + 720);
     expect(prof.coins).toBe(coins + 50_000);
     expect(prof.eco.archers.hunter.cards).toBe(50);
     expect(eco.starterOffer()).toEqual({ open: false, bought: true, endsAt: null });
@@ -865,10 +865,10 @@ describe('Cricket League upgrade steps and skill (parity slice d)', () => {
     expect(skillOf('adventurer', MAX_ARCHER_LEVEL)).toBeGreaterThan(skillOf('ranger', 1));
   });
 
-  it('unlock prices are Cricket League sized (coins), with the gem route unchanged', () => {
+  it('unlock prices are Cricket League sized (coins), and the gem route is 1,000 / 2,500', () => {
     expect([ARCHERS.soldier, ARCHERS.ranger, ARCHERS.hunter, ARCHERS.knight].map((a) => a.unlockCoins)).toEqual([5000, 50_000, 50_000, 50_000]);
     expect([ARCHERS.shadow.unlockCoins, ARCHERS.phoenix.unlockCoins]).toEqual([150_000, 400_000]);
-    expect([ARCHERS.shadow.unlockGems, ARCHERS.phoenix.unlockGems]).toEqual([450, 1200]);
+    expect([ARCHERS.shadow.unlockGems, ARCHERS.phoenix.unlockGems]).toEqual([1000, 2500]);
   });
 });
 
