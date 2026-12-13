@@ -1,8 +1,9 @@
-import { AI_TUNING, Difficulty } from '../config';
+import { AI_TUNING, Difficulty, SWAY } from '../config';
 import { rand } from '../util/math';
 import type { Archer } from './archer';
 import { Env, envForArrow, HitZones, shotError, speedForCharge, velocityFor } from './ballistics';
 import type { Rect, Vec } from '../util/math';
+import { PlayStyle, ShotPlanner, type ShotCtx } from './playStyle';
 
 /**
  * Computer opponent — port of Unity AIController:
@@ -14,6 +15,7 @@ export class AIController {
   private wait: number;
   private plan: { angle: number; charge: number } | null = null;
   enabled = true;
+  private readonly planner: ShotPlanner | null;
 
   constructor(
     private readonly me: Archer,
@@ -21,8 +23,11 @@ export class AIController {
     private readonly difficulty: Difficulty,
     private readonly getEnv: () => Env,
     private readonly getSolids: () => Rect[],
+    /** A server-played account's style: its bow rides the sway like a human's. Absent = the old steering AI. */
+    style?: PlayStyle,
   ) {
     this.wait = this.reaction() + 0.8;
+    this.planner = style ? new ShotPlanner(style, Math.random) : null;
   }
 
   private reaction() {
@@ -31,6 +36,7 @@ export class AIController {
   }
 
   reset() {
+    this.planner?.reset();
     this.plan = null;
     this.me.aimOverride = null;
     this.wait = this.reaction() + 0.6;
@@ -41,8 +47,10 @@ export class AIController {
       if (this.me.charging) this.me.cancelCharge();
       this.me.aimOverride = null;
       this.plan = null;
+      this.planner?.reset();
       return;
     }
+    if (this.planner) return this.updateHuman(dt);
     if (!this.plan) {
       this.wait -= dt;
       if (this.wait > 0) return;
@@ -68,6 +76,25 @@ export class AIController {
 
   /** Set by the game scene: performs the release (spawns the arrow). */
   fire?: () => void;
+
+  /** A person's way: the bow keeps swaying; start a draw, then let go when the angle is close enough. */
+  private updateHuman(dt: number) {
+    this.me.aimOverride = null;
+    const range: [number, number] = [SWAY.minDeg, SWAY.maxDeg];
+    const origin = this.me.bowPoint();
+    const target = this.foe.center();
+    const zones = this.foe.zones();
+    const env = envForArrow(this.getEnv(), this.me.stats.windMul);
+    const solids = this.getSolids();
+    const speed = this.me.stats.speedMul;
+    const solve: ShotCtx['solve'] = (charge) =>
+      charge === undefined
+        ? solveShot(origin, this.me.facing, target, zones, env, solids, speed, range)
+        : { ...solveAt(origin, this.me.facing, target, zones, env, solids, charge, speed, range), charge };
+    const act = this.planner!.step(dt, { aimDeg: this.me.aimDeg, charging: this.me.charging, chargeTime: this.me.chargeTime, drawTime: this.me.drawTime, solve });
+    if (act === 'begin') this.me.beginCharge();
+    else if (act === 'release') this.fire?.();
+  }
 
   private solve(): { angle: number; charge: number } {
     const best = solveShot(this.me.bowPoint(), this.me.facing, this.foe.center(), this.foe.zones(), envForArrow(this.getEnv(), this.me.stats.windMul), this.getSolids(), this.me.stats.speedMul);
