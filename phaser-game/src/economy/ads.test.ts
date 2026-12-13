@@ -21,13 +21,13 @@ const watch = (eco: Economy, p: Parameters<Economy['adRequest']>[0], ref: string
 };
 
 describe('rewarded ads (ECONOMY.md §11.3)', () => {
-  it('double: after a paid match, +350 x tour coins once per match', () => {
+  it('double: after a paid match, +100 x tour coins once per match', () => {
     const { prof, eco } = setup();
     eco.reportMatch(win('m1'));
     const before = prof.coins;
     expect(eco.adOffer('double', 'm1')).toMatchObject({ ok: true, coins: Math.round(ADS.doubleCoins * eco.tour.mult) });
-    expect(watch(eco, 'double', 'm1', 't1')).toMatchObject({ ok: true, coins: 350 });
-    expect(prof.coins).toBe(before + 350);
+    expect(watch(eco, 'double', 'm1', 't1')).toMatchObject({ ok: true, coins: 100 });
+    expect(prof.coins).toBe(before + 100);
     expect(eco.adOffer('double', 'm1').ok).toBe(false); // once per match
     expect(eco.adOffer('double', 'other').ok).toBe(false); // not the last paid match
   });
@@ -125,14 +125,14 @@ describe('Free Rewards ladder', () => {
   const HOUR = 3_600_000;
   const row = (eco: Economy, n: number, id: string) => watch(eco, 'ladder', String(n), id);
 
-  it('rows pay in order: 1,500 coins, 2,500 coins, a Silver pack, 5 gems', () => {
+  it('rows pay in order: 150 coins, 250 coins, a Silver pack, 5 gems', () => {
     const { prof, eco } = setup();
     expect(eco.ladderState()).toEqual({ step: 0, remainingMs: 0 });
     expect(eco.ladderRows().map((r) => r.kind)).toEqual(['coins', 'coins', 'pack', 'gems']);
-    expect(row(eco, 1, 'a')).toMatchObject({ ok: true, coins: 1500, gems: 0 });
-    expect(prof.coins).toBe(1500);
-    expect(row(eco, 2, 'b')).toMatchObject({ ok: true, coins: 2500 });
-    expect(prof.coins).toBe(4000);
+    expect(row(eco, 1, 'a')).toMatchObject({ ok: true, coins: 150, gems: 0 });
+    expect(prof.coins).toBe(150);
+    expect(row(eco, 2, 'b')).toMatchObject({ ok: true, coins: 250 });
+    expect(prof.coins).toBe(400);
     const pack = row(eco, 3, 'c') as { ok: true; coins: number; gems: number; contents?: { coins: number } };
     expect(pack).toMatchObject({ ok: true, coins: 0, gems: 0 });
     expect(pack.contents).toBeDefined(); // the Silver pack, rolled and paid by the server
@@ -159,7 +159,7 @@ describe('Free Rewards ladder', () => {
     expect(eco.ladderState()).toEqual({ step: 1, remainingMs: 1_000 });
     advance(1_000);
     expect(eco.ladderState()).toEqual({ step: 0, remainingMs: 0 });
-    expect(row(eco, 1, 'b')).toMatchObject({ ok: true, coins: 1500 });
+    expect(row(eco, 1, 'b')).toMatchObject({ ok: true, coins: 150 });
     expect(eco.ladderState()).toEqual({ step: 1, remainingMs: ADS.ladderWindowMs });
   });
 
@@ -170,15 +170,14 @@ describe('Free Rewards ladder', () => {
     advance(11 * HOUR); // 00:00 the next day: the daily counters reset
     eco.ensureDaily();
     expect(eco.ladderState()).toEqual({ step: 1, remainingMs: HOUR });
-    expect(row(eco, 2, 'b')).toMatchObject({ ok: true, coins: 2500 });
+    expect(row(eco, 2, 'b')).toMatchObject({ ok: true, coins: 250 });
   });
 
-  it('the coin rows scale with the tour', () => {
+  it('the coin rows rise evenly from tour 1 (150 / 250) to tour 8 (750 / 850)', () => {
     const { prof, eco } = setup();
     prof.level = 3;
-    prof.eco.tour = 1; // Canyon, x1.2
-    expect(eco.tour.mult).toBe(1.2);
-    expect(eco.ladderRows().map((r) => r.coins)).toEqual([1800, 3000, 0, 0]);
+    prof.eco.tour = 1; // Canyon, the 2nd of 8 tours
+    expect(eco.ladderRows().map((r) => r.coins)).toEqual([236, 336, 0, 0]);
   });
 
   it('ladder ads do not use up the 6-ad daily total', () => {

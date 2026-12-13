@@ -113,7 +113,7 @@ describe('eco callable (emulator)', () => {
     const a1 = await call('reportMatch', { ...win, matchId: agreed });
     expect(a1.result.pending).toBe(true);
     const b1 = await callB('reportMatch', { ...win, won: false, scores: [2, 5], matchId: agreed });
-    expect(b1.result.coins).toBeGreaterThan(0); // the loser's participation reward
+    expect(b1.result.coins).toBe(0); // a loss pays no coins (win-only pay, ECONOMY.md §5)
     const a2 = await call('reportMatch', { ...win, matchId: agreed }); // the device's retry
     expect(a2.result.coins).toBeGreaterThan(b1.result.coins);
     expect(a2.state.pendingWins).toEqual([]);

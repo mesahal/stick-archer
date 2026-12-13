@@ -162,9 +162,9 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
-| R1 | P0 | B | Win a bot match (tour 1) | +50 coins, +100 XP, chest if a slot is free; WINNER over the right player |
-| R2 | P0 | B | Lose a bot match | +10 coins, +25 XP, no chest |
-| R3 | P0 | B | Win in Canyon / Fortress / Duel Grounds | Coins × 1.20 / 1.45 / 1.75 |
+| R1 | P0 | B | Win a bot match (tour 1) | +100 coins, +100 XP, chest if a slot is free; WINNER over the right player |
+| R2 | P0 | B | Lose a bot match | 0 coins, +25 XP, no chest |
+| R3 | P0 | B | Win in Canyon / Fortress / Duel Grounds | Coins 250 / 1,000 / 3,000 (the tour card shows the same number) |
 | R4 | P0 | B | Practice win | 0 coins, 0 XP, no chest, not in the win/loss record |
 | R5 | P0 | B | Win with all 4 chest slots full | No chest; result says so; no crash |
 | R6 | P0 | E | Reload the result screen / go back and forth | Rewards paid **once** (P1) |
@@ -198,13 +198,13 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
-| F1 | P0 | B | Fresh save → FREE COINS → FREE REWARDS → COLLECT NOW | +1,000 coins once; the button turns into a grey COLLECT IN countdown |
+| F1 | P0 | B | Fresh save → FREE COINS → FREE REWARDS → COLLECT NOW | +100 coins once; the button turns into a grey COLLECT IN countdown |
 | F2 | P0 | B | Collect again right away | Nothing paid; countdowns shown |
-| F3 | P0 | E | Hourly after 60 min | +1,000 coins |
+| F3 | P0 | E | Hourly after 60 min | +100 coins |
 | F4 | P0 | E | Move the clock forward | No early refill |
 | F5 | P1 | B | Double-tap Collect fast | Paid once |
 | F6 | P0 | B | Open FREE REWARDS on a fresh save (`?fakeads=1`) | Row 1 (150 coins) green, rows 2–4 grey, footer "Watch an ad to start" |
-| F7 | P0 | B | Collect rows 1 to 4 in turn | +1,500 coins, +2,500 coins, Silver pack plays the chest reveal and pays its contents, +5 gems; each claimed row reads "Collected", the next turns green; footer "Resets in 11h 59m" |
+| F7 | P0 | B | Collect rows 1 to 4 in turn | +150 coins, +250 coins, Silver pack plays the chest reveal and pays its contents, +5 gems; each claimed row reads "Collected", the next turns green; footer "Resets in 11h 59m" |
 | F8 | P1 | B | Tap a grey row | Nothing happens, nothing paid |
 | F9 | P0 | E | 12 hours after the first ladder claim | The ladder starts at row 1 again; a new UTC day in between does not reset it |
 | F10 | P1 | B | Home badge on FREE COINS | Counts hourly ready + next ladder row (max 2); only the hourly part on the web build; gone when nothing can be collected |
@@ -296,7 +296,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 |---|---|---|---|---|
 | FR1 | P0 | E2 | A adds B by code; B accepts | Both lists show each other; live badge |
 | FR2 | P1 | E | Add by a wrong / own code | Clear error; nothing sent |
-| FR3 | P0 | E2 | Gift → COLLECT ALL | +20 coins once; can't gift the same friend twice a day |
+| FR3 | P0 | E2 | Gift → COLLECT ALL | +100 coins once; can't gift the same friend twice a day |
 | FR4 | P1 | E2 | Receive 11 gifts in a day | Only 10 collectable |
 | FR5 | P0 | E2 | Challenge → accept within 60 s | Private duel; XP only; winner +100, loser +25 XP |
 | FR6 | P1 | E2 | Challenge not answered for 60 s | Invite expires on both sides |
@@ -436,6 +436,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-14 | CL parity slice (b): tours, match pay, hourly, ladder, ad, start balance, gifts (branch `cl-parity-b-tours-pay`, on `ae9457e`) | Desktop browser pane against the auth/firestore/functions emulators (`dev:emulator` on :5190) | F1, F3 (hourly, signed-in emulator), tour cards (R3 numbers), start balance | 4 | 0 | Fresh emulator account: wallet 2,000 coins and 20 gems; Tours screen showed 100 / 250 / 1,000 / 3,000 coins per win; hourly claim +100 (2,000 -> 2,100, server-confirmed); `ladderRows()` 150 / 250 at tour 1. `phaser-game` typecheck + 512 tests pass; `functions` typecheck + emulator suite 97/97 on JDK 21. **Not run:** a played match end to end (R1/R2 loss pays 0: unit and emulator tests only), ladder rows by click, a phone, the full Smoke set. **Process slip:** the first dev-server start used `.env.local`, which is the live project, so it signed in two guest accounts on `stick-archer-ea654` before I switched to the emulator; use `npm run dev:emulator` for browser checks |
 | 2026-12-13 | admin economy numbers, branch `claude/admin-panel-gaps-f70570` (on `9017a97`) | Desktop browser pane + auth/firestore/functions emulators on shifted ports, the game dev server in emulator mode (temporary port edit, reverted), admin page as a static copy | AD22 | 1 | 0 | Set coinsPerMatch 40 and coinsPerWin 60 in the form (no reason: refused; with a reason: saved, 4 "changed" tags); the game's Forest card went from 50 to 100 and Duel Grounds 1500 to 3000; reset to defaults and reload: back to 50/1500. `phaser-game` typecheck + 462 tests pass (all existing economy tests unchanged, plus tunables golden replay); emulator suite 41/41. **Not run:** a played match end to end (the 20 s minimum; the unit test covers the payout), a chest opened in the app, a device, production |
 | 2026-12-13 | admin panel gaps, branch `claude/admin-panel-gaps-f70570` (on `7f7bf80`, 8 commits) | Desktop browser pane (fronted, so frames run) + auth/firestore/functions emulators on shifted ports (another session held the default ones), page served as a static copy with the emulator ports patched, 375 px and desktop; sign-in via the emulator credential (the popup widget does not return to the page in the pane) | AD2, AD3, AD4, AD11, AD12, AD14, AD15, AD16, AD17, AD18 (and AD5/AD6/AD7/AD9 in the emulator tests) | 10 | 0 | Clicked in the page: owner sees Players/Dashboard/Config/Audit; Dashboard sparklines + table from 12 seeded days; Cora's card shows the match table (new record with winner and per-player payout, an abandon, an old record as "open / unrecorded"); Reset device lock disabled with no device, refused without a reason, then released and audited; four 500-gem grants then the fifth refused with "Daily limit … 0 left"; support account shows no Config tab and no Ban/Reset device/Fill-in controls, can flag and clear, and a direct `players.ban` call gets "This action needs the owner role"; emulator log has one `admin_write` JSON line per applied write; no horizontal scroll at 375 px. `grant-admin.mjs --role support` and a bad `--role` checked. `phaser-game` typecheck + 455 tests pass; `functions` typecheck + unit tests pass; **full emulator suite 36/36 incl. the five B23 tests**. **Not run:** the Ban button's confirm dialog by click (the emulator test covers ban), the real Google popup, a deployed project, Firestore TTL and the composite indexes (the emulator does not enforce them), the Cloud Logging alert, the scheduled run of `statsRollup` (called directly), the Smoke set on a device (no gameplay rules changed; match logging is write-only) |
 | 2026-12-13 | uncommitted admin panel phases 0, 2, 3 (on `4b2dbcf`) | Desktop browser pane + auth/firestore/functions/hosting emulators, 375 px and desktop | AD1, AD2, AD3 (by uid), AD4, AD11 (config tab) | 5 | 0 | Non-admin got the "not an admin" message; admin lookup showed the save; an empty reason was refused with the server message; +100 coins moved 2500 to 2600 and the Audit tab showed before/after; Config tab rendered. 10 admin unit tests and 8 admin emulator tests pass (AD6, AD7, AD8, AD9 covered there, not clicked in the page; the Ban button's confirm dialog was not clicked). `phaser-game` typecheck + 454 tests pass. **Emulator suite: 5 failures in `ads.emulator.test.ts` (2) and `eco.emulator.test.ts` (3), see B23.** **Not run:** AD10, a deployed project, the Smoke set (no game code changed) |

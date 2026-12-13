@@ -67,10 +67,10 @@ describe('current-week stats', () => {
 });
 
 describe('match rewards', () => {
-  it('a win pays 50 coins × tour, 100 XP and a chest', () => {
+  it('a win pays 100 coins × tour, 100 XP and a chest', () => {
     const { prof, eco } = setup();
     const r = eco.reportMatch(win());
-    expect(r).toMatchObject({ coins: 50, xp: 100, chestSlotsFull: false });
+    expect(r).toMatchObject({ coins: 100, xp: 100, chestSlotsFull: false });
     expect(r.chest).not.toBeNull();
     expect(prof.eco.chests.filter(Boolean)).toHaveLength(1);
   });
@@ -129,7 +129,7 @@ describe('match rewards', () => {
     const { prof, eco } = setup();
     prof.level = 10;
     expect(eco.selectTour(3).ok).toBe(true);
-    expect(eco.reportMatch(win()).coins).toBe(Math.round(50 * 30));
+    expect(eco.reportMatch(win()).coins).toBe(Math.round(100 * 30));
     prof.level = 2;
     expect(eco.selectTour(1).ok).toBe(false);
   });
@@ -351,8 +351,8 @@ describe('daily deals, challenges and achievements', () => {
 describe('timed chests', () => {
   it('the hourly reward pays once per cooldown on the engine clock', () => {
     const { prof, eco, advance } = setup();
-    expect(eco.claimTimedChest('hourly')).toEqual({ ok: true, coins: 1000, gems: 0 });
-    expect(prof.coins).toBe(1000);
+    expect(eco.claimTimedChest('hourly')).toEqual({ ok: true, coins: 100, gems: 0 });
+    expect(prof.coins).toBe(100);
     expect(eco.claimTimedChest('hourly').ok).toBe(false);
     advance(60 * 60 * 1000);
     expect(eco.claimTimedChest('hourly').ok).toBe(true);
@@ -420,12 +420,12 @@ describe('friend challenges need a friend (QA B5)', () => {
 });
 
 describe('matchCoins (shown on the tour cards)', () => {
-  it('pays 20 per match + 30 per win, times the multiplier, rounded', () => {
-    expect(matchCoins(1, true)).toBe(50);
-    expect(matchCoins(1, false)).toBe(20);
-    expect(matchCoins(1.2, true)).toBe(60);
-    expect(matchCoins(1.75, true)).toBe(88);
-    expect(matchCoins(1.45 * 0.5, false)).toBe(15);
+  it('pays 0 per match + 100 per win, times the multiplier, rounded', () => {
+    expect(matchCoins(1, true)).toBe(100);
+    expect(matchCoins(1, false)).toBe(0);
+    expect(matchCoins(2.5, true)).toBe(250);
+    expect(matchCoins(30, true)).toBe(3000);
+    expect(matchCoins(950, true)).toBe(95000);
   });
 });
 

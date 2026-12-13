@@ -8,6 +8,8 @@
 > `src/economy/data.ts`), tours 5–8, IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
 >
+> **2026-12-14, Cricket League parity slice (b):** a rewarded match pays only a win, at Cricket League's *net* win per tour (their prize minus entry fee): 100 / 250 / 1,000 / 3,000 coins in tours 1–4 (planned 10,000 / 30,000 / 95,000 / 240,000 in tours 5–8), and a loss pays 0 coins. Hourly chest 100, Free Rewards ladder rows 1–2 150 / 250 at tour 1 rising evenly to 750 / 850 at tour 8, result-screen ad +100 × tour, friend gift 100, start 2,000 coins and 20 gems. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md`; observed CL numbers: `Documentation/CRICKET_LEAGUE_REFERENCE.md` §17. The 2026-12-07 note below is superseded for these numbers.
+>
 > **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
@@ -70,17 +72,17 @@ balance can go negative; every gem sink has a free route.
 
 | Faucet | Amount | Cap / gate | Key |
 |---|---|---|---|
-| Match played (online, bot) | 20 × tour match × | rewarded-match cap §7 | `coins_per_match` |
-| Match won (online, bot) | +30 × tour match × (a win pays 50 × at tour 1, 1,500 at tour 4, §5) | same | `coins_per_win` |
+| Match played (online, bot) | 0 (a loss pays no coins) | rewarded-match cap §7 | `coins_per_match` |
+| Match won (online, bot) | 100 × tour match × (100 at tour 1, 3,000 at tour 4, §5) | same | `coins_per_win` |
 | Practice vs computer | **0** — training only (owner decision 2026-11-29) | — | — |
 | Chests | 1,500 / 3,500 / 7,000 / 12,000 × tour | slots + timers §8 | `chest_coins_<tier>` |
-| Hourly chest | 1,000 | 60 min cooldown, server time | `coins_hourly` |
-| Free Rewards ladder | 150 / 250 (× tour) | 4 rewarded ads in order, 12 h window (§11.3) | — |
+| Hourly chest | 100 | 60 min cooldown, server time | `coins_hourly` |
+| Free Rewards ladder | 150 / 250 at tour 1 → 750 / 850 at tour 8 | 4 rewarded ads in order, 12 h window (§11.3) | — |
 | Level up | 500 × new level | per level | `coins_per_level_up` |
 | XP past level 50 | 1 per XP | — | `overflow_xp_to_coins` |
-| Rewarded ad "double reward" | +350 × tour | 5/day | `rewarded_coins` |
+| Rewarded ad "double reward" | +100 × tour | 5/day | `rewarded_coins` |
 | Daily challenges | 50–200 each | 3/day | §9 |
-| Friend gifts | 200 each | receive ≤ 10/day | `gift_coins` |
+| Friend gifts | 100 each | receive ≤ 10/day | `gift_coins` |
 | Surplus cards on a maxed archer | 50 / 100 / 250 / 600 per card | — | `card_overflow_coins_<rarity>` |
 | Gem → coin bundle | 100 gems → 100,000 coins | 1/day in daily deals | `gem_coin_bundle_rate` |
 
@@ -285,16 +287,16 @@ e.g. `Arrow speed +8 bow`.
 
 ## 5. Tours and matchmaking
 
-| Tour | Name | Unlock at level | Coin × (chests, ads, wheel) | Match × (win = 50 ×) | Arena art |
+| Tour | Name | Unlock at level | Coin × (chests, ads, wheel) | Match × (win = 100 ×) | Arena art |
 |---|---|---|---|---|---|
-| 1 | Forest | 1 | 1.00 | 1 → 50 coins | ✅ |
-| 2 | Canyon | 3 | 1.20 | 2.5 → 125 | ✅ |
-| 3 | Fortress | 6 | 1.45 | 10 → 500 | ✅ |
-| 4 | Duel Grounds | 10 | 1.75 | 30 → 1,500 | ✅ |
-| 5 | TBD | 15 | 2.10 | 100 → 5,000 (planned) | needs art |
-| 6 | TBD | 22 | 2.50 | 300 → 15,000 (planned) | needs art |
-| 7 | TBD | 32 | 3.00 | 950 → 47,500 (planned) | needs art |
-| 8 | TBD | 45 | 3.60 | 2,400 → 120,000 (planned) | needs art |
+| 1 | Forest | 1 | 1.00 | 1 → 100 coins | ✅ |
+| 2 | Canyon | 3 | 1.20 | 2.5 → 250 | ✅ |
+| 3 | Fortress | 6 | 1.45 | 10 → 1,000 | ✅ |
+| 4 | Duel Grounds | 10 | 1.75 | 30 → 3,000 | ✅ |
+| 5 | TBD | 15 | 2.10 | 100 → 10,000 (planned) | needs art |
+| 6 | TBD | 22 | 2.50 | 300 → 30,000 (planned) | needs art |
+| 7 | TBD | 32 | 3.00 | 950 → 95,000 (planned) | needs art |
+| 8 | TBD | 45 | 3.60 | 2,400 → 240,000 (planned) | needs art |
 
 - The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
   HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
@@ -324,7 +326,7 @@ e.g. `Arrow speed +8 bow`.
 
 | Mode | Coins | XP | Chest on win | Counts for challenges |
 |---|---|---|---|---|
-| Online duel | 20 + 30 win, × tour match × | 25 + 75 win | ✅ | ✅ |
+| Online duel | win only: 100 × tour match × (a loss pays 0) | 25 + 75 win | ✅ | ✅ |
 | Disguised bot | same as online | same | ✅ | ✅ |
 | Practice vs computer | 0 | 0 | ❌ | ❌ — training only; not in the win/loss record either (2026-11-29) |
 | Friendly (private) duel | 0 | 25 + 75 win | ❌ | only "play a friend" |
@@ -409,7 +411,7 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 
 ### 9.1 Timed chests (built)
 
-Hourly: 100 coins, 60 minutes, no ad. The free 12-hour chest (600 coins + 5 gems) was removed on
+Hourly: 100 coins (CL parity 2026-12-14; it was 1,000), 60 minutes, no ad. The free 12-hour chest (600 coins + 5 gems) was removed on
 2026-12-07 for the Free Rewards ad ladder (§11.3). The hourly timer is on server time (§13) so
 changing the phone's clock can't refill it.
 
@@ -654,17 +656,17 @@ device. Design: `docs/superpowers/specs/2026-12-07-play-billing-design.md`.
 
 | Where | Reward | Per day |
 |---|---|---|
-| Result screen: "Double your coins" | +350 × tour | 5 |
+| Result screen: "Double your coins" | +100 × tour | 5 |
 | Chest: "Skip free" | one skip | 1 |
 | Challenges: swap | A new daily challenge (swaps 2 and 3 of the day; ref = the challenge id) | 2 |
-| Free Rewards ladder (home: FREE COINS) | Row 1 1,500 coins, row 2 2,500 coins (× tour), row 3 a Silver pack that opens at once, row 4 5 gems; rows in order, ref = the row number | 8 (two 12-hour windows of 4) |
+| Free Rewards ladder (home: FREE COINS) | Row 1 150 coins, row 2 250 coins at tour 1 (rising evenly to 750 / 850 at tour 8), row 3 a Silver pack that opens at once, row 4 5 gems; rows in order, ref = the row number | 8 (two 12-hour windows of 4) |
 
 At most **6 rewarded ads a day** in total, **not counting the Free Rewards ladder**, which has its own
 cap (4 per 12-hour window, so 8 a day). The ladder starts again 12 hours after its first claim of a
 window (a new UTC day does not reset it). Decision and reasoning: DECISIONS.md "Free Rewards".
 
 **Built 2026-12-07 (code only; no real ad has been shown):** rewards are fixed and shown on their
-button, never random. The result-screen button reads "Watch ad +N" (N = 35 × the tour multiplier,
+button, never random. The result-screen button reads "Watch ad +N" (N = 100 × the tour multiplier,
 not a literal doubling of the match payout; once per match, only after a match that paid coins). The
 Free Rewards ladder (`ladder`) replaced the two chest bonuses of the first build, and "Skip
 free" finishes the unlocking chest. Ads need an account (the server pays them), and the web build
@@ -915,8 +917,8 @@ call per player per day:
 ### 14.1b Owner-editable numbers (built 2026-12-13, first slice; not Remote Config)
 
 The admin panel's Config tab edits a Firestore doc, `config/economy`, instead of Remote Config. Only these
-sixteen numbers can be changed so far (`src/economy/tunables.ts`): **rewarded matches** `coinsPerMatch` (20),
-`coinsPerWin` (30), `xpPerMatch` (25), `xpPerWin` (75), and for each chest tier (`basic` SILVER, `silver` GOLD,
+sixteen numbers can be changed so far (`src/economy/tunables.ts`): **rewarded matches** `coinsPerMatch` (0),
+`coinsPerWin` (100), `xpPerMatch` (25), `xpPerWin` (75), and for each chest tier (`basic` SILVER, `silver` GOLD,
 `gold` PLATINUM, `epic`) its `coins`, `gems` and `cards`. Each may be set from a quarter to four times its
 default (rounded down / up; a default of 0 may go up to 10), as a whole number; anything else is refused when
 saved. Everything else in this document (odds, level curve, shop and deal prices, upgrade costs, tour

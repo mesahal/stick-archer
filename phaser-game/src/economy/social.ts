@@ -4,7 +4,7 @@ import { DAY_MS } from './economy';
 export const SOCIAL = {
   maxFriends: 100,
   requestsPerDay: 20,
-  giftCoins: 200,
+  giftCoins: 100,
   giftExpiryMs: 7 * DAY_MS,
   claimsPerDay: 10,
   inboxMax: 50,

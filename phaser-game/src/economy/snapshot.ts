@@ -5,7 +5,7 @@ import type { MatchEntry } from './profile';
 import { defaultEco, EcoProfile, EcoState, migrateEco } from './economy';
 
 /** New players start with these (same as the local save's defaults). */
-export const STARTING = { coins: 2500, gems: 5 } as const;
+export const STARTING = { coins: 2000, gems: 20 } as const;
 
 /** Everything the server owns for one player — `economy/{uid}` minus the timestamp. */
 export interface EcoSnapshot {

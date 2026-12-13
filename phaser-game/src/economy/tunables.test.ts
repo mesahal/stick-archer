@@ -56,10 +56,10 @@ describe('tunables override', () => {
 
   it('the strict parser names the bad field and refuses unknown keys, tiers and the edges', () => {
     expect(parseOverride({ v: 1 })).toEqual({ ok: true, value: { v: 1 } });
-    expect(parseOverride({ v: 1, match: { coinsPerWin: 121 } })).toEqual({ ok: false, field: 'match.coinsPerWin' }); // 4 x 30 = 120 is the top
-    expect(parseOverride({ v: 1, match: { coinsPerWin: 120 } }).ok).toBe(true);
-    expect(parseOverride({ v: 1, match: { coinsPerWin: 7 } }).ok).toBe(true); // 30 / 4 = 7.5, rounded down
-    expect(parseOverride({ v: 1, match: { coinsPerWin: 6 } })).toEqual({ ok: false, field: 'match.coinsPerWin' });
+    expect(parseOverride({ v: 1, match: { coinsPerWin: 401 } })).toEqual({ ok: false, field: 'match.coinsPerWin' }); // 4 x 100 = 400 is the top
+    expect(parseOverride({ v: 1, match: { coinsPerWin: 400 } }).ok).toBe(true);
+    expect(parseOverride({ v: 1, match: { coinsPerWin: 25 } }).ok).toBe(true); // 100 / 4 = 25
+    expect(parseOverride({ v: 1, match: { coinsPerWin: 24 } })).toEqual({ ok: false, field: 'match.coinsPerWin' });
     expect(parseOverride({ v: 1, match: { nope: 1 } })).toEqual({ ok: false, field: 'match.nope' });
     expect(parseOverride({ v: 1, chests: { mythic: { coins: 1 } } })).toEqual({ ok: false, field: 'chests.mythic' });
     expect(parseOverride({ v: 1, chests: { epic: { luck: 1 } } })).toEqual({ ok: false, field: 'chests.epic.luck' });
@@ -69,24 +69,24 @@ describe('tunables override', () => {
 
   it('a device only accepts a complete, in-bounds object from the server', () => {
     const d = defaultTunables();
-    const t = applyOverride(d, { v: 1, match: { coinsPerMatch: 40 } });
+    const t = applyOverride(d, { v: 1, match: { coinsPerMatch: 10 } });
     expect(coerceTunables(JSON.parse(JSON.stringify(t)))).toEqual(t);
     expect(coerceTunables({ match: t.match })).toEqual(d); // chests missing
-    expect(coerceTunables({ match: { coinsPerMatch: 40 }, chests: d.chests })).toEqual(d); // match fields missing
+    expect(coerceTunables({ match: { coinsPerMatch: 10 }, chests: d.chests })).toEqual(d); // match fields missing
     expect(coerceTunables({ match: { ...t.match, coinsPerMatch: 99999 }, chests: d.chests })).toEqual(d);
     expect(coerceTunables('junk')).toEqual(d);
   });
 
   it('the engine pays what the override says: match coins and XP, and chest contents', () => {
-    const tun = readTunables({ v: 1, match: { coinsPerMatch: 40, coinsPerWin: 60, xpPerMatch: 50, xpPerWin: 100 }, chests: { basic: { coins: 3000, gems: 2, cards: 16 } } });
+    const tun = readTunables({ v: 1, match: { coinsPerMatch: 10, coinsPerWin: 60, xpPerMatch: 50, xpPerWin: 100 }, chests: { basic: { coins: 3000, gems: 2, cards: 16 } } });
     const ctx = { tunables: tun };
     const s0 = runAction(null, 'u', { action: 'load' }, T, rng(), false, ctx);
     expect((s0.result as { tunables: unknown }).tunables).toEqual(tun); // the device is told
     const start = runAction(s0.state, 'u', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, ctx);
     const id = (start.result as { matchId: string }).matchId;
     const paid = runAction(start.state, 'u', { action: 'reportMatch', args: { mode: 'bot', won: true, matchId: id, scores: [5, 1], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false, ctx);
-    // First tour, matchMult 1: (40 + 60) coins and 150 XP, against 50 coins and 100 XP by default.
-    expect(paid.result).toMatchObject({ coins: 100, xp: 150 });
+    // First tour, matchMult 1: (10 + 60) coins and 150 XP, against 100 coins and 100 XP by default.
+    expect(paid.result).toMatchObject({ coins: 70, xp: 150 });
     const box = engineFor(paid.state, 'u', T, rng(), tun).eco.rollChest('basic', 1);
     expect(box).toMatchObject({ coins: 3000, gems: 2 });
     expect(Object.values(box.cards).reduce((a, n) => a + (n ?? 0), 0)).toBe(16);

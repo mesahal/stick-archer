@@ -373,7 +373,7 @@ describe('admin panel callable (emulator)', () => {
     const got0 = await owner.admin('config.get');
     expect(got0.effective.economy.chests.epic.gems).toBe(15);
     expect(got0.economyBounds['chests.epic.gems']).toEqual([3, 60]);
-    expect(got0.economyBounds['match.coinsPerWin']).toEqual([7, 120]);
+    expect(got0.economyBounds['match.coinsPerWin']).toEqual([25, 400]);
 
     const value = { v: 1, chests: { epic: { gems: 20 } } };
     expect((await owner.admin('config.set', { doc: 'economy', value, reason: 'more epic gems' })).ok).toBe(true);
