@@ -29,8 +29,17 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 }
-const fmt = (ms) => (ms ? new Date(ms).toLocaleString() : '—');
+const fmt = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }).replace(/ /g, '\u00a0') : '—');
 const short = (s) => (typeof s === 'string' && s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s ?? '—');
+
+/** Objects and lists as small key/value chips instead of raw JSON; text and numbers pass through. */
+function pretty(v) {
+  if (v == null || v === '') return '—';
+  if (typeof v !== 'object') return String(v);
+  const entries = Array.isArray(v) ? v.map((x) => [null, x]) : Object.entries(v);
+  if (!entries.length) return '—';
+  return h('span', { class: 'chips' }, entries.map(([k, x]) => h('span', { class: 'chip' }, k != null ? h('i', null, k) : null, x != null && typeof x === 'object' ? pretty(x) : String(x))));
+}
 
 function say(text, kind = 'ok') {
   const m = $('msg');
@@ -99,13 +108,16 @@ const mobile = () => window.matchMedia('(max-width:760px)').matches;
 const saved = localStorage.getItem(COLLAPSE_KEY);
 // No saved choice yet: start as an icon rail on tablet widths, expanded on desktop.
 shell().classList.toggle('collapsed', saved === null ? window.matchMedia('(max-width:1024px)').matches : saved === '1');
-const setDrawer = (open) => { document.body.classList.toggle('mopen', open); $('btn-menu').setAttribute('aria-expanded', String(open)); };
-$('btn-menu').addEventListener('click', () => setDrawer(!document.body.classList.contains('mopen')));
-$('btn-collapse').addEventListener('click', () => {
+const setDrawer = (open) => { document.body.classList.toggle('mopen', open); syncMenu(); };
+const syncMenu = () => $('btn-menu').setAttribute('aria-expanded', String(mobile() ? document.body.classList.contains('mopen') : !shell().classList.contains('collapsed')));
+// One toggle at the top: a drawer on a phone, the icon rail on larger screens.
+$('btn-menu').addEventListener('click', () => {
+  if (mobile()) { setDrawer(!document.body.classList.contains('mopen')); return; }
   const c = shell().classList.toggle('collapsed');
   localStorage.setItem(COLLAPSE_KEY, c ? '1' : '0');
-  $('btn-collapse').title = c ? 'Expand sidebar' : 'Collapse sidebar';
+  syncMenu();
 });
+syncMenu();
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
 window.matchMedia('(max-width:760px)').addEventListener('change', (e) => { if (!e.matches) setDrawer(false); });
 $('scrim').addEventListener('click', () => setDrawer(false));
@@ -134,7 +146,13 @@ function openPlayer(uid) {
 }
 const uidLink = (uid, name) => (uid && uid !== 'deleted' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPlayer(uid); } }, name || short(uid)) : name || uid || '—');
 /** A scrollable table from a header list and rows of cells (strings, numbers or nodes). */
-const grid = (heads, rows) => h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, heads.map((t) => h('th', null, t)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((cell) => h('td', null, cell == null ? '—' : typeof cell === 'number' ? String(cell) : cell)))))));
+const grid = (heads, rows) => {
+  const numCol = (i) => rows.length > 0 && typeof rows[0][i] === 'number';
+  const cell = (c) => (c == null ? '—' : typeof c === 'number' ? c.toLocaleString() : c);
+  return h('div', { class: 'tablewrap' }, h('table', null,
+    h('thead', null, h('tr', null, heads.map((t, i) => h('th', numCol(i) ? { class: 'num' } : null, t)))),
+    h('tbody', null, rows.map((r) => h('tr', null, r.map((c) => h('td', typeof c === 'number' ? { class: 'num' } : null, cell(c))))))));
+};
 // ── pagination ────────────────────────────────────────────────────────────────
 // Every data table in the view gets a pager. Rows already loaded are paged on the client;
 // server-cursor lists (players, games, purchases) pass `more` so Next fetches the next batch.
@@ -303,15 +321,18 @@ function playerCard(p, reload) {
         ['last integrity', e.lastIntegrity ? `${e.lastIntegrity.verdict} ${fmt(e.lastIntegrity.at)}` : '—'],
         ['save version', e.version],
       ]) : h('p', { class: 'muted' }, 'No economy save yet.'),
-      p.integrity ? h('p', { class: 'muted' }, `Integrity log: ${JSON.stringify(p.integrity)}`) : null,
+      p.integrity ? h('p', { class: 'muted' }, h('span', null, 'Integrity log: ', pretty(p.integrity))) : null,
       p.ban ? h('p', { class: 'err' }, `Banned ${fmt(p.ban.at)}: ${p.ban.reason}`) : null),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Actions'),
       h('div', { class: 'row' }, reason),
+      h('h3', null, 'Balance'),
       h('div', { class: 'row' }, kind, amount,
         h('button', { onclick: () => run('players.grant', { kind: kind.value, amount: Number(amount.value) }, 'Balance changed') }, 'Grant (negative takes away)')),
+      h('h3', null, 'Cheat flag'),
       h('div', { class: 'row' }, days, h('span', { class: 'muted' }, 'days'),
         h('button', { onclick: () => run('players.setFlag', { days: Number(days.value) }, 'Flag set') }, 'Set cheat flag'),
         h('button', { onclick: () => run('players.clearFlag', {}, 'Flag cleared') }, 'Clear flag')),
+      h('h3', null, 'Account'),
       !owner() ? null : h('div', { class: 'row' },
         h('button', { disabled: !e?.device && !p.device, onclick: () => confirm('Release the device lock? The next device to open the game takes the account; nobody is signed out now.') && run('players.resetDevice', {}, 'Device lock released') }, 'Reset device lock'),
         h('span', { class: 'muted' }, 'For a player stuck on "playing on another device".')),
@@ -343,7 +364,7 @@ function playerCard(p, reload) {
         ['chests', e.chests.map((c) => (c ? `${c.tier}${c.startedAt ? '' : ' (waiting)'}` : 'empty')).join(', ') || '—'],
         ['lifetime', e.totals ? `${e.totals.wins} wins, ${e.totals.headshots} headshots, ${e.totals.flawless} flawless, ${e.totals.birds} birds, ${e.totals.chestsOpened} chests, best streak ${e.totals.bestStreak}` : '—'],
         ['this week', e.weekStats ? `${e.weekStats.matches} matches, ${e.weekStats.wins} wins, best streak ${e.weekStats.bestStreak}` : '—'],
-        ['ads today', e.adsToday ? JSON.stringify(e.adsToday) : '—'],
+        ['ads today', pretty(e.adsToday)],
       ])) : null,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases'),
       p.purchases.length
@@ -371,7 +392,7 @@ async function configTab(v) {
   const ac = c.effective.anticheat;
   const lines = (a) => a.join('\n');
   const split = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
-  const live = h('input', { type: 'checkbox', ...(ads.live ? { checked: true } : {}) });
+  const live = h('input', { type: 'checkbox', class: 'switch', ...(ads.live ? { checked: true } : {}) });
   const uids = h('textarea', { 'aria-label': 'Tester uids' });
   uids.value = lines(ads.testUids);
   const devs = h('textarea', { 'aria-label': 'Tester devices' });
@@ -412,7 +433,7 @@ async function configTab(v) {
   v.replaceChildren(
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads (config/ads)'),
       h('p', { class: 'muted' }, 'Test ads are shown until live is on. Accounts in "tester uids" always get test ads, even when live is on.'),
-      h('div', { class: 'row' }, h('label', null, live, ' live ads')),
+      h('div', { class: 'row' }, h('label', { class: 'switchrow' }, live, h('span', null, 'Live ads'))),
       ads.live && !ads.testUids.length ? h('p', { class: 'warn' }, 'Live with no testers listed.') : null,
       h('p', { class: 'muted' }, 'Tester uids (one per line)'), uids,
       h('p', { class: 'muted' }, 'Tester device ids (one per line)'), devs,
@@ -420,7 +441,7 @@ async function configTab(v) {
       h('div', { class: 'row' }, h('span', { class: 'muted' }, 'To turn live on, type GO LIVE:'), confirmBox,
         h('button', { class: 'primary', onclick: () => save('ads', { live: live.checked, testUids: split(uids.value), testDevices: split(devs.value) }, adsReason, { confirm: confirmBox.value }) }, 'Save ads config'))),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Anti-cheat (config/anticheat)'),
-      h('div', { class: 'row' }, h('label', null, 'Play Integrity ', integ), h('label', null, 'Cheat detection ', detect), h('label', null, 'Paid matches per opponent per day ', pair)),
+      h('div', { class: 'row' }, h('label', { class: 'field' }, h('span', null, 'Play Integrity'), integ), h('label', { class: 'field' }, h('span', null, 'Cheat detection'), detect), h('label', { class: 'field' }, h('span', null, 'Paid matches per opponent per day'), pair)),
       integ.value === 'enforce' ? h('p', { class: 'warn' }, 'Enforce cuts rewards to XP only for devices that fail Play Integrity.') : null,
       h('div', { class: 'row' }, acReason),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('anticheat', { integrity: integ.value, detect: detect.value, pairLimit: Number(pair.value) }, acReason) }, 'Save anti-cheat config'))),
@@ -432,7 +453,7 @@ async function configTab(v) {
       h('div', { class: 'row' },
         h('button', { class: 'primary', onclick: () => act(() => call('config.set', { doc: 'economy', value: ecoValue(), reason: ecoReason.value }), 'Saved').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Save economy numbers'),
         h('button', { onclick: () => confirm('Put every economy number back to the built-in default?') && act(() => call('config.set', { doc: 'economy', value: { v: 1 }, reason: ecoReason.value }), 'Back to the defaults').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Reset all to defaults'))) : null,
-    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), h('code', { class: 'wrap' }, JSON.stringify(c.raw.billing))));
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), pretty(c.raw.billing)));
 }
 
 // ── games ─────────────────────────────────────────────────────────────────────
@@ -469,14 +490,14 @@ async function shopTab(v) {
     const rows = (o) => Object.entries(o).map(([k, val]) => [k, JSON.stringify(val)]);
     const body = h('div');
     let next = buys.next;
-    const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), uidLink(x.uid, names[x.uid]), x.productId, JSON.stringify(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
+    const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), uidLink(x.uid, names[x.uid]), x.productId, pretty(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
     body.append(buys.rows.length ? grid(['When', 'Player', 'Product', 'Grant', 'Archer', 'Status'], buyRows(buys.rows, buys.names)) : h('p', { class: 'muted' }, 'No real-money purchases yet.'));
     const moreBuys = async () => { try { const r = await call('purchases.list', { limit: 50, before: next }); body.querySelector('table')?.tBodies[0].append(...grid([], buyRows(r.rows, r.names)).querySelectorAll('tbody tr')); next = r.next; } catch (e) { say(e.message, 'err'); } };
     v.replaceChildren(
       h('p', { class: 'muted' }, 'What the shop sells today. These are the numbers in the deployed code; editing them is not possible yet.'),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Coin packs and bundles (gems)'), grid(['', 'Value'], [['coin bundle', JSON.stringify(d.coinBundle)], ['coin packs', JSON.stringify(d.coinPacks)], ['refresh deals', `${d.refreshGems} gems`], ['wild cards', JSON.stringify(d.wildCards)]])),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Card deals [cards, price] by rarity'), grid(['', 'Value'], [['pick cards (coins)', JSON.stringify(d.pickCards)], ['gem cards', JSON.stringify(d.gemCards)], ['gear (uses, coins)', JSON.stringify(d.gear)], ['gear odds', JSON.stringify(d.gearOdds)]])),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Real-money products'), grid(['Id', 'Details'], cat.gemPacks.map((p) => [p.id, JSON.stringify(p)]))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Coin packs and bundles (gems)'), table([['coin bundle', pretty(d.coinBundle)], ['coin packs', pretty(d.coinPacks)], ['refresh deals', `${d.refreshGems} gems`], ['wild cards', pretty(d.wildCards)]])),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Card deals [cards, price] by rarity'), table([['pick cards (coins)', pretty(d.pickCards)], ['gem cards', pretty(d.gemCards)], ['gear (uses, coins)', pretty(d.gear)], ['gear odds', pretty(d.gearOdds)]])),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Real-money products'), grid(['Id', 'Details'], cat.gemPacks.map((p) => [p.id, pretty(p)]))),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Chests'), grid(['Tier', 'Name', 'Minutes', 'Coins', 'Gems', 'Cards'], cat.chests.map((c) => [c.tier, c.label, c.minutes, c.coins, c.gems, c.cards]))),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases (newest first)'), body));
     attachPager(body.querySelector('table'), { more: moreBuys, hasMore: () => !!next });
@@ -501,8 +522,8 @@ async function catalogTab(v) {
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Arrows'), grid(['Arrow', 'Rarity', 'Damage x', 'Wind x', 'Owned by', 'Equipped by'], c.arrows.map((a) => [a.name, a.rarity, a.dmg, a.wind, own('arrows', a.id).owned, own('arrows', a.id).equipped]))),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tours and match rewards'),
         grid(['Tour', 'Unlocks at level', 'Chest/ad multiplier', 'Match coin multiplier'], c.tours.map((t) => [t.name, t.level, t.mult, t.matchMult])),
-        h('p', { class: 'muted' }, `Match rewards now: ${JSON.stringify(c.matchRewards)}${JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Config)' : ''}`)),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), h('code', { class: 'wrap' }, JSON.stringify(c.ads))));
+        h('p', { class: 'muted' }, h('span', null, 'Match rewards now: ', pretty(c.matchRewards), JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Settings)' : ''))),
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), pretty(c.ads)));
   } catch (e) { fail(v, e); }
 }
 
@@ -552,7 +573,7 @@ async function dashboardTab(v) {
       h('p', { class: 'muted' }, 'One row per UTC day, written by the nightly job. Flags and bans totals are as of that run. Crashes, retention and revenue are in the Firebase console (Analytics, Crashlytics, Play Console).'),
       days.length
         ? h('div', null,
-          h('div', { class: 'stats' }, DASH.map(([label, f]) => h('div', { class: 'stat' }, h('div', { class: 'lab' }, label), h('div', { class: 'val' }, String(f(days[days.length - 1]))), spark(days.map(f))))),
+          h('div', { class: 'stats' }, DASH.map(([label, f]) => h('div', { class: 'stat' }, h('div', { class: 'lab' }, label), h('div', { class: 'val' }, Number(f(days[days.length - 1])).toLocaleString()), spark(days.map(f))))),
           h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, ['Day', ...DASH.map((x) => x[0]), 'Flags now', 'Bans total'].map((t) => h('th', null, t)))),
             h('tbody', null, [...days].reverse().map((d) => h('tr', null, h('td', null, d.day), DASH.map(([, f]) => h('td', null, String(f(d)))), h('td', null, String(d.flagsActive)), h('td', null, String(d.bansTotal)))))))
           )
@@ -572,7 +593,7 @@ async function auditTab(v) {
     const { rows } = await call('audit.list', { limit: 100 });
     v.replaceChildren(rows.length
       ? h('div', { class: 'tablewrap' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Admin', 'Action', 'Target', 'Reason', 'Change'].map((t) => h('th', null, t)))),
-        h('tbody', null, rows.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.adminEmail), h('td', null, r.action), h('td', null, h('code', null, r.target)), h('td', null, r.reason), h('td', null, h('code', null, `${JSON.stringify(r.before)} → ${JSON.stringify(r.after)}`)))))))
+        h('tbody', null, rows.map((r) => h('tr', null, h('td', null, fmt(r.at)), h('td', null, r.adminEmail), h('td', null, r.action), h('td', null, h('code', null, r.target)), h('td', null, r.reason), h('td', null, pretty(r.before), ' → ', pretty(r.after)))))))
       : h('p', { class: 'empty' }, 'No admin actions yet.'));
   } catch (e) {
     v.replaceChildren(h('p', { class: 'err' }, e.message));
@@ -600,8 +621,9 @@ onAuthStateChanged(auth, async (user) => {
     await user.getIdToken(true);
     const me = await call('whoami');
     role = me.role === 'support' ? 'support' : 'owner';
-    $('who').textContent = `${me.email} (${role})`;
-    $('who').title = $('who').textContent;
+    $('who-email').textContent = me.email;
+    $('who-role').textContent = role;
+    $('who').title = `${me.email} (${role})`;
     $('avatar').textContent = (me.email || '?').slice(0, 1).toUpperCase();
     if (!tabs()[tab]) tab = 'players';
     $('app').hidden = false;
