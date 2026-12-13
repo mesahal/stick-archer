@@ -237,6 +237,21 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   holder again and replaces the others as before. The old holder's `devices/{uid}` listener sees the doc
   vanish and ignores it. So it is a release of the lock, for a player who cannot reach the PLAY HERE button
   or whose holder id is stale; it is not a remote sign-out (use a ban for that). Refused when no device is registered.
+- **Alerts (built 2026-12-13; the alert itself is the owner's to create, nothing creates it from code):** every
+  applied admin write also writes one `console.warn` line of JSON to Cloud Logging, which becomes
+  `jsonPayload`: `{severity:"WARNING", event:"admin_write", action, adminUid, adminEmail, target, at}` (no reason
+  or values: those stay in `adminLog`). Reads and refused writes log nothing. To get an email on each one
+  (after deploying the `admin` function), in the Google Cloud console for the prod project:
+  1. **Logging → Logs Explorer**, paste `resource.type="cloud_run_revision" AND resource.labels.service_name="admin" AND jsonPayload.event="admin_write"`, Run query, and check that a line appears after one test write.
+  2. **Actions → Create metric**: type *Counter*, name `admin_writes`, same filter → Create.
+     (CLI equivalent: `gcloud logging metrics create admin_writes --project <prod> --log-filter='<the filter>'`.)
+  3. **Monitoring → Alerting → Edit notification channels → Email → Add new**, the owner's address (support
+     contact in `Documentation/PROJECT_DOCUMENTATION.md`).
+  4. **Alerting → Create policy**: metric *Log-based metric → admin_writes*, rolling window 1 min, condition
+     *Any time series violates*, *Above threshold 0*; notification channel from step 3; name it "Admin write".
+  5. Make one harmless write in the panel (a flag set and cleared on a test account) and confirm the email arrives.
+  An email per write is by design, since the owner is the only admin; add `jsonPayload.adminEmail!="<owner>"` to
+  the filter to alert only on someone else. Also alert on `jsonPayload.event="admin_write" AND jsonPayload.action="config.set"` if that is all you want.
 - **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built yet:** economy tunables
   as editable config.
 

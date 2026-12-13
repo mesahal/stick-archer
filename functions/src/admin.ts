@@ -112,10 +112,22 @@ interface Ctx {
   admin: AdminAuth;
   now: number;
   data: Record<string, unknown>;
+  /** The write this call made, set by auditRow (a retried transaction just overwrites it). */
+  audited?: { action: string; target: string };
+}
+
+/**
+ * The line written to Cloud Logging for every admin write that went through (one JSON object per line, so
+ * it becomes `jsonPayload`). A log-based alert matches `jsonPayload.event="admin_write"`; see
+ * ONLINE_AND_ACCOUNTS.md §1.z. No reason text or values: those are in adminLog, not in the logs.
+ */
+export function adminWriteLog(admin: AdminAuth, action: string, target: string, now: number) {
+  return { severity: 'WARNING', message: `admin write: ${action} ${target}`, event: 'admin_write', action, adminUid: admin.uid, adminEmail: admin.token.email ?? '', target, at: now };
 }
 
 /** The audit row for a write; callers add it to their transaction or batch. */
 function auditRow(c: Ctx, action: string, target: string, reason: string, before: unknown, after: unknown) {
+  c.audited = { action, target };
   return { at: c.now, adminUid: c.admin.uid, adminEmail: c.admin.token.email ?? '', action, target, reason, before: before ?? null, after: after ?? null };
 }
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
@@ -450,5 +462,11 @@ export async function adminCall(request: { auth?: AdminAuth; data?: unknown }, d
     throw new HttpsError('invalid-argument', 'unknown action');
   }
   const admin = assertAdmin(request.auth, action.write, now);
-  return action.run({ db, auth, admin, now, data: obj(data.args) });
+  const ctx: Ctx = { db, auth, admin, now, data: obj(data.args) };
+  const out = await action.run(ctx);
+  // Only a write that was applied: a refusal (`ok: false`) changed nothing.
+  if (action.write && ctx.audited && (out as { ok?: boolean } | null)?.ok !== false) {
+    console.warn(JSON.stringify(adminWriteLog(admin, ctx.audited.action, ctx.audited.target, now)));
+  }
+  return out;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, DAILY_GRANT_CAP, dailyCapRefusal, FRESH_MS, MAX_GRANT, quotaId, parseConfigValue, parseGrant, parseReason } from '../src/admin';
+import { vi } from 'vitest';
+import { adminWriteLog, ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, DAILY_GRANT_CAP, dailyCapRefusal, FRESH_MS, MAX_GRANT, quotaId, parseConfigValue, parseGrant, parseReason } from '../src/admin';
 import { photonAuthResult } from '../src/photonAuth';
 import { Timestamp } from 'firebase-admin/firestore';
 import { dayKey, dayStart, isDayKey, previousDay } from '../src/stats';
@@ -152,5 +153,40 @@ describe('daily grant cap', () => {
     expect(quotaId('a1', Date.parse('2026-12-13T23:59:00Z'))).toBe('a1_2026-12-13');
     expect(quotaId('a1', Date.parse('2026-12-14T00:00:00Z'))).not.toBe(quotaId('a1', Date.parse('2026-12-13T23:59:00Z')));
     expect(quotaId('a2', 0)).not.toBe(quotaId('a1', 0));
+  });
+});
+
+describe('admin write alerts', () => {
+  const batch = () => ({ set() {}, delete() {}, commit: async () => undefined });
+  const fakeDb = (banned: boolean) =>
+    ({
+      doc: () => ({ get: async () => ({ exists: banned, data: () => ({ reason: 'r', at: 1, by: 'x' }) }) }),
+      collection: () => ({ doc: () => ({}) }),
+      batch,
+    }) as never;
+  const fakeAuth = { revokeRefreshTokens: async () => undefined } as never;
+
+  it('every applied write logs one structured line with the action, admin and target, and no reason text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await adminCall({ auth: admin(), data: { action: 'players.ban', args: { uid: 'victim', reason: 'secret reason text' } } }, fakeDb(false), fakeAuth, NOW);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = JSON.parse(warn.mock.calls[0]![0] as string);
+    expect(line).toMatchObject({ event: 'admin_write', severity: 'WARNING', action: 'players.ban', adminUid: 'a1', adminEmail: 'o@example.com', target: 'victim', at: NOW });
+    expect(JSON.stringify(line)).not.toContain('secret reason');
+    warn.mockRestore();
+  });
+
+  it('reads and refused writes log nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await adminCall({ auth: admin(), data: { action: 'whoami' } }, fakeDb(false), fakeAuth, NOW);
+    // unban of someone who is not banned: refused, nothing changed
+    const r = await adminCall({ auth: admin(), data: { action: 'players.unban', args: { uid: 'v', reason: 'oops' } } }, fakeDb(false), fakeAuth, NOW);
+    expect(r).toMatchObject({ ok: false });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('the line shape is stable (the log-based alert filters on event)', () => {
+    expect(adminWriteLog(admin(), 'config.set', 'config/ads', NOW).event).toBe('admin_write');
   });
 });
