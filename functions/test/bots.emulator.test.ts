@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore';
 import { initializeApp as initAdmin } from 'firebase-admin/app';
-import { getFirestore as adminDb } from 'firebase-admin/firestore';
+import { getFirestore as adminDb, Timestamp } from 'firebase-admin/firestore';
 import { botAnswer, BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { runBotsTick } from '../src/botRoster';
 import { answerBotInvite } from '../src/botInvite';
@@ -179,5 +180,39 @@ describe('bot players (emulator)', () => {
     const start = (await a.eco('startMatch', { mode: 'bot', friendBot: friend })).result;
     expect(start.bot.uid).toBe(friend);
     expect(start.ok).toBe(true);
+  });
+
+  it('clients cannot read or write bots/', async () => {
+    const db = getFirestore(a.app);
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    await expect(getDoc(doc(db, 'bots', BOT_IDS[0]!))).rejects.toThrow();
+    await expect(setDoc(doc(db, 'bots', BOT_IDS[0]!), { name: 'x' })).rejects.toThrow();
+  });
+
+  it('bot and human presence docs have the same fields', async () => {
+    // A human's doc: the heartbeat fields the client writes, plus level/archer/power that the function adds on a social call.
+    await aDb.doc(`presence/${b.uid}`).set({ name: 'Bee', state: 'online', at: Timestamp.now() });
+    await b.eco('social');
+    const human = (await aDb.doc(`presence/${b.uid}`).get()).data()!;
+    await a.eco('social'); // tops up the presence of a's bot friends (befriended in the friend-request test above)
+    const botFriend = Object.keys(await friendsOf(a.uid)).find((id) => BOT_IDS.includes(id));
+    expect(botFriend).toBeDefined();
+    const bot = (await aDb.doc(`presence/${botFriend}`).get()).data()!;
+    expect(Object.keys(bot).sort()).toEqual(Object.keys(human).sort());
+    expect(Object.keys(bot).sort()).toEqual(['archer', 'at', 'level', 'name', 'power', 'state']);
+  });
+
+  it('a repeated friend request gets the same refusal for a bot as for a human', async () => {
+    const botId = await botWhoAnswers(b.uid, 'ignore');
+    await b.eco('friendRequest', { uid: botId });
+    const botAgain = (await b.eco('friendRequest', { uid: botId })).result;
+    const other = mk('bots-c');
+    await signInAnonymously(other.auth);
+    await other.eco('load');
+    await b.eco('friendRequest', { uid: other.uid });
+    const humanAgain = (await b.eco('friendRequest', { uid: other.uid })).result;
+    expect({ ok: botAgain.ok, reason: botAgain.reason }).toEqual({ ok: false, reason: 'Request already sent' });
+    expect({ ok: humanAgain.ok, reason: humanAgain.reason }).toEqual({ ok: botAgain.ok, reason: botAgain.reason });
+    await deleteApp(other.app);
   });
 });

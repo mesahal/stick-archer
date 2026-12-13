@@ -116,6 +116,7 @@ S6 Pause in a match → Resume → Quit · S7 Reload the page → coins, gems, X
 | M-7 | P1 | E | Bot match: drop network 5 s / 20 s | Reconnect banner, resumes / lost by leaving (M10) |
 | M-8 | P1 | E | Rematch a server bot | Same bot again (deployed live 2026-11-29; checked on the emulator, not yet on the live server) |
 | M-9 | P2 | B | Reel tick sound while searching | ~5 ticks/s, stops on found / cancel |
+| M-10 | P1 | E | Signed in, finish a bot match; then FRIENDS → RECENT OPPONENTS | The bot is listed with ADD, like a human opponent; tapping the name opens its profile |
 
 ## 7. Online duel (online referee — `src/net/match.ts`)
 
@@ -300,6 +301,12 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | FR8 | P0 | E2 | After a friend duel, press PLAY | Normal matchmaking, **not** the old private room |
 | FR9 | P1 | B | FRIENDS without an account / Firebase | Explains accounts are needed; no errors |
 | FR10 | P1 | E2 | Presence | Online / in a match / offline within ~150 s |
+| FR11 | P0 | E | Result screen → tap the opponent (bot and human); weekly-board row; RECENT OPPONENTS name | Profile opens with the same layout and fields for both (name, country, level, Power, record, member since, 10 recent matches, collection); back returns to the screen you came from |
+| FR12 | P0 | E | ADD FRIEND on a bot's profile; then (emulator) set `bots/{id}.pending.<uid>.at` to the past and open FRIENDS | Button shows REQUEST SENT; after the answer is due the bot is a friend (online/last seen), or the request disappears (declined), or stays pending (ignored). Accept ≈ 70%, decline ≈ 15%, never ≈ 15% |
+| FR13 | P1 | E | Bot friend inside its play window → CHALLENGE | Waiting popup; accepted after ~3–12 s (needs the task queue: a fresh emulator start); a friendly match starts; the result pays XP only, no coins, no board row |
+| FR14 | P1 | E | Bot friend outside its play window → CHALLENGE | Waiting popup, no answer; "didn't answer" after 60 s, exactly like an offline human friend |
+| FR15 | P1 | E | Compare a bot's profile with a human's profile side by side | No field, label or layout difference; no mention of "bot" anywhere in the game |
+| FR16 | P1 | E | Open FRIENDS and leave it open > 3 min with a bot friend | The bot stays online (the screen refreshes every 60 s) |
 
 ## 14. Accounts, settings, profile, devices
 
@@ -365,6 +372,8 @@ give an emulator Google account the claim with `node scripts/grant-admin.mjs <em
 | AD20 | P1 | E | Games tab: filter All / Online / Friend and each ending; Load more | Newest first with names, winner, reason and payouts; filters narrow the rows (emulator test) |
 | AD21 | P1 | E | Shop, Catalog, Leaderboard tabs; owner presses Recount ownership with a reason | Shop shows deals, chests, products and purchases without tokens; Catalog lists every archer, bow and arrow with owned/selected counts after a recount (support has no Recount button and is refused by the server); Leaderboard shows this week and past weeks, bots tagged |
 | AD22 | P0 | E | Config → Economy numbers: change a match coin number and a chest number with a reason, save; open the game signed in on the emulator; reset all to defaults and reload | Without a reason: refused. Saved: the 16 inputs show their defaults and "changed" tags; the game's Forest card shows the new win reward (100 instead of 50 with 40 + 60), and a played match pays it (unit test). After the reset and a reload the card is back to 50. Out-of-range or unknown fields are refused with the field named (emulator test) |
+| AD23 | P1 | E | Players tab → select Bots; open one | 60 server-played accounts with a BOT badge; the card shows level/record, hidden settings (play style, win chance, play hours, lapsed, pending requests) and recent matches, read-only; grant/ban on a bot uid are refused |
+| AD24 | P1 | E | A player who befriended a bot: open their card | Friends card lists the bot with a BOT badge; Leaderboard shows the badge on bot rows |
 | AD13 | P1 | E | Firestore data: `matches/{id}.expireAt` is a Timestamp 90 days after `createdAt`; `firestore.indexes.json` lists the TTL and the composite index | Present in the emulator; **after the deploy, confirm in the console that the TTL policy shows "Serving"** |
 
 ## 16. Automated coverage map
@@ -408,6 +417,8 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 | B20 | O6, O7 | 2026-11-30 | **P0.** Over Photon, an opponent who drops for good (signal lost > 15 s, app closed or killed) never ends the match: the remaining player sits on "Opponent reconnecting… 0" forever, and the only way out (Leave) counts as a loss. Cause: photon-realtime calls `onActorLeave(actor, false)` for a real departure (including the server dropping an inactive seat after the player TTL) and `onActorLeave(actor, true)` only for its own room cleanup when *our* socket dies; `photonClient.ts` read the flag the other way round, so the final leave was treated as "inactive" again and ignored. The local hub never showed it, and the unit test encoded the same wrong assumption. A deliberate Leave still worked through the `bye` message (B1) | Fixed 2026-11-30 — `cleanup = true` ignored, every other leave is final; unit tests corrected + 1 new. Checked on the Android emulator: browser tab closed mid friend duel → Pixel counts down, then WINNER "Your opponent left the match" |
 | B21 | S1 | 2026-11-30 | **P2.** On screens taller than 16:9 (4:3 tablet), the red badge on HOME's left-column buttons (Challenges, and the new Spin & Win / Target Smash) sits ~180 px too high — on the button above. The dot was placed from the button's already top-pinned `y` and then pinned to the top edge again | Fixed 2026-11-30 — dots laid out from the 16:9 spot; checked in the browser at 4:3 (Target Smash dot on its own button) |
 | B22 | O25 | 2026-12-13 | **P1.** After a side had already shown its result by *abandon* (its connection ended), a late ROUND_START held up by a stalled/backgrounded link reopened the finished match: `finished` was reset, so the same match id reported a **second, different result** (scores 1–0, then 0–0). Found by seed 21 of the random-sequence test | Fixed 2026-12-13 — `match.ts` ignores ROUND_START for a finished match unless a rematch started; seed 21 + 99 more seeds (300 checked once) pass |
+| B24 | FR15 | 2026-12-13 | **P2.** Two bots in the deployed roster were both named "NightShot" (`makeBot` used `HANDLES[n % 28]`): a player who met both could tell. Found by the new history-mirror test | Fixed 2026-12-13 — new rosters use unique names, `ensureBots` renames a later duplicate (`fixDuplicateNames`); unit + emulator tests; not deployed |
+| B25 | FR13 | 2026-12-13 | **P1.** The bot-challenge task was queued with `taskQueue('botAnswerInvite')`, which targets `us-central1`; the function is in `asia-south1`, so the answer would never run (found in the browser: invite stayed open) | Fixed 2026-12-13 — queue path `locations/asia-south1/functions/botAnswerInvite`; delayed accept checked on a fresh emulator |
 | B23 | — | 2026-12-13 | **P2.** Five server emulator tests expect the old coin sizes: `eco.emulator.test.ts` (fresh player 250 coins, a stats-only match, a gift claim of 20) and `ads.emulator.test.ts` (ladder pays 150, 250). The economy was rescaled 10x in `4b2dbcf`, so the server now gives 2500, 1500 and 200 | Fixed 2026-12-13 — the expected values now come from the economy code (`STARTING.coins` 2500, `ADS.ladderCoins` 1500 / 2500, `SOCIAL.giftCoins` 200) instead of old literals, so the next rescale cannot leave them stale. Full emulator suite passes (36 tests incl. admin) |
 
 **Observations (not bugs, worth a look):**
@@ -435,6 +446,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 | 2026-11-29 | uncommitted fixes for B1–B18 | Same browser + local hub + Firebase emulator (functions rebuilt) | fix checks | 16 bugs re-checked | 0 | Run 4 by Claude: fix verification, details below |
 | 2026-11-30 | 1.0.2 debug APK (`e5ecc8a`), then + B19/B20 fixes | Android emulator (Pixel 9, Android 17 image) vs the web build in the app browser; **live** Firebase + **live Photon** | 17 | 15 | 2 | Run 5 by Claude, details below |
 | 2026-11-30 | uncommitted bows/arrows, Spin & Win, Target Smash (on `061b5c8`) | Desktop Chrome (app browser pane, hidden, frames stepped by hand), 4:3; Firebase emulator (Auth + Functions, reusing a running Firestore emulator; functions rebuilt) | 14 | 13 | 0 | Run 6 by Claude, details below; B21 found and fixed |
+| 2026-12-13 | bot players, branch `bot-players` (on `bd48920`) | Desktop browser pane (hidden, frames stepped by hand) against fresh auth/firestore/functions emulators; `/admin` on the hosting emulator | M-6 (profile of the handed-out bot), FR11, FR12, FR13, FR15 (one bot, one screen shape), AD23, AD24 (bot view; friend marking by test) | 8 | 0 | Run 14 by Claude; B24, B25 found and fixed. **Not run:** FR14 and FR16 in the browser (covered by emulator tests), a phone, a live project. 495 unit + 97 emulator tests pass |
 | 2026-12-13 | uncommitted chaos tests + B22 fix (on `4b2dbcf`) | None — fake clock and fake transport only (vitest) | O19–O25 | 7 | 0 | Run 13 by Claude; B22 found and fixed. **Not run:** O15, O26–O30 on a real phone |
 
 ### Run 1 — 2026-11-29 (browser + Firebase emulator)

@@ -87,8 +87,8 @@ src/
     archer.ts          sprite, sway, charge, poses, damage, death
     ai.ts              computer opponent + solveShot()
     timing.ts          EARLY / GOOD / PERFECT / LATE release label (feedback only)
-  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Spin (Spin & Win) · Smash (Daily Target Smash) · Archers (+ Bows / Arrows tabs) · Shop · Goals = RANK tab (leaderboard, achievements) · Friends · Matchmaking · Game · Result · Kicked (account opened on another device)
-  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites), bots.ts (the 60 server bot accounts)
+  scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Spin (Spin & Win) · Smash (Daily Target Smash) · Archers (+ Bows / Arrows tabs) · Shop · Goals = RANK tab (leaderboard, achievements) · Friends · Matchmaking · Game · Result · Profile (another player's card) · Kicked (account opened on another device)
+  economy/             tables (data.ts), archer stats/power, Economy engine, protocol.ts (the server's pure entry point), snapshot.ts, remote.ts (facade: local or server-backed), anticheat.ts (tickets, matched reports), loadout.ts (signed loadouts), social.ts + socialServer.ts (friends, gifts, invites), bots.ts (the 60 server bot accounts: history, collection, friend answers, the hourly tick), profile.ts + profileBuild.ts (the shared player-profile type and its two builders)
   social/              device friends client: eco calls, presence heartbeat, live social doc + invites
   net/                 online duel: protocol, match referee, local room server (hub), client
   account/             accounts + cloud save: merge rules, Firebase backend, account flow
@@ -100,7 +100,7 @@ public/assets/         game art (the source of truth; add new art here)
 ```
 
 `../functions/` is the `eco` Cloud Function (bundled with esbuild from the shared economy code),
-`photonAuth`, `botsTick`, `onAccountDeleted` (account-deletion cleanup), `admin` (the admin panel's
+`photonAuth`, `botsTick` + `botAnswerInvite` (a Cloud Task; `src/botRoster.ts`, `src/botInvite.ts`), `onAccountDeleted` (account-deletion cleanup), `admin` (the admin panel's
 callable, `src/admin.ts`) and their emulator tests. Give yourself the admin role with
 `node scripts/grant-admin.mjs <email>` in `functions/`, then open `/admin` (try it locally with
 `firebase emulators:start --only auth,firestore,functions,hosting --project demo-stick-archer`, JDK 21+,

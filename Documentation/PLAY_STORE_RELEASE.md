@@ -150,6 +150,12 @@ if chat, trading or anything sold for random contents is added.
 
 ---
 
+## 5b. Computer-controlled opponents (before release)
+
+Matches can include computer-controlled opponents (bots shown like players, owner decision 2026-11-28, profiles
+added 2026-12-13). Say so in the store listing and in `site/privacy.html` / `site/terms.html` (one plain sentence),
+and enable Cloud Tasks for the challenge delay (ONLINE_AND_ACCOUNTS.md §2.1). Owner step, not done.
+
 ## 6. After launch
 
 - Watch Crashlytics (crash-free users) and Analytics retention (targets: ECONOMY.md §15).

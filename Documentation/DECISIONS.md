@@ -5,11 +5,33 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-13.
+**Last updated:** 2026-12-13 (bot players).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
+**Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
+
+- **Two builders, one type, a contract test.** `profileOfPlayer` and `profileOfBot` build the same `PlayerProfile`
+  (no bot flag). Rejected: giving each bot a full `economy/{uid}` (60 more economies to simulate, rules and `eco`
+  grow) and generating history lazily from a seed (a match you just played would be missing from its history).
+- **Bots keep `bots/{id}`, server-only.** Collection and achievements are derived (level + fixed per-bot seed
+  + the real unlock rules), so they only grow; history rings are stored and written with every match, on both sides.
+- **Bots play each other** in `botsTick`. Single-bot ticks named opponents who had no matching record.
+- **A challenge to a bot is answered by a delayed Cloud Task**, not a client timer: a modified app could read a
+  timer, and a per-minute scheduler is too coarse for a 60 s invite. The queue is `locations/asia-south1/…` (the
+  default is us-central1). The room id starts `l:` so the client plays it locally; a reverse engineer can see that.
+- **A friend duel against a bot uses a `friendly` bot ticket**, not a Photon room (a bot cannot join one): XP only,
+  like a human friend duel; no board row, no pair count.
+- **~10% of bots lapse** (stop playing, "last seen days ago", never matched): a roster that is always active looks fake.
+- **Names must be unique**: the first deployed roster had two bots named "NightShot"; the later one is renamed
+  by `ensureBots`. This changes that bot's derived collection (nothing showed it before profiles existed).
+- **Admin lists real players by default**; bots are `kind: 'bots'` (merging 60 bots into page one broke paging).
+- **Store/privacy:** the listing and privacy policy should say matches can include computer-controlled opponents.
 
 ---
 

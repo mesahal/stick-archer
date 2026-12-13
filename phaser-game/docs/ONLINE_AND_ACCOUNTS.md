@@ -361,8 +361,42 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 - **They also live without players:** the scheduled `botsTick` function (every 60 min) gives each
   bot in its play window a few matches at its skill (grinder 1–2 an hour, regular ~0.75, casual
   ~0.3), so a busy grinder reaches roughly 20–45 wins a week: near the top, but beatable.
-- **Not built:** viewing a bot's (or anyone's) profile, friend requests to bots, bot presence in
-  FRIENDS. Bots never join private duels.
+- **Profiles, friends and challenges (2026-12-13, design: `docs/superpowers/specs/2026-12-13-bot-players-design.md`):**
+  - **One `profile {uid}` action** returns the same `PlayerProfile` (`economy/profile.ts`) for a player or a
+    bot: name, photo, country, member since, level, Power, archer, record, week rank, collection (archers, bows,
+    arrows, achievements), last 10 matches, presence. Two builders (`economy/profileBuild.ts`), pinned by a
+    contract test that fails if a bot's profile differs from a player's in fields or types. Nothing private
+    (balances, email) is on it. Opened from the Result screen (tap the opponent), a weekly-board row, or FRIENDS →
+    RECENT OPPONENTS; bots are remembered there like human opponents.
+  - **A bot has a past** (`bots/{id}` v2): `joinedAt`, `recent` (last 10), `headshots`, `flawless`, `lapsed`
+    (~10% stop playing and show "last seen days ago"; never matched), `pending` friend answers. Collection and
+    achievements are derived from level plus a per-bot seed with the real unlock rules (`botCollection`). Existing
+    docs are backfilled once by `ensureBots` (`upgradeBotDoc`); level, record and archer never move. A bot match
+    and the player's `economy/{uid}.recent` ring get the same entry. `botsTick` is now `tickRoster`: bots in
+    their play window play **each other**, both records and both rings update. The main archer upgrades by the
+    real card costs (`archerLevelFor`) and may switch to a rarer owned archer at levels 4/10/20.
+  - **Names are unique** (`fixDuplicateNames`): the first roster had two "NightShot"; `ensureBots` renames the later one.
+  - **Friend request to a bot:** decided on arrival (`botAnswer`: ~70% accept, 15% decline, 15% never), stored
+    on the bot with a due time (next play window plus 1–90 min) and applied lazily on the player's next `social`
+    call with the same `respond` transform a human's answer uses. The same call tops up the presence of the
+    player's bot friends (`presence/{botId}`: online in the play window, otherwise stamped with the real
+    last-seen time). FRIENDS refreshes every 60 s so presence never goes stale on an open screen.
+  - **Challenge to a bot friend:** only inside its play window the invite gets room `l:<id>` and a Cloud Task
+    (`botAnswerInvite`, 3–12 s, 85% accept) flips it to accepted; the match is local against the AI with a
+    `friendly` bot ticket (`startMatch {mode:'bot', friendBot}`, only for a bot on my friend list): XP only,
+    no board row, no pair count. Outside the window the invite just expires after 60 s like an offline friend's.
+    **Deploy note:** Cloud Tasks must be enabled (`gcloud services enable cloudtasks.googleapis.com --project
+    stick-archer-ea654`) and the function's runtime service account needs `roles/cloudtasks.enqueuer`; the queue
+    is addressed as `locations/asia-south1/functions/botAnswerInvite` (the default location would be us-central1).
+    If enqueueing fails the invite simply expires.
+  - **Admin:** the only place a bot is marked. `players.list {kind: 'bots'}` and `players.find` of a bot return
+    `bot: true` plus the hidden settings (skill, style, play window, lapsed, pending answers), read-only; every
+    admin write whose `uid` is a bot is refused; friend lists in a player's card mark bot friends.
+  - **Known limit:** the app's code and network traffic still show `mode: 'bot'` for matchmaking and the `l:` room
+    prefix to anyone who reads them. The aim is players who cannot tell.
+  - **Not built:** how a bot *plays* (aim, timing, mistakes) and the queue wait are unchanged; bots do not send
+    requests or gifts; gifts sent to a bot are accepted silently; dashboard split of bot vs human matches.
+  - **Tests:** 40+ unit (bots, profile contract, protocol) and 6 emulator tests (`functions/test/bots.emulator.test.ts`).
 
 ---
 
