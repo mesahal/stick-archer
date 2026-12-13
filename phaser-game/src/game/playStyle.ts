@@ -32,9 +32,11 @@ export const MAX_HOLD_S = 2.5;
  * `scripts/calibrate-ai.ts` so a bot of skill s wins about s of simulated duels against the Normal AI.
  */
 export const CALIBRATION = {
-  tolerance: [9, 2.5] as [number, number],
-  mistime: [0.18, 0.05] as [number, number],
-  reaction: [2.0, 1.1] as [number, number],
+  // Measured 2026-12-13 with `CAL="6.1 5.35 0.09 0.072 1.5 1.38 40 10" npm run calibrate:ai` (400 duels per skill):
+  // skill 0.42 won 41.0%, 0.52 won 52.8%, 0.62 won 61.5% against the Normal AI.
+  tolerance: [6.1, 5.35] as [number, number],
+  mistime: [0.09, 0.072] as [number, number],
+  reaction: [1.5, 1.38] as [number, number],
 };
 
 /** The bot's style from its skill (0..1; the profile's record) and its uid (fixes its habits for good). */
@@ -132,7 +134,7 @@ export class ShotPlanner {
     let { angle, charge } = ctx.solve();
     // A habit of not always drawing all the way: re-solve for that draw, keep it only if it still lands.
     if (charge >= 1 && this.rng() < s.habitShort) {
-      const c = lerp(s.habitMin, 0.95, this.rng());
+      const c = Math.round(lerp(s.habitMin, 0.95, this.rng()) * 20) / 20;
       const alt = ctx.solve(c);
       if (alt.err <= 0.6) {
         charge = c;
