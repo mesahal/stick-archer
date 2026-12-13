@@ -59,10 +59,10 @@ describe('a bot record', () => {
   it('moves like a real player: wins, losses, XP, levels and the weekly board', () => {
     const d0 = { ...makeBot(0, T).doc, level: 1, xp: 0, wins: 0, losses: 0, weekWins: 0, week: 'old' };
     const won = recordBotMatch(d0, true, T);
-    expect(won).toMatchObject({ wins: 1, losses: 0, xp: 0, level: 2, weekWins: 1, week: weekKey(T), lastWinAt: T, lastSeen: T });
+    expect(won).toMatchObject({ wins: 1, losses: 0, xp: 100, level: 1, weekWins: 1, week: weekKey(T), lastWinAt: T, lastSeen: T });
     const lost = recordBotMatch(won, false, T + 1);
-    expect(lost).toMatchObject({ wins: 1, losses: 1, weekWins: 1, xp: 25 });
-    expect(botBoardRow(lost, T + 1)).toMatchObject({ name: d0.name, wins: 1, level: 2, archer: d0.character });
+    expect(lost).toMatchObject({ wins: 1, losses: 1, weekWins: 1, xp: 125 });
+    expect(botBoardRow(lost, T + 1)).toMatchObject({ name: d0.name, wins: 1, level: 1, archer: d0.character });
     expect(botBoardRow(lost, T + 8 * DAY_MS)).toBeNull(); // next week: no row until it wins again
   });
 

@@ -221,7 +221,10 @@ export const MATCH_REWARDS = {
   xpPerMatch: 25,
   xpPerWin: 75,
   dailyRewardedMatches: 40,
-  maxLevel: 50,
+  maxLevel: 100,
+  /** Account XP to go from level L to L+1: `xpFirst + (L − 1) × xpStep`. A straight line through Cricket League's 136 (level 1) and 10,000 (level 85). */
+  xpFirst: 136,
+  xpStep: 117,
   milestoneEvery: 5,
   milestoneGems: 10,
 };

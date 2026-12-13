@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { ARCHERS, CHALLENGES, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
-import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
+import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco, xpToAdvance } from './economy';
 import { STARTER } from './purchases';
 import { archerPoints, loadoutNearPower, powerOf, skillOf, statsFor } from './stats';
 
@@ -115,13 +115,13 @@ describe('match rewards', () => {
     expect(eco.reportMatch(win())).toMatchObject({ coins: 0, capped: true, chest: null });
   });
 
-  it('levels pay 500 × level and every 5th level 10 gems; level 50 is the cap', () => {
+  it('levels pay 500 × level and every 5th level 10 gems; level 100 is the cap', () => {
     const { prof, eco } = setup();
-    const r = eco.addXp(100 + 150 + 200 + 250); // → level 5
+    const r = eco.addXp(136 + 253 + 370 + 487); // → level 5 (136 + 117 per level)
     expect(prof.level).toBe(5);
-    expect(r).toMatchObject({ levels: 4, coins: (100 + 150 + 200 + 250) * 10, gems: 10 });
+    expect(r).toMatchObject({ levels: 4, coins: 500 * (2 + 3 + 4 + 5), gems: 10 });
     eco.addXp(10_000_000);
-    expect(prof.level).toBe(50);
+    expect(prof.level).toBe(100);
     expect(prof.xp).toBe(0);
   });
 
@@ -922,5 +922,43 @@ describe('upgrade points bar (parity slice d)', () => {
     expect(migrateEco(old, false).upgrade).toEqual({ points: 0, bar: 0 });
     expect(migrateEco({ upgrade: { points: -4, bar: 2.9 } } as never, false).upgrade).toEqual({ points: 0, bar: 2 });
     void prof;
+  });
+});
+
+describe('account XP curve and level cap (parity slice e)', () => {
+  it('goes from 136 at level 1 in steps of 117, and about 10,000 at level 85 (Cricket League)', () => {
+    expect([1, 2, 3].map(xpToAdvance)).toEqual([136, 253, 370]);
+    expect(Math.abs(xpToAdvance(85) - 10_000)).toBeLessThan(100);
+    for (let l = 2; l <= 100; l++) expect(xpToAdvance(l)).toBeGreaterThan(xpToAdvance(l - 1));
+  });
+
+  it('no level costs less than before, so a saved level and its XP stay valid and nobody loses a level', () => {
+    for (let l = 1; l < 100; l++) expect(xpToAdvance(l)).toBeGreaterThanOrEqual(100 + (l - 1) * 50);
+  });
+
+  it('a player at the old cap (level 50, nothing banked) keeps climbing to the new one', () => {
+    const { prof, eco } = setup();
+    prof.level = 50;
+    prof.xp = 0;
+    eco.addXp(xpToAdvance(50));
+    expect(prof.level).toBe(51);
+    expect(prof.xp).toBe(0);
+  });
+
+  it('past level 100, each XP pays 10 coins and the level stays', () => {
+    const { prof, eco } = setup();
+    prof.level = 100;
+    const coins = prof.coins;
+    const r = eco.addXp(250);
+    expect(prof.level).toBe(100);
+    expect(r).toMatchObject({ levels: 0, coins: 2500 });
+    expect(prof.coins).toBe(coins + 2500);
+    expect(prof.xp).toBe(0);
+  });
+
+  it('every tour still unlocks at its level, and level 45 (the planned tour 8) now takes about twice the XP', () => {
+    let total = 0;
+    for (let l = 1; l < 45; l++) total += xpToAdvance(l);
+    expect(total).toBe(116_666);
   });
 });

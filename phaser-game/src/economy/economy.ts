@@ -203,7 +203,8 @@ export type GearItemRef = { kind: 'bow'; id: BowId } | { kind: 'arrow'; id: Arro
 export type GearGrant = { kind: 'bow'; id: BowId; n: number } | { kind: 'arrow'; id: ArrowId; n: number };
 
 export const DAY_MS = 86_400_000;
-export const xpToAdvance = (level: number) => 100 + (level - 1) * 50;
+/** XP to go from `level` to the next (ECONOMY.md §6): 136 at level 1, +117 a level, 10,000 around level 85. */
+export const xpToAdvance = (level: number) => MATCH_REWARDS.xpFirst + (level - 1) * MATCH_REWARDS.xpStep;
 
 export function defaultEco(): EcoState {
   const archers = {} as Record<ArcherId, ArcherState>;
@@ -618,7 +619,7 @@ export class Economy {
     return none;
   }
 
-  /** XP with the level-50 cap, 50 × level coins per level and gems every 5th (ECONOMY.md §6). */
+  /** XP with the level cap, 500 × level coins per level and gems every 5th (ECONOMY.md §6). */
   addXp(xp: number) {
     const p = this.prof;
     let levels = 0;
