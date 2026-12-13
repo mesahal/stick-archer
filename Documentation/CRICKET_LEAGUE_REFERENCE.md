@@ -540,3 +540,22 @@ The "Open now" price is **one gem per 10 minutes left, rounded up** (492 min = 5
 **Leagues come in tiers, and the prize currency changes.** The account sits in **Grand Master** ("GM"): 1st **150 gems**, 2nd **80**, 3rd–6th **50**, 7th–20th **15 gems** (Rookie pays 5,000 / 2,500 / 1,000 / 250 **coins**, §17.7). The week's leaders had 3,262,562 / 2,852,700 / 1,818,960 coins won; this account was #54 with 45,267 and finished last week #90 with 237. A "Last Week's Result" popup lists the closed board.
 
 **Other screens:** Daily Challenges (Superstar Pack bar 130/500; 500 coins + 15 pts, 300 coins + 15, 1 gem + 15; the screen took about 7 s to open). Super Over season: 40 points a tier, tier 6 here, free track Basic pack at tier 4, 500 coins at tier 5, 2 mystery cards at tier 6, Elite track 20 gems at tiers 4 and 5 and a spin at tier 6, season ends in 4 d 6 h. Clubs: up to **12 members**, tabs Clubs / Create / World. Shop (restored account): Epic Batsman Pack (20,000 coins + 1 Epic card + 200 gems, BDT 290, 2× value) and a full piggy bank (225 gems + 2,000 coins + 2 cards, open for 200 gems). Roster seen: Suhas L8, James L8, Kabili L6, Saad L6 (Common bowlers), Brad L2 and Joshua, Lakshya, Leo, Mike (Epic bowlers), Danny L9 and Vikas L7 (Common batsmen), Hardeep L4 (Rare batsman), Byron, CJ, Kane, Virudh (Epic batsmen). Still unseen: a win's XP and pack.
+
+### 17.11 Rest of the level-85 account: mini-games, odds, social, profile (read-only, 2026-12-14)
+
+Same rule as §17.10: screens opened and closed, nothing played, bought, sent or collected (Play Free in Score Smash,
+Spin, Send and Challenge in Friends, Join in Clubs and every Buy button were left alone). Every screen on this
+account took **5 to 10 seconds** to open after a tap.
+
+| Screen | Seen |
+|---|---|
+| **Spin & Win** | Prizes: 1 Elite pack, 1 Deluxe pack, 2 kinds of Basic pack, **gems ×10 and ×3**, **coins ×10,000 / 5,000 / 1,000 / 500 / 250**. The "?" odds: **35% coins, 43% gems, 22% a pack**. One free spin a day ("Come back every day for a free spin!") |
+| **Fortune Shot** | Rules: each target gives a different prize; hit a card to add it and play another round; the Unlucky Card or a miss ends the game with **no prize**; exit any time to claim; bats are not used up. Odds: **75% of winning a prize; when winning 25% coins, 10% gems, 20% balls, 20% bats, 25% player cards** |
+| **Score Smash** | "Today target scores": 27 runs = **800 coins**, **28 runs = Top prize (a bat)**, 29–30 runs = gems; button "Play Free" |
+| Friends | "Invite Friends" by Facebook or WhatsApp: **"Get 1,500 coins for each Facebook friend who joins!"**; each friend shows a **level title**: level 4 **Trainee**, 22 **Virtuoso**, 29 **Expert**, 55 **Professional**; per friend a gift button ("Send") and "Challenge"; "Send to all" (badge 4) |
+| Clubs | List with Join buttons, **12 members** a club, tabs Clubs / Create / World, search and a filter |
+| Options | Account (Logout, Facebook, Google sign-in), Controls (Swipe or Pullback), **Sound effects only** (a tick box), Haptic, "Notifications when friends come online", "Show my online status to friends", game ID, version 1.37.0, Help, Credits, More Games. There is no music option |
+| Profile | Level star 85 with `2814/10000` XP (it was `834/10000` an hour earlier: **11 matches, 8 won, gave about 1,980 XP**, so XP per match is not a flat 50 / 100 and probably rises with the tour), 3,599 matches, 1,740 wins (48%), 12,030,500 coins earned, best streak 11, World best #6323, Country best #129; tabs **Batting** (balls faced 17,494, sixes 7,823, fours 2,085, strike rate 404.5, ducks 150, dismissals 616…), **Bowling** (balls 17,559, wickets 615, wides 607, no balls 256, maidens 120…) and **Trophies** (World, Country and League rows, each "Last week" and "All time" with gold / silver / bronze counts) |
+| Home extras | Super Over (season pass, §17.10), Score Smash, Fortune Shot, Spin & Win, a rotating **Offer** tile (2 d 21 h → 1 w 1 d, "x40"), Challenges bar with the Superstar pack, Free Coins (badge 5), Clubs tab, "NEW OFFER" flag on Shop |
+
+**Not seen (and why):** wild card, bat and ball prices (the Buy button may buy at once; I did not risk the owner's gems), the Players-tab bundle prices beyond §17.6, a win's XP and pack.
