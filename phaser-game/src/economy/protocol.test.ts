@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
-import { MatchDoc, MIN_MATCH_MS } from './anticheat';
+import { MATCH_TTL_MS, MatchDoc, MIN_MATCH_MS, PENDING_TIMEOUT_MS } from './anticheat';
 import { ArgError, matchIdsNeeded, matchKeyOf, RANDOM_ACTIONS, runAction, transferredState } from './protocol';
 import { Bot, makeBot } from './bots';
 import { freshSnapshot } from './snapshot';
@@ -217,6 +217,42 @@ describe('runAction (server economy)', () => {
     expect((a2.result as { coins: number }).coins).toBeGreaterThan(0);
     expect(a2.state.wins).toBe(1);
     expect(a2.rankedWins).toBe(1);
+  });
+
+  it('online matches log mode, winner, reason and per-player payouts, without changing what is paid', () => {
+    const matches: Record<string, MatchDoc | null> = {};
+    const call = (uid: string, prev: ReturnType<typeof freshSnapshot> | null, action: string, args: unknown, at = T) => {
+      const out = runAction(prev, uid, { action: action as never, args }, at, rng(), false, { matches });
+      Object.assign(matches, out.matchWrites);
+      return out;
+    };
+    const now = T + MIN_MATCH_MS;
+    let A = call('A', null, 'load', undefined).state;
+    let B = call('B', null, 'load', undefined).state;
+    A = call('A', A, 'startMatch', { mode: 'online', matchId: 'L1', opponentUid: 'B' }).state;
+    B = call('B', B, 'startMatch', { mode: 'online', matchId: 'L1', opponentUid: 'A' }).state;
+    expect(matches.L1).toMatchObject({ mode: 'online', createdAt: T, expireAt: T + MATCH_TTL_MS });
+    const win = { mode: 'online', won: true, matchId: 'L1', scores: [5, 2], headshots: 0, birds: 0 };
+    const a1 = call('A', A, 'reportMatch', win, now);
+    expect(matches.L1!.payouts!.A).toMatchObject({ verdict: 'pending', coins: 0 });
+    expect(matches.L1!.endedAt).toBeUndefined(); // not decided yet
+    const b1 = call('B', B, 'reportMatch', { ...win, won: false, scores: [2, 5] }, now);
+    expect(matches.L1).toMatchObject({ winner: 'A', reason: 'score', endedAt: now });
+    expect(matches.L1!.payouts!.B).toMatchObject({ verdict: 'payLoss', coins: (b1.result as { coins: number }).coins });
+    const a2 = call('A', a1.state, 'reportMatch', win, now);
+    expect(matches.L1!.payouts!.A).toMatchObject({ verdict: 'payWin', coins: (a2.result as { coins: number }).coins });
+    expect(matches.L1!.winner).toBe('A');
+    // A leaver is logged as an abandon; a held win that times out as a forfeit.
+    A = call('A', a2.state, 'startMatch', { mode: 'online', matchId: 'L2', opponentUid: 'B' }).state;
+    B = call('B', b1.state, 'startMatch', { mode: 'online', matchId: 'L2', opponentUid: 'A' }).state;
+    call('B', B, 'reportMatch', { mode: 'online', won: false, abandon: true, matchId: 'L2', scores: [0, 0], headshots: 0, birds: 0 }, now);
+    expect(matches.L2).toMatchObject({ winner: 'A', reason: 'abandon' });
+    A = call('A', A, 'startMatch', { mode: 'online', matchId: 'L3', opponentUid: 'B' }).state;
+    matches.L3 = { ...matches.L3!, joined: { ...matches.L3!.joined, B: T } };
+    const held = call('A', A, 'reportMatch', { ...win, matchId: 'L3' }, now);
+    call('A', held.state, 'load', undefined, now + PENDING_TIMEOUT_MS + 1);
+    expect(matches.L3).toMatchObject({ winner: 'A', reason: 'forfeit' });
+    expect(matches.L3!.payouts!.A!.verdict).toBe('payWin');
   });
 
   it('an abandon claiming a win is refused; a bot abandon is a stats-only loss even with a valid ticket', () => {

@@ -35,7 +35,23 @@ export interface MatchDoc {
   /** uid → when that player registered. */
   joined: Record<string, number>;
   reports: Record<string, MatchReport>;
+  // Logging only (admin panel): never read by the referee, absent on matches registered before they were added.
+  mode?: 'online' | 'friend';
+  createdAt?: number;
+  endedAt?: number;
+  /** The player who won; null = disputed or unverified; absent = not decided yet. */
+  winner?: string | null;
+  /** score = a normal result; abandon = the loser left or dropped; forfeit = the opponent never reported and the held win paid on timeout. */
+  reason?: MatchReason;
+  /** uid → what that player's report paid. */
+  payouts?: Record<string, MatchPayout>;
+  /** ms; the function stores it as a Firestore Timestamp so a TTL policy on `expireAt` deletes the doc. */
+  expireAt?: number;
 }
+
+export type MatchReason = 'score' | 'forfeit' | 'abandon';
+export interface MatchPayout { verdict: Verdict; coins: number; xp: number; at: number }
+export const MATCH_TTL_MS = 90 * 86_400_000;
 
 export interface PendingWin {
   matchId: string;
@@ -60,8 +76,8 @@ export function takeTicket(tickets: Ticket[], matchId: string | undefined, mode:
 }
 
 /** A player registers an online match. null = they aren't one of its players. */
-export function registerOnline(doc: MatchDoc | null, me: string, opponent: string, now: number): MatchDoc | null {
-  if (!doc) return { players: [me, opponent], joined: { [me]: now }, reports: {} };
+export function registerOnline(doc: MatchDoc | null, me: string, opponent: string, now: number, mode?: 'online' | 'friend'): MatchDoc | null {
+  if (!doc) return { players: [me, opponent], joined: { [me]: now }, reports: {}, ...(mode ? { mode } : {}), createdAt: now, expireAt: now + MATCH_TTL_MS };
   if (!doc.players.includes(me)) return null;
   return { ...doc, joined: { ...doc.joined, [me]: doc.joined[me] ?? now } };
 }
@@ -90,6 +106,33 @@ export function judgeOnline(doc: MatchDoc | null, me: string, report: MatchRepor
   const theirs = next.reports[opp];
   if (!theirs) return { doc: next, verdict: 'pending' };
   return { doc: next, verdict: agree(mine, theirs) ? 'payWin' : 'payLoss' };
+}
+
+/**
+ * Adds the outcome of `me`'s report to the match record (logging only). The first decided outcome
+ * sets endedAt/winner/reason; a disputed one (winner null) can still be resolved by the other report.
+ */
+export function recordOutcome(
+  doc: MatchDoc,
+  me: string,
+  o: { verdict: Verdict; coins: number; xp: number; won: boolean; abandon?: boolean; timedOut?: boolean; mode?: 'online' | 'friend' },
+  now: number,
+): MatchDoc {
+  const opp = other(doc, me);
+  const next: MatchDoc = { ...doc, ...(o.mode && !doc.mode ? { mode: o.mode } : {}), payouts: { ...doc.payouts, [me]: { verdict: o.verdict, coins: o.coins, xp: o.xp, at: now } } };
+  if (o.verdict === 'pending') return next;
+  let winner: string | null;
+  let reason: MatchReason = 'score';
+  if (o.verdict === 'payWin') {
+    winner = me;
+    if (o.timedOut) reason = 'forfeit';
+  } else {
+    winner = o.won ? null : opp;
+    if (o.abandon) reason = 'abandon';
+  }
+  if (doc.endedAt !== undefined && doc.winner !== null && doc.winner !== undefined) return next;
+  if (doc.endedAt !== undefined && winner === null) return next;
+  return { ...next, endedAt: doc.endedAt ?? now, winner, reason };
 }
 
 /** At the start of every call: does a held win pay yet? 'drop' = the match doc is gone. */

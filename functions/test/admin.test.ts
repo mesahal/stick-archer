@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, FRESH_MS, MAX_GRANT, parseConfigValue, parseGrant, parseReason } from '../src/admin';
 import { photonAuthResult } from '../src/photonAuth';
+import { Timestamp } from 'firebase-admin/firestore';
+import { matchFromStore, matchToStore } from '../src/matchStore';
 
 const NOW = 1_800_000_000_000;
 const sec = (ms: number) => Math.floor(ms / 1000);
@@ -102,5 +104,20 @@ describe('photonAuth with bans', () => {
   });
   it('admits an account that is not banned', async () => {
     expect(await photonAuthResult({ token: 't', secret: 's' }, 's', verify, async () => false)).toEqual({ ResultCode: 1, UserId: 'u1' });
+  });
+});
+
+describe('match records at the Firestore boundary', () => {
+  it('expireAt is a Timestamp in storage (so a TTL policy can delete it) and plain ms in the referee', () => {
+    const doc = { players: ['A', 'B'] as [string, string], joined: { A: 1 }, reports: {}, createdAt: 1, expireAt: 90_000 };
+    const stored = matchToStore(doc);
+    expect(stored.expireAt).toBeInstanceOf(Timestamp);
+    expect(matchFromStore(stored)).toEqual(doc);
+  });
+
+  it('old records without expireAt pass through unchanged', () => {
+    const old = { players: ['A', 'B'], joined: { A: 1 }, reports: {} };
+    expect(matchFromStore(old)).toEqual(old);
+    expect(matchToStore(old as never)).toEqual(old);
   });
 });

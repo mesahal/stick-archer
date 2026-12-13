@@ -20,6 +20,7 @@ import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { photonAuthResult } from './photonAuth';
 import { adminCall } from './admin';
+import { matchFromStore, matchToStore } from './matchStore';
 import { adsConfig, adsMode, getVerifierKeys, verifyAdSignature } from './ads';
 import { emulatorPlayApi, ledgerId, PlayApi, playApiFromSecret, PurchaseRefused, verifyPurchase } from './billing';
 
@@ -226,7 +227,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       // Anti-cheat: the matches/* docs this call needs (held wins, online registration/reports).
       const ids = matchIdsNeeded(prev, req);
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
-      const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? (docs[i]!.data() as MatchDoc) : null]));
+      const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? matchFromStore(docs[i]!.data()!) : null]));
       const bots = botsNeeded(req) ? await loadBots(tx) : undefined;
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
@@ -261,7 +262,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
         const row = botBoardRow(b.doc, now);
         if (row) tx.set(db.doc(`leaderboards/${weekKey(now)}/players/${b.id}`), row);
       }
-      for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), d);
+      for (const [id, d] of Object.entries(r.matchWrites)) tx.set(db.doc(`matches/${id}`), matchToStore(d));
       for (const [token, d] of Object.entries(r.purchaseWrites ?? {})) tx.set(db.doc(`purchases/${ledgerId(token)}`), d);
       if (r.adEarnedConsumed) tx.delete(db.doc(`adEarned/${r.adEarnedConsumed}`));
       if (r.newFlag) tx.set(db.doc(`flags/${uid}`), { reason: r.newFlag.reason, at: now, until: r.newFlag.until });

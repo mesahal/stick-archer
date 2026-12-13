@@ -9,7 +9,8 @@
     }
   ],
   "firestore": {
-    "rules": "phaser-game/firestore.rules"
+    "rules": "phaser-game/firestore.rules",
+    "indexes": "firestore.indexes.json"
   },
   "emulators": {
     "auth": {

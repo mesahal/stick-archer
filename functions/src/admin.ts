@@ -131,7 +131,7 @@ async function playerView(c: Ctx, uid: string) {
     db.doc(`bans/${uid}`).get(),
     db.doc(`devices/${uid}`).get(),
     db.collection('purchases').where('uid', '==', uid).limit(20).get(),
-    db.collection('matches').where('players', 'array-contains', uid).limit(30).get(),
+    listMatches(c, uid, 30),
   ]);
   const e = eco.exists ? (eco.data() as EcoSnapshot) : null;
   return {
@@ -155,15 +155,54 @@ async function playerView(c: Ctx, uid: string) {
     ban: ban.exists ? clean(ban.data()) : null,
     device: dev.exists ? clean(dev.data()) : null,
     purchases: bought.docs.map((d) => ({ id: d.id, productId: d.get('productId'), createdAt: d.get('createdAt'), voidedAt: d.get('voidedAt') ?? null, token: trunc(d.get('token')) })),
-    matches: matchRows(matches.docs, uid),
+    matches,
   };
 }
 
-function matchRows(docs: FirebaseFirestore.QueryDocumentSnapshot[], uid?: string) {
+/**
+ * A player's matches, newest first. The ordered query needs the composite index in firestore.indexes.json
+ * and skips records written before createdAt existed, so those come from a plain query and are merged in.
+ */
+export async function listMatches(c: Ctx, uid: string, limit: number, before?: number) {
+  const base = c.db.collection('matches').where('players', 'array-contains', uid);
+  const ordered = (before === undefined ? base : base.where('createdAt', '<', before)).orderBy('createdAt', 'desc').limit(limit);
+  const [fresh, old] = await Promise.all([ordered.get(), before === undefined ? base.limit(limit).get() : Promise.resolve(null)]);
+  const seen = new Set<string>();
+  return matchRows([...fresh.docs, ...(old?.docs ?? [])].filter((d) => !seen.has(d.id) && !!seen.add(d.id)), uid).slice(0, limit);
+}
+
+type StoredMatch = {
+  players: string[];
+  joined?: Record<string, number>;
+  reports?: Record<string, { won?: boolean; scores?: unknown; conceded?: boolean; at?: number }>;
+  mode?: string;
+  createdAt?: number;
+  endedAt?: number;
+  winner?: string | null;
+  reason?: string;
+  payouts?: Record<string, { verdict: string; coins: number; xp: number }>;
+};
+
+export function matchRows(docs: FirebaseFirestore.QueryDocumentSnapshot[], uid?: string) {
   return docs
     .map((d) => {
-      const m = d.data() as { players: string[]; joined?: Record<string, number>; reports?: Record<string, { won?: boolean; scores?: unknown; conceded?: boolean; at?: number }> };
-      return { id: d.id, players: m.players, joined: m.joined ?? {}, reports: m.reports ?? {}, when: Math.max(0, ...Object.values(m.joined ?? {})), me: uid };
+      const m = d.data() as StoredMatch;
+      const joined = m.joined ?? {};
+      return {
+        id: d.id,
+        players: m.players,
+        joined,
+        reports: m.reports ?? {},
+        mode: m.mode ?? null,
+        // Records from before createdAt existed fall back to when the last player joined.
+        when: m.createdAt ?? Math.max(0, ...Object.values(joined)),
+        endedAt: m.endedAt ?? null,
+        winner: m.winner === undefined ? null : m.winner,
+        decided: m.winner !== undefined,
+        reason: m.reason ?? null,
+        payouts: m.payouts ?? {},
+        me: uid,
+      };
     })
     .sort((a, b) => b.when - a.when);
 }
@@ -191,6 +230,16 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
       if (!id || id.length > 128 || id.includes('/')) return bad('bad match id');
       const s = await c.db.doc(`matches/${id}`).get();
       return s.exists ? { ok: true, match: { id, ...clean(s.data()) } } : { ok: false, reason: 'No such match' };
+    },
+  },
+
+  'matches.listByPlayer': {
+    write: false,
+    run: async (c) => {
+      const uid = parseUid(c.data.uid);
+      const n = typeof c.data.limit === 'number' ? Math.min(Math.max(Math.floor(c.data.limit), 1), 100) : 30;
+      const before = typeof c.data.before === 'number' && Number.isFinite(c.data.before) ? c.data.before : undefined;
+      return { ok: true, matches: await listMatches(c, uid, n, before) };
     },
   },
 

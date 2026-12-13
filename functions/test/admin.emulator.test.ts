@@ -66,6 +66,25 @@ describe('admin panel callable (emulator)', () => {
     expect((await owner.admin('players.find', { query: 'nobody-here-xyz' })).ok).toBe(false);
   });
 
+  it('lists a player\'s matches newest first, old records (no createdAt) included, with winner and payouts', async () => {
+    const uid = player.auth.currentUser!.uid;
+    const opp = 'opp-for-list';
+    await aDb.doc('matches/old-1').set({ players: [uid, opp], joined: { [uid]: 1_000, [opp]: 1_100 }, reports: {} });
+    await aDb.doc('matches/new-1').set({
+      players: [uid, opp], joined: { [uid]: 5_000, [opp]: 5_000 }, reports: {}, mode: 'online', createdAt: 5_000, endedAt: 9_000, winner: opp, reason: 'abandon',
+      payouts: { [uid]: { verdict: 'stats', coins: 0, xp: 0, at: 9_000 } },
+    });
+    await aDb.doc('matches/new-2').set({ players: [uid, opp], joined: { [uid]: 7_000 }, reports: {}, mode: 'friend', createdAt: 7_000 });
+    const { matches } = await owner.admin('matches.listByPlayer', { uid });
+    expect(matches.map((m: any) => m.id)).toEqual(['new-2', 'new-1', 'old-1']);
+    expect(matches[1]).toMatchObject({ mode: 'online', winner: opp, decided: true, reason: 'abandon', payouts: { [uid]: { verdict: 'stats' } } });
+    expect(matches[2]).toMatchObject({ mode: null, decided: false, when: 1_100 }); // an old record still shows
+    const older = await owner.admin('matches.listByPlayer', { uid, before: 7_000 });
+    expect(older.matches.map((m: any) => m.id)).toEqual(['new-1']);
+    expect((await owner.admin('players.find', { query: uid })).player.matches.map((m: any) => m.id)).toEqual(['new-2', 'new-1', 'old-1']);
+    await Promise.all(['old-1', 'new-1', 'new-2'].map((id) => aDb.doc(`matches/${id}`).delete()));
+  });
+
   it('a grant changes the balance the player sees, and is audited with before and after', async () => {
     const uid = player.auth.currentUser!.uid;
     const before = (await player.eco('load')).state.coins as number;

@@ -1,6 +1,6 @@
 import { MATCH } from '../config';
 import { ARCHER_IDS, ArcherId, CHEST_SLOTS, DEALS, isArrowId, isBowId, TOURS, WILD_RARITIES } from './data';
-import { issueTicket, judgeOnline, MatchDoc, PendingWin, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
+import { issueTicket, judgeOnline, MatchDoc, PendingWin, recordOutcome, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
 import { activeFlag, AntiCheatConfig, countPair, DEFAULT_ANTICHEAT, detectCheat, Flag, FLAG_MS, IntegrityResult, Limit, logBotMatch, pairCapped, pairsToday } from './guard';
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
@@ -229,6 +229,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     return undefined;
   };
   const onlineIntegrity = () => (lastIntegrity && now - lastIntegrity.at < TICKET_TTL_MS ? lastIntegrity.verdict : undefined);
+  const opponentOf = (d: MatchDoc) => d.players.find((p) => p !== uid)!;
   const opponentIn = (id: string) => matches[id]?.players.find((p) => p !== uid);
   /** Pays one decided online match (payLoss/payWin) through the limits. */
   const payOnline = (ev: MatchEvent, won: boolean): MatchReward => {
@@ -250,6 +251,8 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       rankedCoins += paid.coins;
     }
     settled[p.matchId] = paid;
+    const held = matches[p.matchId];
+    if (held) putMatch(p.matchId, recordOutcome(held, uid, { verdict: v === 'payWin' ? 'payWin' : 'payLoss', coins: paid.coins, xp: paid.xp, won: true, timedOut: !held.reports[opponentOf(held)] }, now));
     return false;
   });
 
@@ -287,9 +290,16 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     }
     const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now, ...(ev.abandon ? { conceded: true as const } : {}) }, now);
     if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);
+    const paid = payJudged(ev, id, j.verdict);
+    // Logging only: what this report paid, and how the match ended.
+    if (j.doc) putMatch(id, recordOutcome(matches[id] ?? j.doc, uid, { verdict: j.verdict, coins: paid.coins, xp: paid.xp, won: ev.won, abandon: ev.abandon, mode: ev.mode === 'friend' ? 'friend' : 'online' }, now));
+    return paid;
+  };
+
+  const payJudged = (ev: MatchEvent, id: string, verdict: ReturnType<typeof judgeOnline>['verdict']): MatchReward => {
     // Left or dropped: the report concedes (the opponent's win can pay now), the loss pays nothing.
     if (ev.abandon) return eco.recordResult(id, false);
-    switch (j.verdict) {
+    switch (verdict) {
       case 'stats':
         return eco.recordResult(id, ev.won);
       case 'payLoss':
@@ -413,7 +423,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         const id = str(a.matchId, 64, 'matchId');
         const opp = str(a.opponentUid, 128, 'opponent');
         if (opp === uid) throw new ArgError('bad opponent');
-        const d = registerOnline(matches[id] ?? null, uid, opp, now);
+        const d = registerOnline(matches[id] ?? null, uid, opp, now, a.mode);
         if (d) putMatch(id, d);
         // A public online duel uses up the equipped bow and arrow (ECONOMY.md §4.6); a friendly one doesn't.
         if (d && a.mode === 'online') eco.useGear();

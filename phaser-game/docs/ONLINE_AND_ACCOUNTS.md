@@ -96,7 +96,7 @@ trigger in asia-south1, 2026-11-28): whenever a Firebase Auth user is deleted, f
 server removes `profiles`, `economy`, `devices`, `presence` and `social` for that uid, takes the uid
 out of every friend's `friends` / `requestsIn` / `requestsOut` and gift `inbox`, deletes their
 friend `codes/` entry, their `invites` (sent or received) and their row in every weekly
-leaderboard. `matches/` records (two uids and the scores) are kept for fair-play checks. Emulator
+leaderboard. `matches/` records (two uids, scores, winner and payouts) are kept for fair-play checks and left as they are: with the account gone the random uid names no one, and rewriting the uid would break the per-opponent pair counts. They expire on their own after 90 days (§1.z). Emulator
 test: "deleting an account removes its friend links, presence, invites and board rows". Deployed
 2026-11-28 (`firebase deploy --project prod --only functions:onAccountDeleted`); live check: a
 throwaway guest's presence doc was gone 5 s after deleting the account.
@@ -194,9 +194,26 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   yourself. This costs one extra Firestore read per `eco` call.
 - **Grants and flags** change `economy/{uid}` in a transaction and move `version` by one, like any `eco`
   write, so the player's app applies them on its next call (not pushed live).
-- **Rules:** `bans`, `adminLog`, `stats` are server only. **Not built yet:** richer match records (mode, end
-  reason, payout, timestamps; today `matches/{id}` has only registration and reports), the nightly `stats`
-  rollup and dashboard, a daily cap on admin grants, `resetDevice`, and economy tunables as editable config.
+- **Match records (built 2026-12-13, logging only):** `matches/{id}` (`MatchDoc`, `economy/anticheat.ts`)
+  now also holds `mode` (`online`/`friend`), `createdAt`, `endedAt`, `winner` (uid; `null` = disputed or
+  unverified; absent = not decided), `reason`, `payouts[uid] = {verdict, coins, xp, at}` and `expireAt`.
+  `reason`: `score` (normal), `abandon` (the loser's own report was a leave/drop) or `forfeit` (the held win
+  paid on the 5-minute timeout because the opponent never reported). `payouts.verdict` is `judgeOnline`'s
+  `stats`/`payLoss`/`payWin`/`pending`; a held win is updated when it settles. Nothing reads these fields
+  back, so payouts, rules and the pinned numbers are untouched; older docs without them keep working and show
+  "open / unrecorded" in the page. Bot and practice matches have no `matches/` doc (they use tickets).
+  - **Expiry:** `expireAt` is stored as a Firestore Timestamp 90 days after `createdAt`
+    (`functions/src/matchStore.ts` converts at the boundary). `firestore.indexes.json` declares the TTL on
+    `matches.expireAt` and the composite index `players` (array-contains) + `createdAt` (descending);
+    `firebase deploy --only firestore:indexes` creates both. Old docs have no `expireAt` and stay until deleted by hand.
+  - **Deleted accounts:** their uid stays in old match docs (see §1 Account deletion): the uid is random, the
+    account and profile are gone, and the privacy text already says "two player IDs, no names". The text now
+    also lists winner and payouts and the 90-day expiry.
+  - **Admin:** `matches.listByPlayer` `{uid, limit?, before?}` (newest first by `createdAt`; records that predate
+    `createdAt` are merged in from a plain query and sorted by when the last player joined, so they only appear
+    on the first page); the player view uses it, and the match table shows mode, winner and reason, and payout.
+- **Rules:** `bans`, `adminLog`, `stats` are server only. **Not built yet:** the nightly `stats` rollup and
+  dashboard, a daily cap on admin grants, `resetDevice`, and economy tunables as editable config.
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 

@@ -142,15 +142,23 @@ function playerCard(p, reload) {
         h('button', { onclick: reload }, 'Refresh'))),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Online matches'),
       p.matches.length
-        ? h('table', null, h('thead', null, h('tr', null, ['When', 'Match', 'Players', 'Reports'].map((t) => h('th', null, t)))),
+        ? h('table', null, h('thead', null, h('tr', null, ['When', 'Match', 'Mode', 'Players', 'Result', 'Paid', 'Reports'].map((t) => h('th', null, t)))),
           h('tbody', null, p.matches.map((m) => h('tr', null,
-            h('td', null, fmt(m.when)), h('td', null, h('code', null, short(m.id))), h('td', null, m.players.map(short).join(' vs ')),
+            h('td', null, fmt(m.when)), h('td', null, h('code', null, short(m.id))), h('td', null, m.mode || '—'), h('td', null, m.players.map(short).join(' vs ')),
+            h('td', null, matchResult(m)),
+            h('td', null, Object.entries(m.payouts).map(([u, o]) => `${short(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`).join(' | ') || '—'),
             h('td', null, Object.entries(m.reports).map(([u, r]) => `${short(u)}: ${r.conceded ? 'conceded' : r.won ? 'won' : 'lost'} ${JSON.stringify(r.scores ?? '')}`).join(' | ') || 'none yet')))))
         : h('p', { class: 'muted' }, 'No online matches recorded.')),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases'),
       p.purchases.length
         ? table(p.purchases.map((x) => [fmt(x.createdAt), `${x.productId} ${x.voidedAt ? `(voided ${fmt(x.voidedAt)})` : ''} ${x.token}`]))
         : h('p', { class: 'muted' }, 'None.')));
+}
+
+/** Winner and how the match ended; old records (before match logging) have neither. */
+function matchResult(m) {
+  if (!m.decided) return m.endedAt ? 'ended' : 'open / unrecorded';
+  return `${m.winner ? `${short(m.winner)} won` : 'disputed'} (${m.reason || '—'})`;
 }
 
 // ── config ────────────────────────────────────────────────────────────────────

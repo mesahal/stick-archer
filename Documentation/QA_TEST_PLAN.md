@@ -355,6 +355,8 @@ give an emulator Google account the claim with `node scripts/grant-admin.mjs <em
 | AD9 | P1 | E | Config: save invalid values (integrity "on", pair limit 0) | Refused with the field named; doc unchanged |
 | AD10 | P1 | E | A write with a sign-in older than an hour | `failed-precondition`; the page asks Google to sign in again, then retries |
 | AD11 | P1 | B | 375 px wide window | No horizontal page scroll; forms usable |
+| AD12 | P1 | E | Two players finish an online duel (loser reports first, then the winner); look the winner up | Match table row: mode, "<winner> won (score)", payouts `payLoss`/`payWin` with the coins and XP each was paid, newest match first. A leaver shows `(abandon)`; a held win that timed out shows `(forfeit)`; a record from before logging shows "open / unrecorded" (unit + emulator tests) |
+| AD13 | P1 | E | Firestore data: `matches/{id}.expireAt` is a Timestamp 90 days after `createdAt`; `firestore.indexes.json` lists the TTL and the composite index | Present in the emulator; **after the deploy, confirm in the console that the TTL policy shows "Serving"** |
 
 ## 16. Automated coverage map
 

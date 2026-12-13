@@ -29,6 +29,12 @@
   never in the page.
 - **Live ads need the typed words `GO LIVE`.** Closed-test devices got an account banned for live ads
   before; flipping the switch should be deliberate. Testers in `testUids` still get test ads.
+- **Match records are logging only, and a deleted player's uid stays in them.** `winner`/`reason`/`payouts`
+  are written beside the referee's data and never read by it, so payouts and the pinned numbers cannot move.
+  On account deletion the uid is left in `matches/` (unlike `purchases`, which gets `'deleted'`): rewriting
+  `players` would break the per-opponent pair counts and the concession logic, and a random uid with no
+  account behind it names nobody. Instead the records expire after 90 days (`expireAt` TTL) and the privacy
+  pages say so. `winner: null` means disputed or unverified, not a draw.
 
 ---
 
