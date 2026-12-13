@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHALLENGES, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
+import { ARCHERS, CHALLENGES, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco } from './economy';
 import { STARTER } from './purchases';
-import { archerPoints, loadoutNearPower, powerOf, statsFor } from './stats';
+import { archerPoints, loadoutNearPower, powerOf, skillOf, statsFor } from './stats';
 
 function setup(seed = 7) {
   let t = DAY_MS * 20_000 + 3_600_000; // a fixed UTC day
@@ -153,7 +153,7 @@ describe('archers', () => {
     a.cards = upgradeCards('common', 1);
     expect(eco.upgrade('adventurer')).toEqual({ ok: false, reason: 'Not enough coins' });
     prof.coins = upgradeCoins('common', 1);
-    expect(eco.upgrade('adventurer')).toEqual({ ok: true, level: 2 });
+    expect(eco.upgrade('adventurer')).toEqual({ ok: true, level: 2, points: 10, bonus: { coins: 0, gems: 0 } });
     expect(prof.coins).toBe(0);
   });
 
@@ -821,5 +821,106 @@ describe('purchases credited by the engine (ECONOMY.md §11.2)', () => {
     const e = migrateEco(old, false);
     expect(e.starter).toEqual({ offeredAt: null, bought: false });
     expect(e.refunds).toEqual({ gems: 0 });
+  });
+});
+
+describe('Cricket League upgrade steps and skill (parity slice d)', () => {
+  it('the upgrade tables carry the steps seen in Cricket League', () => {
+    expect([1, 2, 4, 8].map((l) => upgradeCards('common', l))).toEqual([4, 6, 20, 200]); // Lv1→2, 2→3, 4→5, 8→9
+    expect(upgradeCoins('common', 2)).toBe(3000);
+    expect(upgradeCoins('common', 8)).toBe(150_000);
+    expect(upgradeCards('rare', 1)).toBe(4);
+    expect(upgradeCoins('rare', 1)).toBe(50_000);
+    expect(upgradeCards('epic', 2)).toBe(4);
+    expect(upgradeCoins('epic', 2)).toBe(150_000);
+  });
+
+  it('every table has 9 steps and never gets cheaper going up', () => {
+    for (const r of ['common', 'rare', 'epic', 'legendary'] as const) {
+      for (let l = 1; l < MAX_ARCHER_LEVEL; l++) expect(upgradeCards(r, l)).toBeGreaterThan(0);
+      for (let l = 2; l < MAX_ARCHER_LEVEL; l++) {
+        expect(upgradeCards(r, l)).toBeGreaterThanOrEqual(upgradeCards(r, l - 1));
+        expect(upgradeCoins(r, l)).toBeGreaterThan(upgradeCoins(r, l - 1));
+      }
+      // A rarer archer costs more coins at every level.
+    }
+    for (const [lo, hi] of [['common', 'rare'], ['rare', 'epic'], ['epic', 'legendary']] as const) {
+      for (let l = 1; l < MAX_ARCHER_LEVEL; l++) expect(upgradeCoins(hi, l)).toBeGreaterThan(upgradeCoins(lo, l));
+    }
+  });
+
+  it('Skill reads on the Cricket League scale: Common 1 → 45, Rare 10 → 68, Epic 20 → 99', () => {
+    expect([skillOf('adventurer', 1), skillOf('adventurer', MAX_ARCHER_LEVEL)]).toEqual([1, 45]);
+    expect([skillOf('ranger', 1), skillOf('ranger', MAX_ARCHER_LEVEL)]).toEqual([10, 68]);
+    expect([skillOf('shadow', 1), skillOf('shadow', MAX_ARCHER_LEVEL)]).toEqual([20, 99]);
+    expect([skillOf('phoenix', 1), skillOf('phoenix', MAX_ARCHER_LEVEL)]).toEqual([30, 120]);
+    for (let l = 2; l <= MAX_ARCHER_LEVEL; l++) expect(skillOf('ranger', l)).toBeGreaterThan(skillOf('ranger', l - 1));
+  });
+
+  it('Skill counts the gear a little, and matchmaking still uses the real strength', () => {
+    const gear = { bow: 'dragonbone', arrow: 'starfire' } as const;
+    expect(skillOf('adventurer', 1, gear)).toBeGreaterThan(skillOf('adventurer', 1));
+    // Both scales put a Common level 10 above a Rare level 1; matching stays on the real strength (`powerOf`).
+    expect(powerOf('adventurer', MAX_ARCHER_LEVEL)).toBeGreaterThan(powerOf('ranger', 1));
+    expect(skillOf('adventurer', MAX_ARCHER_LEVEL)).toBeGreaterThan(skillOf('ranger', 1));
+  });
+
+  it('unlock prices are Cricket League sized (coins), with the gem route unchanged', () => {
+    expect([ARCHERS.soldier, ARCHERS.ranger, ARCHERS.hunter, ARCHERS.knight].map((a) => a.unlockCoins)).toEqual([5000, 50_000, 50_000, 50_000]);
+    expect([ARCHERS.shadow.unlockCoins, ARCHERS.phoenix.unlockCoins]).toEqual([150_000, 400_000]);
+    expect([ARCHERS.shadow.unlockGems, ARCHERS.phoenix.unlockGems]).toEqual([450, 1200]);
+  });
+});
+
+describe('upgrade points bar (parity slice d)', () => {
+  const upgradeTimes = (prof: EcoProfile, eco: Economy, id: 'adventurer' | 'ranger', n: number) => {
+    const out: ReturnType<Economy['upgrade']>[] = [];
+    for (let i = 0; i < n; i++) {
+      prof.coins += 1e9;
+      prof.eco.archers[id].cards += 1000;
+      out.push(eco.upgrade(id));
+    }
+    return out;
+  };
+
+  it('starts empty and shows the first bar', () => {
+    const { eco } = setup();
+    expect(eco.upgradeBar()).toEqual({ points: 0, target: 30, coins: 0, gems: 5 });
+  });
+
+  it('three Common upgrades fill the 30-point bar and pay its listed 5 gems once', () => {
+    const { prof, eco } = setup();
+    const gems = prof.gems;
+    const r = upgradeTimes(prof, eco, 'adventurer', 3);
+    expect(r.map((x) => (x.ok ? x.points : 0))).toEqual([10, 10, 10]);
+    expect(r.map((x) => (x.ok ? x.bonus.gems : -1))).toEqual([0, 0, 5]);
+    expect(prof.gems).toBe(gems + 5);
+    expect(eco.upgradeBar()).toMatchObject({ points: 0, target: 150, coins: 2500, gems: 0 });
+  });
+
+  it('a Rare upgrade is worth 50 points: it fills the first bar and carries the rest', () => {
+    const { prof, eco } = setup();
+    prof.eco.archers.ranger.owned = true;
+    const [r] = upgradeTimes(prof, eco, 'ranger', 1);
+    expect(r).toMatchObject({ ok: true, points: 50, bonus: { coins: 0, gems: 5 } });
+    expect(eco.upgradeBar()).toMatchObject({ points: 20, target: 150 });
+  });
+
+  it('the later bars pay their listed coins and gems, and the last bar repeats', () => {
+    expect(upgradeBarDef(1)).toMatchObject({ points: 150, coins: 2500 });
+    expect(upgradeBarDef(2)).toMatchObject({ points: 300, gems: 10 });
+    expect(upgradeBarDef(99)).toEqual(upgradeBarDef(4));
+    expect(upgradeBarDef(-3)).toEqual(upgradeBarDef(0));
+  });
+
+  it('a refused upgrade adds no points; an old save loads with an empty bar', () => {
+    const { prof, eco } = setup();
+    expect(eco.upgrade('adventurer').ok).toBe(false);
+    expect(eco.upgradeBar().points).toBe(0);
+    const old = defaultEco() as Partial<ReturnType<typeof defaultEco>>;
+    delete old.upgrade;
+    expect(migrateEco(old, false).upgrade).toEqual({ points: 0, bar: 0 });
+    expect(migrateEco({ upgrade: { points: -4, bar: 2.9 } } as never, false).upgrade).toEqual({ points: 0, bar: 2 });
+    void prof;
   });
 });

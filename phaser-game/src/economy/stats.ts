@@ -1,5 +1,5 @@
 import { DAMAGE } from '../config';
-import { ARCHER_IDS, ARCHERS, ArcherId, ARROWS, BASE_DRAW_TIME, BOWS, Gear, MAX_ARCHER_LEVEL, RARITY_BASE, STARTER_GEAR } from './data';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROWS, BASE_DRAW_TIME, BOWS, Gear, MAX_ARCHER_LEVEL, RARITY_BASE, Rarity, STARTER_GEAR } from './data';
 
 export interface ArcherStats {
   maxHp: number;
@@ -63,6 +63,20 @@ export function loadoutNearPower(target: number, rng: () => number = Math.random
   }
   const best = all.reduce((a, b) => (Math.abs(b.p - target) < Math.abs(a.p - target) ? b : a));
   return { id: best.id, level: best.level };
+}
+
+/**
+ * The number the Archers screen shows as SKILL, on Cricket League's small linear scale (ECONOMY.md §4.3):
+ * Common 1 → 45, Rare 10 → 68, Epic 20 → 99, Legendary 30 → 120 (est.) over levels 1–10, plus a few points
+ * for gear. It is for reading, not matching: it orders archers like `powerOf` (the real strength that
+ * matchmaking, bots and presence use) but spaces them differently, so the matching bands stay on `powerOf`.
+ */
+export const SKILL_RANGE: Record<Rarity, [number, number]> = { common: [1, 45], rare: [10, 68], epic: [20, 99], legendary: [30, 120] };
+export function skillOf(id: ArcherId, level: number, gear: Gear = STARTER_GEAR): number {
+  const [lo, hi] = SKILL_RANGE[ARCHERS[id].rarity];
+  const k = Math.max(0, Math.min(MAX_ARCHER_LEVEL, level) - 1) / (MAX_ARCHER_LEVEL - 1);
+  const base = Math.round(lo + (hi - lo) * k);
+  return base + Math.round((powerOf(id, level, gear) - powerOf(id, level)) / 3);
 }
 
 export const formatPower = (p: number) => p.toLocaleString('en-US');

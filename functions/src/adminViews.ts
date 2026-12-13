@@ -2,7 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import {
-  ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, RARITY_BASE, TOURS, UNLOCK_CARDS, UPGRADE_CARDS, UPGRADE_COIN_BASE,
+  ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, RARITY_BASE, TOURS, UNLOCK_CARDS, UPGRADE_CARDS, UPGRADE_COINS,
 } from '../../phaser-game/src/economy/data';
 import { ADS } from '../../phaser-game/src/economy/ads';
 import { weekKey } from '../../phaser-game/src/economy/league';
@@ -167,7 +167,7 @@ export async function catalogGet(c: ViewCtx) {
   return {
     ok: true,
     counts: clean(counts),
-    archers: ARCHER_IDS.map((id) => ({ ...ARCHERS[id], base: RARITY_BASE[ARCHERS[id].rarity], unlockCards: UNLOCK_CARDS[ARCHERS[id].rarity], upgradeCoinBase: UPGRADE_COIN_BASE[ARCHERS[id].rarity], upgradeCards: UPGRADE_CARDS[ARCHERS[id].rarity], overflowCoins: OVERFLOW_COINS[ARCHERS[id].rarity] })),
+    archers: ARCHER_IDS.map((id) => ({ ...ARCHERS[id], base: RARITY_BASE[ARCHERS[id].rarity], unlockCards: UNLOCK_CARDS[ARCHERS[id].rarity], upgradeCoins: UPGRADE_COINS[ARCHERS[id].rarity], upgradeCards: UPGRADE_CARDS[ARCHERS[id].rarity], overflowCoins: OVERFLOW_COINS[ARCHERS[id].rarity] })),
     bows: BOW_IDS.map((id) => BOWS[id]),
     arrows: ARROW_IDS.map((id) => ARROWS[id]),
     chests: Object.entries(CHESTS).map(([tier, v]) => ({ tier, label: v.label, minutes: v.minutes, ...tun.chests[tier as keyof typeof tun.chests], defaults: { coins: v.coins, gems: v.gems, cards: v.cards } })),

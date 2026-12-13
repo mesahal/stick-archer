@@ -102,13 +102,13 @@ describe('runAction (server economy)', () => {
 
   it('an upgrade spends coins and cards; a refusal changes nothing', () => {
     const s = run(null, 'load').state;
-    s.eco.archers.adventurer.cards = 2;
+    s.eco.archers.adventurer.cards = 4;
     const ok = run(s, 'upgrade', { id: 'adventurer' });
     expect(ok.result).toMatchObject({ ok: true, level: 2 });
-    expect(ok.state.coins).toBe(1000);
+    expect(ok.state.coins).toBe(500);
     const no = run(ok.state, 'upgrade', { id: 'adventurer' });
     expect((no.result as { ok: boolean }).ok).toBe(false);
-    expect(no.state.coins).toBe(1000);
+    expect(no.state.coins).toBe(500);
   });
 
   it('a match without a ticket is stats only, once per matchId', () => {
