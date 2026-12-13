@@ -5,9 +5,11 @@ import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import * as authV1 from 'firebase-functions/v1';
 import { BOT_IDS, BotDoc, botAnswer, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
+import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
 import { profileOfBot, profileOfPlayer } from '../../phaser-game/src/economy/profileBuild';
 import type { MatchDoc } from '../../phaser-game/src/economy/anticheat';
@@ -144,9 +146,17 @@ async function socialCall(uid: string, req: EcoRequest) {
       const p = botPresence(d, botNow);
       tx.set(db.doc(`presence/${id}`), { name: d.name, state: 'online', at: Timestamp.fromMillis(p.lastSeen), level: d.level, archer: d.character, power: botPower(d) });
     }
+    // A challenge to a bot that is in its play window: played locally against the AI (room `l:…`) and answered
+    // after a short delay. Outside its window nothing changes: the invite just expires, like an offline friend's.
+    let botInviteId: string | null = null;
+    if (out.invite && botDocs[out.invite.doc.to] && botPresence(botDocs[out.invite.doc.to]!, botNow).state === 'online') {
+      botInviteId = out.invite.id;
+      out.invite.doc.room = `l:${out.invite.id}`;
+      (out.result as { room?: string }).room = out.invite.doc.room;
+    }
     if (out.invite) tx.set(db.doc(`invites/${out.invite.id}`), out.invite.doc);
     if (out.newCode) tx.set(db.doc(`codes/${out.newCode}`), { uid });
-    return { result: out.result, state: out.state };
+    return { result: out.result, state: out.state, botInviteId };
   });
 }
 
@@ -237,8 +247,9 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
 
   try {
     if (SOCIAL_ACTIONS.has(req.action)) {
-      const s = await socialCall(uid, req);
+      const { botInviteId, ...s } = await socialCall(uid, req);
       await publishCard(uid, s.state);
+      if (botInviteId) await enqueueBotAnswer(botInviteId, rng);
       return s;
     }
     if (botsNeeded(req)) await ensureBots(db, Date.now());
@@ -312,10 +323,14 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const docs = await Promise.all(ids.map((id) => tx.get(db.doc(`matches/${id}`))));
       const matches = Object.fromEntries(ids.map((id, i) => [id, docs[i]!.exists ? matchFromStore(docs[i]!.data()!) : null]));
       const bots = botsNeeded(req) ? await loadBots(db, tx) : undefined;
+      // A challenge to a friend the server plays: only bots already on my friend list may be asked for by id.
+      const friendBotIds = req.action === 'startMatch' && typeof (req.args as { friendBot?: unknown } | undefined)?.friendBot === 'string'
+        ? Object.keys(((await tx.get(db.doc(`social/${uid}`))).get('friends') ?? {}) as object).filter((id) => BOT_IDS.includes(id))
+        : undefined;
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, tunables, integrity, flagCleared, purchase, ad });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, friendBotIds, config: cfg, tunables, integrity, flagCleared, purchase, ad });
       // Weekly leaderboard: ranked by the coins verified online wins (and capped bot wins) paid (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {
@@ -398,6 +413,12 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
  * Every hour the server bots live a little (economy/bots.ts tickRoster): in their daily play window
  * they play a few matches against each other, level up, and their weekly board rows grow.
  */
+/** The delayed answer to a challenge sent to a server bot (botInvite.ts); scheduled by the invite call. */
+export const botAnswerInvite = onTaskDispatched({ region: 'asia-south1', retryConfig: { maxAttempts: 2 }, rateLimits: { maxConcurrentDispatches: 20 } }, async (req) => {
+  const id = (req.data as { inviteId?: unknown } | undefined)?.inviteId;
+  if (typeof id === 'string' && id.length <= 64) await answerBotInvite(db, id, Date.now(), rng);
+});
+
 export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
   await runBotsTick(db, Date.now(), rng);
 });

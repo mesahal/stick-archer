@@ -63,6 +63,8 @@ export interface ActionContext {
   tunables?: Tunables;
   /** The server bots, for startMatch mode 'bot' (botsNeeded); absent = no server bots. */
   bots?: Bot[];
+  /** Server bots on the caller's friend list (a challenge to a friend the server plays). */
+  friendBotIds?: string[];
   /** config/anticheat (guard.readConfig); absent = DEFAULT_ANTICHEAT. */
   config?: AntiCheatConfig;
   /** The Play Integrity verdict the function decoded for this startMatch. */
@@ -290,6 +292,11 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         botResults.push({ botId, botWon: !ev.won, scores: ev.scores });
         finished.push({ botId, won: ev.won, scores: ev.scores, at: now });
       }
+      // A challenge to a friend the server plays: XP only, like a duel with a human friend; nothing else counts.
+      if (ticket?.friendly) {
+        if (!pays) return eco.recordResult(id, ev.won);
+        return eco.reportMatch({ ...ev, mode: 'friend' });
+      }
       let botRanked = false;
       if (botId && pays && ev.won && boardBot.n < BOT_BOARD_DAILY_CAP) {
         rankedWins++;
@@ -461,15 +468,20 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         // A rematch is against the bot just played (only that one, so it can't be used to pick a
         // weak bot); if it's gone, a ticket with no bot rather than a new one behind the old name.
         const last = recentBots[recentBots.length - 1];
+        // A challenge to a friend the server plays: that bot only, and only if it is on my friend list.
+        const friendBot = a.mode === 'bot' && typeof a.friendBot === 'string' ? a.friendBot : null;
+        if (friendBot && !(ctx.friendBotIds ?? []).includes(friendBot)) throw new ArgError('bad friend');
         const bot = a.mode !== 'bot' || !ctx.bots?.length
           ? null
-          : a.rematch === true
-            ? ctx.bots.find((b) => b.id === last) ?? null
-            : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng);
+          : friendBot
+            ? ctx.bots.find((b) => b.id === friendBot) ?? null
+            : a.rematch === true
+              ? ctx.bots.find((b) => b.id === last) ?? null
+              : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng);
         if (a.mode === 'bot') eco.useGear();
-        tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined);
-        if (bot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
-        result = { ok: true, matchId: id, ...(bot ? { bot: botOpponent(bot.doc) } : {}) };
+        tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined, !!friendBot && !!bot);
+        if (bot && !friendBot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
+        result = { ok: true, matchId: id, ...(bot ? { bot: { ...botOpponent(bot.doc), uid: bot.id } } : {}) };
       } else throw new ArgError('bad mode');
       break;
     }

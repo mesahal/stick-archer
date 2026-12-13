@@ -184,6 +184,33 @@ describe('runAction (server economy)', () => {
     expect(cpu.finished).toEqual([]);
   });
 
+  it('a friend bot match needs a friend, pays XP only, and never touches the board or pair counts', () => {
+    const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
+    const friendId = bots[0]!.id;
+    const s0 = run(null, 'load').state;
+    const start = (friendBotIds: string[]) =>
+      runAction(s0, 'uid-1', { action: 'startMatch', args: { mode: 'bot', friendBot: friendId } }, T, rng(), false, { bots, friendBotIds });
+    expect(() => start([])).toThrow(ArgError); // not a friend
+    const s = start([friendId]);
+    expect((s.result as { bot: { uid: string } }).bot.uid).toBe(friendId);
+    expect(s.state.tickets[0]).toMatchObject({ botId: friendId, friendly: true });
+    expect(s.state.recentBots ?? []).not.toContain(friendId); // a friend bot is not a "recent opponent"
+    const matchId = (s.result as { matchId: string }).matchId;
+    const r = runAction(s.state, 'uid-1', { action: 'reportMatch', args: { mode: 'bot', matchId, won: true, scores: [5, 2], headshots: 1, birds: 0 } }, T + MIN_MATCH_MS, rng(), false, { bots });
+    expect((r.result as { coins: number }).coins).toBe(0);
+    expect((r.result as { xp: number }).xp).toBeGreaterThan(0);
+    expect(r.rankedWins).toBe(0);
+    expect(r.state.pairs).toBeUndefined();
+    expect(r.botResults).toEqual([{ botId: friendId, botWon: false, scores: [5, 2] }]);
+  });
+
+  it('a bot handed out by matchmaking carries its id (for opening its profile)', () => {
+    const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
+    const out = runAction(run(null, 'load').state, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, { bots });
+    const bot = (out.result as { bot: { uid: string; name: string } }).bot;
+    expect(bots.find((b) => b.id === bot.uid)?.doc.name).toBe(bot.name);
+  });
+
   it('online: registered by both, the loser is paid at once and the winner after agreement', () => {
     const now = T + MIN_MATCH_MS;
     const matches: Record<string, MatchDoc | null> = {};

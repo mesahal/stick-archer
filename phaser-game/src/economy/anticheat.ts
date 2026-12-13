@@ -14,6 +14,8 @@ export interface Ticket {
   issuedAt: number;
   /** Bot matches against a server bot: which one (its record takes the result). */
   botId?: string;
+  /** A challenge to a friend the server plays: pays XP only, counts for nothing else. */
+  friendly?: true;
   /** Play Integrity verdict for this match's start (anti-cheat v2); absent on old tickets. */
   integrity?: IntegrityVerdict;
 }
@@ -63,8 +65,8 @@ export type Verdict = 'stats' | 'payLoss' | 'payWin' | 'pending';
 
 const live = (t: Ticket, now: number) => now - t.issuedAt <= TICKET_TTL_MS;
 
-export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number, botId?: string, integrity?: IntegrityVerdict): Ticket[] {
-  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now, ...(botId ? { botId } : {}), ...(integrity ? { integrity } : {}) }].slice(-MAX_OPEN_TICKETS);
+export function issueTicket(tickets: Ticket[], mode: Ticket['mode'], id: string, now: number, botId?: string, integrity?: IntegrityVerdict, friendly?: boolean): Ticket[] {
+  return [...tickets.filter((t) => live(t, now)), { id, mode, issuedAt: now, ...(botId ? { botId } : {}), ...(integrity ? { integrity } : {}), ...(friendly ? { friendly: true as const } : {}) }].slice(-MAX_OPEN_TICKETS);
 }
 
 /** Closes the ticket for this match; 'pay' only if it was open, the right mode, and the match was long enough. */

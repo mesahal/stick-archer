@@ -6,6 +6,7 @@ import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
 import { botAnswer, BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { runBotsTick } from '../src/botRoster';
+import { answerBotInvite } from '../src/botInvite';
 
 // Bot players against the emulators: backfill, history on both sides, the hourly tick.
 process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
@@ -130,5 +131,53 @@ describe('bot players (emulator)', () => {
     await b.eco('social');
     expect(Object.keys(await friendsOf(b.uid))).not.toContain(ghost);
     expect(await requestsOutOf(b.uid)).toContain(ghost);
+  });
+
+  it('answerBotInvite accepts an open invite, declines about 15%, skips an expired or answered one', async () => {
+    const make = async (over: Record<string, unknown>) => {
+      const id = `inv${Math.random().toString(36).slice(2)}`;
+      await aDb.doc(`invites/${id}`).set({ from: 'u1', fromName: 'A', to: 'bot', room: `l:${id}`, expiresAt: Date.now() + 60_000, status: 'open', ...over });
+      return id;
+    };
+    const open = await make({});
+    expect(await answerBotInvite(aDb, open, Date.now(), () => 0.5)).toBe('accepted');
+    expect((await aDb.doc(`invites/${open}`).get()).get('status')).toBe('accepted');
+    expect(await answerBotInvite(aDb, await make({}), Date.now(), () => 0.99)).toBe('declined');
+    const expired = await make({ expiresAt: Date.now() - 1 });
+    expect(await answerBotInvite(aDb, expired, Date.now(), () => 0.5)).toBe('skipped');
+    expect((await aDb.doc(`invites/${expired}`).get()).get('status')).toBe('open');
+    expect(await answerBotInvite(aDb, open, Date.now(), () => 0.5)).toBe('skipped'); // already answered
+  });
+
+  it('a challenge to a bot friend is local inside its window and an ordinary expiring invite outside it', async () => {
+    const hour = new Date().getUTCHours();
+    const befriend = async (botId: string, window: { activeFrom: number; activeHours: number }) => {
+      await aDb.doc(`bots/${botId}`).update({ ...window, lapsed: false });
+      await aDb.doc(`social/${a.uid}`).set({ friends: { [botId]: { since: Date.now() } } }, { merge: true });
+      await aDb.doc(`social/${botId}`).set({ friends: { [a.uid]: { since: Date.now() } } }, { merge: true });
+    };
+    const inWindow = BOT_IDS[20]!;
+    await befriend(inWindow, { activeFrom: hour, activeHours: 6 });
+    const r = (await a.eco('invite', { uid: inWindow })).result;
+    expect(r.ok).toBe(true);
+    expect(r.room).toMatch(/^l:/);
+    expect((await aDb.doc(`invites/${r.id}`).get()).get('room')).toBe(r.room);
+    await a.eco('cancelInvite', { id: r.id });
+
+    const asleep = BOT_IDS[21]!;
+    await befriend(asleep, { activeFrom: (hour + 12) % 24, activeHours: 4 });
+    const r2 = (await a.eco('invite', { uid: asleep })).result;
+    expect(r2.ok).toBe(true);
+    expect(r2.room).not.toMatch(/^l:/);
+    expect((await aDb.doc(`invites/${r2.id}`).get()).get('status')).toBe('open');
+  });
+
+  it('a friend bot match: a ticket for that bot only if it is a friend, XP only, nothing on the board', async () => {
+    const friend = BOT_IDS[20]!; // befriended above
+    const stranger = BOT_IDS[30]!;
+    await expect(a.eco('startMatch', { mode: 'bot', friendBot: stranger })).rejects.toMatchObject({ code: 'functions/invalid-argument' });
+    const start = (await a.eco('startMatch', { mode: 'bot', friendBot: friend })).result;
+    expect(start.bot.uid).toBe(friend);
+    expect(start.ok).toBe(true);
   });
 });
