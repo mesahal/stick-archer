@@ -4,6 +4,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
+import { isDayKey, rollupDay, type DayStats } from './stats';
 
 /**
  * Admin panel back end (site/admin.html). One callable, `admin`, dispatches by `action`; the gate is
@@ -359,6 +360,34 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
       batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'config.set', `config/${doc}`, reason, prev, value));
       await batch.commit();
       return { ok: true, value };
+    },
+  },
+
+  'stats.range': {
+    write: false,
+    run: async (c) => {
+      const n = typeof c.data.days === 'number' ? Math.min(Math.max(Math.floor(c.data.days), 1), 90) : 30;
+      const s = await c.db.collection('stats').orderBy('day', 'desc').limit(n).get();
+      // Oldest first, so a table reads left to right and a sparkline needs no reversing.
+      return { ok: true, days: s.docs.map((d) => clean(d.data()) as DayStats).reverse() };
+    },
+  },
+
+  // Fills in one past day by hand (the nightly job only does yesterday); audited like every write.
+  'stats.rollup': {
+    write: true,
+    run: async (c) => {
+      const day = c.data.day;
+      if (!isDayKey(day) || Date.parse(`${day}T00:00:00Z`) >= c.now) return bad('day must be a past date, yyyy-mm-dd');
+      const reason = parseReason(c.data.reason);
+      const ref = c.db.doc(`stats/${day}`);
+      const prev = clean((await ref.get()).data() ?? null);
+      const stats = await rollupDay(c.db, c.auth, day, c.now);
+      const batch = c.db.batch();
+      batch.set(ref, stats);
+      batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'stats.rollup', `stats/${day}`, reason, prev, stats));
+      await batch.commit();
+      return { ok: true, stats };
     },
   },
 

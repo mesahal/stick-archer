@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, FRESH_MS, MAX_GRANT, parseConfigValue, parseGrant, parseReason } from '../src/admin';
 import { photonAuthResult } from '../src/photonAuth';
 import { Timestamp } from 'firebase-admin/firestore';
+import { dayKey, dayStart, isDayKey, previousDay } from '../src/stats';
 import { matchFromStore, matchToStore } from '../src/matchStore';
 
 const NOW = 1_800_000_000_000;
@@ -119,5 +120,18 @@ describe('match records at the Firestore boundary', () => {
     const old = { players: ['A', 'B'], joined: { A: 1 }, reports: {} };
     expect(matchFromStore(old)).toEqual(old);
     expect(matchToStore(old as never)).toEqual(old);
+  });
+});
+
+describe('stats days', () => {
+  it('days are UTC yyyy-mm-dd, and the rollup covers the last complete one', () => {
+    expect(dayKey(Date.parse('2026-12-13T23:59:59Z'))).toBe('2026-12-13');
+    expect(previousDay(Date.parse('2026-12-13T00:20:00Z'))).toBe('2026-12-12');
+    expect(previousDay(Date.parse('2027-01-01T00:20:00Z'))).toBe('2026-12-31');
+    expect(dayStart('2026-12-13')).toBe(Date.parse('2026-12-13T00:00:00Z'));
+  });
+  it('only real calendar days are accepted', () => {
+    for (const ok of ['2026-12-13', '2024-02-29']) expect(isDayKey(ok)).toBe(true);
+    for (const bad of ['2026-13-01', '2026-02-30', '2026-1-1', '', '../x', 20261213, undefined]) expect(isDayKey(bad)).toBe(false);
   });
 });

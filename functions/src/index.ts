@@ -20,6 +20,7 @@ import { powerOf } from '../../phaser-game/src/economy/stats';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { photonAuthResult } from './photonAuth';
 import { adminCall } from './admin';
+import { previousDay, rollupDay } from './stats';
 import { matchFromStore, matchToStore } from './matchStore';
 import { adsConfig, adsMode, getVerifierKeys, verifyAdSignature } from './ads';
 import { emulatorPlayApi, ledgerId, PlayApi, playApiFromSecret, PurchaseRefused, verifyPurchase } from './billing';
@@ -405,6 +406,17 @@ export const photonAuth = onRequest({ region: 'asia-south1', maxInstances: 10, s
  * checked in admin.ts. Set the claim with functions/scripts/grant-admin.mjs.
  */
 export const admin = onCall({ region: 'asia-south1', maxInstances: 3, enforceAppCheck: false }, (request) => adminCall(request, db, getAuth()));
+
+/**
+ * Nightly rollup for the admin Dashboard: yesterday's (UTC) counts into stats/{yyyy-mm-dd}, one write.
+ * Re-running a day overwrites it with the same numbers (flags and bans totals are as of the run).
+ */
+export const statsRollup = onSchedule({ schedule: '20 0 * * *', timeZone: 'UTC', region: 'asia-south1', maxInstances: 1 }, async () => {
+  const now = Date.now();
+  const key = previousDay(now);
+  const stats = await rollupDay(db, getAuth(), key, now);
+  await db.doc(`stats/${key}`).set(stats);
+});
 
 /**
  * Account deletion cleanup. Runs whenever a Firebase Auth user is deleted — from the in-app

@@ -65,7 +65,7 @@ async function act(fn, okText) {
 }
 
 // ── tabs ──────────────────────────────────────────────────────────────────────
-const TABS = { players: 'Players', config: 'Config', audit: 'Audit log' };
+const TABS = { players: 'Players', dashboard: 'Dashboard', config: 'Config', audit: 'Audit log' };
 let tab = 'players';
 function drawTabs() {
   $('tabs').replaceChildren(...Object.entries(TABS).map(([k, label]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; say(''); drawTabs(); show(); } }, label)));
@@ -74,6 +74,7 @@ function show() {
   const v = $('view');
   v.replaceChildren();
   if (tab === 'players') playersTab(v);
+  else if (tab === 'dashboard') dashboardTab(v);
   else if (tab === 'config') configTab(v);
   else auditTab(v);
 }
@@ -204,6 +205,52 @@ async function configTab(v) {
       h('div', { class: 'row' }, acReason),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('anticheat', { integrity: integ.value, detect: detect.value, pairLimit: Number(pair.value) }, acReason) }, 'Save anti-cheat config'))),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), h('code', null, JSON.stringify(c.raw.billing))));
+}
+
+// ── dashboard ─────────────────────────────────────────────────────────────────
+const SVG = 'http://www.w3.org/2000/svg';
+/** A plain polyline sparkline (no chart library); values are numbers from our own rollup. */
+function spark(values) {
+  const w = 160, hgt = 36, max = Math.max(1, ...values), step = values.length > 1 ? w / (values.length - 1) : 0;
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`);
+  svg.setAttribute('width', '160');
+  svg.setAttribute('height', '36');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `trend, latest ${values[values.length - 1] ?? 0}`);
+  const line = document.createElementNS(SVG, 'polyline');
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', '#ffb020');
+  line.setAttribute('stroke-width', '2');
+  line.setAttribute('points', values.map((x, i) => `${(i * step).toFixed(1)},${(hgt - 3 - (x / max) * (hgt - 6)).toFixed(1)}`).join(' '));
+  svg.append(line);
+  return svg;
+}
+const DASH = [
+  ['Online matches', (d) => d.matches.online], ['Friend duels', (d) => d.matches.friend], ['New accounts', (d) => d.newAccounts], ['Active players', (d) => d.activePlayers],
+  ['New cheat flags', (d) => d.flagsNew], ['New bans', (d) => d.bansNew], ['Purchases', (d) => d.purchases], ['Coins paid by online matches', (d) => d.onlineCoinsPaid],
+];
+async function dashboardTab(v) {
+  v.append(h('p', { class: 'muted' }, 'Loading…'));
+  try {
+    const { days } = await call('stats.range', { days: 30 });
+    const day = h('input', { type: 'date', 'aria-label': 'Day to fill in' });
+    const why = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
+    v.replaceChildren(
+      h('p', { class: 'muted' }, 'One row per UTC day, written by the nightly job. Flags and bans totals are as of that run. Crashes, retention and revenue are in the Firebase console (Analytics, Crashlytics, Play Console).'),
+      days.length
+        ? h('div', null,
+          h('div', { class: 'row' }, DASH.map(([label, f]) => h('div', { class: 'card', style: 'margin:0' }, h('div', { class: 'muted' }, label), h('div', null, h('b', null, String(f(days[days.length - 1])))), spark(days.map(f))))),
+          h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, ['Day', ...DASH.map((x) => x[0]), 'Flags now', 'Bans total'].map((t) => h('th', null, t)))),
+            h('tbody', null, [...days].reverse().map((d) => h('tr', null, h('td', null, d.day), DASH.map(([, f]) => h('td', null, String(f(d)))), h('td', null, String(d.flagsActive)), h('td', null, String(d.bansTotal)))))))
+          )
+        : h('p', { class: 'muted' }, 'No days recorded yet. The job writes yesterday at 00:20 UTC; fill a past day below.'),
+      days.some((d) => d.newAccountsTruncated) ? h('p', { class: 'warn' }, 'New-account counts are partial on days marked truncated (more than 50,000 accounts).') : null,
+      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Fill in a past day'),
+        h('div', { class: 'row' }, day, why, h('button', { onclick: async () => { const r = await act(() => call('stats.rollup', { day: day.value, reason: why.value }), 'Day written'); if (r?.ok) show(); } }, 'Compute'))));
+  } catch (e) {
+    v.replaceChildren(h('p', { class: 'err' }, e.message));
+  }
 }
 
 // ── audit ─────────────────────────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
+import { dayKey, rollupDay } from '../src/stats';
 
 // The admin panel's callable (functions/src/admin.ts) against the emulators: the gate, grants, bans
 // (which must stop `eco`), flags and the config editor. Ads/anti-cheat config is only ever set to the
@@ -83,6 +84,36 @@ describe('admin panel callable (emulator)', () => {
     expect(older.matches.map((m: any) => m.id)).toEqual(['new-1']);
     expect((await owner.admin('players.find', { query: uid })).player.matches.map((m: any) => m.id)).toEqual(['new-2', 'new-1', 'old-1']);
     await Promise.all(['old-1', 'new-1', 'new-2'].map((id) => aDb.doc(`matches/${id}`).delete()));
+  });
+
+  it('the stats rollup counts a day with count() queries and the dashboard action returns it oldest first', async () => {
+    const day = '2020-01-02';
+    const t = Date.parse(`${day}T10:00:00Z`);
+    const seed = (id: string, d: object) => aDb.doc(`matches/${id}`).set({ players: ['s1', 's2'], joined: {}, reports: {}, ...d });
+    await Promise.all([
+      seed('st-1', { mode: 'online', createdAt: t, payouts: { s1: { verdict: 'payWin', coins: 300, xp: 5, at: t }, s2: { verdict: 'payLoss', coins: 100, xp: 2, at: t } } }),
+      seed('st-2', { mode: 'online', createdAt: t + 1000 }),
+      seed('st-3', { mode: 'friend', createdAt: t + 2000 }),
+      seed('st-4', { mode: 'online', createdAt: t + 86_400_000 }), // the next day: not counted
+      aDb.doc('flags/st-flag').set({ at: t, until: 4_000_000_000_000, reason: 'x' }),
+      aDb.doc('bans/st-ban').set({ at: t, by: 'a', reason: 'x' }),
+      aDb.doc('purchases/st-buy').set({ uid: 'x', productId: 'p', createdAt: t, token: 'tok' }),
+    ]);
+    const r = await owner.admin('stats.rollup', { day, reason: 'test backfill' });
+    expect(r.stats).toMatchObject({ day, matches: { total: 3, online: 2, friend: 1 }, newAccounts: 0, flagsNew: 1, bansNew: 1, purchases: 1, onlineCoinsPaid: 400 });
+    expect(r.stats.flagsActive).toBeGreaterThanOrEqual(1);
+    expect(r.stats.bansTotal).toBeGreaterThanOrEqual(1);
+    const { days } = await owner.admin('stats.range', { days: 90 });
+    expect(days.find((d: any) => d.day === day)).toMatchObject({ matches: { online: 2 } });
+    expect(days.map((d: any) => d.day)).toEqual([...days.map((d: any) => d.day)].sort());
+    // Today's accounts and active saves are visible to the same counting code.
+    const today = await rollupDay(aDb, aAuth, dayKey(Date.now()), Date.now());
+    expect(today.newAccounts).toBeGreaterThanOrEqual(2);
+    expect(today.activePlayers).toBeGreaterThanOrEqual(1);
+    await rejects(owner.admin('stats.rollup', { day: '2999-01-01', reason: 'future' }), 'invalid-argument');
+    await rejects(owner.admin('stats.rollup', { day: '2020-13-45', reason: 'junk' }), 'invalid-argument');
+    expect((await owner.admin('audit.list', { limit: 10 })).rows.some((x: any) => x.action === 'stats.rollup' && x.target === `stats/${day}`)).toBe(true);
+    await Promise.all(['matches/st-1', 'matches/st-2', 'matches/st-3', 'matches/st-4', 'flags/st-flag', 'bans/st-ban', 'purchases/st-buy', `stats/${day}`].map((p) => aDb.doc(p).delete()));
   });
 
   it('a grant changes the balance the player sees, and is audited with before and after', async () => {

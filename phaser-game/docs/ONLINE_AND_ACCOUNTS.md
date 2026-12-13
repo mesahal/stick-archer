@@ -212,8 +212,20 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   - **Admin:** `matches.listByPlayer` `{uid, limit?, before?}` (newest first by `createdAt`; records that predate
     `createdAt` are merged in from a plain query and sorted by when the last player joined, so they only appear
     on the first page); the player view uses it, and the match table shows mode, winner and reason, and payout.
-- **Rules:** `bans`, `adminLog`, `stats` are server only. **Not built yet:** the nightly `stats` rollup and
-  dashboard, a daily cap on admin grants, `resetDevice`, and economy tunables as editable config.
+- **Daily stats (built 2026-12-13):** `statsRollup` (scheduled `20 0 * * *` UTC, asia-south1, `maxInstances: 1`,
+  `functions/src/stats.ts`) writes `stats/{yyyy-mm-dd}` for the last complete UTC day: `matches` {total, online,
+  friend} (by `createdAt`/`mode`, so only online and friend duels, which are the ones with a `matches/` doc),
+  `newAccounts` (a scan of Auth users, capped at 50,000, then `newAccountsTruncated`), `activePlayers`
+  (economy saves written that day), `flagsNew`, `flagsActive` (as of the run), `bansNew`, `bansTotal`,
+  `purchases`, `purchasesVoided` and `onlineCoinsPaid` (sum of `matches.payouts` for online duels created that
+  day; read, since a per-player map cannot be summed by `count()`/`sum()`). Everything else is a
+  `count()` aggregation query. There is no coin outflow figure: online duels have no entry fee, and spending
+  is not logged per account. Admin actions: `stats.range {days ≤ 90}` (oldest first; ordered by the `day`
+  field because the emulator rejects descending document-id scans) and `stats.rollup {day, reason}` (fills a
+  past day by hand, audited). The Dashboard tab shows sparklines (inline SVG) and a table. Needs the
+  `mode`+`createdAt` composite index in `firestore.indexes.json`.
+- **Rules:** `bans`, `adminLog`, `stats` are server only. **Not built yet:** a daily cap on admin grants,
+  `resetDevice`, and economy tunables as editable config.
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 
