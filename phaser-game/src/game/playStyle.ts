@@ -1,0 +1,148 @@
+import { SWAY } from '../config';
+import { hashStr } from '../economy/bots';
+import { clamp, lerp, makeRng } from '../util/math';
+
+/**
+ * How a server-played account shoots (docs/superpowers/specs/2026-12-13-bot-play-style-design.md): it rides the
+ * same sway as a human's bow and releases when the angle is close enough, so accuracy comes from timing, not from
+ * perfect steering. Pure (no Phaser), so the duel simulator and the tests can run it.
+ */
+export interface PlayStyle {
+  /** Degrees either side of the solved angle within which it releases. */
+  tolerance: number;
+  /** Chance a release is deliberately off-target (a mistimed release). */
+  mistime: number;
+  /** Largest extra miss, degrees, on a mistimed release. */
+  mistimeDeg: number;
+  /** Seconds it takes to start a draw after the last shot: centre and spread. */
+  reactionCentre: number;
+  reactionSpread: number;
+  /** Chance it draws less than full when full power would do, and the shortest such draw (0..1). */
+  habitShort: number;
+  habitMin: number;
+}
+
+export const SKILL_MIN = 0.42;
+export const SKILL_MAX = 0.62;
+/** Longest it holds a full draw waiting for the sway to line up before it lets go anyway. */
+export const MAX_HOLD_S = 2.5;
+
+/**
+ * The skill → style table: `[value at SKILL_MIN, value at SKILL_MAX]`, linear between. Calibrated by
+ * `scripts/calibrate-ai.ts` so a bot of skill s wins about s of simulated duels against the Normal AI.
+ */
+export const CALIBRATION = {
+  tolerance: [9, 2.5] as [number, number],
+  mistime: [0.18, 0.05] as [number, number],
+  reaction: [2.0, 1.1] as [number, number],
+};
+
+/** The bot's style from its skill (0..1; the profile's record) and its uid (fixes its habits for good). */
+export function playStyleFor(skill: number, uid: string): PlayStyle {
+  const t = clamp((skill - SKILL_MIN) / (SKILL_MAX - SKILL_MIN), 0, 1);
+  const r = makeRng(hashStr(`play|${uid}`));
+  const at = ([lo, hi]: [number, number]) => lerp(lo, hi, t);
+  return {
+    tolerance: at(CALIBRATION.tolerance),
+    mistime: at(CALIBRATION.mistime),
+    mistimeDeg: 4 + r() * 4,
+    reactionCentre: at(CALIBRATION.reaction) * (0.92 + r() * 0.16),
+    reactionSpread: 0.25 + r() * 0.3,
+    habitShort: r() < 0.45 ? 0 : 0.15 + r() * 0.45,
+    habitMin: 0.55 + r() * 0.3,
+  };
+}
+
+/** A bounded random walk: a bot has hot (>0) and cold (<0) stretches that drift, never jump. */
+export function nextForm(form: number, rng: () => number): number {
+  return clamp(form * 0.8 + (rng() - 0.5) * 0.9, -1, 1);
+}
+
+export interface ShotCtx {
+  /** The bow's current angle (the sway). */
+  aimDeg: number;
+  charging: boolean;
+  chargeTime: number;
+  drawTime: number;
+  /** The noise-free solution: with no argument the best shot; with a charge, the best angle for that charge. */
+  solve: (charge?: number) => { angle: number; charge: number; err: number };
+}
+export type PlannerAction = 'wait' | 'begin' | 'release';
+
+/** Decides each frame whether to wait, begin a draw, or let go. The scene performs the action. */
+export class ShotPlanner {
+  form = 0;
+  private wait: number;
+  private plan: { target: number; charge: number; off: number } | null = null;
+  private holding = 0;
+
+  constructor(
+    private readonly style: PlayStyle,
+    private readonly rng: () => number,
+  ) {
+    this.wait = this.reaction() + 0.8;
+  }
+
+  private reaction() {
+    const s = this.style;
+    return Math.max(0.35, s.reactionCentre + (this.rng() - 0.5) * 2 * s.reactionSpread);
+  }
+
+  reset() {
+    this.plan = null;
+    this.holding = 0;
+    this.wait = this.reaction() + 0.6;
+  }
+
+  step(dt: number, ctx: ShotCtx): PlannerAction {
+    if (!this.plan) {
+      this.wait -= dt;
+      if (this.wait > 0) return 'wait';
+      this.plan = this.decide(ctx);
+      this.holding = 0;
+      return 'begin';
+    }
+    // The draw was cancelled (round reset, pause): drop the plan and think again.
+    if (!ctx.charging) {
+      this.plan = null;
+      this.wait = this.reaction();
+      return 'wait';
+    }
+    if (ctx.chargeTime < this.plan.charge * ctx.drawTime - 1e-3) return 'wait';
+    // The draw keeps rising while it waits for the sway to line up (as a person's does): aim for the power it has now.
+    const cur = Math.min(1, ctx.chargeTime / ctx.drawTime);
+    if (this.plan.charge < 1 && cur > this.plan.charge + 0.04) {
+      const c = Math.min(1, Math.round(cur * 20) / 20);
+      const alt = ctx.solve(c);
+      this.plan = { charge: c, target: clamp(alt.angle + this.plan.off, SWAY.minDeg, SWAY.maxDeg), off: this.plan.off };
+    }
+    this.holding += dt;
+    const tolerance = this.style.tolerance * (1 - 0.25 * this.form);
+    if (Math.abs(ctx.aimDeg - this.plan.target) <= tolerance || this.holding > MAX_HOLD_S) {
+      this.form = nextForm(this.form, this.rng);
+      this.plan = null;
+      this.wait = this.reaction();
+      return 'release';
+    }
+    return 'wait';
+  }
+
+  private decide(ctx: ShotCtx): { target: number; charge: number; off: number } {
+    const s = this.style;
+    let { angle, charge } = ctx.solve();
+    // A habit of not always drawing all the way: re-solve for that draw, keep it only if it still lands.
+    if (charge >= 1 && this.rng() < s.habitShort) {
+      const c = lerp(s.habitMin, 0.95, this.rng());
+      const alt = ctx.solve(c);
+      if (alt.err <= 0.6) {
+        charge = c;
+        angle = alt.angle;
+      }
+    }
+    // A mistimed release: it lets go a few degrees early or late.
+    const mistime = clamp(s.mistime * (1 - 0.5 * this.form), 0, 1);
+    let off = 0;
+    if (this.rng() < mistime) off = (this.rng() < 0.5 ? -1 : 1) * (s.tolerance * 1.2 + this.rng() * s.mistimeDeg);
+    return { target: clamp(angle + off, SWAY.minDeg, SWAY.maxDeg), charge, off };
+  }
+}

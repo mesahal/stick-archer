@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { SWAY } from '../config';
+import { makeRng } from '../util/math';
+import { MAX_HOLD_S, nextForm, playStyleFor, ShotPlanner, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
+
+describe('playStyleFor', () => {
+  it('is the same for the same bot and different for different bots', () => {
+    expect(playStyleFor(0.5, 'abc')).toEqual(playStyleFor(0.5, 'abc'));
+    expect(playStyleFor(0.5, 'abc')).not.toEqual(playStyleFor(0.5, 'abd'));
+  });
+
+  it('a more skilful bot is tighter, steadier and quicker (on average over many bots)', () => {
+    const avg = (skill: number, k: 'tolerance' | 'mistime' | 'reactionCentre') => {
+      let s = 0;
+      for (let i = 0; i < 200; i++) s += playStyleFor(skill, `bot${i}`)[k];
+      return s / 200;
+    };
+    for (const k of ['tolerance', 'mistime', 'reactionCentre'] as const) {
+      expect(avg(SKILL_MAX, k)).toBeLessThan(avg((SKILL_MIN + SKILL_MAX) / 2, k));
+      expect(avg((SKILL_MIN + SKILL_MAX) / 2, k)).toBeLessThan(avg(SKILL_MIN, k));
+    }
+  });
+
+  it('stays inside sane ranges for any skill, even out of range', () => {
+    for (const skill of [0, 0.3, 0.42, 0.52, 0.62, 0.9, 1]) {
+      const s = playStyleFor(skill, 'x');
+      expect(s.tolerance).toBeGreaterThan(1);
+      expect(s.tolerance).toBeLessThan(15);
+      expect(s.mistime).toBeGreaterThanOrEqual(0);
+      expect(s.mistime).toBeLessThan(0.5);
+      expect(s.reactionCentre).toBeGreaterThan(0.5);
+      expect(s.habitMin).toBeGreaterThan(0.4);
+      expect(s.habitMin).toBeLessThanOrEqual(0.95);
+    }
+  });
+});
+
+describe('nextForm', () => {
+  it('is a bounded random walk that is not constant', () => {
+    const r = makeRng(1);
+    let f = 0;
+    const seen = new Set<number>();
+    for (let i = 0; i < 500; i++) {
+      f = nextForm(f, r);
+      expect(f).toBeGreaterThanOrEqual(-1);
+      expect(f).toBeLessThanOrEqual(1);
+      seen.add(Math.round(f * 20));
+    }
+    expect(seen.size).toBeGreaterThan(8);
+  });
+});
+
+/** A fake bow: the sway runs on its own clock; the planner decides when to draw and release. */
+function playOne(planner: ShotPlanner, solve: ShotCtx['solve'], seed: number, dt = 1 / 60) {
+  const r = makeRng(seed);
+  let phase = r() * Math.PI * 2;
+  let charging = false;
+  let chargeTime = 0;
+  const drawTime = 1.5;
+  for (let t = 0; t < 30; t += dt) {
+    phase += dt * SWAY.hz * Math.PI * 2;
+    const aimDeg = SWAY.minDeg + (SWAY.maxDeg - SWAY.minDeg) * ((Math.sin(phase) + 1) / 2);
+    const act = planner.step(dt, { aimDeg, charging, chargeTime, drawTime, solve });
+    if (charging) chargeTime = Math.min(drawTime, chargeTime + dt);
+    if (act === 'begin') {
+      charging = true;
+      chargeTime = 0;
+    }
+    if (act === 'release') return { t, aimDeg, charge: chargeTime / drawTime };
+  }
+  throw new Error('never released');
+}
+
+describe('ShotPlanner', () => {
+  const full = { angle: 30, charge: 1, err: 0 };
+
+  it('releases when the sway is within tolerance of the solved angle, never far from it', () => {
+    const style = { ...playStyleFor(0.52, 'x'), mistime: 0, habitShort: 0 };
+    for (let seed = 1; seed <= 40; seed++) {
+      const planner = new ShotPlanner(style, makeRng(seed));
+      const shot = playOne(planner, () => full, seed);
+      expect(Math.abs(shot.aimDeg - 30)).toBeLessThanOrEqual(style.tolerance * 1.25 + 1e-6);
+      expect(shot.charge).toBeCloseTo(1, 1);
+    }
+  });
+
+  it('waits for its reaction time before drawing', () => {
+    const style = { ...playStyleFor(0.62, 'y'), mistime: 0, habitShort: 0 };
+    const shot = playOne(new ShotPlanner(style, makeRng(3)), () => full, 3);
+    expect(shot.t).toBeGreaterThan(0.8 + 1.5 - 0.05); // first-shot wait plus the full draw
+  });
+
+  it('a habit of short draws gives varied charges and re-solves for them', () => {
+    const style = { ...playStyleFor(0.5, 'z'), mistime: 0, habitShort: 1, habitMin: 0.6 };
+    const charges = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const solve: ShotCtx['solve'] = (c) => (c === undefined ? full : { angle: 25 + c * 5, charge: c, err: 0 });
+      const shot = playOne(new ShotPlanner(style, makeRng(seed)), solve, seed);
+      expect(shot.charge).toBeGreaterThanOrEqual(0.6 - 0.05);
+      // It aimed for the power it really had when it let go (the draw rises while it waits for the sway).
+      expect(Math.abs(shot.aimDeg - (25 + Math.round(shot.charge * 20) / 20 * 5))).toBeLessThanOrEqual(style.tolerance * 1.25 + 0.5);
+      charges.add(Math.round(shot.charge * 20));
+    }
+    expect(charges.size).toBeGreaterThan(3);
+  });
+
+  it('a shot the bow can never aim (out of the sway range) still gets fired, late', () => {
+    const style = { ...playStyleFor(0.5, 'w'), mistime: 0, habitShort: 0 };
+    const shot = playOne(new ShotPlanner(style, makeRng(2)), () => ({ angle: 75, charge: 1, err: 0 }), 2);
+    expect(shot.t).toBeLessThan(0.8 + 2 + 1.5 + MAX_HOLD_S + 1);
+  });
+
+  it('forgets its plan when the draw is cancelled and thinks again', () => {
+    const style = { ...playStyleFor(0.5, 'v'), mistime: 0, habitShort: 0 };
+    const p = new ShotPlanner(style, makeRng(4));
+    let acts = 0;
+    for (let i = 0; i < 600 && acts === 0; i++) if (p.step(1 / 60, { aimDeg: 0, charging: false, chargeTime: 0, drawTime: 1.5, solve: () => full }) === 'begin') acts++;
+    expect(acts).toBe(1);
+    // The scene cancelled the draw: charging is false again, so no release; it re-plans.
+    expect(p.step(1 / 60, { aimDeg: 0, charging: false, chargeTime: 0, drawTime: 1.5, solve: () => full })).toBe('wait');
+  });
+});
