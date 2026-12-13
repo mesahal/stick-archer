@@ -33,7 +33,8 @@
   setup and `grant-admin.mjs` keep working); the limited role is `adminRole: 'support'` and takes precedence if
   both are present, so a downgrade done by setting the new claim cannot be undone by a leftover `admin: true`.
   Only the server decides (a per-action `owner` flag in `ACTIONS`); the page merely hides buttons.
-- **Editable economy numbers: designed, deliberately not built.** The server half alone makes the app show one
+- **Editable economy numbers, built in slices: match rewards and chest contents first (2026-12-13).** The server sends the effective numbers on `load` and the tour cards and chest popups draw from them, so the screen and the payout agree after the next app open. The bounds are a quarter to four times the default so a typo cannot break the economy; an invalid doc is ignored as a whole. Bot accounts and the Shop's deal prices and upgrade costs stay constants until their own slices.
+- **(History) Editable economy numbers were first designed, deliberately not built.** The server half alone makes the app show one
   price and charge another (21 UI files read `data.ts` directly), and the client half is a cross-app change that
   needs a device pass. Spec: `docs/superpowers/specs/2026-12-13-economy-overrides-design.md`.
 - **Admin lists are read-only and read the catalog from the code.** `catalog.get` returns `data.ts` as deployed rather than a copy in Firestore, so the page can never show numbers the server is not using. Ownership counts are a capped scan stored in `stats/catalog` instead of a count per request (a scan reads every save).

@@ -249,6 +249,31 @@ async function configTab(v) {
   uids.value = lines(ads.testUids);
   const devs = h('textarea', { 'aria-label': 'Tester devices' });
   devs.value = lines(ads.testDevices);
+  // Economy numbers: one input per editable number, filled with what the server pays now, with its default and allowed range.
+  const eff = c.effective.economy;
+  const dflt = c.defaults.economy;
+  const pathGet = (o, p) => p.split('.').reduce((x, k) => x?.[k], o);
+  const ecoInputs = Object.entries(c.economyBounds).map(([path, [lo, hi]]) => {
+    const i = h('input', { type: 'number', step: '1', min: String(lo), max: String(hi), style: 'width:110px', 'aria-label': path });
+    i.value = String(pathGet(eff, path));
+    return { path, lo, hi, def: pathGet(dflt, path), input: i };
+  });
+  const ecoReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for economy change' });
+  // Saves only the numbers that differ from the defaults, so a number set back to its default stops being an override.
+  const ecoValue = () => {
+    const out = { v: 1 };
+    for (const x of ecoInputs) {
+      const n = Number(x.input.value);
+      if (x.input.value === '' || n === x.def) continue;
+      const [group, ...rest] = x.path.split('.');
+      const key = rest.pop();
+      let node = (out[group] ??= {});
+      for (const k of rest) node = (node[k] ??= {});
+      node[key] = n;
+    }
+    return out;
+  };
+  const rowsOf = (prefix) => ecoInputs.filter((x) => x.path.startsWith(prefix)).map((x) => [x.path.slice(prefix.length), String(x.def), `${x.lo} to ${x.hi}`, x.input, pathGet(eff, x.path) !== x.def ? h('span', { class: 'tag' }, 'changed') : null]);
   const adsReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for ads change' });
   const confirmBox = h('input', { placeholder: 'GO LIVE', style: 'width:140px', 'aria-label': 'Typed confirmation' });
   const sel = (opts, cur, label) => { const s = h('select', { 'aria-label': label }, opts.map((o) => h('option', { value: o }, o))); s.value = cur; return s; };
@@ -272,6 +297,14 @@ async function configTab(v) {
       integ.value === 'enforce' ? h('p', { class: 'warn' }, 'Enforce cuts rewards to XP only for devices that fail Play Integrity.') : null,
       h('div', { class: 'row' }, acReason),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('anticheat', { integrity: integ.value, detect: detect.value, pairLimit: Number(pair.value) }, acReason) }, 'Save anti-cheat config'))),
+    owner() ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Economy numbers (config/economy)'),
+      h('p', { class: 'muted' }, 'What a rewarded match pays and what each chest holds. Changes apply to every signed-in player at once; their screens show the new numbers the next time they open the game. Guests playing offline keep the built-in numbers. Each number may go from a quarter to four times its default.'),
+      h('h3', null, 'Rewarded matches'), grid(['Number', 'Default', 'Allowed', 'Now', ''], rowsOf('match.')),
+      h('h3', null, 'Chest contents (before the tour multiplier)'), grid(['Number', 'Default', 'Allowed', 'Now', ''], rowsOf('chests.')),
+      h('div', { class: 'row' }, ecoReason),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', onclick: () => act(() => call('config.set', { doc: 'economy', value: ecoValue(), reason: ecoReason.value }), 'Saved').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Save economy numbers'),
+        h('button', { onclick: () => confirm('Put every economy number back to the built-in default?') && act(() => call('config.set', { doc: 'economy', value: { v: 1 }, reason: ecoReason.value }), 'Back to the defaults').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Reset all to defaults'))) : null,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), h('code', null, JSON.stringify(c.raw.billing))));
 }
 
@@ -343,7 +376,7 @@ async function catalogTab(v) {
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Arrows'), grid(['Arrow', 'Rarity', 'Damage x', 'Wind x', 'Owned by', 'Equipped by'], c.arrows.map((a) => [a.name, a.rarity, a.dmg, a.wind, own('arrows', a.id).owned, own('arrows', a.id).equipped]))),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tours and match rewards'),
         grid(['Tour', 'Unlocks at level', 'Chest/ad multiplier', 'Match coin multiplier'], c.tours.map((t) => [t.name, t.level, t.mult, t.matchMult])),
-        h('p', { class: 'muted' }, JSON.stringify(c.matchRewards))),
+        h('p', { class: 'muted' }, `Match rewards now: ${JSON.stringify(c.matchRewards)}${JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Config)' : ''}`)),
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), h('code', null, JSON.stringify(c.ads))));
   } catch (e) { fail(v, e); }
 }

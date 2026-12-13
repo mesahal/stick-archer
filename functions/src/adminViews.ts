@@ -8,6 +8,7 @@ import { ADS } from '../../phaser-game/src/economy/ads';
 import { weekKey } from '../../phaser-game/src/economy/league';
 import { GEM_PACKS, STARTER } from '../../phaser-game/src/economy/purchases';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
+import { readTunables } from '../../phaser-game/src/economy/tunables';
 
 /**
  * Read-only lists for the admin panel (players, games, purchases, leaderboard, catalog). Called from
@@ -141,16 +142,19 @@ export async function leaderboardGet(c: ViewCtx) {
 
 /** The tables the game runs on (read from the code, so they are what is deployed), and who owns what. */
 export async function catalogGet(c: ViewCtx) {
-  const counts = (await c.db.doc('stats/catalog').get()).data() ?? null;
+  const [countsSnap, ecoCfg] = await Promise.all([c.db.doc('stats/catalog').get(), c.db.doc('config/economy').get()]);
+  const counts = countsSnap.data() ?? null;
+  const tun = readTunables(ecoCfg.data()); // what the server pays today (the code's numbers unless the owner changed them)
   return {
     ok: true,
     counts: clean(counts),
     archers: ARCHER_IDS.map((id) => ({ ...ARCHERS[id], base: RARITY_BASE[ARCHERS[id].rarity], unlockCards: UNLOCK_CARDS[ARCHERS[id].rarity], upgradeCoinBase: UPGRADE_COIN_BASE[ARCHERS[id].rarity], upgradeCards: UPGRADE_CARDS[ARCHERS[id].rarity], overflowCoins: OVERFLOW_COINS[ARCHERS[id].rarity] })),
     bows: BOW_IDS.map((id) => BOWS[id]),
     arrows: ARROW_IDS.map((id) => ARROWS[id]),
-    chests: Object.entries(CHESTS).map(([tier, v]) => ({ tier, label: v.label, minutes: v.minutes, coins: v.coins, gems: v.gems, cards: v.cards })),
+    chests: Object.entries(CHESTS).map(([tier, v]) => ({ tier, label: v.label, minutes: v.minutes, ...tun.chests[tier as keyof typeof tun.chests], defaults: { coins: v.coins, gems: v.gems, cards: v.cards } })),
     tours: TOURS.map(({ bg: _bg, ...t }) => t),
-    matchRewards: MATCH_REWARDS,
+    matchRewards: { ...MATCH_REWARDS, ...tun.match },
+    matchRewardDefaults: MATCH_REWARDS,
     deals: DEALS,
     gemPacks: [...GEM_PACKS, STARTER],
     ads: ADS,

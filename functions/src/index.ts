@@ -12,6 +12,7 @@ import { boardPhoto, LeaderRow, weekKey } from '../../phaser-game/src/economy/le
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
 import { ArgError, botsNeeded, EcoRequest, isStaleDevice, matchIdsNeeded, matchKeyOf, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import { readConfig } from '../../phaser-game/src/economy/guard';
+import { readTunables } from '../../phaser-game/src/economy/tunables';
 import { checkIntegrity } from './integrity';
 import { Invite, newCode, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
@@ -178,7 +179,10 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
           ));
     // Anti-cheat v2: settings, and the Play Integrity verdict for a match start (decoded outside
     // the transaction — it's a network call and must not be retried with it).
-    const cfg = readConfig((await db.doc('config/anticheat').get()).data());
+    const [acSnap, ecoCfgSnap] = await db.getAll(db.doc('config/anticheat'), db.doc('config/economy'));
+    const cfg = readConfig(acSnap!.data());
+    // The owner-editable numbers (admin panel); missing or invalid means the defaults the game ships with.
+    const tunables = readTunables(ecoCfgSnap!.data());
     const integrityArg = (req.args ?? {}) as { integrity?: string };
     const integrity = req.action === 'startMatch' && cfg.integrity !== 'off'
       ? await checkIntegrity(integrityArg.integrity, uid, matchKeyOf(req), Date.now())
@@ -233,7 +237,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, integrity, flagCleared, purchase, ad });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, config: cfg, tunables, integrity, flagCleared, purchase, ad });
       // Weekly leaderboard: ranked by the coins verified online wins (and capped bot wins) paid (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {

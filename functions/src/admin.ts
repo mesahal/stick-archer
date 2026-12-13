@@ -4,6 +4,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
+import { boundsOf, CHEST_FIELDS, defaultTunables, MATCH_FIELDS, parseOverride, readTunables } from '../../phaser-game/src/economy/tunables';
 import { isDayKey, rollupDay, scanCatalog, type DayStats } from './stats';
 import { bansList, catalogGet, leaderboardGet, matchesList, playersList, purchasesList } from './adminViews';
 
@@ -87,7 +88,7 @@ const strList = (v: unknown, what: string): string[] => {
   return [...new Set(out)];
 };
 
-export type ConfigDoc = 'ads' | 'anticheat';
+export type ConfigDoc = 'ads' | 'anticheat' | 'economy';
 /** Strict: the panel refuses what the server's lenient readers would silently turn into a default. */
 export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc; value: Record<string, unknown> } {
   const v = obj(value);
@@ -105,6 +106,11 @@ export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc
     const pl = v.pairLimit;
     if (typeof pl !== 'number' || !Number.isInteger(pl) || pl < 1 || pl > 100) bad('pairLimit must be a whole number from 1 to 100');
     return { doc, value: { integrity: v.integrity, detect: v.detect, pairLimit: pl } };
+  }
+  if (doc === 'economy') {
+    const p = parseOverride(value);
+    if (!p.ok) return bad(p.field === 'v' ? 'economy needs "v": 1' : `economy: ${p.field} is unknown or out of range`);
+    return { doc, value: p.value as unknown as Record<string, unknown> };
   }
   return bad('unknown config doc');
 }
@@ -138,6 +144,15 @@ interface Ctx {
  */
 export function adminWriteLog(admin: AdminAuth, action: string, target: string, now: number, role: AdminRole = 'owner') {
   return { severity: 'WARNING', message: `admin write: ${action} ${target}`, event: 'admin_write', action, adminUid: admin.uid, adminEmail: admin.token.email ?? '', role, target, at: now };
+}
+
+/** The allowed range of every editable economy number, for the form: `{ 'match.coinsPerWin': [7, 120], 'chests.gold.gems': [0, 12], … }`. */
+export function economyBounds(): Record<string, [number, number]> {
+  const d = defaultTunables();
+  const out: Record<string, [number, number]> = {};
+  for (const k of MATCH_FIELDS) out[`match.${k}`] = boundsOf(d.match[k]);
+  for (const [tier, row] of Object.entries(d.chests)) for (const k of CHEST_FIELDS) out[`chests.${tier}.${k}`] = boundsOf(row[k]);
+  return out;
 }
 
 /** The audit row for a write; callers add it to their transaction or batch. */
@@ -432,9 +447,9 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
     write: false,
     run: async (c) => {
       const out: Record<string, unknown> = {};
-      for (const doc of ['ads', 'anticheat', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
+      for (const doc of ['ads', 'anticheat', 'economy', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
       // What the server actually uses (missing or malformed values fall back to these).
-      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat) }, defaults: { anticheat: DEFAULT_ANTICHEAT } };
+      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy) }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
     },
   },
 

@@ -912,6 +912,29 @@ call per player per day:
 | `bots/{id}` (built) | a server bot account: name, country, level, xp, archer + level, wins, losses, style, skill, play window, weekly wins | server only |
 | `presence/{uid}` (built) | name, state (online / match), at — by the player; level, archer, power — by the server | any signed-in player reads |
 
+### 14.1b Owner-editable numbers (built 2026-12-13, first slice; not Remote Config)
+
+The admin panel's Config tab edits a Firestore doc, `config/economy`, instead of Remote Config. Only these
+sixteen numbers can be changed so far (`src/economy/tunables.ts`): **rewarded matches** `coinsPerMatch` (20),
+`coinsPerWin` (30), `xpPerMatch` (25), `xpPerWin` (75), and for each chest tier (`basic` SILVER, `silver` GOLD,
+`gold` PLATINUM, `epic`) its `coins`, `gems` and `cards`. Each may be set from a quarter to four times its
+default (rounded down / up; a default of 0 may go up to 10), as a whole number; anything else is refused when
+saved. Everything else in this document (odds, level curve, shop and deal prices, upgrade costs, tour
+multipliers, ads, anti-cheat limits) is still a constant in `data.ts`.
+
+- **How it applies:** `eco` reads the doc on every call and passes the numbers into `runAction` (like
+  `config/anticheat`), so a change takes effect on the next call, for everyone signed in. A missing doc, or one
+  that fails the checks as a whole, means the built-in numbers; it is never half applied. Existing payouts and
+  the pinned tests are unchanged with no doc (`tunables.test.ts` replays seeded games with and without the
+  defaults and compares them).
+- **What the player sees:** `load` and `claimDevice` return the effective numbers; the device keeps them in
+  memory (not saved) and draws the tour cards' win reward and the chest contents from them. A device learns a
+  change the next time it opens the game; until then its cards show the old win reward while the server pays
+  the new one (the result screen always shows what was paid). Guests and signed-out play use the built-in
+  numbers. Not covered yet: the Shop deal prices and upgrade costs, and the **bot accounts**, which keep the
+  built-in match numbers (their coins and XP are simulated, not paid).
+- **Audit:** `config.set` with `doc: 'economy'` is owner-only and audited with before and after like the other config docs.
+
 ### 14.2 Remote Config keys (defaults are the numbers in this document)
 
 - **Match:** `coins_per_match` 10 · `coins_per_win` 25 · `xp_per_match` 25 · `xp_per_win` 75 ·

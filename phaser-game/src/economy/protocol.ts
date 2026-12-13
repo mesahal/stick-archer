@@ -9,6 +9,7 @@ import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS } from './b
 import { isAdPlacement } from './ads';
 import { isProductId, PurchaseDoc } from './purchases';
 import { powerOf } from './stats';
+import { defaultTunables, Tunables } from './tunables';
 
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
@@ -56,6 +57,8 @@ export class ArgError extends Error {}
 export interface ActionContext {
   /** matches/{id} docs this call needs (matchIdsNeeded); null = doesn't exist. */
   matches?: Record<string, MatchDoc | null>;
+  /** The owner-editable numbers (config/economy, tunables.ts); absent = the defaults. A signed-in device is sent them on load. */
+  tunables?: Tunables;
   /** The server bots, for startMatch mode 'bot' (botsNeeded); absent = no server bots. */
   bots?: Bot[];
   /** config/anticheat (guard.readConfig); absent = DEFAULT_ANTICHEAT. */
@@ -172,11 +175,11 @@ export function matchIdsNeeded(prev: EcoSnapshot | null, req: EcoRequest): strin
  * functions/src/index.ts wraps it in a Firestore transaction.
  */
 /** The server's engine over a stored snapshot (social features on: the player has an account). */
-export function engineFor(prev: EcoSnapshot | null, uid: string, now: number, rng: () => number) {
+export function engineFor(prev: EcoSnapshot | null, uid: string, now: number, rng: () => number, tun: Tunables = defaultTunables()) {
   const base = prev ?? freshSnapshot();
   const prof: EcoProfile = { ...freshSnapshot(), activeMatchId: null, localUid: uid } as EcoProfile;
   applySnapshot(prof, base);
-  const eco = new Economy(() => prof, () => {}, () => now, rng, () => true);
+  const eco = new Economy(() => prof, () => {}, () => now, rng, () => true, () => tun);
   eco.ensureDaily();
   return { base, prof, eco };
 }
@@ -193,7 +196,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     return stale ? { ...ev, won: false, abandon: true } : ev;
   };
   let device = prev?.device;
-  const { base, prof, eco } = engineFor(prev, uid, now, rng);
+  const { base, prof, eco } = engineFor(prev, uid, now, rng, ctx.tunables);
   const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
   const matchWrites: Record<string, MatchDoc> = {};
   const purchaseWrites: Record<string, PurchaseDoc> = {};
@@ -323,7 +326,8 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   const a = rec(req.args);
   let result: unknown;
   switch (req.action) {
-    case 'load': result = { ok: true }; break;
+    // The numbers the server pays with, so this device draws the same prices (it reads them on load and when it claims the account).
+    case 'load': result = { ok: true, ...(ctx.tunables ? { tunables: ctx.tunables } : {}) }; break;
     case 'selectArcher': result = eco.selectArcher(archer(a.id)); break;
     case 'selectTour': result = eco.selectTour(int(a.i, 0, TOURS.length - 1, 'tour')); break;
     case 'unlock': {
@@ -450,7 +454,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     }
     case 'claimDevice':
       device = str(req.deviceId, 64, 'deviceId');
-      result = { ok: true };
+      result = { ok: true, ...(ctx.tunables ? { tunables: ctx.tunables } : {}) };
       break;
     case 'issueLoadout': {
       const claim: LoadoutClaim = { uid, archer: prof.character, level: eco.archer(prof.character).level, ...eco.gear, exp: now + LOADOUT_TTL_MS };

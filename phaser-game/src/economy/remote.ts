@@ -5,6 +5,7 @@ import type { EcoRequest, EcoResponse } from './protocol';
 import type { AdPlacement } from './ads';
 import type { ProductId } from './purchases';
 import { applySnapshot, snapshotOf } from './snapshot';
+import { coerceTunables, liveTunables, resetLiveTunables, setLiveTunables } from './tunables';
 import { integrityToken } from '../native/integrity';
 import { fakeAdsOn } from '../native/adsMode';
 
@@ -49,7 +50,7 @@ export class EconomyFacade {
   constructor(private readonly p: () => Prof, private readonly commit: () => void, now: () => number) {
     // Daily rotations are seeded by player id: use the server uid when signed in so both sides agree.
     const view = () => (this.uid ? new Proxy(this.p(), { get: (t, k) => (k === 'localUid' ? this.uid : Reflect.get(t, k)) }) : this.p());
-    this.engine = new Economy(view as () => EcoProfile, commit, now, Math.random, () => this.remote !== null);
+    this.engine = new Economy(view as () => EcoProfile, commit, now, Math.random, () => this.remote !== null, liveTunables);
   }
 
   get serverMode() {
@@ -59,6 +60,8 @@ export class EconomyFacade {
   setRemote(t: EcoTransport | null, uid: string | null) {
     this.remote = t;
     this.uid = t ? uid : null;
+    // Guests and signed-out players use the numbers the game ships with; a signed-in device learns the server's on load.
+    if (!t) resetLiveTunables();
     this.setDown(false);
     this.version = -1;
     this.replaced = false;
@@ -443,6 +446,8 @@ export class EconomyFacade {
         applySnapshot(this.p(), res.state);
         this.commit();
       }
+      const tun = (res.result as { tunables?: unknown } | null)?.tunables;
+      if (tun !== undefined && (req.action === 'load' || req.action === 'claimDevice')) setLiveTunables(coerceTunables(tun));
       return res.result;
     } catch {
       if (this.remote === t) this.setDown(true);

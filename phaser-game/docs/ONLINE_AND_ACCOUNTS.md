@@ -282,9 +282,11 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
     `statsRollup` does it too.
   - Needs the `mode`+`createdAt` (descending) index in `firestore.indexes.json`. Changing the shop and
     economy numbers from the page is not built (see the economy-overrides design).
-- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built:** economy tunables as
-  editable config; designed in `docs/superpowers/specs/2026-12-13-economy-overrides-design.md` (stopped at the spec: the
-  server half alone would make the app show one price and charge another).
+- **Economy numbers (built 2026-12-13, first slice):** `config/economy` holds owner-set match payouts and chest
+  contents (ECONOMY.md §14.1b); `config.get` returns `raw`, `effective`, `defaults` and `economyBounds`, `config.set`
+  accepts `doc: 'economy'` (owner only, strict, audited), and the Config tab has a form with each number's default
+  and allowed range, plus a reset. Shop prices and upgrade costs are not editable yet.
+- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only.
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 

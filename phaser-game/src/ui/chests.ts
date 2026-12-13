@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
+import { liveTunables } from '../economy/tunables';
 import { CHEST_GEAR_USES, CHEST_ODDS_FLAWLESS, CHEST_PLATE, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
@@ -82,7 +83,7 @@ function cardsIcon(scene: Phaser.Scene, x: number, y: number, h: number) {
  */
 function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
   const slot = profile.eco.chests[i]!;
-  const def = CHESTS[slot.tier];
+  const def = { ...CHESTS[slot.tier], ...liveTunables().chests[slot.tier] };
   const W = 900;
   const H = 680;
   // Refresh the home screen on close — unless we're handing over to the reveal, which refreshes
@@ -198,7 +199,7 @@ export function showOdds(scene: Phaser.Scene) {
   RARITIES.forEach((r, k) => c.add(scene.add.text(-230 + k * 215, -30, RARITY_STYLE[r].label, gameLabel(24, RARITY_STYLE[r].css)).setOrigin(0.5)));
   CHEST_TIERS.forEach((t, row) => {
     const y = 30 + row * 56;
-    c.add(scene.add.text(-560, y, `${CHESTS[t].label} (${CHESTS[t].cards} cards)`, plainLabel(26)).setOrigin(0, 0.5));
+    c.add(scene.add.text(-560, y, `${CHESTS[t].label} (${liveTunables().chests[t].cards} cards)`, plainLabel(26)).setOrigin(0, 0.5));
     RARITIES.forEach((r, k) => {
       const v = CHEST_RARITY_SPLIT[t][r];
       c.add(scene.add.text(-230 + k * 215, y, v ? pct(v) : '—', plainLabel(26, v ? CSS.white : CSS.tertiary)).setOrigin(0.5));

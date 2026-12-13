@@ -42,13 +42,13 @@ import {
   Rarity,
   RARITIES,
   TOURS,
-  matchCoins,
   upgradeCards,
   upgradeCoins,
   WEEKLY_CHALLENGES,
   WILD_RARITIES,
   WildRarity,
 } from './data';
+import { defaultTunables, matchCoinsOf, Tunables } from './tunables';
 import { Grant, grantOf, isProductId, ProductId, STARTER } from './purchases';
 import { ADS, AD_PLACEMENTS, AdPlacement, AdsState, TOTAL_EXEMPT, defaultAds, migrateAds, zeroCounts } from './ads';
 
@@ -263,6 +263,8 @@ export class Economy {
     private readonly rng: () => number = Math.random,
     /** Social features on (accounts): friend challenges can be rolled. */
     private readonly social: () => boolean = () => false,
+    /** The owner-editable numbers (tunables.ts): the defaults unless the server passes its own. */
+    private readonly tun: () => Tunables = defaultTunables,
   ) {}
 
   private get prof() {
@@ -482,8 +484,8 @@ export class Economy {
     const mult = this.tour.mult;
     // Friendly duels pay XP only, and nothing past the daily cap (stops friends farming level-ups).
     const xpOnly = opts.xpOnly;
-    const coins = capped || friendly || xpOnly ? 0 : matchCoins(this.tour.matchMult, ev.won);
-    const xp = friendly && capped ? 0 : MATCH_REWARDS.xpPerMatch + (ev.won ? MATCH_REWARDS.xpPerWin : 0);
+    const coins = capped || friendly || xpOnly ? 0 : matchCoinsOf(this.tun(), this.tour.matchMult, ev.won);
+    const xp = friendly && capped ? 0 : this.tun().match.xpPerMatch + (ev.won ? this.tun().match.xpPerWin : 0);
     p.coins += coins;
     // The match that paid coins is the one a rewarded ad can add to (ECONOMY.md §11.3).
     if (coins > 0 && ev.matchId) this.e.ads.lastMatch = { id: ev.matchId, coins: Math.round(ADS.doubleCoins * mult), used: false };
@@ -800,7 +802,7 @@ export class Economy {
 
   /** Card rarity per card from the tier's split, archer uniform within the rarity (owned or not). */
   rollChest(tier: ChestTier, mult: number): ChestContents {
-    const def = CHESTS[tier];
+    const def = this.tun().chests[tier];
     const cards: Partial<Record<ArcherId, number>> = {};
     const split = CHEST_RARITY_SPLIT[tier];
     for (let k = 0; k < def.cards; k++) {

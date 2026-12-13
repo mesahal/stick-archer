@@ -7,7 +7,8 @@ import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
 import { dayKey, rollupDay } from '../src/stats';
 import { BOT_IDS } from '../../phaser-game/src/economy/bots';
-import { ARCHER_IDS, BOW_IDS, DEALS } from '../../phaser-game/src/economy/data';
+import { defaultTunables } from '../../phaser-game/src/economy/tunables';
+import { ARCHER_IDS, BOW_IDS, DEALS, MATCH_REWARDS } from '../../phaser-game/src/economy/data';
 import { weekKey } from '../../phaser-game/src/economy/league';
 
 // The admin panel's callable (functions/src/admin.ts) against the emulators: the gate, grants, bans
@@ -355,6 +356,44 @@ describe('admin panel callable (emulator)', () => {
     await rejects(owner.admin('config.set', { doc: 'anticheat', value: { integrity: 'on', detect: 'log', pairLimit: 3 }, reason: 'try' }), 'invalid-argument');
     await rejects(owner.admin('config.set', { doc: 'ads', value: { live: true, testUids: ['t'], testDevices: [] }, reason: 'go live' }), 'invalid-argument');
     expect((await aDb.doc('config/ads').get()).get('live')).not.toBe(true);
+  });
+
+  it('economy numbers: bad values are refused, a valid one reaches the player and the catalog, support cannot set it, reset restores the defaults', async () => {
+    // Only an epic chest's gems are touched, so the payout tests in the other files (matches, basic chests) stay unaffected while this runs in parallel.
+    const bad = (value: unknown) => rejects(owner.admin('config.set', { doc: 'economy', value, reason: 'try' }), 'invalid-argument');
+    await bad({ v: 1, chests: { epic: { gems: 61 } } }); // 4 x 15 = 60 is the top
+    await bad({ v: 1, chests: { epic: { gems: 1.5 } } });
+    await bad({ v: 1, chests: { mythic: { gems: 5 } } });
+    await bad({ v: 1, match: { coinsPerWin: 'lots' } });
+    await bad({ chests: {} }); // no version
+    await bad({ v: 1, odds: { epic: 1 } });
+    await rejects(support.admin('config.set', { doc: 'economy', value: { v: 1 }, reason: 'no' }), 'permission-denied');
+    expect((await aDb.doc('config/economy').get()).exists).toBe(false);
+
+    const got0 = await owner.admin('config.get');
+    expect(got0.effective.economy.chests.epic.gems).toBe(15);
+    expect(got0.economyBounds['chests.epic.gems']).toEqual([3, 60]);
+    expect(got0.economyBounds['match.coinsPerWin']).toEqual([7, 120]);
+
+    const value = { v: 1, chests: { epic: { gems: 20 } } };
+    expect((await owner.admin('config.set', { doc: 'economy', value, reason: 'more epic gems' })).ok).toBe(true);
+    expect((await aDb.doc('config/economy').get()).data()).toEqual(value);
+    const seen = await player.eco('load');
+    expect(seen.result.tunables.chests.epic.gems).toBe(20); // the device is told on load
+    expect(seen.result.tunables.match.coinsPerWin).toBe(MATCH_REWARDS.coinsPerWin); // the rest stays default
+    const cat = await support.admin('catalog.get', {});
+    expect(cat.chests.find((c: any) => c.tier === 'epic')).toMatchObject({ gems: 20, defaults: { gems: 15 } });
+    const row = (await owner.admin('audit.list', { limit: 10 })).rows.find((x: any) => x.target === 'config/economy');
+    expect(row).toMatchObject({ reason: 'more epic gems', before: null, after: value });
+
+    // A hand-edited malformed doc is ignored as a whole, never half applied.
+    await aDb.doc('config/economy').set({ v: 1, chests: { epic: { gems: 20 } }, match: { coinsPerWin: 999999 } });
+    expect((await player.eco('load')).result.tunables.chests.epic.gems).toBe(15);
+
+    expect((await owner.admin('config.set', { doc: 'economy', value: { v: 1 }, reason: 'back to defaults' })).ok).toBe(true);
+    expect((await player.eco('load')).result.tunables.chests.epic.gems).toBe(15);
+    await aDb.doc('config/economy').delete();
+    expect((await player.eco('load')).result.tunables).toEqual(defaultTunables()); // missing doc = the defaults
   });
 
   it('config.set writes the value and an audit row, and config.get shows what the server uses', async () => {

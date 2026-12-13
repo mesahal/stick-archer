@@ -1,6 +1,6 @@
 # Editable economy numbers: `config/economy` (design only, 2026-12-13)
 
-**Status:** designed, **not built**. Reasons are in "Why it is not built yet" below. Nothing in the code changed.
+**Status:** slice (a) and (b) built 2026-12-13 (match rewards and chest contents; see ECONOMY.md §14.1b). Shop deal prices and upgrade costs (slice c) are not built. The "Why it is not built yet" section below explains why the work was held back first; it was started once the owner asked for it, with the client plumbing included (the server sends the numbers on `load`, the tour cards and chest popups draw from them).
 Related: `phaser-game/docs/ECONOMY.md` (the numbers), `docs/superpowers/specs/2026-12-13-admin-panel-design.md`
 (the Config tab this would extend), `phaser-game/src/economy/guard.ts` (`readConfig`, the pattern to copy).
 
