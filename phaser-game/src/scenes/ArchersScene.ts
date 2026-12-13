@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { DAMAGE, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
-import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE } from '../economy/data';
-import { archerPoints, formatPower, powerOf, statsFor } from '../economy/stats';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UPGRADE_POINTS } from '../economy/data';
+import { archerPoints, formatPower, skillOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
 import { buildShell } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
@@ -25,8 +25,19 @@ export class ArchersScene extends Phaser.Scene {
     // Header-row title: moves up with the header on screens narrower than 16:9.
     pinToEdge(this, 'top', this.add.text(GAME_W / 2, 92, 'ARCHERS', gameLabel(80, CSS.goldTitle)).setOrigin(0.5));
     tabStrip(this, 150, 200, ['ARCHERS', 'BOWS', 'ARROWS'], tab, (i) => this.scene.restart({ tab: i }));
-    if (tab === 0) this.roster();
+    if (tab === 0) {
+      this.pointsBar();
+      this.roster();
+    }
     else this.gearTab(tab === 1 ? 'bow' : 'arrow');
+  }
+
+  /** Cricket League's upgrade-points bar: every upgrade fills it, a full bar pays the listed reward. */
+  private pointsBar() {
+    const b = economy.upgradeBar();
+    const reward = b.gems > 0 ? `${b.gems} gems` : `${formatNumber(b.coins)} coins`;
+    this.add.text(GAME_W - 150 - 640 - 24, 200, 'UPGRADE POINTS', gameLabel(26, CSS.gold)).setOrigin(1, 0.5);
+    progressPill(this, GAME_W - 150 - 320, 200, 640, 40, b.points, b.target, `${b.points}/${b.target}  ·  ${reward}`);
   }
 
   private roster() {
@@ -150,13 +161,13 @@ export class ArchersScene extends Phaser.Scene {
     const x0 = -230;
     c.add(this.add.text(x0, -300, def.name, gameLabel(64)).setOrigin(0, 0.5));
     c.add(this.add.text(x0, -240, `${rs.label[0]}${rs.label.slice(1).toLowerCase()} archer`, bodyText(28, CSS.white, 700)).setOrigin(0, 0.5));
-    const power = powerOf(id, a.level);
+    const power = skillOf(id, a.level);
     const parts: [string, Phaser.Types.GameObjects.Text.TextStyle][] = [
       ['SKILL:', gameLabel(40, CSS.gold)],
       [formatPower(power), gameLabel(40)],
     ];
-    if (nxt) parts.push([`+${formatPower(powerOf(id, a.level + 1) - power)}`, gameLabel(36, CSS.success)]);
-    parts.push([`(out of ${formatPower(powerOf(id, MAX_ARCHER_LEVEL))})`, bodyText(24, CSS.secondary, 700)]);
+    if (nxt) parts.push([`+${formatPower(skillOf(id, a.level + 1) - power)}`, gameLabel(36, CSS.success)]);
+    parts.push([`(out of ${formatPower(skillOf(id, MAX_ARCHER_LEVEL))})`, bodyText(24, CSS.secondary, 700)]);
     let px = x0;
     for (const [txt, st] of parts) {
       const t = this.add.text(px, -180, txt, st).setOrigin(0, 0.5);
@@ -231,10 +242,12 @@ export class ArchersScene extends Phaser.Scene {
           if (!r.ok) return toast(this, r.reason, CSS.danger);
           Sfx.point();
           queueToast(this, `${def.name} is now level ${r.level}!`, CSS.gold);
+          if (r.bonus.coins || r.bonus.gems) queueToast(this, `Upgrade bar full: +${r.bonus.gems ? `${r.bonus.gems} gems` : `${formatNumber(r.bonus.coins)} coins`}`, CSS.gold);
           m.close();
         }, { skin: 'lime', size: 38, price: { text: formatNumber(cost.coins), icon: 'coin', inline: true } });
         btn.setEnabled(economy.canUpgrade(id));
         c.add(btn);
+        c.add(this.add.text(cx, 150, `+${UPGRADE_POINTS.perUpgrade[def.rarity]} upgrade points`, bodyText(22, CSS.gold, 800)).setOrigin(0.5));
       }
       const inUse = profile.character === id;
       const sel = makeButton(this, cx, cost ? 205 : 90, cw, 84, inUse ? 'IN USE' : 'USE THIS ARCHER', () => {

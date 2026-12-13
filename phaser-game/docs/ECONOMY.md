@@ -12,6 +12,8 @@
 >
 > **2026-12-14, parity slice (c):** chests are sized to Cricket League's packs (3 / 9 / 20 / 45 cards, 3 h / 4 h / 8 h / 12 h; est. for the top two), the single-card gem prices are CL's (10 / 75 / 250 / 600, one card per deal), coins cost 50 per gem, the challenge pack bar is 500 points and opens Epic-table contents, challenge coins are 300–1,000, and the wheel pays 250 or 10,000 coins, 10 gems, a Silver / Gold / Platinum chest or gear. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §6–§7.
 >
+> **2026-12-14, parity slice (d):** archer upgrade cards and coins are Cricket League's steps (Common Lv1→2 4 cards / 1,500 coins … Lv8→9 200 cards / 150,000 coins; Rare 4 cards / 50,000 coins at Lv1→2; Epic 4 cards / 150,000 coins at Lv2→3; the steps between and Legendary are fitted), coin unlocks are Rare 50,000 · Epic 150,000 · Legendary 400,000, the Archers screen shows CL's small SKILL scale (Common 1 → 45, Rare 10 → 68, Epic 20 → 99, Legendary 30 → 120 est.) while matchmaking and bots keep using the real strength index, and a new upgrade-points bar pays fixed rewards. No saves are rescaled (§4.4). Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §3–§5.
+>
 > **2026-12-07 rescale:** every flat coin number is ×10 (prices, chests, hourly, ladder, deals, challenges, wheel, gifts), and a rewarded match pays by a new, much steeper per-tour `matchMult` (§5): a win is 50 / 125 / 500 / 1,500 coins in tours 1–4, about half of what Cricket League's entry-fee tours net per win. Still no entry fee and nothing staked (DECISIONS.md "No entry fees"). Gem prices and amounts are unchanged. Starting coins 2,500.
 > Supersedes the Unity-era `FEATURES_COINS_GEMS_LEVEL.md` (removed with the Unity project; in git
 > history), the source of several tables reused here. Decisions:
@@ -90,8 +92,8 @@ balance can go negative; every gem sink has a free route.
 
 | Sink | Cost |
 |---|---|
-| Archer unlock (coin route) | Common 5,000 · Rare 25,000 / 40,000 / 60,000 · Epic 120,000 · Legendary 300,000 (§4.4) |
-| Archer upgrade | doubles each level, from 100 / 250 / 500 / 1,000 (§4.4) |
+| Archer unlock (coin route) | Common 5,000 · Rare 50,000 each · Epic 150,000 · Legendary 400,000 (§4.4) |
+| Archer upgrade | a per-level table, Common 1,500 … 250,000 up to Legendary 200,000 … 1,300,000 (§4.4) |
 | Daily deal: targeted cards | 400–3,000 (§9.2) |
 
 ### 3.2 Gems (hard)
@@ -136,11 +138,11 @@ A data table (`ArcherDef[]`), so adding an archer is a row plus art.
 |---|---|---|---|---|
 | 0 | Adventurer | Common | owned at install | ✅ |
 | 1 | Soldier | Common | 5,000 coins | ✅ |
-| 2 | TBD | Rare | 25,000 coins | needs art |
-| 3 | TBD | Rare | 40,000 coins | needs art |
-| 4 | TBD | Rare | 60,000 coins | needs art |
-| 5 | TBD | Epic | 120,000 coins **or** 450 gems | needs art |
-| 6 | TBD | Legendary | 300,000 coins **or** 1,200 gems | needs art |
+| 2 | TBD | Rare | 50,000 coins | needs art |
+| 3 | TBD | Rare | 50,000 coins | needs art |
+| 4 | TBD | Rare | 50,000 coins | needs art |
+| 5 | TBD | Epic | 150,000 coins **or** 450 gems | needs art |
+| 6 | TBD | Legendary | 400,000 coins **or** 1,200 gems | needs art |
 
 Buying with coins keeps any cards already collected; they go into the upgrade track. Each unlock
 also grants 1 card of that archer.
@@ -201,28 +203,53 @@ What that means in a duel (body hits to kill, full-power shots, no misses; every
 | **Common L10** (39 dmg) | 3 hits (4.5 s) | — | — |
 | **Legendary L10** (46 dmg) | 3 hits (4.5 s) | — | — |
 
-Strong, as intended — which is why matchmaking matches on Skill (§5) and headshots ignore it.
+Strong, as intended — which is why matchmaking matches on Power, the strength index above (§5) and headshots ignore it.
 Because the scale is about 100–150, a band of ±15% on the old scale is about **±5%** now (the cube
 root shrinks percentages by a third); the bot band is **±2%** (§5).
 
+### 4.3b The Skill number players read
+
+The Archers screen shows `SKILL: n +gain (out of max)` on Cricket League's small linear scale (`skillOf`, `src/economy/stats.ts`): Common 1 → 45, Rare 10 → 68, Epic 20 → 99, Legendary 30 → 120 (est.) over levels 1–10, plus a few points for gear (a third of the gear's gain in the strength index). The two scales order archers the same way but space them differently (a Rare level 1 and an Epic level 1 are 10 Skill points apart and about 7 Power points apart), so a band of Skill points would not mean the same thing as the Power bands in §5. **Matchmaking, bots, presence and the Friends and Profile "Power" still use the strength index (`powerOf`)**; the plan's idea of matching on the display scale was dropped for that reason.
+
 ### 4.4 Unlock and upgrade costs
 
+Cricket League's steps (parity slice d, 2026-12-14). Index = the level you are leaving (Lv1→2 first).
+`est.` = not seen in a CL screenshot, fitted between the seen steps.
+
 ```
-cards  (step L→L+1)  Common 2·4·8·15·30·60·120·250·500   = 989
-                     Rare   1·2·4·8·15·30·60·125·250     = 495
-                     Epic   1·1·2·4·8·15·30·60·125       = 246
-                     Legendary 1·1·1·2·4·8·15·30·60      = 122
-coins  (step L→L+1)  base × 2^(L−1), base Common 1,000 · Rare 2,500 · Epic 5,000 · Legendary 10,000
-                     totals: 511,000 · 1,277,500 · 2,555,000 · 5,110,000
+cards  Common     4 · 6 · 10est · 20 · 40est · 70est · 120est · 200 · 300est   = 770
+       Rare       4 · 6 · 8est · 12est · 20est · 30est · 45est · 65est · 90est = 280
+       Epic       3est · 4 · 6est · 10est · 15est · 20est · 30est · 45est · 60est = 193
+       Legendary  2 · 3 · 4 · 6 · 8 · 12 · 18 · 25 · 35 (all est.)             = 113
+coins  Common     1,500est · 3,000 · 6,000est · 12,000est · 24,000est · 50,000est · 80,000est · 150,000 · 250,000est = 576,500
+       Rare       50,000 · 55,000est · 65,000est · 80,000est · 100,000est · 130,000est · 170,000est · 220,000est · 300,000est = 1,170,000
+       Epic       100,000est · 150,000 · 190,000est · 240,000est · 300,000est · 380,000est · 480,000est · 600,000est · 750,000est = 3,190,000
+       Legendary  200,000 · 260,000 · 330,000 · 420,000 · 530,000 · 670,000 · 840,000 · 1,050,000 · 1,300,000 (all est.) = 5,600,000
 unlock by cards      removed (2026-12-06): archers are unlocked with coins or gems only. The engine and
                      server reject the route ("Bad route"); locked cards show LOCKED, no progress bar
+unlock by coins      Common 5,000 · Rare 50,000 · Epic 150,000 · Legendary 400,000 (gems unchanged: 450 / 1,200)
 ```
 
-Card tables are carried over from the Unity design (Legendary added). Coin costs now **double each
-level** like cards do — the earlier linear table was paid off within days at today's coin income
-(§12), which would have made coins meaningless.
+The estimated steps were tuned so the pacing check below lands near the old targets; they move when CL screenshots show the real ones. The tables are `UPGRADE_CARDS` and `UPGRADE_COINS` in `src/economy/data.ts` (the coin cost is now a table, not
+`base × 2^(L−1)`). **No save is rescaled:** levels, cards and coins keep their meaning, and cards beyond what a
+level needs still turn into coins when the archer is maxed, so the plan's `rescaleToV2` migration turned out to be
+unnecessary (DECISIONS "Cricket League parity, slice (d)").
 
 **Surplus cards** on a level-10 archer convert to coins at 50 / 100 / 250 / 600 per card.
+
+### 4.4b Upgrade points
+
+Cricket League's "P" bar, shown at the top of the Archers screen as `UPGRADE POINTS 0/30 · 5 gems`. Every upgrade adds points by the archer's rarity: **Common +10 · Rare +50 · Epic +100 · Legendary +200** (CL showed +10 / +50 / +100). A full bar pays its **fixed, listed reward** (never random) and the extra points carry into the next bar:
+
+| Bar | Points | Reward |
+|---|---|---|
+| 1 | 30 | 5 gems |
+| 2 | 150 | 2,500 coins |
+| 3 | 300 | 10 gems |
+| 4 | 500 | 5,000 coins |
+| 5 and after | 750 | 15 gems (the last bar repeats) |
+
+Bar sizes 30 and 150 were seen in CL; the rest, and every reward, are estimates. State: `eco.upgrade { points, bar }`; the reward is paid by `upgrade` itself and returned as `bonus`. Constants: `UPGRADE_POINTS` in `data.ts`.
 
 ### 4.5 What this changes in the online duel
 
@@ -810,6 +837,26 @@ casual player day 6 and ~day 104.
 Targets met: the first Rare maxes in ~6 weeks for an engaged free player; the Legendary is a
 half-year goal; payers are ~2.5× faster. Maxing the *whole* roster takes an engaged free player
 well over a year — there's always a next thing.
+
+**Re-run after the Cricket League parity slices (2026-12-14).** The tables above are the pre-parity ones;
+this is the same kind of expected-value model for the **four tours that exist** (no luck, a script kept out of
+the repo: 20 matches a day at 50% wins, 5 chests a day because the 3–12 h timers allow about that, 4 hourly
+claims, 1.5 ladder windows, 3 challenges, the wheel, and the daily pick-cards deal bought when it costs
+under 12,000 coins). Results: the engaged free player reaches level 10 and tour 4 on **day 3**; daily coins are
+about **5,800 at tour 1 and 36,800 at tour 4** (a win alone pays 3,000 there); chests give about 31 / 6.5 / 1.2 / 0.3
+Common / Rare / Epic / Legendary cards a day across the roster.
+
+| Days to unlock and max one archer | Common | Rare | Epic | Legendary |
+|---|---|---|---|---|
+| Engaged free, buying the daily deal | 22 | 49 | 93 | 165 |
+| Engaged free, never buying it | 50 | 130 | 163 | 427 |
+
+Rare lands at about 7 weeks (target ~6) and the Legendary at about 5½ months (target half a year), so the
+estimated steps in §4.4 were tuned to this. The Epic and Legendary "with the deal" figures ignore the deal's
+15,000 / 30,000-coin price, so they are optimistic; coins gate them, not cards. **Warning for tours 5–8:** a
+win there is planned to pay 10,000 / 30,000 / 95,000 / 240,000 coins, which is 100k to 2.4M coins a day at 10
+wins, more than the whole roster costs (about 10M). The loss pays 0 rule makes that worse than Cricket League,
+where entry fees cancel most of it. Decide the tours 5–8 payouts again before their art ships.
 
 Re-run the model whenever a table changes; it's the check that the tables still agree.
 

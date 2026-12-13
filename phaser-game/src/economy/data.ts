@@ -32,11 +32,11 @@ export interface ArcherDef {
 export const ARCHERS: Record<ArcherId, ArcherDef> = {
   adventurer: { id: 'adventurer', name: 'ADVENTURER', rarity: 'common', art: 'adventurer', tint: null, avatar: 'avatar_p1', unlockCoins: 0, unlockGems: null },
   soldier: { id: 'soldier', name: 'SOLDIER', rarity: 'common', art: 'soldier', tint: null, avatar: 'avatar_p2', unlockCoins: 5000, unlockGems: null },
-  ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'ranger', tint: null, avatar: 'avatar_p1', unlockCoins: 25000, unlockGems: null },
-  hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'hunter', tint: null, avatar: 'avatar_p1', unlockCoins: 40000, unlockGems: null },
-  knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'knight', tint: null, avatar: 'avatar_p2', unlockCoins: 60000, unlockGems: null },
-  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 120000, unlockGems: 450 },
-  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 300000, unlockGems: 1200 },
+  ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'ranger', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null },
+  hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'hunter', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null },
+  knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'knight', tint: null, avatar: 'avatar_p2', unlockCoins: 50000, unlockGems: null },
+  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 450 },
+  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 400000, unlockGems: 1200 },
 };
 export const ARCHER_IDS = Object.keys(ARCHERS) as ArcherId[];
 export const archersOf = (r: Rarity) => ARCHER_IDS.filter((id) => ARCHERS[id].rarity === r);
@@ -155,18 +155,47 @@ export const SMASH = { birds: 6, minHitMs: 600 };
 export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', number> = { basic: 1, silver: 2, gold: 4, epic: 8 };
 
 // ── Costs (ECONOMY.md §4.4) — index = current level − 1 ──────────────────────
+// Sized to Cricket League's upgrade steps (parity slice d). Seen in CL: Common 4, 6, 20 (Lv4→5) and 200 (Lv8→9)
+// cards, 3,000 (Lv2→3) and 150,000 (Lv8→9) coins; Rare 4 cards and 50,000 coins at Lv1→2; Epic 4 cards and
+// 150,000 coins at Lv2→3. The steps between, and Legendary (which CL doesn't show), are fitted and marked est.
 export const UPGRADE_CARDS: Record<Rarity, number[]> = {
-  common: [2, 4, 8, 15, 30, 60, 120, 250, 500],
-  rare: [1, 2, 4, 8, 15, 30, 60, 125, 250],
-  epic: [1, 1, 2, 4, 8, 15, 30, 60, 125],
-  legendary: [1, 1, 1, 2, 4, 8, 15, 30, 60],
+  common: [4, 6, 10, 20, 40, 70, 120, 200, 300],
+  rare: [4, 6, 8, 12, 20, 30, 45, 65, 90],
+  epic: [3, 4, 6, 10, 15, 20, 30, 45, 60],
+  legendary: [2, 3, 4, 6, 8, 12, 18, 25, 35],
 };
-export const UPGRADE_COIN_BASE: Record<Rarity, number> = { common: 1000, rare: 2500, epic: 5000, legendary: 10000 };
+export const UPGRADE_COINS: Record<Rarity, number[]> = {
+  common: [1500, 3000, 6000, 12_000, 24_000, 50_000, 80_000, 150_000, 250_000],
+  rare: [50_000, 55_000, 65_000, 80_000, 100_000, 130_000, 170_000, 220_000, 300_000],
+  epic: [100_000, 150_000, 190_000, 240_000, 300_000, 380_000, 480_000, 600_000, 750_000],
+  legendary: [200_000, 260_000, 330_000, 420_000, 530_000, 670_000, 840_000, 1_050_000, 1_300_000],
+};
 export const UNLOCK_CARDS: Record<Rarity, number> = { common: 20, rare: 50, epic: 125, legendary: 250 };
 export const OVERFLOW_COINS: Record<Rarity, number> = { common: 50, rare: 100, epic: 250, legendary: 600 };
 
-export const upgradeCoins = (r: Rarity, level: number) => UPGRADE_COIN_BASE[r] * 2 ** (level - 1);
+export const upgradeCoins = (r: Rarity, level: number) => UPGRADE_COINS[r][level - 1];
 export const upgradeCards = (r: Rarity, level: number) => UPGRADE_CARDS[r][level - 1];
+
+/**
+ * Upgrade points (Cricket League's "P" bar, ECONOMY.md §4.5): each upgrade adds points, and a full bar pays a
+ * fixed, listed reward. Never random. After the last bar the final one repeats.
+ */
+export interface UpgradeBar {
+  points: number;
+  coins?: number;
+  gems?: number;
+}
+export const UPGRADE_POINTS = {
+  perUpgrade: { common: 10, rare: 50, epic: 100, legendary: 200 } as Record<Rarity, number>,
+  bars: [
+    { points: 30, gems: 5 },
+    { points: 150, coins: 2500 },
+    { points: 300, gems: 10 },
+    { points: 500, coins: 5000 },
+    { points: 750, gems: 15 },
+  ] as UpgradeBar[],
+};
+export const upgradeBarDef = (n: number): UpgradeBar => UPGRADE_POINTS.bars[Math.min(Math.max(0, n), UPGRADE_POINTS.bars.length - 1)];
 
 // ── Tours (ECONOMY.md §5) — the table ends where arena art ends ───────────────
 export interface TourDef {

@@ -180,6 +180,7 @@ export class EconomyFacade {
   archer(id: ArcherId) { return this.engine.archer(id); }
   nextCardGoal(id: ArcherId) { return this.engine.nextCardGoal(id); }
   upgradeCost(id: ArcherId) { return this.engine.upgradeCost(id); }
+  upgradeBar() { return this.engine.upgradeBar(); }
   bowCount(id: BowId) { return this.engine.bowCount(id); }
   arrowCount(id: ArrowId) { return this.engine.arrowCount(id); }
   /** The bow and arrow the next match uses (Starter for any that ran out). */

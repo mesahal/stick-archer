@@ -216,7 +216,7 @@ describe('bot document v2', () => {
 
   it('archer level follows the real card costs', () => {
     expect(archerLevelFor('common', 0)).toBe(1);
-    expect(archerLevelFor('common', 4)).toBe(2); // 2 cards
+    expect(archerLevelFor('common', 8)).toBe(2); // 4 cards
     expect(archerLevelFor('common', 1_000_000)).toBe(MAX_ARCHER_LEVEL);
     expect(archerLevelFor('legendary', 100)).toBeGreaterThan(1);
   });

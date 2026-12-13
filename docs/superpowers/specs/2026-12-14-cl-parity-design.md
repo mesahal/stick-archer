@@ -202,7 +202,7 @@ Each slice gets its own branch, tests, docs and deploy (CLAUDE.md §5).
 
 - **b.** Tours, match pay, hourly, ladder, result-screen ad, start balance, gifts. **Built and deployed 2026-12-14.**
 - **c.** Chests, spin, challenges, gem card prices, wild cards, coin rate. **Built 2026-12-14.**
-- **d.** Upgrade cards and coins, unlock prices, skill display and matchmaking bands, upgrade points, and the `rescaleToV2` migration.
+- **d.** Upgrade cards and coins, unlock prices, skill display, upgrade points. **Built 2026-12-14**; matching bands stayed on Power and no migration was needed (see DECISIONS). The estimated Rare / Epic / Legendary steps in §3 were retuned by the pacing check, so ECONOMY.md §4.4 is the authority for the numbers.
 - **e.** XP curve and level cap.
 - **f.** Gem pack amounts and the Starter Bundle (owner edits Play Console).
 - **g.** Optional: weekly league prizes, CL tiers (League 5,000 / 2,500 / 1,000 / 250 coins; Country and World in gems).

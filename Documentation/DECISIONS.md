@@ -5,11 +5,23 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity, slice c).
+**Last updated:** 2026-12-14 (Cricket League parity, slice d).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity, slice (d): upgrade steps, Skill display, upgrade points, no save migration
+**Date:** 2026-12-14. Owner approved the plan in `docs/superpowers/specs/2026-12-14-cl-parity-design.md` (§3-§5, §9).
+
+- **Upgrade steps are CL's where seen, fitted elsewhere.** Seen: Common 4 / 6 / 20 / 200 cards and 3,000 / 150,000 coins, Rare 4 cards and 50,000 coins, Epic 4 cards and 150,000 coins. The rest, and Legendary, are estimates and were **tuned with a pacing model** (`ECONOMY.md` §12 re-run): the first draft (Rare 1.88M coins) made the first Rare take 75 days; the shipped estimates give about 7 weeks, Epic about 3 months and Legendary about 5.5 months for an engaged free player on four tours. The coin cost is now a per-level table, not `base x 2^(L-1)`.
+- **Unlock coins** are Rare 50,000 each, Epic 150,000, Legendary 400,000; the gem routes (450 / 1,200) wait for the gem-pack slice.
+- **SKILL on the Archers screen uses CL's small scale** (`skillOf`), but **matchmaking, bots, presence, Friends and Profile keep the strength index (`powerOf`)**. The plan was to re-express the matching bands in Skill points; the two scales order archers alike but space them differently (a Rare and an Epic at level 1 are 10 Skill points and about 7 Power points apart), so a band of points would have changed who gets matched. Friends and Profile still say "Power" so the two numbers are not confused.
+- **Upgrade points** (CL's "P" bar) are built: Common +10, Rare +50, Epic +100, Legendary +200; bars 30 / 150 / 300 / 500 / 750 pay 5 gems / 2,500 coins / 10 gems / 5,000 coins / 15 gems, fixed and listed (halal rule 1). Only 30 and 150 were seen in CL.
+- **No save migration (`rescaleToV2`) was written, deliberately.** The plan assumed cards beyond a new table would need converting to coins. They do not: levels, cards and coins keep their meaning, an archer's leftover cards already become coins the moment it is maxed, and a lower card table only helps players who hold cards. A migration that changed nothing would be dead code; the new `eco.upgrade` field is added by the ordinary additive `migrateEco`.
+**Not changed:** account XP curve and level cap (slice e), gem pack amounts and the gem unlock prices (slice f). **Open for tours 5-8:** their planned net-win payouts (up to 240,000 a win with a loss paying 0) would flood coins; revisit before their art ships.
 
 ---
 

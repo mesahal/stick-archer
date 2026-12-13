@@ -43,6 +43,8 @@ import {
   Rarity,
   RARITIES,
   TOURS,
+  UPGRADE_POINTS,
+  upgradeBarDef,
   upgradeCards,
   upgradeCoins,
   WEEKLY_CHALLENGES,
@@ -106,6 +108,8 @@ export interface EcoState {
   points: number;
   /** Packs the bar has earned and the player has not opened. */
   packsReady: number;
+  /** Upgrade points (UPGRADE_POINTS): points in the current bar, and how many bars have been filled. */
+  upgrade: { points: number; bar: number };
   daily: {
     challenges: ChallengeState[];
     /** Challenge swaps used today (CHALLENGES.freeSwaps are free, the rest need an ad). */
@@ -216,6 +220,7 @@ export function defaultEco(): EcoState {
     ads: defaultAds(),
     points: 0,
     packsReady: 0,
+    upgrade: { points: 0, bar: 0 },
     daily: { challenges: [], swaps: 0, matches: 0, practice: 0, spun: false, smash: null },
     week: -1,
     weekStats: { matches: 0, wins: 0, headshots: 0, flawless: 0, bestStreak: 0 },
@@ -240,6 +245,7 @@ export function migrateEco(raw: Partial<EcoState> | undefined, ownedSoldier: boo
   e.daily.swaps = Math.min(CHALLENGES.swapsPerDay, Math.max(0, Math.floor(Number(raw?.daily?.swaps ?? (oldFlag ? 1 : 0)) || 0)));
   e.points = Math.max(0, Math.floor(Number(raw?.points) || 0));
   e.packsReady = Math.max(0, Math.floor(Number(raw?.packsReady) || 0));
+  e.upgrade = { points: Math.max(0, Math.floor(Number(raw?.upgrade?.points) || 0)), bar: Math.max(0, Math.floor(Number(raw?.upgrade?.bar) || 0)) };
   e.deals = { ...d.deals, ...(raw?.deals ?? {}) };
   e.deals.sold = [0, 1, 2, 3].map((i) => !!e.deals.sold?.[i]) as EcoState['deals']['sold'];
   e.deals.wild = [0, 1, 2].map((i) => !!e.deals.wild?.[i]) as EcoState['deals']['wild'];
@@ -395,7 +401,13 @@ export class Economy {
     return !!c && this.archer(id).cards >= c.cards && this.prof.coins >= c.coins;
   }
 
-  upgrade(id: ArcherId): Result<{ level: number }> {
+  /** The upgrade-points bar as the Archers screen draws it: points in the bar, its size, and what it pays. */
+  upgradeBar(): { points: number; target: number; coins: number; gems: number } {
+    const d = upgradeBarDef(this.e.upgrade.bar);
+    return { points: this.e.upgrade.points, target: d.points, coins: d.coins ?? 0, gems: d.gems ?? 0 };
+  }
+
+  upgrade(id: ArcherId): Result<{ level: number; points: number; bonus: { coins: number; gems: number } }> {
     const a = this.archer(id);
     const c = this.upgradeCost(id);
     if (!c) return { ok: false, reason: a.owned ? 'Already at max level' : 'Not unlocked yet' };
@@ -405,8 +417,21 @@ export class Economy {
     this.prof.coins -= c.coins;
     a.level++;
     if (a.level === MAX_ARCHER_LEVEL) this.convertOverflow(id);
+    // Upgrade points: every full bar pays its listed reward; extra points carry into the next bar.
+    const points = UPGRADE_POINTS.perUpgrade[ARCHERS[id].rarity];
+    const bonus = { coins: 0, gems: 0 };
+    const u = this.e.upgrade;
+    u.points += points;
+    for (let d = upgradeBarDef(u.bar); u.points >= d.points; d = upgradeBarDef(u.bar)) {
+      u.points -= d.points;
+      u.bar++;
+      bonus.coins += d.coins ?? 0;
+      bonus.gems += d.gems ?? 0;
+    }
+    this.prof.coins += bonus.coins;
+    this.prof.gems += bonus.gems;
     this.commit();
-    return { ok: true, level: a.level };
+    return { ok: true, level: a.level, points, bonus };
   }
 
   /** Cards go to an archer; on a maxed archer they become coins (ECONOMY.md §4.4). Returns overflow coins. */
