@@ -7,7 +7,7 @@ import { ACHIEVEMENTS } from '../economy/data';
 import { untilWeekEnd, type Leaderboard, type LeaderRow } from '../economy/league';
 import type { ArcherId } from '../economy/data';
 import { profile } from '../state/save';
-import { buildShell, NAV_H } from '../ui/shell';
+import { buildShell, goTo, NAV_H } from '../ui/shell';
 import { pinToEdge } from '../ui/view';
 import { makeScrollList as scrollList } from '../ui/scrollList';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from '../ui/theme';
@@ -75,7 +75,7 @@ export class GoalsScene extends Phaser.Scene {
     else if (nudge) this.add.text(GAME_W / 2, y, 'Win an online match to get on this week’s board', bodyText(24, CSS.secondary, 800)).setOrigin(0.5);
   }
 
-  private boardRow(x: number, y: number, w: number, h: number, rank: number, r: LeaderRow, mine: boolean) {
+  private boardRow(x: number, y: number, w: number, h: number, rank: number, r: LeaderRow & { uid?: string }, mine: boolean) {
     const c = this.add.container(x, y);
     const medal = ['#ffd933', '#d8e2f0', '#e0975a'][rank - 1];
     c.add(addPanel(this, 0, 0, w, h, mine ? { ...PANEL, radius: 16, border: 4, borderColor: '#ffd933' } : { ...INSET, radius: 16 }));
@@ -87,6 +87,13 @@ export class GoalsScene extends Phaser.Scene {
     c.add(this.add.text(l + 176, 0, r.name, plainLabel(28, CSS.white)).setOrigin(0, 0.5).setCrop(0, 0, w - 520, 60));
     c.add(this.add.text(w / 2 - 250, 0, `Lv ${r.level}`, bodyText(22, CSS.tertiary, 800)).setOrigin(1, 0.5));
     c.add(this.add.text(w / 2 - 28, 0, `${(r.coins ?? 0).toLocaleString('en-US')} coins`, gameLabel(30, CSS.gold)).setOrigin(1, 0.5));
+    // Tap another player's row to see their profile.
+    if (!mine && r.uid) {
+      const uid = r.uid;
+      const hit = this.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => goTo(this, 'Profile', { uid, back: { key: 'Goals', data: { tab: 0 } } }));
+      c.add(hit);
+    }
     return c;
   }
 

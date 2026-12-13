@@ -186,7 +186,7 @@ export class FriendsScene extends Phaser.Scene {
     y += 70;
     recent.forEach((o) => {
       this.row(y, true);
-      this.add.text(LEFT + 40, y, o.name || 'Archer', plainLabel(30)).setOrigin(0, 0.5);
+      this.add.text(LEFT + 40, y, o.name || 'Archer', plainLabel(30)).setOrigin(0, 0.5).setInteractive({ useHandCursor: true }).on('pointerup', () => this.scene.start('Profile', { uid: o.uid, back: { key: 'Friends', data: { tab: this.tab, noRefresh: true } } }));
       makeButton(this, LEFT + W - 180, y, 220, 76, 'ADD', () => void social.request({ uid: o.uid }).then((r) => this.say(r.ok ? 'Request sent' : r.reason, r.ok ? CSS.gold : CSS.danger)), { skin: 'lime', size: 26 });
       y += ROW_H;
     });

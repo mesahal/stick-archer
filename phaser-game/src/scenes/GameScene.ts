@@ -40,6 +40,8 @@ export interface OpponentInfo {
   archerLevel: number;
   /** Bow and arrow (ECONOMY.md §4.6); Starter when absent (bots, CPU). */
   gear?: Gear;
+  /** The opponent's account id (online players and server-played accounts): opens their profile. */
+  uid?: string;
 }
 
 export interface GameSceneData {

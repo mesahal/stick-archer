@@ -40,6 +40,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   private elapsed = 0;
   /** Friendly duel: the invite's private room (no strangers, no bot). */
   private privateRoom: string | null = null;
+  /** The friend being challenged (a friend the server plays has a local room, `l:…`). */
+  private friendUid: string | null = null;
   /** 'pickingBot': nobody found, waiting for the server's bot (the reel keeps spinning). */
   private state: 'connecting' | 'searching' | 'pickingBot' | 'found' | 'leaving' | 'offline' = 'connecting';
   private status!: Phaser.GameObjects.Text;
@@ -89,6 +91,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
 
   create(data?: { privateRoom?: string; friendUid?: string }) {
     this.privateRoom = data?.privateRoom ?? null;
+    this.friendUid = data?.friendUid ?? null;
     this.going = false;
     this.elapsed = 0;
     this.botAfterMs = botFallbackMs();
@@ -161,7 +164,9 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     const back = backButton(this, edge.left + 80, GAME_H - 80, () => this.cancel());
     pinToEdge(this, 'left', back);
     this.ui.push(back);
-    void this.start();
+    // A challenge to a friend the server plays has no Photon room: a local match against the AI with a friendly ticket.
+    if (this.privateRoom?.startsWith('l:') && this.friendUid) void this.startFriendBot(this.friendUid);
+    else void this.start();
   }
 
   private async start() {
@@ -343,7 +348,9 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     let opponent: OpponentInfo;
     if (server?.bot) {
       const b = server.bot;
-      opponent = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel };
+      opponent = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel, uid: b.uid };
+      // Like a human opponent, it shows under RECENT OPPONENTS in FRIENDS (where it can be added).
+      rememberOpponent(b.uid, b.name);
     } else {
       const level = Math.max(1, profile.level + Phaser.Math.Between(-1, 1));
       // The bot brings an archer within ±5% of your Power (ECONOMY.md §5).
@@ -358,6 +365,22 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       mode: 'bot', difficulty, character: profile.character, opponent, tour: economy.tourIndex, ...(server ? { ticket: server.matchId } : {}),
     };
     // Unless the player backed out in the meantime (cancel sets 'leaving').
+    this.time.delayedCall(1200, () => this.state === 'found' && this.go('Game', data));
+  }
+
+  /** A challenge to a friend the server plays: a local match with a friendly ticket (XP only, docs ONLINE_AND_ACCOUNTS.md §2.1). */
+  private async startFriendBot(friendUid: string) {
+    this.state = 'pickingBot';
+    this.status.setText('Opponent found!');
+    const server = await economy.startBotMatch(friendUid);
+    if (this.state !== 'pickingBot' || !this.scene.isActive()) return; // backed out meanwhile
+    if (!server?.bot) return this.showOffline('Could not start the match. Try again soon');
+    const b = server.bot;
+    const opponent: OpponentInfo = { name: b.name, level: b.level, character: b.character, archerLevel: b.archerLevel, uid: b.uid };
+    this.state = 'found';
+    this.showOpponent(opponent.name, opponent.level, opponent.character);
+    const difficulty: Difficulty = opponent.level >= 10 ? 'hard' : opponent.level >= 3 ? 'normal' : 'easy';
+    const data: GameSceneData = { mode: 'bot', difficulty, character: profile.character, opponent, tour: economy.tourIndex, ticket: server.matchId };
     this.time.delayedCall(1200, () => this.state === 'found' && this.go('Game', data));
   }
 
@@ -418,7 +441,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
       difficulty: 'normal',
       character: profile.character,
       // archerLevel from the match: the level checked against the opponent's signed loadout.
-      opponent: { name: p?.name ?? 'Opponent', level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: this.match.opponent?.archerLevel ?? 1, gear: this.match.gearOf(this.match.mySeat === 0 ? 1 : 0) },
+      opponent: { name: p?.name ?? 'Opponent', uid: p?.uid, level: p?.level ?? 1, character: p?.character ?? 'soldier', archerLevel: this.match.opponent?.archerLevel ?? 1, gear: this.match.gearOf(this.match.mySeat === 0 ? 1 : 0) },
       tour: economy.tourIndex,
       online: { match: this.match, net: this.net, firstRound: info },
       friendly: this.privateRoom !== null,

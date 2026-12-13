@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { goTo } from '../ui/shell';
 import { CharacterId, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import type { MatchResultInfo, MatchView } from '../net/match';
@@ -60,7 +61,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     if (why) this.add.text(GAME_W / 2, 292, why, { ...bodyText(26, CSS.white, 800), stroke: CSS.ink, strokeThickness: 5 }).setOrigin(0.5);
     const winner = r.draw ? -1 : r.won ? 0 : 1;
     this.player(LEFT_X, profile.displayName || 'You', r.character, profile.level, profile.country, winner === 0, true);
-    this.player(RIGHT_X, r.opponent.name, r.opponent.character, r.opponent.level, '', winner === 1, false);
+    this.player(RIGHT_X, r.opponent.name, r.opponent.character, r.opponent.level, '', winner === 1, false, r.opponent.uid);
     this.score(LEFT_X, r.scores[0], 0);
     this.score(RIGHT_X, r.scores[1], 1);
     const vs = this.add
@@ -162,7 +163,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
   }
 
   /** One side of the face-off: round portrait, level star, flag, name plate, WINNER on top. */
-  private player(x: number, name: string, char: CharacterId, level: number, country: string, winner: boolean, me: boolean) {
+  private player(x: number, name: string, char: CharacterId, level: number, country: string, winner: boolean, me: boolean, uid?: string) {
     const D = 230;
     const c = this.add.container(x, AVATAR_Y);
     const ring = this.add.graphics();
@@ -195,6 +196,10 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     const nameT = this.add.text(0, plateY - 2, name, gameLabel(32)).setOrigin(0.5);
     nameT.setScale(Math.min(1, 300 / Math.max(1, nameT.width)));
     c.add(nameT);
+    // Tap the opponent to see their profile (and add them as a friend).
+    if (uid && this.r.mode !== 'cpu') {
+      face.setInteractive({ useHandCursor: true }).on('pointerup', () => goTo(this, 'Profile', { uid, back: { key: 'Result', data: this.r } }));
+    }
     c.setScale(0.7).setAlpha(0);
     this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 360, delay: me ? 80 : 160, ease: 'Back.Out' });
     if (winner) {

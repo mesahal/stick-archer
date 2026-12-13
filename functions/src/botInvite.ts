@@ -23,7 +23,7 @@ export async function answerBotInvite(db: Firestore, inviteId: string, now: numb
 /** Schedules the answer. Never throws: a queue problem just leaves the invite to expire like an unanswered one. */
 export async function enqueueBotAnswer(inviteId: string, rng: () => number): Promise<void> {
   try {
-    await getFunctions().taskQueue('botAnswerInvite').enqueue({ inviteId }, { scheduleDelaySeconds: BOT_INVITE_DELAY_S(rng) });
+    await getFunctions().taskQueue('locations/asia-south1/functions/botAnswerInvite').enqueue({ inviteId }, { scheduleDelaySeconds: BOT_INVITE_DELAY_S(rng) });
   } catch (e) {
     console.error('botAnswerInvite enqueue failed', e);
   }
