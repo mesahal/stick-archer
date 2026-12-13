@@ -18,6 +18,8 @@
 >
 > **2026-12-14, parity slice (f):** the gem packs are Cricket League's amounts per price step, **200 / 600 / 1,400 / 3,000 / 8,000 / 20,000 gems for $0.99 / $2.99 / $5.99 / $11.99 / $29.99 / $59.99** (they were 80 … 6,500 for $0.99 … $49.99), so a dollar buys about 2.5 to 2.6 times the gems it did. The Epic and Legendary archers cost 1,000 and 2,500 gems (were 450 and 1,200). The Starter Bundle gives 720 gems (was 300). Play product ids became `gems_200` … `gems_20000`: nothing had been created in the Play Console yet, so no live product changed. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §8.
 >
+> **2026-12-14, tours 5–8 payouts decided:** a win at the planned tours 5 / 6 / 7 / 8 pays **3,500 / 4,000 / 4,500 / 5,000 coins** (a loss pays 0), not CL's 10,000 / 30,000 / 95,000 / 240,000. CL's amounts are net of an entry fee that cancels most of a prize; with no stake they would pay 100,000 to 2.4 million coins a day. Tour 8 now earns about 1.7 times tour 4. See §5 and DECISIONS.
+>
 > **2026-12-14, parity slice (h), from a live first session on a real phone (CRICKET_LEAGUE_REFERENCE.md §17.9):** the tours unlock at levels **1 / 3 / 5 / 8** (planned tours 5–8: 10 / 12 / 14 / 16; they were 1 / 3 / 6 / 10 / 15 / 22 / 32 / 45), a **loss pays 50 XP** (was 25; a win stays 100, an estimate because a win was not seen), the XP bar needs **136 at level 1 and 240 at level 2** (it is now a gentle curve, about 10,000 at level 85), and **reaching level 2 pays 20 gems and no coins**. The engaged player reaches tour 4 on day 3 and the planned tour 8 on day 9.
 >
 > **2026-12-14, parity slice (g):** the weekly leaderboard now pays **Cricket League's League-tab prizes in coins**: 1st 5,000 · 2nd 2,500 · 3rd–6th 1,000 · 7th–20th 250, collected once from the RANK screen after the week closes (§9.9). CL's Country and World tabs (gem prizes) are not built.
@@ -331,10 +333,10 @@ e.g. `Arrow speed +8 bow`.
 | 2 | Canyon | 3 | 1.20 | 2.5 → 250 | ✅ |
 | 3 | Fortress | 5 | 1.45 | 10 → 1,000 | ✅ |
 | 4 | Duel Grounds | 8 | 1.75 | 30 → 3,000 | ✅ |
-| 5 | TBD | 10 | 2.10 | 100 → 10,000 (planned) | needs art |
-| 6 | TBD | 12 | 2.50 | 300 → 30,000 (planned) | needs art |
-| 7 | TBD | 14 | 3.00 | 950 → 95,000 (planned) | needs art |
-| 8 | TBD | 16 | 3.60 | 2,400 → 240,000 (planned) | needs art |
+| 5 | TBD | 10 | 2.10 | 35 → 3,500 (decided, no art yet) | needs art |
+| 6 | TBD | 12 | 2.50 | 40 → 4,000 (decided, no art yet) | needs art |
+| 7 | TBD | 14 | 3.00 | 45 → 4,500 (decided, no art yet) | needs art |
+| 8 | TBD | 16 | 3.60 | 50 → 5,000 (decided, no art yet) | needs art |
 
 - The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
   HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
@@ -873,7 +875,7 @@ their gems on that archer's cards):
 | Light payer | 11 | 3 / 28 | 13 / 39 | 90 / 133 |
 | Payer | 7 | 1 / 16 | 6 / 30 | 32 / 61 |
 
-**Tours (slice h, 2026-12-14):** with tours at levels 3 / 5 / 8 / 10 / 12 / 14 / 16 and 1,500 XP a day, an engaged player reaches tour 2 and 3 on day 1, tour 4 on **day 3**, the planned tour 5 on day 4 and the planned tour 8 on **day 9**, and level 100 after about 380 days; the days to max an archer do not move (Rare 49, Legendary 165 with the daily deal, because four tours cap the income). **Tours 5–8 would flood coins within nine days of playing; their payouts must be decided before their art ships (§5, DECISIONS).** (Older notes:) (pre-parity) an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
+**Tours (slice h, 2026-12-14):** with tours at levels 3 / 5 / 8 / 10 / 12 / 14 / 16 and 1,500 XP a day, an engaged player reaches tour 2 and 3 on day 1, tour 4 on **day 3**, the planned tour 5 on day 4 and the planned tour 8 on **day 9**, and level 100 after about 380 days; the days to max an archer do not move (Rare 49, Legendary 165 with the daily deal, because four tours cap the income). **Tours 5–8: decided 2026-12-14 (§5): 3,500 / 4,000 / 4,500 / 5,000 a win, instead of CL's net wins of 10,000 to 240,000, which would have paid up to 2.4 million coins a day.** With them, the engaged player's income at tour 8 is about 61,000 coins a day (tour 4: 37,000), the whole roster's coins (about 14 million) take about 230 days at that rate, and cards and the daily deal gate the rest. (Older notes:) (pre-parity) an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
 casual player day 6 and ~day 104. (Superseded by slice h, above: tour 4 on day 3, planned tour 8 on day 9.)
 
 Targets met: the first Rare maxes in ~6 weeks for an engaged free player; the Legendary is a
@@ -895,10 +897,10 @@ Common / Rare / Epic / Legendary cards a day across the roster.
 
 Rare lands at about 7 weeks (target ~6) and the Legendary at about 5½ months (target half a year), so the
 estimated steps in §4.4 were tuned to this. The Epic and Legendary "with the deal" figures ignore the deal's
-15,000 / 30,000-coin price, so they are optimistic; coins gate them, not cards. **Warning for tours 5–8:** a
-win there is planned to pay 10,000 / 30,000 / 95,000 / 240,000 coins, which is 100k to 2.4M coins a day at 10
-wins, more than the whole roster costs (about 10M). The loss pays 0 rule makes that worse than Cricket League,
-where entry fees cancel most of it. Decide the tours 5–8 payouts again before their art ships.
+15,000 / 30,000-coin price, so they are optimistic; coins gate them, not cards. **Tours 5–8 were a flood
+risk** (CL's net wins of 10,000 to 240,000 are 100k to 2.4M coins a day at 10 wins, more than the whole roster
+costs); that was settled on 2026-12-14 with 3,500 / 4,000 / 4,500 / 5,000 a win (§5), so this section's four-tour
+numbers stay roughly right.
 
 Re-run the model whenever a table changes; it's the check that the tables still agree.
 

@@ -29,10 +29,10 @@ and a loss pays nothing.**
 | 2 Canyon | 250 → 500 | 250 | 125 / 50 | **250 / 0** | 2.5 |
 | 3 Fortress | 1,000 → 2,000 | 1,000 | 500 / 200 | **1,000 / 0** | 10 |
 | 4 Duel Grounds | 3,000 → 6,000 | 3,000 | 1,500 / 600 | **3,000 / 0** | 30 |
-| 5 (art needed) | 10,000 → 20,000 | 10,000 | planned 5,000 | **10,000 / 0** | 100 |
-| 6 (art needed) | 30,000 → 60,000 | 30,000 | planned 15,000 | **30,000 / 0** | 300 |
-| 7 (art needed) | 105,000 → 200,000 | 95,000 | planned 47,500 | **95,000 / 0** | 950 |
-| 8 (art needed) | 260,000 → 500,000 | 240,000 | planned 120,000 | **240,000 / 0** | 2,400 |
+| 5 (art needed) | 10,000 → 20,000 | 10,000 | planned 5,000 | **3,500 / 0 (decided, see DECISIONS)** | 35 |
+| 6 (art needed) | 30,000 → 60,000 | 30,000 | planned 15,000 | **4,000 / 0** | 40 |
+| 7 (art needed) | 105,000 → 200,000 | 95,000 | planned 47,500 | **4,500 / 0** | 45 |
+| 8 (art needed) | 260,000 → 500,000 | 240,000 | planned 120,000 | **5,000 / 0** | 50 |
 
 - **Code.** `MATCH_REWARDS.coinsPerMatch` goes from 20 to 0, `coinsPerWin` from 30 to 100, and `matchMult` is unchanged.
 - **Expected value.** CL's 50% player nets 0 coins a match and ours nets +0.5 × fee, so ours progresses

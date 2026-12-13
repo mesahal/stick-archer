@@ -5,11 +5,22 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity, slice h).
+**Last updated:** 2026-12-14 (tours 5-8 payouts).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Tours 5-8 pay 3,500 / 4,000 / 4,500 / 5,000 coins a win, not Cricket League's 10,000-240,000
+**Date:** 2026-12-14. Owner: "decide now". Answers the open point in the slice (h) entry below.
+
+- **Why CL's numbers cannot be copied:** a CL tour's prize is twice its entry fee, so over a 50% record the fee and the prize cancel: its tours are *not* a coin income. Ours stakes nothing (halal rule 3) and a loss pays 0, so the same figures would pay 100,000 coins a day at tour 5 and 2.4 million at tour 8, about 6 days to the whole roster (modelled: Legendary maxed in 90 days, the roster's coins in 6 days at tour-8 income).
+- **What was chosen:** 3,500 / 4,000 / 4,500 / 5,000 a win at tours 5-8 (`matchMult` 35 / 40 / 45 / 50; constant `PLANNED_TOURS` in `data.ts`, appended to `TOURS` when the arenas exist). Tour 4 stays at CL's 3,000, so the curve is CL's through tour 4 and flat-ish after: +17%, +14%, +12%, +11%. Tour 8 earns about 1.7 times tour 4 (61,000 against 37,000 coins a day for an engaged player), and the whole roster's coins last about 230 days at that rate. The other tour multipliers (chests, ads, wheel: 2.1 / 2.5 / 3.0 / 3.6) are unchanged; they scale small amounts.
+- **Guard:** a unit test fails if a planned tour pays more than 20% over the one before, or tour 8 pays twice tour 4, so a later edit cannot quietly restore the flood.
+- **What it costs:** the tour cards will show 3,500 to 5,000 where CL shows 20,000 to 500,000. That is the honest difference between a game with an entry fee and one without; the unlock levels (10 / 12 / 14 / 16) do follow CL.
+- **Nothing is live yet:** tours 5-8 are not selectable (no arena art), so no player's payout changed today.
 
 ---
 
@@ -21,7 +32,7 @@
 - **The XP curve is refitted**, because the profile bar read **136 at level 1 and 240 at level 2** while slice (e)'s straight line gave 253. It is now a gentle curve through 136, 240 and about 10,000 at level 85. Between levels 3 and 81 it is slightly cheaper than the slice (e) line and always dearer than the pre-parity curve, so no saved level is invalidated; a player whose banked XP now exceeds the cheaper bar simply levels up on the next match.
 - **Reaching level 2 pays 20 gems and no coins** (seen: gems 20 to 40, wallet unchanged apart from the fee). Only level 2 is known, so `LEVEL_UP_SEEN` holds that one level and every other level keeps 500 x level coins and +10 gems every 5th; nothing was invented for the levels between.
 - **Not done, deliberately:** a forced tutorial, cosmetics for money, clubs, and a "players online" count on the tour card. They are content or social features, not numbers; the live count would also have to be real, and ours is not. A match tie in CL is a loss for the player who did not win the toss-up; ours has no ties.
-- **Still open, and now urgent:** the planned tours 5-8 pay up to 240,000 coins a win with a loss paying 0, and a player reaches them by day 9. Decide their payouts (or hold their art) before they ship.
+- **Tours 5-8 payouts:** decided separately the same day (the entry above this one).
 **Not seen yet:** a win's XP and its pack, the Challenges screen, the level-up reward beyond level 2.
 
 ---
