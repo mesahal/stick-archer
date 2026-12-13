@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { BOT_IDS } from '../../phaser-game/src/economy/bots';
+import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import {
   ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, RARITY_BASE, TOURS, UNLOCK_CARDS, UPGRADE_CARDS, UPGRADE_COIN_BASE,
 } from '../../phaser-game/src/economy/data';
@@ -41,7 +41,25 @@ export async function namesOf(db: Firestore, uids: string[]): Promise<Record<str
 
 export const PLAYER_SORTS = { recent: 'updatedAt', coins: 'coins', gems: 'gems', level: 'level', wins: 'wins', flagged: 'flag.until' } as const;
 
+/** The server-played accounts as list rows (admin only: the BOT tag exists nowhere else). */
+async function botRows(c: ViewCtx) {
+  const snaps = await c.db.getAll(...BOT_IDS.map((id) => c.db.doc(`bots/${id}`)));
+  return snaps
+    .filter((s) => s.exists)
+    .map((s) => ({ id: s.id, d: upgradeBotDoc(s.id, s.data() as BotDoc, c.now) }))
+    .sort((a, b) => b.d.level - a.d.level)
+    .map(({ id, d }) => ({
+      uid: id, bot: true, name: d.name, coins: 0, gems: 0, level: d.level, wins: d.wins, losses: d.losses, character: d.character,
+      tour: 0, archersOwned: 0, updatedAt: d.lastSeen, flagged: false, banned: false, device: false,
+    }));
+}
+
 export async function playersList(c: ViewCtx) {
+  // `kind: 'bots'` lists the server-played accounts (tagged); the default list is real players, as before.
+  if (c.data.kind === 'bots') {
+    const rows = await botRows(c);
+    return { ok: true, rows, total: rows.length, next: null, sort: 'level' };
+  }
   const sort = typeof c.data.sort === 'string' && Object.hasOwn(PLAYER_SORTS, c.data.sort) ? (c.data.sort as keyof typeof PLAYER_SORTS) : 'recent';
   const n = limitOf(c.data.limit, 25, 50);
   const after = idOf(c.data.after, 'cursor');
@@ -68,6 +86,7 @@ export async function playersList(c: ViewCtx) {
       flagged: !!e.flag && e.flag.until > c.now,
       banned: banned.has(d.id),
       device: !!e.device,
+      bot: false,
     };
   });
   return { ok: true, rows, total: total.data().count, next: page.size === n ? uids[uids.length - 1] : null, sort };

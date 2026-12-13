@@ -2,6 +2,8 @@ import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
+import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { profileOfBot } from '../../phaser-game/src/economy/profileBuild';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
 import { boundsOf, CHEST_FIELDS, defaultTunables, MATCH_FIELDS, parseOverride, readTunables } from '../../phaser-game/src/economy/tunables';
@@ -177,7 +179,7 @@ const trunc = (t: unknown) => (typeof t === 'string' ? `${t.slice(0, 8)}…` : '
 
 async function playerView(c: Ctx, uid: string) {
   const { db } = c;
-  const [user, eco, prof, flag, integ, ban, dev, bought, matches] = await Promise.all([
+  const [user, eco, prof, flag, integ, ban, dev, bought, matches, social] = await Promise.all([
     c.auth.getUser(uid).catch(() => null),
     db.doc(`economy/${uid}`).get(),
     db.doc(`profiles/${uid}`).get(),
@@ -187,10 +189,13 @@ async function playerView(c: Ctx, uid: string) {
     db.doc(`devices/${uid}`).get(),
     db.collection('purchases').where('uid', '==', uid).limit(20).get(),
     listMatches(c, uid, 30),
+    db.doc(`social/${uid}`).get(),
   ]);
   const e = eco.exists ? (eco.data() as EcoSnapshot) : null;
   return {
     uid,
+    bot: false,
+    friends: Object.entries((social.get('friends') ?? {}) as Record<string, { since: number }>).map(([friend, f]) => ({ uid: friend, since: f.since, bot: BOT_IDS.includes(friend) })),
     auth: user && {
       email: user.email ?? null,
       displayName: user.displayName ?? null,
@@ -274,6 +279,19 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
     run: async (c) => {
       const q = typeof c.data.query === 'string' ? c.data.query.trim() : '';
       if (!q || q.length > 128) return bad('Type an email, uid or exact display name');
+      // A server-played account, looked up by id or exact name: read-only, with the settings players never see.
+      const botSnap = BOT_IDS.includes(q) ? await c.db.doc(`bots/${q}`).get() : (await c.db.collection('bots').where('name', '==', q).limit(1).get()).docs[0];
+      if (botSnap?.exists) {
+        const d = upgradeBotDoc(botSnap.id, botSnap.data() as BotDoc, c.now);
+        return {
+          ok: true,
+          player: {
+            uid: botSnap.id, bot: true,
+            settings: { skill: d.skill, style: d.style, activeFrom: d.activeFrom, activeHours: d.activeHours, lapsed: d.lapsed, pending: clean(d.pending), joinedAt: d.joinedAt },
+            profile: profileOfBot(botSnap.id, d, { now: c.now, weekRank: null }),
+          },
+        };
+      }
       const found = await findUser(c, q);
       if (!found) return { ok: false, reason: 'No player found' };
       if ('candidates' in found) return { ok: true, candidates: found.candidates };
@@ -523,6 +541,10 @@ export async function adminCall(request: { auth?: AdminAuth; data?: unknown }, d
   }
   const admin = assertAdmin(request.auth, action.write, now, action.owner ? 'owner' : 'support');
   const ctx: Ctx = { db, auth, admin, role: admin.role, now, data: obj(data.args) };
+  // Server-played accounts have nothing to change from here (no economy, no ban, no device).
+  if (action.write && typeof ctx.data.uid === 'string' && BOT_IDS.includes(ctx.data.uid)) {
+    throw new HttpsError('failed-precondition', 'Bots have no account to change');
+  }
   const out = await action.run(ctx);
   // Only a write that was applied: a refusal (`ok: false`) changed nothing.
   if (action.write && ctx.audited && (out as { ok?: boolean } | null)?.ok !== false) {

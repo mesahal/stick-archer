@@ -408,4 +408,32 @@ describe('admin panel callable (emulator)', () => {
     const rows = (await owner.admin('audit.list', { limit: 30 })).rows;
     expect(rows.find((x: any) => x.action === 'config.set' && x.target === 'config/ads')).toMatchObject({ after: ads });
   });
+
+  it('bots are listed with a bot flag through the bots filter; the default list never carries one', async () => {
+    await player.eco('startMatch', { mode: 'bot' }); // makes sure the roster exists
+    const bots = (await owner.admin('players.list', { kind: 'bots', limit: 50 })).rows;
+    expect(bots.length).toBeGreaterThan(0);
+    expect(bots.every((r: { bot: boolean }) => r.bot)).toBe(true);
+    const humans = (await owner.admin('players.list', { limit: 50 })).rows;
+    expect(humans.length).toBeGreaterThan(0);
+    expect(humans.every((r: { bot: boolean }) => r.bot === false)).toBe(true);
+  });
+
+  it('looking up a bot shows its hidden settings; no write reaches a bot; a human friend list marks bot friends', async () => {
+    const botId = BOT_IDS[0]!;
+    const r = await owner.admin('players.find', { query: botId });
+    expect(r.ok).toBe(true);
+    expect(r.player.bot).toBe(true);
+    expect(r.player.settings).toMatchObject({ lapsed: expect.any(Boolean), skill: expect.any(Number), style: expect.any(String) });
+    expect((await owner.admin('players.find', { query: r.player.profile.name })).player.uid).toBe(botId); // by exact name too
+    await rejects(owner.admin('players.grant', { uid: botId, kind: 'coins', amount: 100, reason: 'test grant' }), 'failed-precondition');
+    await rejects(owner.admin('players.ban', { uid: botId, reason: 'test ban' }), 'failed-precondition');
+
+    // A human with a bot on the friend list: the admin view marks which friends are bots.
+    const uid = player.auth.currentUser!.uid;
+    await aDb.doc(`social/${uid}`).set({ friends: { [botId]: { since: Date.now() }, someHuman: { since: Date.now() } } }, { merge: true });
+    const view = (await owner.admin('players.find', { query: uid })).player;
+    expect(view.bot).toBe(false);
+    expect(view.friends).toEqual(expect.arrayContaining([expect.objectContaining({ uid: botId, bot: true }), expect.objectContaining({ uid: 'someHuman', bot: false })]));
+  });
 });

@@ -100,20 +100,22 @@ function openPlayer(uid) {
 const uidLink = (uid, name) => (uid && uid !== 'deleted' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPlayer(uid); } }, name || short(uid)) : name || uid || '—');
 /** A scrollable table from a header list and rows of cells (strings, numbers or nodes). */
 const grid = (heads, rows) => h('div', { style: 'overflow-x:auto' }, h('table', null, h('thead', null, h('tr', null, heads.map((t) => h('th', null, t)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((cell) => h('td', null, cell == null ? '—' : typeof cell === 'number' ? String(cell) : cell)))))));
-const tags = (r) => [r.banned ? h('span', { class: 'tag bad' }, 'banned') : null, r.flagged ? h('span', { class: 'tag bad' }, 'flagged') : null];
+const botTag = () => h('span', { class: 'tag bot' }, 'BOT');
+const tags = (r) => [r.bot ? botTag() : null, r.banned ? h('span', { class: 'tag bad' }, 'banned') : null, r.flagged ? h('span', { class: 'tag bad' }, 'flagged') : null];
 const loading = (v) => v.append(h('p', { class: 'muted' }, 'Loading…'));
 const fail = (v, e) => v.replaceChildren(h('p', { class: 'err' }, e.message));
 
 function playerList(v) {
   const sort = h('select', { 'aria-label': 'Sort players' }, ['recent', 'coins', 'gems', 'level', 'wins', 'flagged'].map((k) => h('option', { value: k }, { recent: 'Most recently active', coins: 'Most coins', gems: 'Most gems', level: 'Highest level', wins: 'Most wins', flagged: 'Cheat-flagged' }[k])));
+  const kind = h('select', { 'aria-label': 'Players or bots' }, h('option', { value: 'humans' }, 'Players'), h('option', { value: 'bots' }, 'Bots'));
   const body = h('div');
   const more = h('button', { hidden: true }, 'Load more');
   let next = null;
   const load = async (reset) => {
     if (reset) { body.replaceChildren(); next = null; }
     try {
-      const r = await call('players.list', { sort: sort.value, limit: 25, ...(next ? { after: next } : {}) });
-      if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, `${r.total} players with a save`));
+      const r = await call('players.list', { sort: sort.value, limit: 25, ...(kind.value === 'bots' ? { kind: 'bots' } : {}), ...(next ? { after: next } : {}) });
+      if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : `${r.total} players with a save`));
       const t = body.querySelector('table');
       const rows = r.rows.map((p) => [uidLink(p.uid, p.name), tags(p), p.level, p.coins, p.gems, `${p.wins} / ${p.losses}`, p.character, p.archersOwned, fmt(p.updatedAt)]);
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
@@ -123,10 +125,11 @@ function playerList(v) {
     } catch (e) { fail(body, e); }
   };
   sort.addEventListener('change', () => load(true));
+  kind.addEventListener('change', () => { sort.hidden = kind.value === 'bots'; load(true); });
   more.addEventListener('click', () => load(false));
   const bans = h('div');
   const showBans = h('button', { onclick: async () => { try { const r = await call('bans.list', {}); bans.replaceChildren(r.rows.length ? grid(['Player', 'Banned', 'Reason'], r.rows.map((b) => [uidLink(b.uid, b.name), fmt(b.at), b.reason])) : h('p', { class: 'muted' }, 'Nobody is banned.')); } catch (e) { fail(bans, e); } } }, 'Show banned players');
-  v.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('b', null, 'All players'), sort, showBans), bans, body, h('div', { class: 'row' }, more));
+  v.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('b', null, 'All players'), kind, sort, showBans), bans, body, h('div', { class: 'row' }, more));
   load(true);
 }
 
@@ -148,7 +151,34 @@ function playersTab(v) {
 
 const table = (rows) => h('table', null, h('tbody', null, rows.map(([k, val]) => h('tr', null, h('td', { class: 'k' }, k), h('td', null, val)))));
 
+/** A server-played account: read-only, with the settings players never see. */
+function botCard(p) {
+  const d = p.settings;
+  const q = p.profile;
+  return h('div', null,
+    h('div', { class: 'card' },
+      h('h2', { style: 'margin-top:0' }, q.name, ' ', botTag()),
+      table([
+        ['uid', h('code', null, p.uid)],
+        ['country', q.country],
+        ['member since', fmt(q.joinedAt)],
+        ['level / power', `${q.level} / ${q.power}`],
+        ['wins / losses', `${q.wins} / ${q.losses}`],
+        ['archer', `${q.character} (level ${q.archerLevel})`],
+      ])),
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Settings (read-only)'),
+      table([
+        ['play style / win chance', `${d.style} / ${Math.round(d.skill * 100)}%`],
+        ['plays (UTC hours)', `${d.activeFrom}:00 for ${d.activeHours} h`],
+        ['lapsed', d.lapsed ? 'yes (does not play, never matched)' : 'no'],
+        ['pending friend requests', Object.keys(d.pending).length ? Object.entries(d.pending).map(([u, a]) => `${short(u)}: ${a.answer} at ${fmt(a.at)}`).join(' | ') : 'none'],
+      ])),
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Recent matches'),
+      q.recent.length ? grid(['When', 'Opponent', 'Score', 'Result'], q.recent.map((m) => [fmt(m.at), m.opponent, `${m.scores[0]}–${m.scores[1]}`, m.won ? 'won' : 'lost'])) : h('p', { class: 'muted' }, 'None yet.')));
+}
+
 function playerCard(p, reload) {
+  if (p.bot) return botCard(p);
   const e = p.economy;
   const a = p.auth;
   const reason = h('input', { class: 'grow', placeholder: 'Reason (required, saved in the audit log)', 'aria-label': 'Reason' });
@@ -195,6 +225,8 @@ function playerCard(p, reload) {
           ? h('button', { onclick: () => run('players.unban', {}, 'Unbanned') }, 'Unban')
           : h('button', { class: 'danger', onclick: () => confirm('Ban this account? They cannot use the economy or join online matches.') && run('players.ban', {}, 'Banned') }, 'Ban'),
         h('button', { onclick: reload }, 'Refresh'))),
+    p.friends?.length ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Friends'),
+      grid(['Player', '', 'Since'], p.friends.map((f) => [uidLink(f.uid, short(f.uid)), f.bot ? botTag() : null, fmt(f.since)]))) : null,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Online matches'),
       p.matches.length
         ? h('table', null, h('thead', null, h('tr', null, ['When', 'Match', 'Mode', 'Players', 'Result', 'Paid', 'Reports'].map((t) => h('th', null, t)))),
@@ -389,7 +421,7 @@ async function boardTab(v, week) {
     const pick = h('select', { 'aria-label': 'Week', onchange: (e) => { v.replaceChildren(); boardTab(v, e.target.value); } }, (r.weeks.includes(r.week) ? r.weeks : [r.week, ...r.weeks]).map((w) => h('option', { value: w, ...(w === r.week ? { selected: true } : {}) }, w === r.current ? `${w} (this week)` : w)));
     v.replaceChildren(
       h('div', { class: 'row' }, h('label', null, 'Week ', pick), h('span', { class: 'muted' }, 'Ranked by coins paid by counted wins; bots (grey tag) are rows from server bot accounts.')),
-      r.rows.length ? grid(['#', 'Player', 'Coins', 'Wins', 'Level', 'Archer', 'Last win'], r.rows.map((x) => [x.rank, x.bot ? h('span', null, x.name, ' ', h('span', { class: 'tag' }, 'bot')) : uidLink(x.id, x.name), x.coins, x.wins, x.level, x.archer, fmt(x.at)])) : h('p', { class: 'muted' }, 'No rows this week.'));
+      r.rows.length ? grid(['#', 'Player', 'Coins', 'Wins', 'Level', 'Archer', 'Last win'], r.rows.map((x) => [x.rank, x.bot ? h('span', null, uidLink(x.id, x.name), ' ', botTag()) : uidLink(x.id, x.name), x.coins, x.wins, x.level, x.archer, fmt(x.at)])) : h('p', { class: 'muted' }, 'No rows this week.'));
   } catch (e) { fail(v, e); }
 }
 
