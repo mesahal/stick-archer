@@ -65,10 +65,14 @@ async function act(fn, okText) {
 }
 
 // ── tabs ──────────────────────────────────────────────────────────────────────
-const TABS = { players: 'Players', dashboard: 'Dashboard', config: 'Config', audit: 'Audit log' };
+const ALL_TABS = { players: 'Players', dashboard: 'Dashboard', config: 'Config', audit: 'Audit log' };
+// The server enforces the role; the page just doesn't offer what the support role would be refused.
+let role = 'owner';
+const owner = () => role === 'owner';
+const tabs = () => Object.fromEntries(Object.entries(ALL_TABS).filter(([k]) => owner() || k !== 'config'));
 let tab = 'players';
 function drawTabs() {
-  $('tabs').replaceChildren(...Object.entries(TABS).map(([k, label]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; say(''); drawTabs(); show(); } }, label)));
+  $('tabs').replaceChildren(...Object.entries(tabs()).map(([k, label]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; say(''); drawTabs(); show(); } }, label)));
 }
 function show() {
   const v = $('view');
@@ -136,11 +140,11 @@ function playerCard(p, reload) {
       h('div', { class: 'row' }, days, h('span', { class: 'muted' }, 'days'),
         h('button', { onclick: () => run('players.setFlag', { days: Number(days.value) }, 'Flag set') }, 'Set cheat flag'),
         h('button', { onclick: () => run('players.clearFlag', {}, 'Flag cleared') }, 'Clear flag')),
-      h('div', { class: 'row' },
+      !owner() ? null : h('div', { class: 'row' },
         h('button', { disabled: !e?.device && !p.device, onclick: () => confirm('Release the device lock? The next device to open the game takes the account; nobody is signed out now.') && run('players.resetDevice', {}, 'Device lock released') }, 'Reset device lock'),
         h('span', { class: 'muted' }, 'For a player stuck on "playing on another device".')),
       h('div', { class: 'row' },
-        p.ban
+        !owner() ? null : p.ban
           ? h('button', { onclick: () => run('players.unban', {}, 'Unbanned') }, 'Unban')
           : h('button', { class: 'danger', onclick: () => confirm('Ban this account? They cannot use the economy or join online matches.') && run('players.ban', {}, 'Banned') }, 'Ban'),
         h('button', { onclick: reload }, 'Refresh'))),
@@ -249,7 +253,7 @@ async function dashboardTab(v) {
           )
         : h('p', { class: 'muted' }, 'No days recorded yet. The job writes yesterday at 00:20 UTC; fill a past day below.'),
       days.some((d) => d.newAccountsTruncated) ? h('p', { class: 'warn' }, 'New-account counts are partial on days marked truncated (more than 50,000 accounts).') : null,
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Fill in a past day'),
+      !owner() ? null : h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Fill in a past day'),
         h('div', { class: 'row' }, day, why, h('button', { onclick: async () => { const r = await act(() => call('stats.rollup', { day: day.value, reason: why.value }), 'Day written'); if (r?.ok) show(); } }, 'Compute'))));
   } catch (e) {
     v.replaceChildren(h('p', { class: 'err' }, e.message));
@@ -290,7 +294,9 @@ onAuthStateChanged(auth, async (user) => {
     // A claim granted after the last sign-in only shows up in a refreshed token.
     await user.getIdToken(true);
     const me = await call('whoami');
-    $('who').textContent = me.email;
+    role = me.role === 'support' ? 'support' : 'owner';
+    $('who').textContent = `${me.email} (${role})`;
+    if (!tabs()[tab]) tab = 'players';
     $('app').hidden = false;
     drawTabs();
     show();

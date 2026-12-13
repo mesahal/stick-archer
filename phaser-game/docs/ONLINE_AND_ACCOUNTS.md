@@ -177,7 +177,16 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
 - **Who:** a Google sign-in whose token has the custom claim `admin: true`. Give or remove it with
   `node scripts/grant-admin.mjs <email> [--revoke] [--project <id>]` in `functions/` (Application Default
   Credentials; `FIREBASE_AUTH_EMULATOR_HOST` for the emulator). The person signs in again to get the claim.
-  Anything else (anonymous, no claim, claim not exactly `true`) is `permission-denied`. Writes also need a
+  Anything else (anonymous, no claim, claim not exactly `true`) is `permission-denied`.
+  **Roles (2026-12-13):** `admin: true` is the **owner** and can do everything. The optional claim
+  `adminRole: 'support'` is a limited role (it wins over `admin: true`, so a downgrade is never ignored): it can
+  read (`whoami`, `players.find`, `matches.*`, `config.get`, `stats.range`, `audit.list`), `players.grant`
+  (same per-action and daily caps) and `players.setFlag` / `clearFlag`; the server refuses it `players.ban`,
+  `unban`, `config.set`, `players.resetDevice` and `stats.rollup` with `permission-denied` "This action needs
+  the owner role". `whoami` returns the role; the page hides Config, Ban/Unban, Reset device and Fill in a day
+  for support (hiding is a courtesy, the server is the check). Audit rows and the write log line carry `role`.
+  `node scripts/grant-admin.mjs <email> --role support` sets `adminRole` and clears `admin`; `--role owner`
+  (default) does the reverse; `--revoke` removes both. One role per person. Writes also need a
   sign-in under an hour old (`failed-precondition`; the page then asks Google to sign in again).
 - **Actions:** `whoami`, `players.find` (email, uid or exact display name; returns the Auth record, profile,
   economy summary, flag, integrity log, ban, device, purchases with tokens cut to 8 characters, and the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
-import { adminWriteLog, ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, DAILY_GRANT_CAP, dailyCapRefusal, FRESH_MS, MAX_GRANT, quotaId, parseConfigValue, parseGrant, parseReason } from '../src/admin';
+import { adminWriteLog, roleOf, ADS_GO_LIVE, AdminAuth, adminCall, assertAdmin, DAILY_GRANT_CAP, dailyCapRefusal, FRESH_MS, MAX_GRANT, quotaId, parseConfigValue, parseGrant, parseReason } from '../src/admin';
 import { photonAuthResult } from '../src/photonAuth';
 import { Timestamp } from 'firebase-admin/firestore';
 import { dayKey, dayStart, isDayKey, previousDay } from '../src/stats';
@@ -188,5 +188,46 @@ describe('admin write alerts', () => {
 
   it('the line shape is stable (the log-based alert filters on event)', () => {
     expect(adminWriteLog(admin(), 'config.set', 'config/ads', NOW).event).toBe('admin_write');
+  });
+});
+
+describe('admin roles', () => {
+  const support = (over: Partial<AdminAuth['token']> = {}) => admin({ admin: undefined, adminRole: 'support', ...over });
+
+  it('roleOf: admin:true alone is the owner, adminRole support is support and wins, nothing else is a role', () => {
+    expect(roleOf(admin().token)).toBe('owner');
+    expect(roleOf(support().token)).toBe('support');
+    expect(roleOf(admin({ adminRole: 'support' }).token)).toBe('support'); // an explicit downgrade is never ignored
+    expect(roleOf(admin({ adminRole: 'owner' }).token)).toBe('owner'); // only admin:true makes an owner
+    expect(roleOf(admin({ admin: undefined }).token)).toBeNull();
+    expect(roleOf(admin({ admin: 'true' }).token)).toBeNull();
+    expect(roleOf(admin({ admin: undefined, adminRole: 'root' }).token)).toBeNull();
+  });
+
+  it('support passes the gate (Google, fresh for writes) but not an owner-only check', () => {
+    expect(assertAdmin(support(), true, NOW).role).toBe('support');
+    expect(assertAdmin(admin(), true, NOW, 'owner').role).toBe('owner');
+    expect(code(() => assertAdmin(support(), true, NOW, 'owner'))).toBe('permission-denied');
+    expect(code(() => assertAdmin(support({ firebase: { sign_in_provider: 'anonymous' } }), false, NOW))).toBe('permission-denied');
+    expect(code(() => assertAdmin(support({ auth_time: undefined }), true, NOW))).toBe('failed-precondition');
+  });
+
+  it('the server refuses support the owner actions before touching any data', async () => {
+    const dead = {} as never; // any database access would throw a TypeError, not permission-denied
+    for (const action of ['players.ban', 'players.unban', 'config.set', 'players.resetDevice', 'stats.rollup']) {
+      await expect(adminCall({ auth: support(), data: { action, args: { uid: 'v', reason: 'try it', doc: 'ads', value: {} } } }, dead, dead, NOW)).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+    // The same call from the owner gets past the gate (and then fails on the dead stub).
+    await expect(adminCall({ auth: admin(), data: { action: 'players.ban', args: { uid: 'v', reason: 'try it' } } }, dead, dead, NOW)).rejects.not.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('support keeps read, grant and flag actions; whoami says which role', async () => {
+    const dead = {} as never;
+    await expect(adminCall({ auth: support(), data: { action: 'whoami' } }, dead, dead, NOW)).resolves.toMatchObject({ ok: true, role: 'support' });
+    await expect(adminCall({ auth: admin(), data: { action: 'whoami' } }, dead, dead, NOW)).resolves.toMatchObject({ role: 'owner' });
+    for (const action of ['players.grant', 'players.setFlag', 'players.clearFlag', 'players.find', 'config.get', 'audit.list', 'stats.range']) {
+      // Not refused for role: it reaches the handler, which fails on the dead stub or on its own validation.
+      await expect(adminCall({ auth: support(), data: { action, args: {} } }, dead, dead, NOW)).rejects.not.toMatchObject({ code: 'permission-denied' });
+    }
   });
 });

@@ -29,6 +29,12 @@
   never in the page.
 - **Live ads need the typed words `GO LIVE`.** Closed-test devices got an account banned for live ads
   before; flipping the switch should be deliberate. Testers in `testUids` still get test ads.
+- **Support is its own claim and the lower role wins.** `admin: true` keeps meaning the owner (so the existing
+  setup and `grant-admin.mjs` keep working); the limited role is `adminRole: 'support'` and takes precedence if
+  both are present, so a downgrade done by setting the new claim cannot be undone by a leftover `admin: true`.
+  Only the server decides (a per-action `owner` flag in `ACTIONS`); the page merely hides buttons.
+- **Resetting a device releases the lock, it does not kick.** After `players.resetDevice` the holder is not
+  signed out; see ONLINE_AND_ACCOUNTS.md §1.z for why.
 - **Match records are logging only, and a deleted player's uid stays in them.** `winner`/`reason`/`payouts`
   are written beside the referee's data and never read by it, so payouts and the pinned numbers cannot move.
   On account deletion the uid is left in `matches/` (unlike `purchases`, which gets `'deleted'`): rewriting

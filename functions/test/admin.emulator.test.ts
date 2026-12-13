@@ -32,6 +32,7 @@ const mk = (name: string) => {
   };
 };
 const owner = mk('adm-owner');
+const support = mk('adm-support'); // the limited role
 const plain = mk('adm-plain'); // a Google account without the claim
 const player = mk('adm-player'); // an ordinary anonymous player
 
@@ -45,12 +46,15 @@ describe('admin panel callable (emulator)', () => {
     await signInWithCredential(owner.auth, google('g-owner', 'owner@example.com'));
     await aAuth.setCustomUserClaims(owner.auth.currentUser!.uid, { admin: true });
     await owner.auth.currentUser!.getIdToken(true); // pick up the claim
+    await signInWithCredential(support.auth, google('g-support', 'support@example.com'));
+    await aAuth.setCustomUserClaims(support.auth.currentUser!.uid, { adminRole: 'support' });
+    await support.auth.currentUser!.getIdToken(true);
     await signInWithCredential(plain.auth, google('g-plain', 'plain@example.com'));
     await signInAnonymously(player.auth);
     await player.eco('load'); // creates the economy doc
   });
   afterAll(async () => {
-    await Promise.all([deleteApp(owner.app), deleteApp(plain.app), deleteApp(player.app)]);
+    await Promise.all([deleteApp(owner.app), deleteApp(support.app), deleteApp(plain.app), deleteApp(player.app)]);
   });
 
   it('only a Google account with the admin claim gets in', async () => {
@@ -160,6 +164,31 @@ describe('admin panel callable (emulator)', () => {
     // Coins have their own total; the earlier coin grants are far below it.
     expect((await owner.admin('players.grant', { uid, kind: 'coins', amount: 1, reason: 'still fine' })).ok).toBe(true);
     await quota.delete();
+  });
+
+  it('a support admin can look up, grant and flag, but is refused ban, config, device reset and rollup', async () => {
+    const uid = player.auth.currentUser!.uid;
+    expect(await support.admin('whoami')).toMatchObject({ ok: true, role: 'support', email: 'support@example.com' });
+    expect((await support.admin('players.find', { query: uid })).ok).toBe(true);
+    expect((await support.admin('config.get')).ok).toBe(true);
+    expect((await support.admin('audit.list', { limit: 5 })).ok).toBe(true);
+    const before = (await player.eco('load')).state.coins as number;
+    expect((await support.admin('players.grant', { uid, kind: 'coins', amount: 7, reason: 'support fix, ticket 4' })).ok).toBe(true);
+    expect((await player.eco('load')).state.coins).toBe(before + 7);
+    expect((await support.admin('players.setFlag', { uid, days: 1, reason: 'support check' })).ok).toBe(true);
+    expect((await support.admin('players.clearFlag', { uid, reason: 'support check done' })).ok).toBe(true);
+    // The audit row records the role.
+    const row = (await owner.admin('audit.list', { limit: 10 })).rows.find((x: any) => x.action === 'players.grant' && x.adminEmail === 'support@example.com');
+    expect(row).toMatchObject({ role: 'support', reason: 'support fix, ticket 4' });
+    // Refused on the server, and nothing changed.
+    await rejects(support.admin('players.ban', { uid, reason: 'nope' }), 'permission-denied');
+    await rejects(support.admin('players.unban', { uid, reason: 'nope' }), 'permission-denied');
+    await rejects(support.admin('players.resetDevice', { uid, reason: 'nope' }), 'permission-denied');
+    await rejects(support.admin('stats.rollup', { day: '2020-01-03', reason: 'nope' }), 'permission-denied');
+    await rejects(support.admin('config.set', { doc: 'anticheat', value: { integrity: 'log', detect: 'enforce', pairLimit: 3 }, reason: 'nope' }), 'permission-denied');
+    expect((await aDb.doc(`bans/${uid}`).get()).exists).toBe(false);
+    // The claim is not the owner's: a plain player or Google account still gets nothing.
+    await rejects(plain.admin('whoami'), 'permission-denied');
   });
 
   it('a ban stops eco at once, and an unban restores it', async () => {

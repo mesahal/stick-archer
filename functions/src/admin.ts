@@ -22,19 +22,32 @@ export const ADS_GO_LIVE = 'GO LIVE';
 /** What the callable passes in (a subset of firebase-functions' AuthData). */
 export interface AdminAuth {
   uid: string;
-  token: { admin?: unknown; auth_time?: number; email?: string; firebase?: { sign_in_provider?: string } };
+  token: { admin?: unknown; adminRole?: unknown; auth_time?: number; email?: string; firebase?: { sign_in_provider?: string } };
 }
 
-/** Only the owner: custom claim `admin`, a Google sign-in, and (for writes) a recent sign-in. */
-export function assertAdmin(auth: AdminAuth | undefined, write: boolean, now: number): AdminAuth {
+export type AdminRole = 'owner' | 'support';
+
+/**
+ * `adminRole: 'support'` is the limited role; it wins over `admin: true` (an explicit downgrade is never
+ * ignored). `admin: true` alone is the owner. Anything else has no role.
+ */
+export function roleOf(token: AdminAuth['token']): AdminRole | null {
+  if (token.adminRole === 'support') return 'support';
+  return token.admin === true ? 'owner' : null;
+}
+
+/** A Google sign-in with an admin role, enough role for the action, and (for writes) a recent sign-in. */
+export function assertAdmin(auth: AdminAuth | undefined, write: boolean, now: number, need: AdminRole = 'support'): AdminAuth & { role: AdminRole } {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first');
-  if (auth.token.admin !== true || auth.token.firebase?.sign_in_provider !== 'google.com') {
+  const role = roleOf(auth.token);
+  if (!role || auth.token.firebase?.sign_in_provider !== 'google.com') {
     throw new HttpsError('permission-denied', 'Not an admin');
   }
+  if (need === 'owner' && role !== 'owner') throw new HttpsError('permission-denied', 'This action needs the owner role');
   if (write && !(typeof auth.token.auth_time === 'number' && now - auth.token.auth_time * 1000 < FRESH_MS)) {
     throw new HttpsError('failed-precondition', 'Sign in again to make changes');
   }
-  return auth;
+  return { ...auth, role };
 }
 
 // ── input parsing (pure, unit-tested) ─────────────────────────────────────────
@@ -110,6 +123,7 @@ interface Ctx {
   db: Firestore;
   auth: Auth;
   admin: AdminAuth;
+  role: AdminRole;
   now: number;
   data: Record<string, unknown>;
   /** The write this call made, set by auditRow (a retried transaction just overwrites it). */
@@ -121,14 +135,14 @@ interface Ctx {
  * it becomes `jsonPayload`). A log-based alert matches `jsonPayload.event="admin_write"`; see
  * ONLINE_AND_ACCOUNTS.md §1.z. No reason text or values: those are in adminLog, not in the logs.
  */
-export function adminWriteLog(admin: AdminAuth, action: string, target: string, now: number) {
-  return { severity: 'WARNING', message: `admin write: ${action} ${target}`, event: 'admin_write', action, adminUid: admin.uid, adminEmail: admin.token.email ?? '', target, at: now };
+export function adminWriteLog(admin: AdminAuth, action: string, target: string, now: number, role: AdminRole = 'owner') {
+  return { severity: 'WARNING', message: `admin write: ${action} ${target}`, event: 'admin_write', action, adminUid: admin.uid, adminEmail: admin.token.email ?? '', role, target, at: now };
 }
 
 /** The audit row for a write; callers add it to their transaction or batch. */
 function auditRow(c: Ctx, action: string, target: string, reason: string, before: unknown, after: unknown) {
   c.audited = { action, target };
-  return { at: c.now, adminUid: c.admin.uid, adminEmail: c.admin.token.email ?? '', action, target, reason, before: before ?? null, after: after ?? null };
+  return { at: c.now, adminUid: c.admin.uid, adminEmail: c.admin.token.email ?? '', role: c.role, action, target, reason, before: before ?? null, after: after ?? null };
 }
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
 
@@ -233,8 +247,9 @@ export function matchRows(docs: FirebaseFirestore.QueryDocumentSnapshot[], uid?:
 }
 
 type Handler = (c: Ctx) => Promise<unknown>;
-const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
-  whoami: { write: false, run: async (c) => ({ ok: true, uid: c.admin.uid, email: c.admin.token.email ?? '' }) },
+/** `owner: true` = the support role is refused. Everything else a support admin may do (grants stay inside the same caps). */
+const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = {
+  whoami: { write: false, run: async (c) => ({ ok: true, uid: c.admin.uid, email: c.admin.token.email ?? '', role: c.role }) },
 
   'players.find': {
     write: false,
@@ -335,6 +350,7 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
   // next claimDevice. It does not kick the device that holds the account.
   'players.resetDevice': {
     write: true,
+    owner: true,
     run: async (c) => {
       const uid = parseUid(c.data.uid);
       const reason = parseReason(c.data.reason);
@@ -354,6 +370,7 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
 
   'players.ban': {
     write: true,
+    owner: true,
     run: async (c) => {
       const uid = parseUid(c.data.uid);
       const reason = parseReason(c.data.reason);
@@ -371,6 +388,7 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
 
   'players.unban': {
     write: true,
+    owner: true,
     run: async (c) => {
       const uid = parseUid(c.data.uid);
       const reason = parseReason(c.data.reason);
@@ -397,6 +415,7 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
 
   'config.set': {
     write: true,
+    owner: true,
     run: async (c) => {
       const { doc, value } = parseConfigValue(c.data.doc, c.data.value);
       const reason = parseReason(c.data.reason);
@@ -427,6 +446,7 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
   // Fills in one past day by hand (the nightly job only does yesterday); audited like every write.
   'stats.rollup': {
     write: true,
+    owner: true,
     run: async (c) => {
       const day = c.data.day;
       if (!isDayKey(day) || Date.parse(`${day}T00:00:00Z`) >= c.now) return bad('day must be a past date, yyyy-mm-dd');
@@ -461,12 +481,12 @@ export async function adminCall(request: { auth?: AdminAuth; data?: unknown }, d
     assertAdmin(request.auth, false, now);
     throw new HttpsError('invalid-argument', 'unknown action');
   }
-  const admin = assertAdmin(request.auth, action.write, now);
-  const ctx: Ctx = { db, auth, admin, now, data: obj(data.args) };
+  const admin = assertAdmin(request.auth, action.write, now, action.owner ? 'owner' : 'support');
+  const ctx: Ctx = { db, auth, admin, role: admin.role, now, data: obj(data.args) };
   const out = await action.run(ctx);
   // Only a write that was applied: a refusal (`ok: false`) changed nothing.
   if (action.write && ctx.audited && (out as { ok?: boolean } | null)?.ok !== false) {
-    console.warn(JSON.stringify(adminWriteLog(admin, ctx.audited.action, ctx.audited.target, now)));
+    console.warn(JSON.stringify(adminWriteLog(admin, ctx.audited.action, ctx.audited.target, now, ctx.role)));
   }
   return out;
 }
