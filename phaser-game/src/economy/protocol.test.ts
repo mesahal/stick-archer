@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
+import { weekIndex } from './league';
 import { MATCH_TTL_MS, MatchDoc, MIN_MATCH_MS, PENDING_TIMEOUT_MS } from './anticheat';
 import { ArgError, matchIdsNeeded, matchKeyOf, RANDOM_ACTIONS, runAction, transferredState } from './protocol';
 import { Bot, makeBot } from './bots';
@@ -81,6 +82,22 @@ describe('runAction (server economy)', () => {
     expect(() => call({ productId: 'remove_ads', token: 'x' })).toThrow(ArgError);
     expect(() => call({ productId: 'gems_200', token: '' })).toThrow(ArgError);
     expect(() => runAction(s, 'uid-1', { action: 'redeemPurchase', args: { productId: 'gems_200', token: 'x' } }, T, rng(), false)).toThrow(ArgError);
+  });
+
+  it('claimLeaguePrize pays the rank the function read, refuses without it, and a flagged account is paid nothing', () => {
+    const s = run(null, 'load').state;
+    const week = weekIndex(T) - 1;
+    const call = (state: typeof s, ctx: { league?: { week: number; rank: number; wins: number } }) =>
+      runAction(state, 'uid-1', { action: 'claimLeaguePrize', args: { week } }, T, rng(), false, ctx);
+    expect(call(s, {}).result).toMatchObject({ ok: false, reason: 'You had no ranked wins that week' });
+    expect(call(s, { league: { week: week - 1, rank: 1, wins: 9 } }).result).toMatchObject({ ok: false });
+    const ok = call(s, { league: { week, rank: 1, wins: 9 } });
+    expect(ok.result).toEqual({ ok: true, coins: 5000, rank: 1 });
+    expect(ok.state.coins).toBe(s.coins + 5000);
+    expect(call(ok.state, { league: { week, rank: 1, wins: 9 } }).result).toMatchObject({ ok: false, reason: 'Already collected' });
+    const flagged = { ...s, flag: { until: T + 1000, reason: 'perfect' } };
+    expect(call(flagged, { league: { week, rank: 1, wins: 9 } }).result).toMatchObject({ ok: false, reason: 'Prizes are paused for this account' });
+    expect(() => runAction(s, 'uid-1', { action: 'claimLeaguePrize', args: { week: 'x' } }, T, rng(), false, {})).toThrow(ArgError);
   });
 
   it('ackRefund clears the refund notice', () => {

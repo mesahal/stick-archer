@@ -313,6 +313,21 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       }
       ad = { ticketId: id, earned: true };
     }
+    // Last week's league prize: the player's place on that week's closed board, read here (a count query, so
+    // outside the transaction). The engine decides whether it can be paid (economy/league.ts LEAGUE_PRIZES).
+    let league: { week: number; rank: number; wins: number } | undefined;
+    if (req.action === 'claimLeaguePrize') {
+      const week = Number((req.args as { week?: unknown } | undefined)?.week);
+      if (Number.isInteger(week) && week >= 0 && week <= 1_000_000) {
+        const col = db.collection(`leaderboards/w${week}/players`);
+        const mine = await col.doc(uid).get();
+        if (mine.exists) {
+          const coins = (mine.get('coins') as number | undefined) ?? 0;
+          const ahead = await col.where('coins', '>', coins).count().get();
+          league = { week, rank: ahead.data().count + 1, wins: (mine.get('wins') as number | undefined) ?? 0 };
+        }
+      }
+    }
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.exists ? (snap.data() as EcoSnapshot) : null;
@@ -330,7 +345,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
       const now = Date.now();
-      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, friendBotIds, config: cfg, tunables, integrity, flagCleared, purchase, ad });
+      const r = runAction(prev, uid, req, now, rng, linked, { matches, bots, friendBotIds, config: cfg, tunables, integrity, flagCleared, purchase, ad, league });
       // Weekly leaderboard: ranked by the coins verified online wins (and capped bot wins) paid (economy/league.ts). Reads before any write.
       let board: { ref: FirebaseFirestore.DocumentReference; row: LeaderRow } | null = null;
       if (r.rankedWins > 0) {

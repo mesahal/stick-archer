@@ -224,6 +224,14 @@ export class EconomyFacade {
     return r ?? { ok: false, reason: OFFLINE };
   }
   ackRefund() { return this.det(() => this.engine.ackRefund(), { action: 'ackRefund' }); }
+  /** Whether last week's league prize could still be collected (read from the synced state; no call). */
+  leagueClaimable() { return this.engine.leagueClaimable(); }
+  /** Server-only: the function reads my place on that week's closed board, so nothing is predicted on the device. */
+  async claimLeaguePrize(week: number): Promise<{ ok: boolean; reason?: string; coins?: number; rank?: number }> {
+    if (!this.remote) return { ok: false, reason: 'Prizes need an account' };
+    const r = (await this.send({ action: 'claimLeaguePrize', args: { week } })) as { ok: boolean; reason?: string; coins?: number; rank?: number } | null;
+    return r ?? { ok: false, reason: OFFLINE };
+  }
   // ── rewarded ads (docs/superpowers/specs/2026-12-07-rewarded-ads-design.md): server-only ──
   /** What the ad would give right now, or why not (read from the synced state; no call). */
   adOffer(placement: AdPlacement, ref: string) { return this.engine.adOffer(placement, ref); }

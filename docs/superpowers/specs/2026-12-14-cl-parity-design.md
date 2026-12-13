@@ -205,4 +205,4 @@ Each slice gets its own branch, tests, docs and deploy (CLAUDE.md §5).
 - **d.** Upgrade cards and coins, unlock prices, skill display, upgrade points. **Built 2026-12-14**; matching bands stayed on Power and no migration was needed (see DECISIONS). The estimated Rare / Epic / Legendary steps in §3 were retuned by the pacing check, so ECONOMY.md §4.4 is the authority for the numbers.
 - **e.** XP curve and level cap. **Built 2026-12-14** (no "recompute from total XP" step: it could only lower a level, see DECISIONS).
 - **f.** Gem pack amounts and the Starter Bundle (owner edits Play Console). **Built 2026-12-14**; the Starter Bundle keeps its shape with 720 gems (CL's bundle shape is an open owner decision), the product ids were renamed, and the owner still has to create the products.
-- **g.** Optional: weekly league prizes, CL tiers (League 5,000 / 2,500 / 1,000 / 250 coins; Country and World in gems).
+- **g.** Weekly league prizes. **Built 2026-12-14 for the League tab only** (5,000 / 2,500 / 1,000 / 250 coins to the top 20); the Country and World gem tabs were not built (see DECISIONS).

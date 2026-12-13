@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { ARCHERS, CHALLENGES, CHESTS, DEALS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco, xpToAdvance } from './economy';
+import { LEAGUE_PRIZES, leaguePrize, weekIndex } from './league';
 import { STARTER } from './purchases';
 import { archerPoints, loadoutNearPower, powerOf, skillOf, statsFor } from './stats';
 
@@ -960,5 +961,37 @@ describe('account XP curve and level cap (parity slice e)', () => {
     let total = 0;
     for (let l = 1; l < 45; l++) total += xpToAdvance(l);
     expect(total).toBe(116_666);
+  });
+});
+
+describe('weekly league prizes (parity slice g)', () => {
+  it('pays Cricket League\'s League-tab coins for the places on the board', () => {
+    expect([1, 2, 3, 6, 7, 20].map(leaguePrize)).toEqual([5000, 2500, 1000, 1000, 250, 250]);
+    expect([0, 21, 99, -1, NaN].map(leaguePrize)).toEqual([0, 0, 0, 0, 0]);
+    expect(LEAGUE_PRIZES.at(-1)!.upTo).toBe(20); // the board shows 20 rows
+  });
+
+  it('pays last week\'s place once, and nothing for an open, old or unpaid week', () => {
+    const { prof, eco } = setup();
+    const week = weekIndex(DAY_MS * 20_000 + 3_600_000) - 1; // the test clock's last week
+    const coins = prof.coins;
+    expect(eco.leagueClaimable()).toBe(true);
+    expect(eco.claimLeaguePrize(week + 1, 1, 9)).toMatchObject({ ok: false }); // this week is still open
+    expect(eco.claimLeaguePrize(week - 1, 1, 9)).toMatchObject({ ok: false }); // too old
+    expect(eco.claimLeaguePrize(week, 1, 2)).toMatchObject({ ok: false }); // under 3 wins
+    expect(eco.claimLeaguePrize(week, 21, 9)).toMatchObject({ ok: false, reason: 'No prize for that place' });
+    expect(prof.coins).toBe(coins);
+    expect(eco.claimLeaguePrize(week, 2, 9)).toEqual({ ok: true, coins: 2500, rank: 2 });
+    expect(prof.coins).toBe(coins + 2500);
+    expect(eco.claimLeaguePrize(week, 1, 9)).toMatchObject({ ok: false, reason: 'Already collected' });
+    expect(eco.leagueClaimable()).toBe(false);
+  });
+
+  it('an old save loads with nothing collected', () => {
+    const old = defaultEco() as Partial<ReturnType<typeof defaultEco>>;
+    delete old.league;
+    expect(migrateEco(old, false).league).toEqual({ claimedWeek: -1 });
+    expect(migrateEco({ league: { claimedWeek: 2920.7 } } as never, false).league).toEqual({ claimedWeek: 2920 });
+    expect(migrateEco({ league: { claimedWeek: 'x' } } as never, false).league).toEqual({ claimedWeek: -1 });
   });
 });

@@ -6,7 +6,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { SOCIAL } from '../../phaser-game/src/economy/social';
 import { STARTING } from '../../phaser-game/src/economy/snapshot';
 import { DEV_LOADOUT_PUBLIC_JWK } from '../../phaser-game/src/economy/dev-loadout-key';
-import { weekKey } from '../../phaser-game/src/economy/league';
+import { weekIndex, weekKey } from '../../phaser-game/src/economy/league';
 import { verifyLoadout } from '../../phaser-game/src/economy/loadout';
 
 const app = initializeApp({ apiKey: 'demo-key', projectId: 'demo-stick-archer', appId: 'demo-app', authDomain: 'demo-stick-archer.firebaseapp.com' });
@@ -147,6 +147,37 @@ describe('eco callable (emulator)', () => {
     await deleteDoc(mine);
     expect((await getDoc(mine)).exists()).toBe(false);
   });
+
+  it('the league prize: the rank is read from last week\'s closed board, paid once, and refused for too few wins or a closed week', async () => {
+    const week = weekIndex(Date.now()) - 1;
+    const seed = async (uid: string, coins: number, wins: number) => {
+      const url = `http://127.0.0.1:8080/v1/projects/demo-stick-archer/databases/(default)/documents/leaderboards/w${week}/players/${uid}`;
+      const body = { fields: { name: { stringValue: uid }, coins: { integerValue: String(coins) }, wins: { integerValue: String(wins) }, level: { integerValue: '3' }, archer: { stringValue: 'adventurer' }, at: { integerValue: '1' } } };
+      const r = await fetch(url, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      expect(r.ok).toBe(true);
+    };
+    const uidA = auth.currentUser!.uid;
+    const uidB = authB.currentUser!.uid;
+    await seed('rival-1', 9000, 9);
+    await seed('rival-2', 7000, 7);
+    await seed(uidA, 5000, 5); // third place: 1,000 coins
+    await seed(uidB, 4000, 2); // fourth, but only 2 ranked wins
+    const before = (await call('load')).state.coins as number;
+    const early = await call('claimLeaguePrize', { week: week + 1 }); // this week is still open
+    expect(early.result).toMatchObject({ ok: false });
+    const paid = await call('claimLeaguePrize', { week });
+    expect(paid.result).toMatchObject({ ok: true, coins: 1000, rank: 3 });
+    expect(paid.state.coins).toBe(before + 1000);
+    const again = await call('claimLeaguePrize', { week });
+    expect(again.result).toMatchObject({ ok: false, reason: 'Already collected' });
+    expect(again.state.coins).toBe(before + 1000);
+    const few = await callB('claimLeaguePrize', { week });
+    expect(few.result).toMatchObject({ ok: false });
+    expect(few.result.reason).toMatch(/Win 3 ranked/);
+    // A player with no row that week gets nothing, and a bad argument is refused.
+    await signInAnonymously(authC);
+    await expect(call('claimLeaguePrize', { week: 'x' })).rejects.toBeTruthy();
+  }, 40_000);
 
   it('a stranger cannot join or report on a duel', async () => {
     const id = `private-${Date.now()}`;

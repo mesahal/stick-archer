@@ -160,9 +160,9 @@ export class Account {
   }
 
   /** This week's leaderboard; null without accounts or when it can't be read (offline). */
-  async readLeaderboard(): Promise<Leaderboard | null> {
+  async readLeaderboard(week?: string): Promise<Leaderboard | null> {
     if (!this.backend) return null;
-    return this.backend.readLeaderboard(this.state.uid ?? null).catch(() => null);
+    return this.backend.readLeaderboard(this.state.uid ?? null, week).catch(() => null);
   }
 
   /** Firebase ID token for Photon's login check; null without accounts or while signed out. */

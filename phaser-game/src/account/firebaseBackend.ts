@@ -160,8 +160,8 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
       await setDoc(doc(db, 'presence', uid), { name: p.name.slice(0, 24), state: p.state, at: serverTimestamp() }, { merge: true });
     },
 
-    async readLeaderboard(uid) {
-      const week = weekKey(Date.now());
+    async readLeaderboard(uid, weekArg) {
+      const week = weekArg ?? weekKey(Date.now());
       const players = collection(db, 'leaderboards', week, 'players');
       const [top, mine] = await Promise.all([
         getDocs(query(players, orderBy('coins', 'desc'), limit(LEADERBOARD_SIZE))),
