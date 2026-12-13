@@ -371,3 +371,108 @@ When implementing, **rename the fantasy** but keep the **economic loop**:
 - [IGN — Getting started guide](https://in.ign.com/cricket-league/245606/guide/cricket-league-guide-how-to-get-started)
 - [IGN — Main menu features](https://in.ign.com/cricket-league/246008/guide/exploring-the-various-features-of-cricket-league)
 - [GamingOnPhone — Beginners guide (economy & packs)](https://gamingonphone.com/guides/cricket-league-beginners-guide-tips-and-strategies/)
+
+---
+
+## 17. Numbers observed in the live game (2026-11-28 → 2026-12-07)
+
+Transcribed on 2026-12-13 from 86 phone screenshots of CL version 1.37.0, taken on two
+Bangladesh accounts. Prices are in BDT. **Vet** is a Facebook-linked level-85 account (130,840–138,990 coins,
+41–45 gems). **New** is a level-1 guest (2,000 coins, 20 gems). The screenshots stay out of the repo
+because the art is Miniclip's. This section is the source for the parity spec
+(`docs/superpowers/specs/2026-12-14-cl-parity-design.md`). "Not seen" means no screenshot showed it.
+
+### 17.1 Tours (Vet, 2026-12-07)
+
+| Tour | Entry fee | Prize | Net win | Players online |
+|---|---|---|---|---|
+| 1 | 100 | 200 | 100 | 1,750–3,074 |
+| 2 | 250 | 500 | 250 | 4,840–14,736 |
+| 3 | 1,000 | 2,000 | 1,000 | 2,566 |
+| 4 | 3,000 | 6,000 | 3,000 | 1,928 |
+| 5 | 10,000 | 20,000 | 10,000 | 596 |
+| 6 | 30,000 | 60,000 | 30,000 | 296 |
+| 7 | 105,000 | 200,000 | 95,000 | 103 |
+| 8 | 260,000 | 500,000 | 240,000 | 122 |
+
+- A loss costs the entry fee.
+- Locked roster cards read "Find it in Tour N+".
+- **Not seen:** the unlock level of each tour, and the XP a match pays.
+
+### 17.2 Account
+
+- **New account:** 2,000 coins, 20 gems. Level 1 needs 136 XP. Clubs unlock at level 6.
+- **Level 85:** needs 10,000 XP. The cap is above 85.
+- **Linking Facebook:** 100 gems.
+- **Vet profile:** 3,588 matches, 1,732 wins (48%), 11,991,700 coins earned (about 3,300 a match), best win streak 11.
+- **Not seen:** the level-up reward and the level cap.
+
+### 17.3 Players (characters)
+
+| Rarity | Skill at Lv1 | Gain per level | Skill at max | Max level |
+|---|---|---|---|---|
+| Common | 1 | +5 | 45 | 10 |
+| Rare | 10 | +8 (shown +7 at Lv2) | 68 | not seen |
+| Epic | 20 | +10 (Lv2 = 30) | 99 | not seen |
+
+Upgrade steps seen (cards needed, then coins):
+
+| Rarity | Step | Cards | Coins | Upgrade points |
+|---|---|---|---|---|
+| Common | Lv1→2 | 4 | not seen | +10 |
+| Common | Lv2→3 | 6 | 3,000 | +10 |
+| Common | Lv4→5 | 20 | not seen | +10 |
+| Common | Lv8→9 | 200 | 150,000 | +10 |
+| Rare | Lv1→2 | 4 | 50,000 | +50 |
+| Rare | Lv2→3 | 6 | 20,000 ⚠ | +50 |
+| Epic | unlock | 3 | — | — |
+| Epic | Lv2→3 | 4 | 150,000 | +100 |
+
+- ⚠ One shot labels the same player Epic Lv1 1/3 and another Rare Lv2 costing 20,000. The 20,000 is unconfirmed.
+- A card count can exceed its target (`452/200`) when the player is short of coins.
+- An extra stat (a delivery type) unlocks at level 5.
+- **Upgrade points bar:** each upgrade adds points (above), and a full bar pays a reward. It is `0/30` on New and `90/150` on Vet.
+- **Roster:** at least 6 bowlers on Vet. Epic cards appear from Tour 1.
+
+### 17.4 Packs (chests)
+
+- **Slots:** 4.
+- **Basic, Tour 1:** 3 cards + 100 coins, "chance of Rare". Unlock 3 h. One opening paid 50 + 100 + 100 coins plus a player card, and an optional ad card.
+- **Deluxe, Tour 4:** 9 cards + 300 coins + 2 Common balls + 2–3 gems, chance of Rare and Epic. Unlock about 4 h.
+- **Speed-ups:** an ad skips 1 h 30 m. Gems open a pack now (10, 18 or 25 gems by time left); not adopted.
+- **Elite Pass:** packs unlock 2× faster.
+- **Not seen:** Elite and Superstar contents and timers, and per-tour pack scaling.
+
+### 17.5 Free rewards and retention
+
+- **Hourly:** 100 coins.
+- **Ad ladder (resets every 12 h):** 150 → 250 → pack (opens immediately) → 5 gems on New, and 750 → 850 → pack → 5 gems on Vet.
+- **Spin & Win:** free once a day. Wedges: Basic, Deluxe and Elite packs, 10,000 coins, 10 gems; one spin paid 250 coins. Extra spins cost BDT 72 (not adopted).
+- **Daily challenges:** 300–1,000 coins (or 1 gem) + 15 points each. 500 points pays a Superstar pack. One free replace a day, then 6 gems.
+- **Season pass:** 30 points a tier. The free track starts with 200 coins, then a card, then a ball. The Elite track gives an Epic card and 15 gems a tier.
+- **Fortune Shot:** mini-game. "Play on" costs 200 gems (not adopted).
+
+### 17.6 Shop
+
+- **Daily deals:** free 100 coins; an ad for 150 (New) or 750 (Vet); Basic pack for 9 gems.
+- **Single cards:** Common 10 gems, Rare 75 gems, Epic 250 gems.
+- **Gem packs:** 200 / 600 / 1,400 / 3,000 / 8,000 / 20,000 gems for BDT 145 / 360 / 729 / 1,450 / 3,645 / 7,290. The bonus shown is +0 / 20 / 40 / 50 / 60 / 100%, and every pack was doubled (X2) on 2026-12-07.
+- **Coin packs:** 10,000 / 30,000 / 70,000 / 150,000 / 400,000 / 1,000,000 coins on the same price ladder, which is **50 coins per gem**.
+- **Card packs (Tour 8):** League 90, Champion 390, Superstar 790 gems (random; not adopted).
+- **Bundles:** Common player pack (50 cards + 25 balls) for BDT 360. Epic player pack (20,000 coins + 1 Epic card + 200 gems) for BDT 290. Any purchase removes ad breaks.
+- **Piggy bank:** 225 gems + 2,000 coins + 2 cards, opened for 200 gems (not adopted).
+
+### 17.7 Leagues (weekly, ranked by coins earned)
+
+| Tab | 1st | 2nd | Next places | After that |
+|---|---|---|---|---|
+| League (Rookie, ~28 players) | 5,000 coins | 2,500 | 3–6: 1,000 | 7–20: 250 |
+| Country | 500 gems | 250 | 3–10: 75 | 11–50: 15 |
+| World | 1,750 gems | 1,200 | 3–10: 700 | 11–99: 300 |
+
+### 17.8 Equipment
+
+- **Bats:** Starter ∞, then counts such as x2 and x10.
+- **Balls:** Default ∞, then counts such as x36, x75 and x87.
+- **Tiers:** blue, gold and purple.
+- **Not seen:** effect numbers and shop prices.
