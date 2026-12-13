@@ -319,6 +319,27 @@ const ACTIONS: Record<string, { write: boolean; run: Handler }> = {
     },
   },
 
+  // Releases the one-device lock (see ONLINE_AND_ACCOUNTS.md §1.z): no device counts as replaced until the
+  // next claimDevice. It does not kick the device that holds the account.
+  'players.resetDevice': {
+    write: true,
+    run: async (c) => {
+      const uid = parseUid(c.data.uid);
+      const reason = parseReason(c.data.reason);
+      const ref = c.db.doc(`economy/${uid}`);
+      const devRef = c.db.doc(`devices/${uid}`);
+      return c.db.runTransaction(async (tx) => {
+        const [s, d] = await Promise.all([tx.get(ref), tx.get(devRef)]);
+        const prev = s.exists ? (s.data() as EcoSnapshot) : null;
+        if (!prev?.device && !d.exists) return { ok: false, reason: 'No device is registered for this player' };
+        if (prev?.device) tx.update(ref, { device: FieldValue.delete(), version: prev.version + 1, updatedAt: FieldValue.serverTimestamp() });
+        tx.delete(devRef);
+        tx.set(c.db.collection('adminLog').doc(), auditRow(c, 'players.resetDevice', uid, reason, { device: prev?.device ?? null, devicesDoc: clean(d.data() ?? null) }, null));
+        return { ok: true };
+      });
+    },
+  },
+
   'players.ban': {
     write: true,
     run: async (c) => {

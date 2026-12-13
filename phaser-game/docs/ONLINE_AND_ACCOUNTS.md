@@ -229,8 +229,16 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   `adminQuota/{adminUid}_{yyyy-mm-dd}`, read and written inside the grant transaction together with the
   economy save, so two grants at once cannot both pass; a refused grant changes nothing and writes no audit
   row. The refusal says how much is left. Editing the cap needs a deploy.
-- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built yet:** `resetDevice`, and
-  economy tunables as editable config.
+- **Reset device (`players.resetDevice {uid, reason}`, built 2026-12-13):** deletes `economy.device` (moving
+  `version` by one) and `devices/{uid}` in one transaction, with an audit row. What that does, from
+  `isStaleDevice` and `claimDevice`: a request is "replaced" only when `economy.device` is set and differs
+  from its `deviceId`, so after a reset **no device is replaced**; the holder is not signed out and keeps
+  playing, and the first device to call `claimDevice` (every launch and sign-in, or PLAY HERE) becomes the
+  holder again and replaces the others as before. The old holder's `devices/{uid}` listener sees the doc
+  vanish and ignores it. So it is a release of the lock, for a player who cannot reach the PLAY HERE button
+  or whose holder id is stale; it is not a remote sign-out (use a ban for that). Refused when no device is registered.
+- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only. **Not built yet:** economy tunables
+  as editable config.
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)
 

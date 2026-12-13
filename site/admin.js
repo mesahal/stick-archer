@@ -137,6 +137,9 @@ function playerCard(p, reload) {
         h('button', { onclick: () => run('players.setFlag', { days: Number(days.value) }, 'Flag set') }, 'Set cheat flag'),
         h('button', { onclick: () => run('players.clearFlag', {}, 'Flag cleared') }, 'Clear flag')),
       h('div', { class: 'row' },
+        h('button', { disabled: !e?.device && !p.device, onclick: () => confirm('Release the device lock? The next device to open the game takes the account; nobody is signed out now.') && run('players.resetDevice', {}, 'Device lock released') }, 'Reset device lock'),
+        h('span', { class: 'muted' }, 'For a player stuck on "playing on another device".')),
+      h('div', { class: 'row' },
         p.ban
           ? h('button', { onclick: () => run('players.unban', {}, 'Unbanned') }, 'Unban')
           : h('button', { class: 'danger', onclick: () => confirm('Ban this account? They cannot use the economy or join online matches.') && run('players.ban', {}, 'Banned') }, 'Ban'),

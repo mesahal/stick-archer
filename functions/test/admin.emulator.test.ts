@@ -27,7 +27,7 @@ const mk = (name: string) => {
   return {
     app,
     auth,
-    eco: async (action: string, args?: unknown) => (await eco({ action, args })).data as { result: any; state: any },
+    eco: async (action: string, args?: unknown, deviceId?: string) => (await eco({ action, args, ...(deviceId ? { deviceId } : {}) })).data as { result: any; state: any },
     admin: async (action: string, args?: unknown) => (await adm({ action, args })).data as any,
   };
 };
@@ -189,6 +189,30 @@ describe('admin panel callable (emulator)', () => {
     await owner.admin('players.clearFlag', { uid, reason: 'false positive' });
     expect((await aDb.doc(`flags/${uid}`).get()).exists).toBe(false);
     expect((await owner.admin('players.find', { query: uid })).player.economy.flag).toBeNull();
+  });
+
+  it('resetDevice releases the one-device lock: the replaced device is accepted again, and it is audited', async () => {
+    const uid = player.auth.currentUser!.uid;
+    expect((await owner.admin('players.resetDevice', { uid, reason: 'nothing to reset' })).ok).toBe(false);
+    await player.eco('claimDevice', undefined, 'dev-A');
+    expect((await aDb.doc(`devices/${uid}`).get()).get('device')).toBe('dev-A');
+    const replaced = await player.eco('load', undefined, 'dev-B'); // another device than the holder
+    expect(replaced.result).toMatchObject({ ok: false, otherDevice: true });
+    expect((await owner.admin('players.find', { query: uid })).player.economy.device).toBe('dev-A');
+    await rejects(owner.admin('players.resetDevice', { uid }), 'invalid-argument'); // reason required
+    expect((await owner.admin('players.resetDevice', { uid, reason: 'lost phone, ticket 3' })).ok).toBe(true);
+    expect((await aDb.doc(`devices/${uid}`).get()).exists).toBe(false);
+    const view = (await owner.admin('players.find', { query: uid })).player;
+    expect(view.economy.device).toBeNull();
+    expect(view.device).toBeNull();
+    // Nobody is replaced now; the holder keeps playing too, until a device claims again.
+    expect((await player.eco('load', undefined, 'dev-B')).result).not.toMatchObject({ otherDevice: true });
+    expect((await player.eco('load', undefined, 'dev-A')).result).not.toMatchObject({ otherDevice: true });
+    await player.eco('claimDevice', undefined, 'dev-B');
+    expect((await player.eco('load', undefined, 'dev-A')).result).toMatchObject({ otherDevice: true });
+    const row = (await owner.admin('audit.list', { limit: 30 })).rows.find((x: any) => x.action === 'players.resetDevice');
+    expect(row).toMatchObject({ target: uid, reason: 'lost phone, ticket 3', before: { device: 'dev-A' }, after: null });
+    await owner.admin('players.resetDevice', { uid, reason: 'clean up after test' });
   });
 
   it('the config editor refuses bad values and unknown docs, and never goes live without the typed confirmation', async () => {
