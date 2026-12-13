@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { ADS } from '../../phaser-game/src/economy/ads';
 import { accountHash } from '../../phaser-game/src/economy/purchases';
 
 // Rewarded ads through the real `eco` callable. A signed AdMob callback cannot be produced against
@@ -49,13 +50,13 @@ describe('rewarded ads (emulator)', () => {
     // The callback (adReward) records the ad for this account.
     await recordAd(ticketId, await accountHash(p.auth.currentUser!.uid));
     const paid = await p.call('grantAdReward', { placement: 'ladder', ticketId });
-    expect(paid.result).toMatchObject({ ok: true, coins: 150 });
-    expect(paid.state.coins).toBe(before + 150);
+    expect(paid.result).toMatchObject({ ok: true, coins: ADS.ladderCoins[0] });
+    expect(paid.state.coins).toBe(before + ADS.ladderCoins[0]);
     // The ticket doc is consumed, so a replay pays nothing.
     expect(await exists(ticketId)).toBe(false);
     const again = await p.call('grantAdReward', { placement: 'ladder', ticketId });
     expect(again.result).toMatchObject({ ok: false });
-    expect(again.state.coins).toBe(before + 150);
+    expect(again.state.coins).toBe(before + ADS.ladderCoins[0]);
   });
 
   it('an ad swap needs the free swap used first, then replaces the challenge once the ad is confirmed', async () => {
@@ -86,7 +87,7 @@ describe('rewarded ads (emulator)', () => {
     expect(stolen.result).toMatchObject({ ok: false, pending: true });
     // ...and the owner can still collect it.
     const mine = await p.call('grantAdReward', { placement: 'ladder', ticketId });
-    expect(mine.result).toMatchObject({ ok: true, coins: 250 });
+    expect(mine.result).toMatchObject({ ok: true, coins: ADS.ladderCoins[1] }); // row 2, on the first tour (x1)
   });
 
   it('a ticket request is refused when that row is not the next one', async () => {

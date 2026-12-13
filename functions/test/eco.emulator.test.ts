@@ -3,6 +3,8 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, deleteUser, getAuth, signInAnonymously } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { SOCIAL } from '../../phaser-game/src/economy/social';
+import { STARTING } from '../../phaser-game/src/economy/snapshot';
 import { DEV_LOADOUT_PUBLIC_JWK } from '../../phaser-game/src/economy/dev-loadout-key';
 import { weekKey } from '../../phaser-game/src/economy/league';
 import { verifyLoadout } from '../../phaser-game/src/economy/loadout';
@@ -61,7 +63,7 @@ describe('eco callable (emulator)', () => {
 
   it('load creates a fresh player', async () => {
     const r = await call('load');
-    expect(r.state).toMatchObject({ coins: 250, gems: 5, level: 1 });
+    expect(r.state).toMatchObject({ coins: STARTING.coins, gems: STARTING.gems, level: 1 });
   });
 
   it('a match without a ticket only counts in the record, once per matchId', async () => {
@@ -69,7 +71,7 @@ describe('eco callable (emulator)', () => {
     const a = await call('reportMatch', ev);
     const b = await call('reportMatch', ev);
     expect(a.result.statsOnly).toBe(true);
-    expect(a.state.coins).toBe(250);
+    expect(a.state.coins).toBe(STARTING.coins); // a stats-only match pays nothing
     expect(b.state.wins).toBe(a.state.wins);
   });
 
@@ -210,8 +212,8 @@ describe('eco callable (emulator)', () => {
     expect((await call('sendGift', { uid: uidB })).result).toMatchObject({ ok: true });
     const before = (await callB('load')).state.coins;
     const claim = await callB('claimGifts');
-    expect(claim.result).toMatchObject({ ok: true, coins: 20, claimed: 1 });
-    expect(claim.state.coins).toBe(before + 20);
+    expect(claim.result).toMatchObject({ ok: true, coins: SOCIAL.giftCoins, claimed: 1 });
+    expect(claim.state.coins).toBe(before + SOCIAL.giftCoins);
 
     const inv = (await call('invite', { uid: uidB })).result;
     expect(inv).toMatchObject({ ok: true });
