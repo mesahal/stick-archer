@@ -197,6 +197,20 @@ describe('chests', () => {
     expect((eco as unknown as Record<string, unknown>).skipCost).toBeUndefined();
   });
 
+  it('a chest keeps the unlock time it started with; one started before the CL resize keeps its old, shorter timer', () => {
+    const { prof, eco, advance } = setup();
+    prof.eco.chests[0] = { tier: 'basic', startedAt: 0, mult: 1 };
+    expect(eco.chestRemainingMs(0)).toBe(CHESTS.basic.minutes * 60_000); // waiting: today's table (3 h)
+    eco.startChest(0);
+    expect(prof.eco.chests[0]!.ms).toBe(CHESTS.basic.minutes * 60_000);
+    // A save from before parity slice (c): started 20 minutes ago, no `ms`; the old Silver time was 15 minutes.
+    prof.eco.chests[1] = { tier: 'basic', startedAt: 0, mult: 1 };
+    prof.eco.chests[0] = null;
+    prof.eco.chests[1] = { tier: 'basic', startedAt: eco['now']() - 20 * 60_000, mult: 1 };
+    expect(eco.chestState(1)).toBe('ready');
+    advance(1);
+  });
+
   it('a Basic chest only ever has Common cards', () => {
     const { eco } = setup();
     for (let i = 0; i < 20; i++) {
@@ -241,10 +255,10 @@ describe('daily deals, challenges and achievements', () => {
     expect(eco.claimChallenge('win2').ok).toBe(false);
     eco.reportMatch(win({ headshots: 2 }));
     const coins = prof.coins;
-    expect(eco.claimChallenge('win2')).toMatchObject({ ok: true, coins: 1000 });
-    expect(eco.claimChallenge('hs5')).toMatchObject({ ok: true, coins: 1500 });
+    expect(eco.claimChallenge('win2')).toMatchObject({ ok: true, coins: 500 });
+    expect(eco.claimChallenge('hs5')).toMatchObject({ ok: true, coins: 700 });
     expect(eco.claimChallenge('win2').ok).toBe(false);
-    expect(prof.coins).toBe(coins + 2500);
+    expect(prof.coins).toBe(coins + 1200);
     expect(prof.eco.daily.challenges[2].progress).toBe(2); // practice isn't a "play" either
   });
 
@@ -307,10 +321,10 @@ describe('daily deals, challenges and achievements', () => {
     expect(eco.rerollChallenge('play5').ok).toBe(true);
   });
 
-  it('claiming adds points; the bar turns 300 points into a pack and keeps the overflow', () => {
+  it('claiming adds points; the bar turns 500 points into a pack and keeps the overflow', () => {
     const { prof, eco } = setup();
     eco.ensureDaily();
-    prof.eco.points = 290;
+    prof.eco.points = 490;
     prof.eco.daily.challenges = [{ id: 'win2', progress: 2, claimed: false }, { id: 'hs5', progress: 0, claimed: false }, { id: 'play5', progress: 0, claimed: false }];
     expect(eco.claimChallenge('win2')).toMatchObject({ ok: true, points: CHALLENGES.dailyPoints });
     expect(prof.eco).toMatchObject({ points: 5, packsReady: 1 });
@@ -324,7 +338,7 @@ describe('daily deals, challenges and achievements', () => {
     expect(prof.eco.points).toBe(CHALLENGES.weeklyPoints);
   });
 
-  it('opening a challenge pack pays Gold-table contents once and uses up the pack', () => {
+  it('opening a challenge pack pays Epic-table contents once and uses up the pack', () => {
     const { prof, eco } = setup();
     expect(eco.openChallengePack()).toMatchObject({ ok: false, reason: 'No pack to open' });
     prof.eco.packsReady = 2;
@@ -332,7 +346,7 @@ describe('daily deals, challenges and achievements', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.contents.coins).toBeGreaterThan(0);
-    expect(Object.values(r.contents.cards).reduce((s, n) => s + (n ?? 0), 0)).toBe(CHESTS.silver.cards);
+    expect(Object.values(r.contents.cards).reduce((s, n) => s + (n ?? 0), 0)).toBe(CHESTS.epic.cards);
     expect(prof.eco.packsReady).toBe(1);
     expect(prof.coins).toBe(r.contents.coins);
     expect(prof.eco.totals.chestsOpened).toBe(0); // a pack is not a slot chest
@@ -477,7 +491,7 @@ describe('bows and arrows (ECONOMY.md §4.6)', () => {
 
   it('every chest holds bow or arrow uses per its tier', () => {
     const { prof, eco } = setup(11);
-    const uses = { basic: 2, silver: 4, gold: 6, epic: 10 } as const;
+    const uses = { basic: 1, silver: 2, gold: 4, epic: 8 } as const;
     for (const tier of Object.keys(CHESTS) as (keyof typeof CHESTS)[]) {
       const c = eco.rollChest(tier, 1);
       expect(c.gear?.n).toBe(uses[tier]);
@@ -547,6 +561,19 @@ describe('Spin & Win (ECONOMY.md §9.6)', () => {
     expect(counts[8]).toBeGreaterThan(0);
   });
 
+  it('a chest prize goes into a free slot as the wedge\'s own tier', () => {
+    for (let s = 1; s < 800; s++) {
+      const t = setup(s);
+      const r = t.eco.spin();
+      if (r.ok && r.slice === 6) {
+        expect(r.chest).toBe('silver'); // the wedge's tier (shown as Gold)
+        expect(t.prof.eco.chests.find(Boolean)).toMatchObject({ tier: 'silver', startedAt: 0 });
+        return;
+      }
+    }
+    throw new Error('no Gold-chest wedge in 800 seeds');
+  });
+
   it('a chest prize with no free slot pays its contents at once', () => {
     const { prof, eco } = setup();
     prof.eco.chests = prof.eco.chests.map(() => ({ tier: 'basic' as const, startedAt: 0, mult: 1 }));
@@ -556,7 +583,7 @@ describe('Spin & Win (ECONOMY.md §9.6)', () => {
       const r = t.eco.spin();
       if (r.ok && r.slice === 5) {
         expect(r.chest).toBeNull();
-        expect(r.contents.coins).toBe(CHESTS.silver.coins);
+        expect(r.contents.coins).toBe(CHESTS.basic.coins);
         return;
       }
     }
@@ -649,16 +676,17 @@ describe('Daily Target Smash (ECONOMY.md §9.7)', () => {
 describe('shop storefront purchases (all known contents)', () => {
   it('a wild card gives its fixed cards to an archer of that rarity, once a day per rarity', () => {
     const { prof, eco, advance } = setup();
-    prof.gems = 59;
-    expect(eco.buyWildCard('rare', 'ranger').ok).toBe(false); // 60 gems
-    prof.gems = 200;
+    prof.gems = 749;
+    expect(eco.buyWildCard('rare', 'ranger').ok).toBe(false); // 750 gems
+    prof.gems = 2000;
     expect(eco.buyWildCard('rare', 'ranger')).toEqual({ ok: true, cards: 10 });
-    expect(prof.gems).toBe(140);
+    expect(prof.gems).toBe(1250);
     expect(prof.eco.archers.ranger.cards).toBe(10);
     expect(eco.buyWildCard('rare', 'hunter').ok).toBe(false); // already bought Rare today
-    expect(eco.buyWildCard('epic', 'shadow')).toEqual({ ok: true, cards: 5 }); // 75 gems
-    expect(prof.gems).toBe(65);
+    expect(eco.buyWildCard('epic', 'shadow')).toEqual({ ok: true, cards: 5 }); // 1,250 gems
+    expect(prof.gems).toBe(0);
     advance(DAY_MS);
+    prof.gems = 750;
     expect(eco.buyWildCard('rare', 'hunter').ok).toBe(true);
   });
 
@@ -684,16 +712,16 @@ describe('shop storefront purchases (all known contents)', () => {
 
   it('coin packs sell fixed coins for gems at a flat rate, no daily limit', () => {
     const { prof, eco } = setup();
-    expect(DEALS.coinPacks.map((p) => p.coins / p.gems)).toEqual([1000, 1000, 1000]);
+    expect(DEALS.coinPacks.map((p) => p.coins / p.gems)).toEqual([50, 50, 50]);
     prof.gems = 99;
     expect(eco.buyCoinPack(0).ok).toBe(false);
     prof.gems = 100 + 500 + 1500;
-    expect(eco.buyCoinPack(0)).toEqual({ ok: true, coins: 100_000 });
-    expect(eco.buyCoinPack(1)).toEqual({ ok: true, coins: 500_000 });
-    expect(eco.buyCoinPack(2)).toEqual({ ok: true, coins: 1_500_000 });
+    expect(eco.buyCoinPack(0)).toEqual({ ok: true, coins: 5000 });
+    expect(eco.buyCoinPack(1)).toEqual({ ok: true, coins: 25_000 });
+    expect(eco.buyCoinPack(2)).toEqual({ ok: true, coins: 75_000 });
     expect(eco.buyCoinPack(2).ok).toBe(false); // out of gems, not out of stock
     expect(prof.gems).toBe(0);
-    expect(prof.coins).toBe(2_100_000);
+    expect(prof.coins).toBe(105_000);
     expect(eco.buyCoinPack(3).ok).toBe(false);
     expect(prof.eco.deals.sold[0]).toBe(false); // the daily slot-1 deal is untouched
   });

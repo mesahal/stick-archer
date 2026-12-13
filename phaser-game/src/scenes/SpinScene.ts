@@ -294,21 +294,21 @@ export class SpinScene extends Phaser.Scene {
       },
       onComplete: () => {
         Sfx.victory();
-        prizePopup(this, 'YOU WON!', [{ contents: r.contents, chest: r.chest !== null }], () => this.scene.restart());
+        prizePopup(this, 'YOU WON!', [{ contents: r.contents, chest: r.chest }], () => this.scene.restart());
         this.spinning = false;
       },
     });
   }
 
   private showOdds() {
-    const m = makeModal(this, 900, 760, 'SPIN ODDS');
+    const m = makeModal(this, 900, 840, 'SPIN ODDS');
     const c = m.content;
     SPIN_PRIZES.forEach((s, i) => {
-      const y = -260 + i * 58;
+      const y = -280 + i * 56;
       c.add(prizeIcon(this, s.prize, -320, y, 46));
       c.add(this.add.text(-270, y, prizeLabel(s.prize), plainLabel(26)).setOrigin(0, 0.5));
       c.add(this.add.text(320, y, `${s.weight}%`, gameLabel(28, CSS.gold)).setOrigin(1, 0.5));
     });
-    c.add(this.add.text(0, 300, 'Free once a day. Spins are never sold.', bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
+    c.add(this.add.text(0, 330, 'Free once a day. Spins are never sold.', bodyText(22, CSS.secondary, 800)).setOrigin(0.5));
   }
 }

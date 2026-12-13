@@ -56,7 +56,7 @@ export class ChallengesScene extends Phaser.Scene {
     const w = CARD_W;
     const h = 110;
     addPanel(this, cx, cy, w, h, PANEL);
-    chestImage(this, cx - w / 2 + 84, cy, 'silver', 110);
+    chestImage(this, cx - w / 2 + 84, cy, 'epic', 110);
     this.add.text(cx - w / 2 + 170, cy - 28, 'CHALLENGE PACK', gameLabel(34, CSS.goldTitle)).setOrigin(0, 0.5);
     this.add.image(cx - w / 2 + 190, cy + 22, 'star').fitSize(40);
     progressPill(this, cx - w / 2 + 170 + 20 + 330, cy + 22, 700, 34, e.points, CHALLENGES.packPoints, `${e.points}/${CHALLENGES.packPoints}`);
@@ -72,7 +72,7 @@ export class ChallengesScene extends Phaser.Scene {
         void economy.openChallengePack().then((r) => {
           if (!this.sys.isActive()) return;
           if (!r.ok) return toast(this, r.reason, CSS.danger);
-          playChestReveal(this, 'silver', r.contents, () => this.scene.restart());
+          playChestReveal(this, 'epic', r.contents, () => this.scene.restart());
         });
       }, { skin: 'lime', size: 32, shine: true });
     } else {

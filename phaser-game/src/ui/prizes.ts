@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { ChestContents } from '../economy';
-import { ARCHERS, ArcherId, DailyPrize, RARITY_STYLE } from '../economy/data';
+import { ARCHERS, ArcherId, CHESTS, ChestTier, DailyPrize, RARITY_STYLE } from '../economy/data';
 import { formatNumber } from '../state/save';
 import { chestImage } from './chests';
 import { gearArt, gearDef, gearFrame, gearGradient, GearItem } from './gear';
@@ -20,7 +20,7 @@ export function prizeLabel(p: DailyPrize): string {
     case 'cards':
       return `${p.n} CARDS`;
     case 'chest':
-      return 'GOLD CHEST';
+      return `${CHESTS[p.tier].label} CHEST`;
     case 'gear':
       return `${RARITY_STYLE[p.rarity].label} ×${p.n}`;
   }
@@ -36,7 +36,7 @@ export function prizeIcon(scene: Phaser.Scene, p: DailyPrize, x: number, y: numb
     case 'cards':
       return scene.add.image(x, y, 'star').fitSize(size);
     case 'chest':
-      return chestImage(scene, x, y, 'silver', size * 1.1);
+      return chestImage(scene, x, y, p.tier, size * 1.1);
     case 'gear': {
       // The white bow icon in the rarity's colour: the painted bows are dark and thin, unreadable on the wheel and the dark odds panel.
       const tint = RARITY_STYLE[p.rarity].color;
@@ -46,9 +46,9 @@ export function prizeIcon(scene: Phaser.Scene, p: DailyPrize, x: number, y: numb
 }
 
 /** One line per thing actually paid: [icon builder, text]. */
-export function contentsLines(c: ChestContents, chest: boolean): { icon: (s: Phaser.Scene, x: number, y: number) => Phaser.GameObjects.GameObject; text: string }[] {
+export function contentsLines(c: ChestContents, chest: ChestTier | false): { icon: (s: Phaser.Scene, x: number, y: number) => Phaser.GameObjects.GameObject; text: string }[] {
   const out: { icon: (s: Phaser.Scene, x: number, y: number) => Phaser.GameObjects.GameObject; text: string }[] = [];
-  if (chest) out.push({ icon: (s, x, y) => chestImage(s, x, y, 'silver', 170), text: 'Gold chest — in your chest slots' });
+  if (chest) out.push({ icon: (s, x, y) => chestImage(s, x, y, chest, 170), text: `${CHESTS[chest].label[0]}${CHESTS[chest].label.slice(1).toLowerCase()} chest — in your chest slots` });
   if (c.coins > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'coin').fitSize(130), text: `${formatNumber(c.coins)} coins` });
   if (c.gems > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'gem').fitSize(130), text: `${c.gems} gems` });
   if (c.gear) {
@@ -74,8 +74,8 @@ export function contentsLines(c: ChestContents, chest: boolean): { icon: (s: Pha
 }
 
 /** "YOU WON" popup listing what was paid. */
-export function prizePopup(scene: Phaser.Scene, title: string, bundles: { contents: ChestContents; chest?: boolean }[], onClose?: () => void) {
-  const lines = bundles.flatMap((b) => contentsLines(b.contents, !!b.chest));
+export function prizePopup(scene: Phaser.Scene, title: string, bundles: { contents: ChestContents; chest?: ChestTier | null }[], onClose?: () => void) {
+  const lines = bundles.flatMap((b) => contentsLines(b.contents, b.chest ?? false));
   // Rows shrink (pitch and art together) so a long list still fits the 1080-high screen.
   const pitch = Math.min(190, Math.max(100, (1000 - 270) / Math.max(1, lines.length)));
   const k = pitch / 190;

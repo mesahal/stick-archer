@@ -30,6 +30,7 @@ import {
   CHEST_TIERS,
   ChestTier,
   CHESTS,
+  LEGACY_CHEST_MINUTES,
   CHALLENGES,
   ChallengeDef,
   ChallengeMetric,
@@ -70,6 +71,8 @@ export interface ChestSlot {
   startedAt: number;
   /** Tour coin multiplier when it was earned. */
   mult: number;
+  /** Unlock time in ms, fixed when it starts; saves from before it existed use the old table. */
+  ms?: number;
 }
 
 export interface ChallengeState {
@@ -626,9 +629,15 @@ export class Economy {
   chestRemainingMs(i: number): number {
     const c = this.e.chests[i];
     if (!c) return 0;
-    const total = CHESTS[c.tier].minutes * 60_000;
+    const total = this.chestTotalMs(c);
     if (!c.startedAt) return total;
     return Math.max(0, c.startedAt + total - this.now());
+  }
+
+  /** A started chest keeps the unlock time it began with; a waiting one will take today's. */
+  private chestTotalMs(c: ChestSlot): number {
+    if (!c.startedAt) return CHESTS[c.tier].minutes * 60_000;
+    return c.ms ?? LEGACY_CHEST_MINUTES[c.tier] * 60_000;
   }
 
   chestState(i: number): 'empty' | 'waiting' | 'unlocking' | 'ready' {
@@ -645,6 +654,7 @@ export class Economy {
     if (c.startedAt) return { ok: false, reason: 'Already started' };
     if (this.e.chests.some((o, j) => j !== i && o && o.startedAt && this.chestRemainingMs(j) > 0)) return { ok: false, reason: 'Another chest is unlocking' };
     c.startedAt = this.now();
+    c.ms = CHESTS[c.tier].minutes * 60_000;
     this.commit();
     return { ok: true };
   }
@@ -722,9 +732,9 @@ export class Economy {
     if (prize.kind === 'chest') {
       const free = this.e.chests.findIndex((c) => c === null);
       if (free >= 0) {
-        chest = 'silver';
-        this.e.chests[free] = { tier: 'silver', startedAt: 0, mult: this.tour.mult };
-      } else contents = this.rollChest('silver', this.tour.mult);
+        chest = prize.tier;
+        this.e.chests[free] = { tier: prize.tier, startedAt: 0, mult: this.tour.mult };
+      } else contents = this.rollChest(prize.tier, this.tour.mult);
     } else contents = this.prizeContents(prize);
     this.pay(contents);
     this.e.daily.spun = true;
@@ -1033,7 +1043,7 @@ export class Economy {
     if (placement === 'double') a.lastMatch!.used = true;
     else if (placement === 'skip') {
       const c = this.e.chests[Number(open.ref)]!;
-      c.startedAt = now - CHESTS[c.tier].minutes * 60_000;
+      c.startedAt = now - this.chestTotalMs(c);
     } else if (placement === 'swap') this.doSwap(open.ref);
     else if (placement === 'ladder') {
       if (this.ladderState().step === 0) a.ladder = { windowStart: now, step: 0 }; // first claim of a new window
@@ -1199,11 +1209,11 @@ export class Economy {
     }
   }
 
-  /** Opens one earned pack: Gold-table contents, paid at once, shown by the chest reveal. */
+  /** Opens one earned pack: Epic-table contents, paid at once, shown by the chest reveal. */
   openChallengePack(): Result<{ contents: ChestContents }> {
     this.ensureDaily();
     if (this.e.packsReady < 1) return { ok: false, reason: 'No pack to open' };
-    const contents = this.rollChest('silver', this.tour.mult); // 'silver' is the tier shown as Gold
+    const contents = this.rollChest('epic', this.tour.mult);
     this.pay(contents);
     this.e.packsReady--;
     this.commit();

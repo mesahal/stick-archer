@@ -5,11 +5,23 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (Cricket League parity).
+**Last updated:** 2026-12-14 (Cricket League parity, slice c).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Cricket League parity, slice (c): chests, single-card gem prices, 50 coins per gem, the wheel
+**Date:** 2026-12-14. Owner approved the plan in `docs/superpowers/specs/2026-12-14-cl-parity-design.md` (§6-§7).
+
+- **Chests** follow CL's packs: Silver 3 cards + 100 coins in 3 h, Gold 9 cards + 170 coins (about 300 at the 1.75 tour, CL's Deluxe) + 2 gems in 4 h; Platinum 20 cards + 700 coins + 5 gems in 8 h and Epic 45 cards + 1,500 coins + 15 gems in 12 h are **estimates** (CL's Elite / Superstar contents were never seen). Gear uses 1 / 2 / 4 / 8.
+- **A chest remembers its unlock time** (`ChestSlot.ms`, set when the timer starts). Without it the resize would have changed running chests: a Silver chest that was ready (15 min) would have gone back to 3 h. A save from before keeps the old times for a chest already unlocking.
+- **Gems buy single cards at CL's prices** (10 / 75 / 250; Legendary 600 is an estimate), one card per deal, and **coins cost 50 per gem** (100 gems = 5,000 coins). Wild cards keep their card counts and are priced at the same per-card rate (100 / 750 / 1,250 gems). This makes a gem much more valuable against coins than before (it was 1,000 coins per gem), and a new player's 20 gems buy nothing in the shop, as in CL. Gem pack amounts are slice (f).
+- **Challenges** pay 300-1,000 coins (they were 500-2,000), and the pack bar is 500 points, opening **Epic-table** contents. Swaps stay free / by ad, never gems (CL charges 6 gems to swap; a gem swap re-rolls a random reward, halal rule 2).
+- **The wheel** pays 250 or 10,000 coins, 10 gems, a Silver / Gold / Platinum chest, or gear. The Legendary gear wedge was dropped to keep 10 wedges readable; odds stay published.
+**Not changed (still to decide):** Target Smash still pays 3,000 coins a bird, which is now large next to a 100-coin hourly chest; archer unlock and upgrade coin prices (slice d); gem pack amounts (slice f). Existing players keep their balances. A chest already in a slot keeps its tier and (if unlocking) its old timer, but its contents are rolled when it is opened, so they come from the new table.
 
 ---
 
