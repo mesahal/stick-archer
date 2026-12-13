@@ -11,7 +11,7 @@
 import { ARCHERS, ARCHER_IDS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, MATCH_REWARDS, MAX_ARCHER_LEVEL, matchCoins, Rarity, TOURS, UPGRADE_CARDS } from './data';
 import { DAY_MS, xpToAdvance } from './economy';
 import { LeaderRow, weekKey } from './league';
-import { earnedAchievements, MatchEntry, ProfileCollection, pushRecent, RECENT_MAX } from './profile';
+import { earnedAchievements, MatchEntry, ProfileCollection, ProfilePresence, pushRecent, RECENT_MAX } from './profile';
 import { powerOf } from './stats';
 import { NAME_ADJ, NAME_NOUN } from '../state/names';
 
@@ -353,6 +353,11 @@ export function botActive(d: BotDoc, now: number): boolean {
 }
 
 const playsNow = (d: BotDoc, now: number) => !d.lapsed && botActive(d, now);
+
+/** What a friends list or profile shows for a bot right now. */
+export function botPresence(d: BotDoc, now: number): ProfilePresence {
+  return playsNow(d, now) ? { state: 'online', lastSeen: now } : { state: 'offline', lastSeen: d.lastSeen };
+}
 
 function matchesThisHour(d: BotDoc, rng: () => number): number {
   return d.style === 'grinder' ? 1 + (rng() < 0.4 ? 1 : 0) : d.style === 'regular' ? (rng() < 0.6 ? 1 : 0) + (rng() < 0.15 ? 1 : 0) : rng() < 0.3 ? 1 : 0;
