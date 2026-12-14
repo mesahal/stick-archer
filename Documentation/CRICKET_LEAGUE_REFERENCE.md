@@ -559,3 +559,24 @@ account took **5 to 10 seconds** to open after a tap.
 | Home extras | Super Over (season pass, §17.10), Score Smash, Fortune Shot, Spin & Win, a rotating **Offer** tile (2 d 21 h → 1 w 1 d, "x40"), Challenges bar with the Superstar pack, Free Coins (badge 5), Clubs tab, "NEW OFFER" flag on Shop |
 
 **Not seen (and why):** wild card, bat and ball prices (the Buy button may buy at once; I did not risk the owner's gems), the Players-tab bundle prices beyond §17.6, a win's XP and pack.
+
+### 17.12 Shop: wild cards, bats and balls (phone, level-85 account, 2026-12-14)
+
+Read by tapping each item's **picture** (it opens a "Buy more" popup showing the price). One slip: a tap on a Buy button
+bought 5 Flames bats for 25 gems before this method was found; nothing else was bought.
+
+**Wild cards** (upgrade any player of that rarity): Common 5 / 25 / 52 cards for 100 / 500 / 1,000 gems (about 20 a card); Rare 4 / 28 / 58 for 600 / 4,200 / 8,400 (150 a card, 145 at the top stack); Epic 4 / 16 / 32 for 2,000 / 8,000 / 15,000 (500 a card, 469 at the top).
+
+**Bats** (stacks of 5 / 15 / 35, gems; each bat shows Skill, Range and a bonus against a bowler type):
+| Bat | Tier | Skill | Range | Bonus | 5 / 15 / 35 |
+|---|---|---|---|---|---|
+| Flames | Common | +10 | 0 | none | 25 / 65 / 105 |
+| Star | Common | 0 | +5 | +10 vs Leg spinner | 20 / 45 / 100 |
+| Lotus | Rare | +10 | 0 | +20 vs Medium fast | 60 / 145 / 320 |
+| Elephant | Rare | +10 | +10 | +10 vs Off spinner | 55 / 120 / 255 |
+| Snake | Epic | +15 | +20 | +15 vs Fast bowler | 100 / 240 / 495 |
+| Tiger | Epic | +20 | 0 | +20 vs Leg spinner | 120 / 300 / 535 |
+
+**Balls** (stacks of 10 / 50 / 100, gems; Timing, Delivery, Skill): Kingfisher (Common; 0/0/+10) 15 / 50 / 80; Lizard (Common; 0/+12/0) 15 / 50 / 80; Lion (Rare; 0/+12/+10) 30 / 130 / 230; Highness (Rare; +20/0/+10) 25 / 100 / 180; Tempest (Epic; +20/+12/+15) 50 / 200 / 350; Cobra (Epic; 0/+15/+20) 60 / 250 / 390. The account holds 72 Kingfisher and 62 Lizard balls, and 12 Star bats after the purchase above.
+
+Everything is bought with gems only. Our guardrails allow this (gems buy known items, not chance). **Gap against ours:** our wild cards cost 10 / 75 / 250 gems a card (stacks 10 / 10 / 5), CL's cost about 20 / 150 / 500, so ours are about half.
