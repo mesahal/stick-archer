@@ -397,8 +397,9 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
     }
     case 'buyCoinPack': result = eco.buyCoinPack(int(a.i, 0, DEALS.coinPacks.length - 1, 'pack')); break;
     case 'buyGearPack': {
-      if (a.kind === 'bow' && isBowId(a.id)) result = eco.buyGearPack('bow', a.id);
-      else if (a.kind === 'arrow' && isArrowId(a.id)) result = eco.buyGearPack('arrow', a.id);
+      const pack = a.pack === undefined ? 0 : int(a.pack, 0, 2, 'pack');
+      if (a.kind === 'bow' && isBowId(a.id)) result = eco.buyGearPack('bow', a.id, pack);
+      else if (a.kind === 'arrow' && isArrowId(a.id)) result = eco.buyGearPack('arrow', a.id, pack);
       else throw new ArgError('bad gear');
       break;
     }

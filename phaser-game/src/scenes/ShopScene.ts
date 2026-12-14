@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
-import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, DEALS, RARITY_STYLE, WILD_RARITIES, WildRarity } from '../economy/data';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, DEALS, RARITY_STYLE, Rarity, WILD_RARITIES, WildRarity } from '../economy/data';
 import { formatNumber, nowMs, profile } from '../state/save';
 import { buildShell, NAV_H, untilUtcMidnight } from '../ui/shell';
 import { pinToEdge, screenEdges } from '../ui/view';
@@ -269,19 +269,20 @@ export class ShopScene extends Phaser.Scene {
     const H = 540;
     items.forEach((item, i) => {
       const def = gearDef(item);
-      const [uses, coins] = DEALS.gear[def.rarity as keyof typeof DEALS.gear];
+      const stacks = DEALS.gearPacks[item.kind][def.rarity as Rarity];
+      const [uses, gems] = stacks[0];
       const cy = y + 20 + H / 2 + Math.floor(i / 4) * (H + 30);
       this.put(storeTile(this, X4[i % 4], cy, 420, H, {
         title: item.kind === 'bow' ? 'BOW PACK' : 'ARROW PACK',
         titleTag: gearFrame(def.rarity),
-        contents: `${def.name.replace(/ (BOW|ARROW)$/, '')} x${uses}`,
+        contents: `${def.name.replace(/ (BOW|ARROW)$/, '')} x${uses}+`,
         art: (c) => {
           c.add(gearArt(this, item, 0, -30, 190));
           this.gearCaption(c, item, 124);
         },
-        price: formatNumber(coins),
-        priceIcon: 'coin',
-        onBuy: this.buy(() => economy.buyGearPack(item.kind, item.id), `+${uses} ${def.name}`),
+        price: formatNumber(gems),
+        priceIcon: 'gem',
+        onBuy: () => this.pickGearStack(item),
       }));
     });
     return y + 20 + Math.ceil(items.length / 4) * (H + 30) - 30 + 72;
@@ -357,6 +358,26 @@ export class ShopScene extends Phaser.Scene {
           m.close();
           this.after(`+${r.cards} ${def.name} card${r.cards === 1 ? '' : 's'}`);
         }, { skin: 'lime', size: 26, icon: 'coin' }),
+      );
+    });
+  }
+
+  /** Gear: pick one of the three stacks, then it is paid for in gems. */
+  private pickGearStack(item: GearItem) {
+    const def = gearDef(item);
+    const stacks = DEALS.gearPacks[item.kind][def.rarity as Rarity];
+    const m = makeModal(this, 1300, 520, def.name);
+    stacks.forEach(([uses, gems], i) => {
+      const x = (i - 1) * 400;
+      m.content.add(this.add.text(x, -40, `x${uses}`, gameLabel(56, CSS.white)).setOrigin(0.5));
+      m.content.add(
+        makeButton(this, x, 80, 280, 80, `${gems}`, () => {
+          const r = economy.buyGearPack(item.kind, item.id, i);
+          if (!r.ok) return toast(this, r.reason, CSS.danger);
+          Sfx.coins();
+          m.close();
+          this.after(`+${r.uses} ${def.name}`);
+        }, { skin: 'lime', size: 30, icon: 'gem' }),
       );
     });
   }

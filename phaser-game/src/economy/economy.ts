@@ -980,14 +980,14 @@ export class Economy {
     return { ok: true, coins: p.coins };
   }
 
-  /** Shop gear pack: uses of a chosen bow or arrow for coins (prices: DEALS.gear); unlimited, never Starter gear. */
-  buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId): Result<{ uses: number }> {
+  /** Shop gear pack: a stack (0 to 2) of a chosen bow or arrow for gems (DEALS.gearPacks); unlimited, never Starter gear. */
+  buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId, pack = 0): Result<{ uses: number }> {
     const rarity = kind === 'bow' ? BOWS[id as BowId]?.rarity : ARROWS[id as ArrowId]?.rarity;
-    const offer = rarity && rarity !== 'starter' ? DEALS.gear[rarity as Rarity] : undefined;
+    const offer = rarity && rarity !== 'starter' ? DEALS.gearPacks[kind][rarity as Rarity]?.[pack] : undefined;
     if (!offer) return { ok: false, reason: 'Not for sale' };
-    const [uses, coins] = offer;
-    if (this.prof.coins < coins) return { ok: false, reason: 'Not enough coins' };
-    this.prof.coins -= coins;
+    const [uses, gems] = offer;
+    if (this.prof.gems < gems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= gems;
     this.addGear(kind === 'bow' ? { kind: 'bow', id: id as BowId, n: uses } : { kind: 'arrow', id: id as ArrowId, n: uses });
     this.commit();
     return { ok: true, uses };
