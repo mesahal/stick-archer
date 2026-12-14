@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { economy } from '../economy';
-import { ACHIEVEMENTS, ARCHERS, ARROWS, BOWS } from '../economy/data';
+import { ACHIEVEMENTS, ARCHERS, archerOrUnknown, ARROWS, BOWS, isArcherId, isArrowId, isBowId } from '../economy/data';
 import type { PlayerProfile } from '../economy/profile';
 import { social } from '../social';
 import { challengeFriend } from '../ui/invite';
@@ -49,7 +49,7 @@ export class ProfileScene extends Phaser.Scene {
 
   private draw(p: PlayerProfile) {
     const L = 140;
-    this.add.image(L + 100, 250, ARCHERS[p.character].avatar).setDisplaySize(200, 200);
+    this.add.image(L + 100, 250, ARCHERS[archerOrUnknown(p.character)].avatar).setDisplaySize(200, 200);
     this.add.text(L + 240, 170, p.name, gameLabel(60, CSS.goldTitle));
     this.add.text(L + 240, 245, `${p.country}   LV ${p.level}   POWER ${p.power}`, bodyText(32, CSS.white, 700));
     const online = p.presence.state !== 'offline';
@@ -68,11 +68,18 @@ export class ProfileScene extends Phaser.Scene {
 
     const x2 = GAME_W / 2 + 120;
     this.add.text(x2, 520, 'COLLECTION', gameLabel(34, CSS.goldTitle));
-    this.add.text(x2, 572, p.collection.archers.map((a) => `${ARCHERS[a.id].name}  LV ${a.level}`).join('\n'), bodyText(26, CSS.white, 700));
-    const gear = [...p.collection.bows.filter((b) => b !== 'training').map((b) => BOWS[b].name), ...p.collection.arrows.filter((a) => a !== 'wooden').map((a) => ARROWS[a].name)];
+    // Ids this build does not know (a newer roster) are skipped. With 20 archers only the eight best are listed, so the page never runs off the bottom.
+    const known = p.collection.archers.filter((a) => isArcherId(a.id)).sort((a, b) => b.level - a.level);
+    const shown = known.slice(0, 8);
+    const more = known.length - shown.length;
+    this.add.text(x2, 572, [...shown.map((a) => `${ARCHERS[a.id].name}  LV ${a.level}`), ...(more > 0 ? [`+${more} more`] : [])].join('\n'), bodyText(26, CSS.white, 700));
+    const gear = [
+      ...p.collection.bows.filter((b) => b !== 'training' && isBowId(b)).map((b) => BOWS[b].name),
+      ...p.collection.arrows.filter((a) => a !== 'wooden' && isArrowId(a)).map((a) => ARROWS[a].name),
+    ];
     this.add.text(x2 + 420, 572, gear.length ? gear.join('\n') : 'Starter gear', bodyText(24, CSS.secondary, 700));
     const names = p.collection.achievements.map((id) => ACHIEVEMENTS.find((a) => a.id === id)?.text).filter((t): t is string => !!t);
-    this.add.text(x2, 572 + Math.max(p.collection.archers.length, 1) * 36 + 24, `${names.length} achievements`, bodyText(26, CSS.tertiary, 700));
+    this.add.text(x2, 572 + Math.max(shown.length + (more > 0 ? 1 : 0), 1) * 36 + 24, `${names.length} achievements`, bodyText(26, CSS.tertiary, 700));
 
     const bx = GAME_W - 380;
     if (social.view?.friends?.[p.uid]) {

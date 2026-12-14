@@ -6,6 +6,7 @@ import { economy } from '../economy';
 import { ensureIdentity, settleAbandonedMatch } from '../state/save';
 import { COLORS } from '../ui/theme';
 import { PORTRAIT_IDS } from '../ui/portraits';
+import { ARCHERS, ARCHER_IDS, ARROW_IDS, BOW_IDS, TOURS } from '../economy/data';
 
 const ICONS = [
   'avatar_p1', 'avatar_p2', 'back', 'bow', 'check', 'chest_hourly', 'chest_hourly_open', 'chest_mega', 'chest_mega_open', 'chest_silver', 'chest_silver_open', 'close', 'coin', 'exit', 'gear',
@@ -30,13 +31,12 @@ export class BootScene extends Phaser.Scene {
     });
 
     this.load.setPath('assets/');
-    for (const ch of ['adventurer', 'soldier', 'ranger', 'hunter', 'knight', 'shadow', 'phoenix'])
+    for (const ch of ARCHER_IDS.map((id) => ARCHERS[id].art))
       for (const pose of ['idle', 'charge', 'fire', 'ragdoll']) this.load.image(`${ch}_${pose}`, `chars/${ch}_${pose}.png`);
-    for (const id of ['training', 'oak', 'falcon', 'storm', 'dragonbone']) this.load.image(`bowart_${id}`, `gear/bow_${id}.png`);
-    for (const id of ['wooden', 'iron', 'steel', 'obsidian', 'starfire']) this.load.image(`arrowart_${id}`, `gear/arrow_${id}.png`);
+    for (const id of BOW_IDS) this.load.image(`bowart_${id}`, `gear/bow_${id}.png`);
+    for (const id of ARROW_IDS) this.load.image(`arrowart_${id}`, `gear/arrow_${id}.png`);
     for (const k of ['arrow', 'bird', 'crate', 'platform_top', 'platform_pillar']) this.load.image(k, `arena/${k}.png`);
-    for (const k of ['menu_bg', 'bg_victory', 'bg_defeat', 'arena_canyon', 'arena_duel', 'arena_forest', 'arena_fortress'])
-      this.load.image(k, `bg/${k}.jpg`);
+    for (const k of ['menu_bg', 'bg_victory', 'bg_defeat', ...TOURS.map((t) => t.bg)]) this.load.image(k, `bg/${k}.jpg`);
     for (const k of ['hit_burst', 'impact_ring', 'spark', 'dust', 'smoke', 'glow']) this.load.image(k, `fx/${k}.png`);
     this.load.image('panel_modal', 'ui/panel_modal.png');
     this.load.image('panel_card', 'ui/panel_card.png');

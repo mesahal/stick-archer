@@ -1,9 +1,9 @@
-import { ARENA, ARENAS, ENV } from '../config';
+import { ARENA, ARENAS, ArenaBg, ENV } from '../config';
 import { clamp, makeRng, rand, Rect } from '../util/math';
 
 export interface ArenaLayout {
   seed: number;
-  background: (typeof ARENAS)[number];
+  background: ArenaBg;
   /** Platform top surface Y for P1 (left) and P2 (right). */
   surfaces: [number, number];
   platforms: [Rect, Rect];

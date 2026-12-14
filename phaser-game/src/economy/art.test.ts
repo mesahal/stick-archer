@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ARCHERS, ARROW_IDS, BOW_IDS } from './data';
+import { ARCHERS, ARROW_IDS, BOW_IDS, TOURS } from './data';
 import { BOW_ART, BOW_ANCHORS_BY_ART, BOWLESS_ART } from '../game/geometry';
 
 const A = new URL('../../public/assets/', import.meta.url);
@@ -21,6 +21,10 @@ describe('painted art files', () => {
   });
   it('every archer art is bow-less, so the equipped bow is always visible', () => {
     for (const a of Object.values(ARCHERS)) expect(BOWLESS_ART, a.id).toContain(a.art);
+  });
+  it('every archer has a portrait and every tour its arena background', () => {
+    for (const art of new Set(Object.values(ARCHERS).map((a) => a.art))) expect(existsSync(new URL(`portraits/${art}.jpg`, A)), `portraits/${art}.jpg`).toBe(true);
+    for (const t of TOURS) expect(existsSync(new URL(`bg/${t.bg}.jpg`, A)), `bg/${t.bg}.jpg`).toBe(true);
   });
   it('every bow and arrow has its image', () => {
     for (const id of BOW_IDS) {

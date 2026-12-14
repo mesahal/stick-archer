@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { ARCHERS, CHALLENGES, CHESTS, DEALS, PLANNED_TOURS, TOURS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
+import { ARCHERS, CHALLENGES, CHESTS, DEALS, TOURS, matchCoins, SMASH, MAX_ARCHER_LEVEL, upgradeBarDef, upgradeCards, upgradeCoins, WILD_RARITIES } from './data';
 import { DAY_MS, defaultEco, Economy, EcoProfile, migrateEco, xpToAdvance } from './economy';
 import { LEAGUE_PRIZES, leaguePrize, weekIndex } from './league';
 import { STARTER } from './purchases';
@@ -68,10 +68,10 @@ describe('current-week stats', () => {
 });
 
 describe('match rewards', () => {
-  it('a win pays 100 coins × tour, 100 XP and a chest', () => {
+  it('a win pays 50 coins at tour 1 (100 x its 0.5 multiplier), 100 XP and a chest', () => {
     const { prof, eco } = setup();
     const r = eco.reportMatch(win());
-    expect(r).toMatchObject({ coins: 100, xp: 100, chestSlotsFull: false });
+    expect(r).toMatchObject({ coins: 50, xp: 100, chestSlotsFull: false });
     expect(r.chest).not.toBeNull();
     expect(prof.eco.chests.filter(Boolean)).toHaveLength(1);
   });
@@ -130,7 +130,7 @@ describe('match rewards', () => {
     const { prof, eco } = setup();
     prof.level = 10;
     expect(eco.selectTour(3).ok).toBe(true);
-    expect(eco.reportMatch(win()).coins).toBe(Math.round(100 * 30));
+    expect(eco.reportMatch(win()).coins).toBe(500); // tour 4 pays 500 on the owner ladder
     prof.level = 2;
     expect(eco.selectTour(1).ok).toBe(false);
   });
@@ -500,7 +500,7 @@ describe('bows and arrows (ECONOMY.md §4.6)', () => {
     // Silver chests only hold Common cards, so only Common gear.
     for (let i = 0; i < 20; i++) {
       const g = eco.rollChest('basic', 1).gear!;
-      expect(g.kind === 'bow' ? ['oak'] : ['iron']).toContain(g.id);
+      expect(g.kind === 'bow' ? ['oak', 'ashwood'] : ['iron', 'flint']).toContain(g.id);
     }
     void prof;
   });
@@ -1019,8 +1019,8 @@ describe('numbers seen in a live Cricket League first session (parity slice h)',
     expect(prof.coins).toBe(coins); // a loss pays no coins and level 2 pays none
   });
 
-  it('the tours unlock at levels 1 / 3 / 5 / 8 (CL: 1 / 3 / 5 / 8 / 10 / 12 / 14 / 16)', () => {
-    expect(TOURS.map((t) => t.level)).toEqual([1, 3, 5, 8]);
+  it('the tours unlock at levels 1 / 3 / 5 / 8 / 10 / 12 / 14 / 16, as in CL', () => {
+    expect(TOURS.map((t) => t.level)).toEqual([1, 3, 5, 8, 10, 12, 14, 16]);
     const { prof, eco } = setup();
     prof.level = 4;
     expect(eco.unlockedTours()).toBe(2);
@@ -1028,6 +1028,8 @@ describe('numbers seen in a live Cricket League first session (parity slice h)',
     expect(eco.unlockedTours()).toBe(3);
     prof.level = 8;
     expect(eco.unlockedTours()).toBe(4);
+    prof.level = 16;
+    expect(eco.unlockedTours()).toBe(8);
   });
 
   it('a level-2 reward is the only seen one; the next levels keep 500 × level coins', () => {
@@ -1042,25 +1044,28 @@ describe('numbers seen in a live Cricket League first session (parity slice h)',
   });
 });
 
-describe('planned tours 5-8 payouts (decided 2026-12-14)', () => {
+describe('tour prize ladder (owner, 2026-12-14) and tours 5-8 (phase A)', () => {
   const win = (t: { matchMult: number }) => matchCoins(t.matchMult, true);
 
-  it('unlock at CL\'s levels and pay 3,500 / 4,000 / 4,500 / 5,000 coins a win', () => {
-    expect(PLANNED_TOURS.map((t) => t.level)).toEqual([10, 12, 14, 16]);
-    expect(PLANNED_TOURS.map(win)).toEqual([3500, 4000, 4500, 5000]);
+  it('has eight tours that unlock at CL levels and pay 50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 coins a win', () => {
+    expect(TOURS).toHaveLength(8);
+    expect(TOURS.map((t) => t.level)).toEqual([1, 3, 5, 8, 10, 12, 14, 16]);
+    expect(TOURS.map(win)).toEqual([50, 100, 200, 500, 1000, 2000, 5000, 10000]);
   });
 
-  it('keep every tour above the last, with no jump above 20%, so the coins cannot flood', () => {
-    const all = [...TOURS, ...PLANNED_TOURS];
-    for (let i = 1; i < all.length; i++) {
-      expect(all[i]!.level).toBeGreaterThan(all[i - 1]!.level);
-      expect(all[i]!.mult).toBeGreaterThan(all[i - 1]!.mult);
-      if (i >= TOURS.length) {
-        expect(win(all[i]!)).toBeGreaterThan(win(all[i - 1]!));
-        expect(win(all[i]!) / win(all[i - 1]!)).toBeLessThanOrEqual(1.2);
-      }
+  it('keeps every tour above the last in level, coin multiplier and win prize (steps of at most 2.5x)', () => {
+    for (let i = 1; i < TOURS.length; i++) {
+      expect(TOURS[i]!.level).toBeGreaterThan(TOURS[i - 1]!.level);
+      expect(TOURS[i]!.mult).toBeGreaterThan(TOURS[i - 1]!.mult);
+      expect(win(TOURS[i]!)).toBeGreaterThan(win(TOURS[i - 1]!));
+      expect(win(TOURS[i]!) / win(TOURS[i - 1]!)).toBeLessThanOrEqual(2.5);
     }
-    // Tour 8 earns under twice what tour 4 does, so four tours' pacing (the whole roster in about a year) holds.
-    expect(win(PLANNED_TOURS[3]!) / win(TOURS[3]!)).toBeLessThan(2);
+    // Tour 8 earns 20 times tour 4: the top of the ladder is where coin-bought items come in reach.
+    expect(win(TOURS[7]!) / win(TOURS[3]!)).toBe(20);
+  });
+
+  it('gives every tour its own arena art key', () => {
+    expect(TOURS.map((t) => t.bg)).toEqual(['arena_forest', 'arena_canyon', 'arena_fortress', 'arena_duel', 'arena_frozen', 'arena_ruins', 'arena_volcano', 'arena_sky']);
+    expect(new Set(TOURS.map((t) => t.bg)).size).toBe(8);
   });
 });

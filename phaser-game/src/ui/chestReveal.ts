@@ -413,17 +413,20 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
     scene.tweens.add({ targets: [band, chest, mouthGlow, counter], alpha: 0, duration: 260 });
     const w = 200;
     const h = 270;
-    const perRow = Math.max(1, Math.min(queue.length, 6));
+    // With 20 archers a big chest can hold a dozen or more different rewards: shrink the cards so every row fits.
+    const crowded = queue.length > 12;
+    const k0 = crowded ? 0.68 : 1;
+    const perRow = Math.max(1, Math.min(queue.length, crowded ? 8 : 6));
     const rows = Math.max(1, Math.ceil(queue.length / perRow));
     const gap = 30;
     const midY = 500;
-    const topY = midY - ((rows - 1) / 2) * (h + 40) - h / 2;
+    const topY = midY - ((rows - 1) / 2) * (h + 40) * k0 - (h * k0) / 2;
     stage.add(scene.add.text(GAME_W / 2, Math.max(edge.top + 60, topY - 80), 'You got:', gameLabel(64)).setOrigin(0.5));
     queue.forEach((r, k) => {
       const row = Math.floor(k / perRow);
       const inRow = Math.min(perRow, queue.length - row * perRow);
-      const x = GAME_W / 2 + ((k % perRow) - (inRow - 1) / 2) * (w + gap);
-      const y = midY + (row - (rows - 1) / 2) * (h + 40);
+      const x = GAME_W / 2 + ((k % perRow) - (inRow - 1) / 2) * (w + gap) * k0;
+      const y = midY + (row - (rows - 1) / 2) * (h + 40) * k0;
       const c = scene.add.container(x, y);
       if (r.kind === 'card') {
         c.add(scene.add.image(0, 5, archerCardTexture(scene, r.id, w, h, false)));
@@ -442,7 +445,7 @@ export function playChestReveal(scene: Phaser.Scene, tier: ChestTier, contents: 
       }
       c.setScale(0).setAngle(-8);
       stage.add(c);
-      scene.tweens.add({ targets: c, scale: 1, angle: 0, duration: 320, delay: 120 + k * 90, ease: 'Back.Out' });
+      scene.tweens.add({ targets: c, scale: k0, angle: 0, duration: 320, delay: 120 + k * 90, ease: 'Back.Out' });
     });
     const btn = makeButton(scene, GAME_W / 2, Math.min(edge.bottom - 110, 960), 380, 110, 'Continue', finish, { skin: 'primary', size: 40, shine: true });
     btn.setAlpha(0);

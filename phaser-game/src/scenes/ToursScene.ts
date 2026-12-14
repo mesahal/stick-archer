@@ -17,6 +17,10 @@ const TOUR_COLORS: Record<TourDef['bg'], { top: string; bottom: string; inset: n
   arena_canyon: { top: '#f0913a', bottom: '#c25a1c', inset: 0x7a3110 },
   arena_fortress: { top: '#5b7fc4', bottom: '#33508f', inset: 0x1c2f5c },
   arena_duel: { top: '#a05ad6', bottom: '#6a2f9e', inset: 0x3c1660 },
+  arena_frozen: { top: '#6ec6e8', bottom: '#2f7fa8', inset: 0x143f5c },
+  arena_ruins: { top: '#e3b95c', bottom: '#a8782a', inset: 0x5c3d10 },
+  arena_volcano: { top: '#e5533a', bottom: '#9c2a1c', inset: 0x4f130c },
+  arena_sky: { top: '#7f9bff', bottom: '#4a5fc4', inset: 0x1f2a6b },
 };
 
 const CARD_W = 560;
@@ -133,7 +137,7 @@ export class ToursScene extends Phaser.Scene {
     const boxY = bandY + 130;
     c.add(this.add.rectangle(0, boxY, CARD_W - 60, 170, col.inset, 0.55));
     c.add(this.add.text(0, boxY - 48, 'WIN REWARD', bodyText(26, CSS.white, 800)).setOrigin(0.5));
-    const amount = this.add.text(0, boxY + 22, String(liveMatchCoins(t.matchMult, true)), gameLabel(72)).setOrigin(0.5);
+    const amount = this.add.text(0, boxY + 22, liveMatchCoins(t.matchMult, true).toLocaleString('en-US'), gameLabel(72)).setOrigin(0.5);
     const coin = this.add.image(0, boxY + 22, 'coin').fitSize(64);
     const total = amount.width + 16 + 64;
     amount.setX(-total / 2 + amount.width / 2);

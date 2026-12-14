@@ -1,8 +1,7 @@
-import type { ArcherId } from '../economy/data';
+import { ARCHERS, ARCHER_IDS, type ArcherId } from '../economy/data';
 
 /**
- * Archers whose approved bust portrait is in public/assets/portraits/<id>.jpg.
- * Cards for every other archer crop the in-game idle sprite (paintMath.bustCrop).
- * Add an id here only after the owner approves its portrait (spec §5).
+ * Every archer has its bust portrait in public/assets/portraits/<art>.jpg (art.test.ts checks the files).
+ * A card whose portrait failed to load still works: paint.ts falls back to a bust crop of the idle sprite.
  */
-export const PORTRAIT_IDS: ArcherId[] = ['adventurer', 'soldier', 'ranger', 'hunter', 'knight', 'shadow', 'phoenix'];
+export const PORTRAIT_IDS: ArcherId[] = ARCHER_IDS.map((id) => ARCHERS[id].art);
