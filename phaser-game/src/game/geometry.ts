@@ -69,9 +69,9 @@ export const BOW_ART: Record<string, { key: string; grip: number; tip: number }>
   falcon: { key: 'bowart_falcon', grip: 0.6389, tip: 32.3 },
   storm: { key: 'bowart_storm', grip: 0.7743, tip: 50.6 },
   dragonbone: { key: 'bowart_dragonbone', grip: 0.6077, tip: 26.7 },
-  // TODO(anchors): measure from final sprite. Provisional: copied from oak until bow_ashwood.png / bow_gale.png are final.
-  ashwood: { key: 'bowart_ashwood', grip: 0.7155, tip: 17.5 },
-  gale: { key: 'bowart_gale', grip: 0.7155, tip: 17.5 },
+  // Measured from the final art (grip wrap centre + 0.008, nock distance at game scale).
+  ashwood: { key: 'bowart_ashwood', grip: 0.659, tip: 17 },
+  gale: { key: 'bowart_gale', grip: 0.604, tip: 26 },
 };
 /** Image px height shared by all bow art. */
 export const BOW_ART_H = 538;
@@ -114,96 +114,84 @@ export const BOW_ANCHORS_BY_ART: Record<string, { idle: PoseAnchor; charge: Pose
     fire: { grip: { x: 328, y: 148 }, tilt: 0, scale: 1 },
     draw: { x: 170, y: 128 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
+  // Roster phase A archers: measured from the final sprites (front fist = grip, back hand near the cheek = draw).
   scout: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 242, y: 275 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 323, y: 144 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 325, y: 144 }, tilt: 0, scale: 1 },
+    draw: { x: 160, y: 124 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   woodsman: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 244, y: 275 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 326, y: 139 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 328, y: 139 }, tilt: 0, scale: 1 },
+    draw: { x: 162, y: 119 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   trapper: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 248, y: 280 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 325, y: 155 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 321, y: 157 }, tilt: 0, scale: 1 },
+    draw: { x: 164, y: 135 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   sailor: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 241, y: 279 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 321, y: 145 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 333, y: 142 }, tilt: 0, scale: 1 },
+    draw: { x: 158, y: 125 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   nomad: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 243, y: 275 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 323, y: 143 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 323, y: 143 }, tilt: 0, scale: 1 },
+    draw: { x: 160, y: 123 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   militia: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 243, y: 272 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 324, y: 141 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 324, y: 141 }, tilt: 0, scale: 1 },
+    draw: { x: 165, y: 121 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   falconer: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 248, y: 268 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 334, y: 126 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 335, y: 132 }, tilt: 0, scale: 1 },
+    draw: { x: 161, y: 106 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   duelist: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 245, y: 270 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 328, y: 133 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 333, y: 133 }, tilt: 0, scale: 1 },
+    draw: { x: 155, y: 113 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   mercenary: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 244, y: 268 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 327, y: 138 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 336, y: 144 }, tilt: 0, scale: 1 },
+    draw: { x: 166, y: 118 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   samurai: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 246, y: 267 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 328, y: 134 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 333, y: 134 }, tilt: 0, scale: 1 },
+    draw: { x: 162, y: 114 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   warlock: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 245, y: 268 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 339, y: 142 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 340, y: 142 }, tilt: 0, scale: 1 },
+    draw: { x: 172, y: 122 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   assassin: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 246, y: 272 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 326, y: 141 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 326, y: 141 }, tilt: 0, scale: 1 },
+    draw: { x: 164, y: 121 },
   },
-  // TODO(anchors): measure from final sprite (provisional: copied from the soldier).
   dragoon: {
-    idle: { grip: { x: 242, y: 278 }, tilt: 28, scale: 0.8 },
-    charge: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    fire: { grip: { x: 325, y: 145 }, tilt: 0, scale: 1 },
-    draw: { x: 160, y: 128 },
+    idle: { grip: { x: 246, y: 274 }, tilt: 28, scale: 0.8 },
+    charge: { grip: { x: 327, y: 138 }, tilt: 0, scale: 1 },
+    fire: { grip: { x: 328, y: 138 }, tilt: 0, scale: 1 },
+    draw: { x: 165, y: 118 },
   },
 };
 export interface PoseAnchor {
