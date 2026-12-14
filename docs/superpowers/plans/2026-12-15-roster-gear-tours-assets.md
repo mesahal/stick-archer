@@ -79,9 +79,10 @@ Proposed settings, distinct from tours 1-4 (forest, canyon, fortress, duel): **f
 - `data.ts`: extend `ArcherId`, `BowId`, `ArrowId` unions, `ARCHERS`, `BOWS`, `ARROWS`, `TOURS`; each archer needs `art`, `avatar`,
   `unlockCoins` (use the rarity's existing value: Common 0-5,000, Rare 50,000, etc., then check `UPGRADE_COINS`) and a new
   `unlockTour` (data only; shown as "Find it in Tour N" for locked cards).
-- Chest card draws pick uniformly from `archersOf(rarity)` (`economy.ts` `rollChest`). With 20 archers the Rare and Epic pools grow,
-  so each card is rarer per archer. Decide if cards of an archer whose unlock tour is above the player's tour are excluded; if so add that
-  filter in `rollChest` and in the wild-card and daily gem-card picks, and say so in ECONOMY.md.
+- Chest card draws pick uniformly from `archersOf(rarity)` (`economy.ts` `rollChest`). **Owner decision 2026-12-15 (option A): any archer
+  can drop at any tour, no tour gating.** Do not add a filter. With 20 archers the Rare and Epic pools grow, so each card is rarer per
+  archer; say so in ECONOMY.md and DECISIONS.md. `unlockTour` is then display only ("Find it in Tour N" on locked cards) and does not
+  restrict drops, wild cards or daily gem cards.
 - Loading: `BootScene.ts` and `ui/portraits.ts` enumerate archers; `art.test.ts` checks every archer has its files, so it will fail
   until the art lands. That is the guard, keep it. Update `config.ts` if it lists assets.
 - Saves: `eco` state is keyed by archer id; new archers start locked and absent. Verify `migrateEco` and `Economy` init do not need a
@@ -100,14 +101,14 @@ Proposed settings, distinct from tours 1-4 (forest, canyon, fortress, duel): **f
 3. Code and data (section 6), tests: `npm run typecheck` and `npm test` in `phaser-game/`, `npx tsc --noEmit` and `npm test` in `functions/`.
 4. Browser check on `phaser-game-local` (never the `.env.local` server): Team screen shows 20 archers with locked ones tagged, Tours shows 8,
    each new bow and arrow shows in the loadout, one local match per tour 5-8 renders its background.
-5. Docs in the same change: `ECONOMY.md` (roster, pools, odds note), `DECISIONS.md` (roster size, own names, draw gating),
+5. Docs in the same change: `ECONOMY.md` (roster, pools, odds note), `DECISIONS.md` (roster size, own names, no draw gating),
    `QA_TEST_PLAN.md` (cases and a run row), `PROJECT_DOCUMENTATION.md` section 3 (partial: phase A of C), `ART_ASSET_PROMPTS.md`.
 6. Ship per CLAUDE.md section 5: merge, push, deploy functions. Android release is the owner's.
 
-## 8. Open questions for the owner
+## 8. Open questions for the owner (answers 2026-12-15: 1, 2, 4, 5 OK as proposed; 3 = A)
 
 1. Roster names and rarity split above, OK or changed?
 2. Tour themes for 5 to 8, OK or changed?
-3. Should an archer be drawable from chests only once its tour is unlocked, like CL's "Find it in Tour N"?
+3. ~~Draw gating~~ **Answered: A, any archer can drop at any tour.**
 4. Gear names and stats OK, and do you want exactly 7 bows and 8 arrows, or fewer?
 5. Do tour prizes go first (recommended), so tours 5 to 8 ship with the final numbers?
