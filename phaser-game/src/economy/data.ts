@@ -209,24 +209,25 @@ export interface TourDef {
   bg: 'arena_forest' | 'arena_canyon' | 'arena_fortress' | 'arena_duel';
 }
 export const TOURS: TourDef[] = [
-  { name: 'FOREST', level: 1, mult: 1.0, matchMult: 0.5, bg: 'arena_forest' },
-  { name: 'CANYON', level: 3, mult: 1.2, matchMult: 1, bg: 'arena_canyon' },
-  { name: 'FORTRESS', level: 5, mult: 1.45, matchMult: 2, bg: 'arena_fortress' },
-  { name: 'DUEL GROUNDS', level: 8, mult: 1.75, matchMult: 5, bg: 'arena_duel' },
+  { name: 'FOREST', level: 1, mult: 1.0, matchMult: 1, bg: 'arena_forest' },
+  { name: 'CANYON', level: 3, mult: 1.2, matchMult: 2.5, bg: 'arena_canyon' },
+  { name: 'FORTRESS', level: 5, mult: 1.45, matchMult: 10, bg: 'arena_fortress' },
+  { name: 'DUEL GROUNDS', level: 8, mult: 1.75, matchMult: 30, bg: 'arena_duel' },
 ];
 
 /**
  * Tours 5-8 (no arena art yet, so not in `TOURS`): the level each unlocks at, as seen in Cricket League
- * (10 / 12 / 14 / 16). Win payouts for ALL eight tours were set by the owner on 2026-12-14: 50 / 100 / 200 / 500 /
- * 1,000 / 2,000 / 5,000 / 10,000 coins (`matchMult` x `coinsPerWin` 100). CL's net wins (100 ... 240,000) assume an
- * entry fee that cancels most of a prize; we stake nothing and a loss pays 0, so copying them would flood coins and
- * make coin-bought items too easy. When the art lands, append these to `TOURS` with their `bg`.
+ * (10 / 12 / 14 / 16), and the win payouts DECIDED on 2026-12-14. CL's net wins there (10,000 / 30,000 /
+ * 95,000 / 240,000) assume an entry fee that cancels most of a prize; we stake nothing and a loss pays 0, so
+ * copying them would pay 100,000 to 2,400,000 coins a day and finish the whole roster in a week. These pay
+ * 3,500 / 4,000 / 4,500 / 5,000 a win (about 1.2x, then 1.1x steps from tour 4's 3,000), so tour 8 earns
+ * about 1.7 times tour 4. When the art lands, append these to `TOURS` with their `bg`.
  */
 export const PLANNED_TOURS: { name: string; level: number; mult: number; matchMult: number }[] = [
-  { name: 'TOUR 5', level: 10, mult: 2.1, matchMult: 10 },
-  { name: 'TOUR 6', level: 12, mult: 2.5, matchMult: 20 },
-  { name: 'TOUR 7', level: 14, mult: 3.0, matchMult: 50 },
-  { name: 'TOUR 8', level: 16, mult: 3.6, matchMult: 100 },
+  { name: 'TOUR 5', level: 10, mult: 2.1, matchMult: 35 },
+  { name: 'TOUR 6', level: 12, mult: 2.5, matchMult: 40 },
+  { name: 'TOUR 7', level: 14, mult: 3.0, matchMult: 45 },
+  { name: 'TOUR 8', level: 16, mult: 3.6, matchMult: 50 },
 ];
 
 // ── Match rewards (ECONOMY.md §6–7) ──────────────────────────────────────────
