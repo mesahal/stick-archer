@@ -5,13 +5,19 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (slice i).
+**Last updated:** 2026-12-14 (slice j).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
 
 ---
+
+## Cricket League parity, slice (j): wild card and gear prices, gear for gems
+
+**Date:** 2026-12-14. Owner: "yes" to slice (j). Prices read off the shop (CRICKET_LEAGUE_REFERENCE.md §17.12). Wild cards follow CL's first stacks; gear packs move from coins to gems in three stacks, so a coin hoard no longer buys gear (the daily slot-4 deal still does).
+- **Not done on purpose:** CL's gear stats (Skill, Range, Timing, Delivery, bonus against a bowler type). Copying them would change duel balance and both referees (`GameScene.ts`, `net/match.ts`); the gear keeps its own HP, speed, damage and wind effects. CL's second item per tier is not added either (ours has one bow and one arrow a tier).
+- **Slip recorded:** while reading the shop, a tap on a Buy button bought 5 bats for 25 of the owner's gems. Item pictures open the price popup without buying.
 
 ## Cricket League parity, slice (i): exact upgrade steps, Elite pack, wheel odds
 

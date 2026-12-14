@@ -20,6 +20,8 @@
 >
 > **2026-12-14, tours 5–8 payouts decided:** a win at the planned tours 5 / 6 / 7 / 8 pays **3,500 / 4,000 / 4,500 / 5,000 coins** (a loss pays 0), not CL's 10,000 / 30,000 / 95,000 / 240,000. CL's amounts are net of an entry fee that cancels most of a prize; with no stake they would pay 100,000 to 2.4 million coins a day. Tour 8 now earns about 1.7 times tour 4. See §5 and DECISIONS.
 >
+> **2026-12-14, parity slice (j), shop prices read off the level-85 account (CRICKET_LEAGUE_REFERENCE.md §17.12):** **wild cards** cost about 20 / 150 / 500 gems a card, so the three wild cards are now **5 cards for 100, 4 for 600, 4 for 2,000 gems** (was 10 / 10 / 5 cards for 100 / 750 / 1,250), still once per rarity per day. The shop **gear packs** (bows and arrows) are now bought with **gems in three stacks** (bows 5 / 15 / 35, arrows 10 / 50 / 100) at CL's bat and ball prices, instead of one small pack for coins; a stack picker opens from the tile. Gems buy a known item, so §11.6 still holds. Not matched: CL's bats and balls carry Skill / Range / Timing / Delivery stats and 2 items a tier; ours keep one bow and one arrow per tier with their existing HP, speed, damage and wind effects (a new stat set would change duel balance and both referees). No coin sink was removed except the old coin gear pack.
+>
 > **2026-12-14, parity slice (i), from the level-85 account (CRICKET_LEAGUE_REFERENCE.md §17.10–17.11):** Common Lv6→7 is **100 cards / 40,000 coins** and Lv9→10 **250 / 220,000** (Common cards now 4·6·10·20·40·100·150·200·250); Rare Lv4→5 **15 cards / 100,000** (the later Rare coins follow: 120k, 140k…); Epic Lv1→2 **150,000** coins. The PLATINUM chest (CL's Elite) is **13 cards, 600 coins, 4 gems, 8 h 12 m**. The daily wheel pays **35% coins, 43% gems, 22% a pack** (10 wedges: coins 250/500/1,000/10,000, gems 3/5/10, Silver/Gold/Platinum chest; the gear and card wedges are gone). Friends show a title by level (Trainee 4, Virtuoso 22, Expert 29, Professional 55). Pacing was **not** re-run with the model (its script timed out); by hand the Common card total moves 770→780, Rare 280→283, Common coins −40,000, and a Platinum chest carries 7 fewer cards, so days-to-max barely move. Not adopted: tiered league prizes and clubs (bigger features), Fortune Shot odds, the P-bar crown reward.
 >
 > **2026-12-14, parity slice (h), from a live first session on a real phone (CRICKET_LEAGUE_REFERENCE.md §17.9):** the tours unlock at levels **1 / 3 / 5 / 8** (planned tours 5–8: 10 / 12 / 14 / 16; they were 1 / 3 / 6 / 10 / 15 / 22 / 32 / 45), a **loss pays 50 XP** (was 25; a win stays 100, an estimate because a win was not seen), the XP bar needs **136 at level 1 and 240 at level 2** (it is now a gentle curve, about 10,000 at level 85), and **reaching level 2 pays 20 gems and no coins**. The engaged player reaches tour 4 on day 3 and the planned tour 8 on day 9.
@@ -124,7 +126,7 @@ balance can go negative; every gem sink has a free route.
 
 | Sink | Cost |
 |---|---|
-| Wild card (§9.8) | 100 / 750 / 1,250 gems (Common +10 / Rare +10 / Epic +5 cards), once per rarity per day |
+| Wild card (§9.8) | 100 / 600 / 2,000 gems (Common +5 / Rare +4 / Epic +4 cards; slice j), once per rarity per day |
 | Coin pack (§9.8) | 100 / 500 / 1,500 gems → 5,000 / 25,000 / 75,000 coins |
 | Targeted card deal | one card for 10 / 75 / 250 / 600 gems by rarity (§9.2) |
 | Coin bundle | 100 gems → 5,000 coins |
@@ -648,8 +650,8 @@ Sections, top to bottom:
 |---|---|---|
 | Featured | Starter Bundle (720 gems + 50,000 coins + 50 cards for a Rare archer you pick), shown only while its 72 hours are open (after the 3rd match, once per account); the Limited offer / Archer's Cache is deferred | the store's own price (Google Play) |
 | Daily deals | the four slots of §9.2, Refresh (20 gems, once a day), and no ad button (rewarded ads live in the §11.3 placements, not in the shop) | as §9.2; the timer is real (00:00 UTC) |
-| Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +10 / +10 / +5 cards | 100 / 750 / 1,250 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
-| Gear | every non-Starter bow and arrow as a pack of uses (Common 5 · Rare 3 · Epic 2 · Legendary 1) | the §9.2 gear coin prices (6,000 / 15,000 / 40,000 / 90,000); no daily limit; Starter gear is never sold |
+| Wild cards | Common / Rare / Epic: you pick an archer of that rarity; +5 / +4 / +4 cards (slice j, CL's first stacks) | 100 / 600 / 2,000 gems; **once per rarity per UTC day**; a paid refresh keeps these limits |
+| Gear | every non-Starter bow and arrow in three stacks: bows 5 / 15 / 35 uses, arrows 10 / 50 / 100 (slice j; the daily slot-4 deal in §9.2 still sells its own small pack for coins) | **gems**, `DEALS.gearPacks`: bow Common 22 / 55 / 100, Rare 58 / 133 / 288, Epic 110 / 270 / 515, Legendary 165 / 405 / 770; arrow Common 15 / 50 / 80, Rare 28 / 115 / 205, Epic 55 / 225 / 370, Legendary 85 / 340 / 555 (Common to Epic average CL's two items per tier; Legendary is 1.5× Epic, est.); no daily limit; Starter gear is never sold |
 | Gems | Handful … Vault (§11.2), real purchases through Google Play, plus a Restore purchases button | the store's own localized price; the `+n%` ribbon is computed from the store's real price in micros |
 | Coins | 5,000 / 25,000 / 75,000 coins | 100 / 500 / 1,500 gems (flat 50 coins per gem), no daily limit |
 

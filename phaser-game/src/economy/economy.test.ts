@@ -677,17 +677,17 @@ describe('Daily Target Smash (ECONOMY.md §9.7)', () => {
 describe('shop storefront purchases (all known contents)', () => {
   it('a wild card gives its fixed cards to an archer of that rarity, once a day per rarity', () => {
     const { prof, eco, advance } = setup();
-    prof.gems = 749;
-    expect(eco.buyWildCard('rare', 'ranger').ok).toBe(false); // 750 gems
-    prof.gems = 2000;
-    expect(eco.buyWildCard('rare', 'ranger')).toEqual({ ok: true, cards: 10 });
-    expect(prof.gems).toBe(1250);
-    expect(prof.eco.archers.ranger.cards).toBe(10);
+    prof.gems = 599;
+    expect(eco.buyWildCard('rare', 'ranger').ok).toBe(false); // 600 gems (CL: 4 Rare cards)
+    prof.gems = 2600;
+    expect(eco.buyWildCard('rare', 'ranger')).toEqual({ ok: true, cards: 4 });
+    expect(prof.gems).toBe(2000);
+    expect(prof.eco.archers.ranger.cards).toBe(4);
     expect(eco.buyWildCard('rare', 'hunter').ok).toBe(false); // already bought Rare today
-    expect(eco.buyWildCard('epic', 'shadow')).toEqual({ ok: true, cards: 5 }); // 1,250 gems
+    expect(eco.buyWildCard('epic', 'shadow')).toEqual({ ok: true, cards: 4 }); // 2,000 gems
     expect(prof.gems).toBe(0);
     advance(DAY_MS);
-    prof.gems = 750;
+    prof.gems = 600;
     expect(eco.buyWildCard('rare', 'hunter').ok).toBe(true);
   });
 
@@ -727,16 +727,20 @@ describe('shop storefront purchases (all known contents)', () => {
     expect(prof.eco.deals.sold[0]).toBe(false); // the daily slot-1 deal is untouched
   });
 
-  it('gear packs sell a chosen bow or arrow for coins, no daily limit, never the Starter gear', () => {
+  it('gear packs sell a chosen bow or arrow for gems in three stacks, no daily limit, never the Starter gear', () => {
     const { prof, eco } = setup();
-    prof.coins = 5999;
-    expect(eco.buyGearPack('bow', 'oak').ok).toBe(false); // Common: 5 uses for 6,000
-    prof.coins = 6000 + 15_000;
+    prof.gems = 21;
+    expect(eco.buyGearPack('bow', 'oak').ok).toBe(false); // Common bow: 5 uses for 22 gems
+    prof.gems = 22 + 28;
     expect(eco.buyGearPack('bow', 'oak')).toEqual({ ok: true, uses: 5 });
     expect(eco.bowCount('oak')).toBe(5);
-    expect(eco.buyGearPack('arrow', 'steel')).toEqual({ ok: true, uses: 3 }); // Rare: 3 uses for 15,000
-    expect(eco.arrowCount('steel')).toBe(3);
-    expect(prof.coins).toBe(0);
+    expect(eco.buyGearPack('arrow', 'steel')).toEqual({ ok: true, uses: 10 }); // Rare arrow: 10 uses for 28 gems
+    expect(eco.arrowCount('steel')).toBe(10);
+    expect(prof.gems).toBe(0);
+    prof.gems = 1000;
+    expect(eco.buyGearPack('bow', 'oak', 2)).toEqual({ ok: true, uses: 35 }); // the 35-bat stack, 100 gems
+    expect(prof.gems).toBe(900);
+    expect(eco.buyGearPack('bow', 'oak', 3).ok).toBe(false);
     prof.coins = 1e6;
     expect(eco.buyGearPack('bow', 'training').ok).toBe(false);
     expect(eco.buyGearPack('arrow', 'wooden').ok).toBe(false);

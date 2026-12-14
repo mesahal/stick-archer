@@ -18,17 +18,19 @@ describe('runAction (server economy)', () => {
     s.gems = 2000;
     s.coins = 50_000;
     const wild = run(s, 'buyWildCard', { rarity: 'rare', id: 'ranger' });
-    expect(wild.result).toMatchObject({ ok: true, cards: 10 });
-    expect(wild.state.gems).toBe(1250);
+    expect(wild.result).toMatchObject({ ok: true, cards: 4 });
+    expect(wild.state.gems).toBe(1400);
     const pack = run(wild.state, 'buyCoinPack', { i: 0 });
     expect(pack.result).toMatchObject({ ok: true, coins: 5000 });
     expect(pack.state.coins).toBe(55_000);
     const gear = run(pack.state, 'buyGearPack', { kind: 'bow', id: 'oak' });
     expect(gear.result).toMatchObject({ ok: true, uses: 5 });
-    expect(gear.state.coins).toBe(49_000);
+    expect(gear.state.gems).toBe(1278);
+    expect(gear.state.coins).toBe(55_000);
     expect(() => run(s, 'buyWildCard', { rarity: 'legendary', id: 'phoenix' })).toThrow(ArgError);
     expect(() => run(s, 'buyCoinPack', { i: 99 })).toThrow(ArgError);
     expect(() => run(s, 'buyGearPack', { kind: 'bow', id: 'nope' })).toThrow(ArgError);
+    expect(() => run(s, 'buyGearPack', { kind: 'bow', id: 'oak', pack: 3 })).toThrow(ArgError);
   });
 
   it('requestAdTicket opens a ticket; grantAdReward pays only when the ad was confirmed', () => {

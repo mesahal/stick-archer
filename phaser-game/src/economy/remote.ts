@@ -216,7 +216,7 @@ export class EconomyFacade {
   buyGearDeal() { return this.det(() => this.engine.buyGearDeal(), { action: 'buyGearDeal' }); }
   buyWildCard(rarity: WildRarity, id: ArcherId) { return this.det(() => this.engine.buyWildCard(rarity, id), { action: 'buyWildCard', args: { rarity, id } }); }
   buyCoinPack(i: number) { return this.det(() => this.engine.buyCoinPack(i), { action: 'buyCoinPack', args: { i } }); }
-  buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId) { return this.det(() => this.engine.buyGearPack(kind, id), { action: 'buyGearPack', args: { kind, id } }); }
+  buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId, pack = 0) { return this.det(() => this.engine.buyGearPack(kind, id, pack), { action: 'buyGearPack', args: { kind, id, pack } }); }
   /** Server-only: the function verifies the purchase with Google Play, so nothing is predicted on the device. */
   async redeemPurchase(productId: ProductId, token: string, archerId: ArcherId | null): Promise<{ ok: boolean; reason?: string; alreadyProcessed?: boolean }> {
     if (!this.remote) return { ok: false, reason: 'Purchases need an account' };

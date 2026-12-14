@@ -302,9 +302,23 @@ export const DEALS = {
   gemCards: { common: [1, 10], rare: [1, 75], epic: [1, 250], legendary: [1, 600] } as Record<Rarity, [number, number]>,
   refreshGems: 20,
   /** Shop wild cards: fixed cards for an archer of that rarity you pick, once per rarity per day. */
-  wildCards: { common: { cards: 10, gems: 100 }, rare: { cards: 10, gems: 750 }, epic: { cards: 5, gems: 1250 } } as Record<WildRarity, { cards: number; gems: number }>,
+  wildCards: { common: { cards: 5, gems: 100 }, rare: { cards: 4, gems: 600 }, epic: { cards: 4, gems: 2000 } } as Record<WildRarity, { cards: number; gems: number }>,
   /** Shop coin packs, gems → coins at a flat 50 coins per gem; no daily limit. */
   coinPacks: [{ coins: 5000, gems: 100 }, { coins: 25_000, gems: 500 }, { coins: 75_000, gems: 1500 }] as { coins: number; gems: number }[],
+  /**
+   * Shop gear packs, bought with gems in three stacks of [uses, gems] (slice j, CL's shop: bats 5 / 15 / 35, balls 10 / 50 / 100).
+   * Common to Epic average the two CL items of a tier; Legendary has no CL item and is 1.5× Epic (est.).
+   */
+  gearPacks: {
+    bow: {
+      common: [[5, 22], [15, 55], [35, 100]], rare: [[5, 58], [15, 133], [35, 288]],
+      epic: [[5, 110], [15, 270], [35, 515]], legendary: [[5, 165], [15, 405], [35, 770]],
+    },
+    arrow: {
+      common: [[10, 15], [50, 50], [100, 80]], rare: [[10, 28], [50, 115], [100, 205]],
+      epic: [[10, 55], [50, 225], [100, 370]], legendary: [[10, 85], [50, 340], [100, 555]],
+    },
+  } as Record<'bow' | 'arrow', Record<Rarity, [number, number][]>>,
   /** Slot 4 (ECONOMY.md §9.2): [uses, coins] of the day's rolled bow or arrow; coins only. */
   gear: { common: [5, 6000], rare: [3, 15_000], epic: [2, 40_000], legendary: [1, 90_000] } as Record<Rarity, [number, number]>,
   /** The day's gear-deal rarity. */
