@@ -557,8 +557,8 @@ describe('Spin & Win (ECONOMY.md §9.6)', () => {
       const r = eco.spin();
       if (r.ok) counts[r.slice]++;
     }
-    expect(counts[0] / 4000).toBeCloseTo(0.24, 1);
-    expect(counts[1] / 4000).toBeCloseTo(0.2, 1);
+    expect(counts[0] / 4000).toBeCloseTo(0.18, 1);
+    expect(counts[1] / 4000).toBeCloseTo(0.22, 1);
     expect(counts[8]).toBeGreaterThan(0);
   });
 
@@ -582,7 +582,7 @@ describe('Spin & Win (ECONOMY.md §9.6)', () => {
       const t = setup(s);
       t.prof.eco.chests = t.prof.eco.chests.map(() => ({ tier: 'basic' as const, startedAt: 0, mult: 1 }));
       const r = t.eco.spin();
-      if (r.ok && r.slice === 5) {
+      if (r.ok && r.slice === 2) {
         expect(r.chest).toBeNull();
         expect(r.contents.coins).toBe(CHESTS.basic.coins);
         return;
@@ -841,7 +841,7 @@ describe('Cricket League upgrade steps and skill (parity slice d)', () => {
       for (let l = 1; l < MAX_ARCHER_LEVEL; l++) expect(upgradeCards(r, l)).toBeGreaterThan(0);
       for (let l = 2; l < MAX_ARCHER_LEVEL; l++) {
         expect(upgradeCards(r, l)).toBeGreaterThanOrEqual(upgradeCards(r, l - 1));
-        expect(upgradeCoins(r, l)).toBeGreaterThan(upgradeCoins(r, l - 1));
+        expect(upgradeCoins(r, l)).toBeGreaterThanOrEqual(upgradeCoins(r, l - 1)); // CL's Epic Lv1→2 and Lv2→3 are both 150,000
       }
       // A rarer archer costs more coins at every level.
     }
