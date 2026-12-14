@@ -162,9 +162,9 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
-| R1 | P0 | B | Win a bot match (tour 1) | +100 coins, +100 XP, chest if a slot is free; WINNER over the right player |
+| R1 | P0 | B | Win a bot match (tour 1) | +50 coins (owner ladder), +100 XP, chest if a slot is free; WINNER over the right player |
 | R2 | P0 | B | Lose a bot match | 0 coins, +25 XP, no chest |
-| R3 | P0 | B | Win in Canyon / Fortress / Duel Grounds | Coins 250 / 1,000 / 3,000 (the tour card shows the same number) |
+| R3 | P0 | B | Win in tours 2 to 8 (Canyon, Fortress, Duel Grounds, Frozen Pass, Desert Ruins, Volcano Rim, Sky Citadel; dev: raise the level) | Coins 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 (the tour card shows the same number; tour 1 pays 50) |
 | R4 | P0 | B | Practice win | 0 coins, 0 XP, no chest, not in the win/loss record |
 | R5 | P0 | B | Win with all 4 chest slots full | No chest; result says so; no crash |
 | R6 | P0 | E | Reload the result screen / go back and forth | Rewards paid **once** (P1) |
@@ -173,6 +173,9 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | R9 | P1 | B | Level up from a match | Level-up shown; +500 × new level coins; every 5th level +10 gems; the bar needs 136 XP at level 1, 240 at level 2, 344 at level 3; reaching level 2 pays 20 gems and no coins; a loss pays 50 XP and a win 100 |
 | R10 | P1 | B | Reach level 3 / 5 / 8 | Tour unlock celebration naming the new tour |
 | R12 | P1 | U | XP curve and cap | `economy.test.ts` "account XP curve and level cap" and "numbers seen in a live Cricket League first session": 136 / 240 / 344, about 10,000 at level 85, no level cheaper than the old curve, level 100 is the cap and XP past it pays 10 coins each, a level-50 player keeps climbing |
+| T-1 | P0 | B | HOME → PLAY (tour picker) at level 16 (dev) | Eight cards; swipe, tap a side card and the arrows reach tour 8; each shows its arena picture, WIN REWARD 50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 and its level lock (1 / 3 / 5 / 8 / 10 / 12 / 14 / 16); locked cards say when they open |
+| T-2 | P0 | B | Play one local match in each of tours 5 to 8 | The arena background is that tour's (frozen pass, desert ruins, volcano rim, sky citadel), matchmaking shows it, and the duel is playable on it |
+| T-3 | P1 | U | Tour data | `economy.test.ts` "tour prize ladder": eight tours, win prizes 50 to 10,000, each step at most 2.5x, tour 8 = 20 x tour 4, unique arena keys |
 | R11 | P2 | B | Coins fly to the wallet; Continue / Rematch | Animations play, buttons work, no double tap issues |
 
 ## 9. Chests
@@ -226,11 +229,16 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | A-15 | P0 | U | Three Common upgrades fill the 30-point bar | `economy.test.ts` "upgrade points bar": 5 gems paid once, the bar becomes `0/150 · 2,500 coins`, carry-over kept; an old save loads with an empty bar |
 | A-16 | P1 | B | Open an archer's detail | `SKILL: n +gain (out of max)` reads Common 1 → 45, Rare 10 → 68, Epic 20 → 99, Legendary 30 → 120; Friends and Profile still say POWER (the strength index) |
 | A-17 | P1 | B | Locked archers' unlock prices | Common 5,000 · every Rare 50,000 · Epic 150,000 (or 1,000 gems) · Legendary 400,000 (or 2,500 gems) |
+| A-18 | P1 | B | Archers tab with a fresh profile (roster phase A) | 20 cards in four columns, the grid scrolls (drag and wheel) to the last row; a locked card's footer reads "Find it in Tour N" (N 1 to 8); owned cards show LV and card progress; closing a popup keeps the scroll place |
+| A-19 | P1 | U | Roster data | `roster.test.ts`: 20 archers (Common 8 / Rare 6 / Epic 4 / Legendary 2), unique ids and names, `unlockTour` 1 to 8, prices per rarity, stats depend on rarity only |
+| A-20 | P0 | B | Open chests and the daily deals over a session | Any archer of the rarity can appear at any tour (no tour filter); wild card for Rare lists all 6 Rare archers in two rows, Epic 4, Common 8; the Starter Bundle picker lists 6 Rare archers; the coin "CHOOSE AN ARCHER" modal scrolls through 20 |
+| A-21 | P1 | B | A big chest (Epic / Platinum) with many different cards | Summary grid ("You got:") fits the screen with every reward visible and Continue reachable |
+| A-22 | P0 | U | An old save and an unknown archer id | `migrateEco` adds the 13 new archers locked and keeps the old ones; `archerOrUnknown` turns an unknown id from a peer, a server bot or a profile into the Soldier; a signed loadout with a new archer and new gear verifies |
 | A-12 | P0 | B | Signed in, go offline (airplane mode), open an owned archer, tap USE THIS ARCHER | Red "No connection" strip along the top; a "No connection" toast; popup stays open; archer unchanged. Back online → strip disappears, button works |
 | A-13 | P1 | B | Online duel ends (also via rematch); watch the loser's screen | Both phones reach the result screen within ~2 s of the last kill; a stalled fade never leaves the game frozen (console shows `[match] over`) |
 | A-6 | P1 | E | Upgrade while offline (signed in) | "No connection", rolled back, nothing lost |
 | A-7 | P0 | B | Rapid double tap on Upgrade | Upgrades once per tap with exact cost; never goes negative |
-| A-8 | P2 | B | All 7 cards, locked and owned | Portraits, rarity frames, card bars draw correctly |
+| A-8 | P2 | B | All 20 cards, locked and owned (the roster scrolls) | Portraits, rarity frames, card bars draw correctly |
 | A-9 | P2 | B | Open an owned archer's and a locked archer's detail | Photo card left with only the card count under the photo; Upgrade / Use (or Unlock routes) under the card; right side: name, kind, `SKILL: n +gain (out of max)`, `Level n`, "Upgrade available" (or the cards + coins still needed), STATS panel beside the card with icon, name, green next-level gain, value and bar; no green gain at Lv 10 |
 | A-11 | P2 | B | Equip a non-Starter bow and arrow, open an archer's detail; open Bows and Arrows tabs | Detail tags `+n arrow` on Damage and `+n bow` on Arrow speed; bow popup shows EXTRA HEALTH `+n HP` and ARROW SPEED `+n`; arrow popup shows DAMAGE `+n HP` and WIND RESISTANCE `+n` with "wind pushes this arrow n% less"; the arrow art sits inside its frame; an equipped bow adds its HP to the match start HP |
 | A-10 | P0 | B | Play a bot duel (any archer; dev: a higher level) | HP starts at the Health shown; a body hit takes exactly the Damage shown (30 at Common L1, 39 at L10) and a leg hit half; a full-power arrow leaves at 18 × Arrow speed/100 m/s; both local and online referees agree |
@@ -240,7 +248,9 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | E-4 | P0 | B | Use an item down to 0 | Slot falls back to the Starter item; card shows x0 |
 | E-5 | P0 | E | Online duel, players with different gear (two tabs, emulator) | Both screens show the same HP after every hit; fast bow's shots never refused |
 | E-6 | P1 | B | Open chests of each tier | Gear uses per ECONOMY.md §8 appear in the reveal and in the counts |
-| E-7 | P1 | B | Bow layer: each of the 7 archers (all have bow-less art), all 4 poses, both sides | Bow sits in the hand; string draws back while charging; bow tumbles on death; arrows still hit the painted body |
+| E-8 | P1 | B | Archers → Bows (7 items) and Arrows (8) tabs; equip ASHWOOD / GALE and FLINT / BRONZE / THUNDER | Both tabs show every item (second row scrolls); detail numbers per ECONOMY.md §4.6; the item shows in a duel (bow layer position is provisional until the art is measured) and in the shop Gear section; a chest or the spin can drop the second Common or Epic bow and arrow, not only the first |
+| E-9 | P0 | E | Online duel where one player carries a new bow / arrow | Both screens show the same HP after every hit (both referees read gear by id) |
+| E-7 | P1 | B | Bow layer: each of the 20 archers (all have bow-less art), all 4 poses, both sides | Bow sits in the hand; string draws back while charging; bow tumbles on death; arrows still hit the painted body |
 | SP-1 | P0 | B | HOME → Spin & Win, spin | Wheel stops on the prize the server sent; it is paid once |
 | SP-2 | P0 | B | Spin again the same UTC day / double tap | Refused; countdown to 00:00 UTC |
 | SP-3 | P1 | B | Tap the "Win Better Prizes! ?" bar under the wheel | Shows the §9.6 table |

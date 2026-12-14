@@ -1,12 +1,16 @@
 # Stick Archer economy — Phaser build
 
 > **Status: approved 2026-11-27; built** (`src/economy/`, status in
-> `Documentation/PROJECT_DOCUMENTATION.md` §3): roster of 7 (5 with placeholder art), power stats,
-> the first 4 tours, chests, daily deals, challenges, achievements, match rewards, server authority
+> `Documentation/PROJECT_DOCUMENTATION.md` §3): roster of 20 (phase A of C, 2026-12-15; art in progress), power stats,
+> 8 tours, chests, daily deals, challenges, achievements, match rewards, server authority
 > through the `eco` Cloud Function (§13, deployed to `stick-archer-ea654` in asia-south1), anti-cheat, friends,
 > private duels and gifts (§10). Not built: Remote Config (§14.2; the tables are constants in
-> `src/economy/data.ts`), tours 5–8, IAP and ads (§11).
+> `src/economy/data.ts`), IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
+>
+> **2026-12-15, roster phase A (supersedes the older "roster of 7", "four tours" and tour 5–8 notes below):** the roster is **20 archers, 7 bows, 8 arrows and 8 tours** (target 60 archers in three phases; DECISIONS "Roster size"). 13 new archers (names our own): Common SCOUT, WOODSMAN, TRAPPER, SAILOR, NOMAD, MILITIA; Rare FALCONER, DUELIST, MERCENARY; Epic SAMURAI, WARLOCK, ASSASSIN; Legendary DRAGOON, so the rarities are **Common 8 / Rare 6 / Epic 4 / Legendary 2**. Duel stats still depend on rarity only (§4.2), so a new archer changes the collection and the look, not the balance. **No draw gating:** any archer can drop at any tour; "Find it in Tour N" on a locked roster card is a display hint (`unlockTour`), not a rule. Chests, wild cards and daily gem cards pick uniformly inside a rarity, so with the bigger pools **each single archer's card is rarer**: a given Rare archer gets about 1 card in 6 of the Rare cards (was 1 in 3), a Common 1 in 8 (was 1 in 2), an Epic 1 in 4 (was every Epic card, there was one), a Legendary 1 in 2 (was all). Collecting the whole roster takes longer; the days to max one archer you already own do not change. Pacing was **not** re-run (see §12). New bows ASHWOOD (Common, +2 HP, +1 speed) and GALE (Epic, +8 HP, +5.5 speed) and new arrows FLINT (Common), BRONZE (Rare), THUNDER (Epic); gear draws pick uniformly inside a rarity too. Tours 5–8 (frozen pass, desert ruins, volcano rim, sky citadel) are built (§5). Art: the new archers, gear and arenas are generated separately; until their files land the game ships placeholders only on dev machines (art.test.ts is the guard).
+>
+> **2026-12-15, the owner's tour prize ladder (supersedes slice (b) at tours 1–4 and the "tours 5–8 payouts decided" note):** a win pays **50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 coins at tours 1–8** (a loss pays 0), `matchMult` 0.5 / 1 / 2 / 5 / 10 / 20 / 50 / 100 on `coinsPerWin` 100. CL's net wins (100 … 240,000) assume an entry fee that cancels most of a prize; we stake nothing (§11.6), so copying them floods coins and makes coin-bought items too easy, and the gem coin packs (50 coins a gem) would stop mattering. Tour 8 pays 20 times tour 4. Chests, ads and the wheel use `mult`, not `matchMult`, so they do not change. Engaged income from wins at tour 4 falls (about 30,000 to 5,000 coins a day at 10 wins) and at tour 1 from 1,000 to 500, while a tour 7–8 player earns more than the old 4,500–5,000. Every coin-gated step (upgrades, unlocks) is slower for a tour 1–4 player and faster for a tour 7–8 player. **Pacing was not re-run**; the figures quoted in §12 for tours 1–8 are history. Existing saves are untouched (coins are balances). A client built before this change shows the old amount on its Tours cards while the server pays the new one.
 >
 > **2026-12-14, Cricket League parity slice (b):** a rewarded match pays only a win, at Cricket League's *net* win per tour (their prize minus entry fee): 100 / 250 / 1,000 / 3,000 coins in tours 1–4 (planned 10,000 / 30,000 / 95,000 / 240,000 in tours 5–8), and a loss pays 0 coins. Hourly chest 100, Free Rewards ladder rows 1–2 150 / 250 at tour 1 rising evenly to 750 / 850 at tour 8, result-screen ad +100 × tour, friend gift 100, start 2,000 coins and 20 gems. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md`; observed CL numbers: `Documentation/CRICKET_LEAGUE_REFERENCE.md` §17. The 2026-12-07 note below is superseded for these numbers.
 >
@@ -147,17 +151,19 @@ sold for money directly** — money buys gems, gems buy card bundles.
 
 ### 4.1 Roster
 
-A data table (`ArcherDef[]`), so adding an archer is a row plus art.
+A data table (`ARCHERS` in `data.ts`), so adding an archer is a row plus art (4 sprites, a portrait; `art.test.ts` checks the files).
+20 archers since phase A (2026-12-15). Duel stats depend only on the rarity (§4.2); the names are our own.
+"Find it in" is the tour shown on a locked card, display only: **no archer is gated to a tour in the draws.**
 
-| # | Archer | Rarity | Unlock | Art |
-|---|---|---|---|---|
-| 0 | Adventurer | Common | owned at install | ✅ |
-| 1 | Soldier | Common | 5,000 coins | ✅ |
-| 2 | TBD | Rare | 50,000 coins | needs art |
-| 3 | TBD | Rare | 50,000 coins | needs art |
-| 4 | TBD | Rare | 50,000 coins | needs art |
-| 5 | TBD | Epic | 150,000 coins **or** 1,000 gems | needs art |
-| 6 | TBD | Legendary | 400,000 coins **or** 2,500 gems | needs art |
+| Rarity | Archers (Find it in Tour) | Unlock |
+|---|---|---|
+| Common (8) | ADVENTURER (owned at install), SOLDIER (1), SCOUT (1), WOODSMAN (1), TRAPPER (2), SAILOR (2), NOMAD (3), MILITIA (3) | 5,000 coins (Adventurer free) |
+| Rare (6) | RANGER (1), HUNTER (2), KNIGHT (3), FALCONER (3), DUELIST (4), MERCENARY (5) | 50,000 coins |
+| Epic (4) | SHADOW (4), SAMURAI (5), WARLOCK (6), ASSASSIN (7) | 150,000 coins **or** 1,000 gems |
+| Legendary (2) | PHOENIX (8), DRAGOON (8) | 400,000 coins **or** 2,500 gems |
+
+Pools: a chest card, a wild card or a daily gem card picks the rarity first, then uniformly among that rarity's archers
+(`archersOf`, `rollChest`), so every extra archer makes each card of its rarity rarer. 60 archers is the target in phases B and C (20 more each).
 
 Buying with coins keeps any cards already collected; they go into the upgrade track. Each unlock
 also grants 1 card of that archer.
@@ -286,16 +292,21 @@ and one arrow. They change the duel, in practice, bot and online play alike.
 |---|---|---|---|
 | Training Bow | Starter (∞) | — | — |
 | Oak Longbow | Common | +3 HP | +2 |
+| Ashwood Bow (phase A) | Common | +2 HP | +1 |
 | Falcon Bow | Rare | +6 HP | +4 |
 | Storm Bow | Epic | +9 HP | +6 |
+| Gale Bow (phase A) | Epic | +8 HP | +5.5 (stored ×1.055) |
 | Dragonbone Bow | Legendary | +12 HP | +8 |
 
 | Arrow | Rarity | Damage (body hit, for a 30-damage archer) | Wind resistance |
 |---|---|---|---|
 | Wooden Arrow | Starter (∞) | — | — |
 | Iron Arrow | Common | +1 HP | +10 |
+| Flint Arrow (phase A) | Common | +1 HP (×1.02) | +5 |
 | Steel Arrow | Rare | +2 HP | +20 |
+| Bronze Arrow (phase A) | Rare | +2 HP (×1.06) | +15 |
 | Obsidian Arrow | Epic | +4 HP | +30 |
+| Thunder Arrow (phase A) | Epic | +3 HP (×1.10) | +25 |
 | Starfire Arrow | Legendary | +5 HP | +40 |
 
 Whole numbers, more is better (changed 2026-12-06; before that a bow cut draw time by 3–12% and an
@@ -310,6 +321,7 @@ e.g. `Arrow speed +8 bow`.
   archer's own stats (§4.2). Arrow speed scales both ends of the charge range (`6–18` → `6·s – 18·s`),
   so a fast bow also reaches further. Wind resistance scales the wind's push on that arrow only.
   Headshots still always kill.
+- **Draws:** a rarity with two bows (Common, Epic) or two arrows picks uniformly between them (`gearOfRarity`); the shop gear packs list every non-starter item (6 bows, 7 arrows).
 - **Caps:** the Legendary pair is the ceiling: +12 HP, +8 arrow speed, +5 damage, +40 wind
   resistance. A level-10 archer alone gives +93 HP, +9 damage and +9 arrow speed, so archers stay
   the main curve.
@@ -333,14 +345,16 @@ e.g. `Arrow speed +8 bow`.
 
 | Tour | Name | Unlock at level | Coin × (chests, ads, wheel) | Match × (win = 100 ×) | Arena art |
 |---|---|---|---|---|---|
-| 1 | Forest | 1 | 1.00 | 1 → 100 coins | ✅ |
-| 2 | Canyon | 3 | 1.20 | 2.5 → 250 | ✅ |
-| 3 | Fortress | 5 | 1.45 | 10 → 1,000 | ✅ |
-| 4 | Duel Grounds | 8 | 1.75 | 30 → 3,000 | ✅ |
-| 5 | TBD | 10 | 2.10 | 35 → 3,500 (decided, no art yet) | needs art |
-| 6 | TBD | 12 | 2.50 | 40 → 4,000 (decided, no art yet) | needs art |
-| 7 | TBD | 14 | 3.00 | 45 → 4,500 (decided, no art yet) | needs art |
-| 8 | TBD | 16 | 3.60 | 50 → 5,000 (decided, no art yet) | needs art |
+| 1 | Forest | 1 | 1.00 | 0.5 → 50 coins | ✅ |
+| 2 | Canyon | 3 | 1.20 | 1 → 100 | ✅ |
+| 3 | Fortress | 5 | 1.45 | 2 → 200 | ✅ |
+| 4 | Duel Grounds | 8 | 1.75 | 5 → 500 | ✅ |
+| 5 | Frozen Pass | 10 | 2.10 | 10 → 1,000 | `arena_frozen` (phase A art) |
+| 6 | Desert Ruins | 12 | 2.50 | 20 → 2,000 | `arena_ruins` (phase A art) |
+| 7 | Volcano Rim | 14 | 3.00 | 50 → 5,000 | `arena_volcano` (phase A art) |
+| 8 | Sky Citadel | 16 | 3.60 | 100 → 10,000 | `arena_sky` (phase A art) |
+
+The win prizes are the owner's ladder (2026-12-15 banner above). Unlock levels 10 / 12 / 14 / 16 are as seen in Cricket League; the settings of tours 5–8 are our own.
 
 - The player picks any unlocked tour. The tour sets the arena, the coin multiplier and the queue.
   HOME's PLAY opens the tour picker (`ToursScene`): one card per tour with its arena, the coins a
@@ -353,7 +367,7 @@ e.g. `Arrow speed +8 bow`.
 - **The bot is generated at your Skill ±2%** (was ±5% on the old scale) (rarity + level picked to land there) and plays at
   a difficulty matched to your recent win rate (aim noise from `AI_TUNING`), so a new player
   never meets a maxed roster and a maxed player never farms a weak bot.
-- Tours 5–8 ship when their arena art lands; until then the table ends at 4.
+- Tours 5–8 are in `TOURS` (data.ts); the tour picker is a swipe carousel, so eight cards fit. Their arena files are `public/assets/bg/arena_<name>.jpg`; `art.test.ts` fails until they exist.
 
 ---
 
@@ -879,7 +893,7 @@ their gems on that archer's cards):
 | Light payer | 11 | 3 / 28 | 13 / 39 | 90 / 133 |
 | Payer | 7 | 1 / 16 | 6 / 30 | 32 / 61 |
 
-**Tours (slice h, 2026-12-14):** with tours at levels 3 / 5 / 8 / 10 / 12 / 14 / 16 and 1,500 XP a day, an engaged player reaches tour 2 and 3 on day 1, tour 4 on **day 3**, the planned tour 5 on day 4 and the planned tour 8 on **day 9**, and level 100 after about 380 days; the days to max an archer do not move (Rare 49, Legendary 165 with the daily deal, because four tours cap the income). **Tours 5–8: decided 2026-12-14 (§5): 3,500 / 4,000 / 4,500 / 5,000 a win, instead of CL's net wins of 10,000 to 240,000, which would have paid up to 2.4 million coins a day.** With them, the engaged player's income at tour 8 is about 61,000 coins a day (tour 4: 37,000), the whole roster's coins (about 14 million) take about 230 days at that rate, and cards and the daily deal gate the rest. (Older notes:) (pre-parity) an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
+**(History: written before the 2026-12-15 prize ladder and roster phase A; the win prizes, the pools and the tour count below are superseded by the banner at the top, and the pacing was not re-run.)** **Tours (slice h, 2026-12-14):** with tours at levels 3 / 5 / 8 / 10 / 12 / 14 / 16 and 1,500 XP a day, an engaged player reaches tour 2 and 3 on day 1, tour 4 on **day 3**, the planned tour 5 on day 4 and the planned tour 8 on **day 9**, and level 100 after about 380 days; the days to max an archer do not move (Rare 49, Legendary 165 with the daily deal, because four tours cap the income). **Tours 5–8: decided 2026-12-14 (§5): 3,500 / 4,000 / 4,500 / 5,000 a win, instead of CL's net wins of 10,000 to 240,000, which would have paid up to 2.4 million coins a day.** With them, the engaged player's income at tour 8 is about 61,000 coins a day (tour 4: 37,000), the whole roster's coins (about 14 million) take about 230 days at that rate, and cards and the daily deal gate the rest. (Older notes:) (pre-parity) an engaged player reaches tour 4 on day 3 and tour 8 (level 45) around day 42; a
 casual player day 6 and ~day 104. (Superseded by slice h, above: tour 4 on day 3, planned tour 8 on day 9.)
 
 Targets met: the first Rare maxes in ~6 weeks for an engaged free player; the Legendary is a
