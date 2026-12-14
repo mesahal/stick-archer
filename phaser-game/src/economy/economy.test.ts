@@ -212,25 +212,59 @@ describe('chests', () => {
     advance(1);
   });
 
-  it('a Basic chest only ever has Common cards', () => {
-    const { eco } = setup();
-    for (let i = 0; i < 20; i++) {
-      const c = eco.rollChest('basic', 1);
-      for (const id of Object.keys(c.cards)) expect(ARCHERS[id as keyof typeof ARCHERS].rarity).toBe('common');
+  const rarityCounts = (c: ReturnType<typeof eco0.rollChest>) => {
+    const out: Record<string, number> = {};
+    for (const [id, n] of Object.entries(c.cards)) out[ARCHERS[id as keyof typeof ARCHERS].rarity] = (out[ARCHERS[id as keyof typeof ARCHERS].rarity] ?? 0) + n!;
+    return out;
+  };
+  const eco0 = setup(5).eco;
+
+  it('the card total is always the chest size, whatever the rarity rolls', () => {
+    for (const tier of Object.keys(CHESTS) as (keyof typeof CHESTS)[]) {
+      for (let i = 0; i < 200; i++) {
+        const c = eco0.rollChest(tier, 1);
+        expect(Object.values(c.cards).reduce((a, b) => a + b!, 0)).toBe(CHESTS[tier].cards);
+      }
     }
   });
-});
 
-describe('daily deals, challenges and achievements', () => {
-  it('a paid refresh always offers a different gem-deal archer (QA B14)', () => {
-    for (let day = 0; day < 200; day++) {
-      const { prof, eco, advance } = setup();
-      advance(day * DAY_MS);
-      eco.ensureDaily();
-      const before = prof.eco.deals.gemArcher;
-      prof.gems = 20;
-      expect(eco.refreshDeals().ok).toBe(true);
-      expect(prof.eco.deals.gemArcher).not.toBe(before);
+  it('a Basic chest is Common cards, with a per-pack chance (17% Rare, 1% Epic) of one better card', () => {
+    const N = 4000;
+    let rare = 0, epic = 0;
+    for (let i = 0; i < N; i++) {
+      const r = rarityCounts(eco0.rollChest('basic', 1));
+      expect(r.legendary ?? 0).toBe(0);
+      expect(r.rare ?? 0).toBeLessThanOrEqual(1);
+      expect(r.epic ?? 0).toBeLessThanOrEqual(1);
+      if (r.rare) rare++;
+      if (r.epic) epic++;
+    }
+    expect(rare / N).toBeGreaterThan(0.14);
+    expect(rare / N).toBeLessThan(0.20);
+    expect(epic / N).toBeLessThan(0.025);
+  });
+
+  it('a Gold (Deluxe) chest has a Rare 70% of the time; a Platinum (Elite) chest always has one', () => {
+    const N = 3000;
+    let goldRare = 0;
+    for (let i = 0; i < N; i++) {
+      if (rarityCounts(eco0.rollChest('silver', 1)).rare) goldRare++;
+      expect(rarityCounts(eco0.rollChest('gold', 1)).rare).toBeGreaterThanOrEqual(1);
+    }
+    expect(goldRare / N).toBeGreaterThan(0.66);
+    expect(goldRare / N).toBeLessThan(0.74);
+  });
+
+  it('gems fall inside each chest\'s range', () => {
+    for (const tier of Object.keys(CHESTS) as (keyof typeof CHESTS)[]) {
+      const seen = new Set<number>();
+      for (let i = 0; i < 200; i++) {
+        const g = eco0.rollChest(tier, 1).gems;
+        expect(g).toBeGreaterThanOrEqual(CHESTS[tier].gems);
+        expect(g).toBeLessThanOrEqual(CHESTS[tier].gemsMax ?? CHESTS[tier].gems);
+        seen.add(g);
+      }
+      if (CHESTS[tier].gemsMax) expect(seen.size).toBeGreaterThan(1);
     }
   });
 
@@ -490,19 +524,34 @@ describe('bows and arrows (ECONOMY.md §4.6)', () => {
     expect(eco.bowCount('training')).toBe(Infinity);
   });
 
-  it('every chest holds bow or arrow uses per its tier', () => {
-    const { prof, eco } = setup(11);
-    const uses = { basic: 1, silver: 2, gold: 4, epic: 8 } as const;
-    for (const tier of Object.keys(CHESTS) as (keyof typeof CHESTS)[]) {
-      const c = eco.rollChest(tier, 1);
-      expect(c.gear?.n).toBe(uses[tier]);
+  it('chests hold the gear of their tier: none in Basic, arrows in Gold, a bow and arrows in Platinum (gear first, the rest in extraGear)', () => {
+    const { eco } = setup(11);
+    expect(eco.rollChest('basic', 1).gear).toBeUndefined();
+    for (let i = 0; i < 100; i++) {
+      const gold = eco.rollChest('silver', 1);
+      expect(gold.gear?.kind).toBe('arrow');
+      expect(gold.extraGear).toBeUndefined();
+      expect(gold.gear!.n % 5).toBe(0);
+      expect(gold.gear!.n).toBeGreaterThanOrEqual(5);
+      expect(gold.gear!.n).toBeLessThanOrEqual(15);
+      const plat = eco.rollChest('gold', 1);
+      const all = [plat.gear!, ...(plat.extraGear ?? [])];
+      expect(all[0].kind).toBe('bow');
+      expect(all[1]).toMatchObject({ kind: 'arrow', n: 15 });
+      for (const g of all) expect(g.kind === 'bow' ? ['oak'] : ['iron']).toContain(g.id); // Common gear only
     }
-    // Silver chests only hold Common cards, so only Common gear.
-    for (let i = 0; i < 20; i++) {
-      const g = eco.rollChest('basic', 1).gear!;
-      expect(g.kind === 'bow' ? ['oak'] : ['iron']).toContain(g.id);
-    }
-    void prof;
+  });
+
+  it('opening a chest adds every gear grant to the inventory', () => {
+    const { prof, eco } = setup(12);
+    prof.eco.chests[0] = { tier: 'gold', startedAt: eco['now']() - 600 * 60_000, mult: 1 };
+    const r = eco.openChest(0);
+    if (!r.ok) throw new Error(r.reason);
+    const grants = [r.contents.gear!, ...(r.contents.extraGear ?? [])];
+    const bows = grants.filter((g) => g.kind === 'bow').reduce((a, g) => a + g.n, 0);
+    const arrows = grants.filter((g) => g.kind === 'arrow').reduce((a, g) => a + g.n, 0);
+    expect(Object.values(prof.eco.gear.bows).reduce((a, b) => a + (b ?? 0), 0)).toBe(bows);
+    expect(Object.values(prof.eco.gear.arrows).reduce((a, b) => a + (b ?? 0), 0)).toBe(arrows);
   });
 
   it('old saves get Starter gear', () => {

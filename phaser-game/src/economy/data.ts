@@ -152,8 +152,13 @@ export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
  */
 export const SMASH = { birds: 6, minHitMs: 600 };
 
-/** Bow/arrow uses inside a chest (ECONOMY.md §8). */
-export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', number> = { basic: 1, silver: 2, gold: 4, epic: 8 };
+/**
+ * Bows and arrows inside a chest (ECONOMY.md §8), after Cricket League's bats and balls. Each entry rolls once per chest:
+ * on a hit (`chance`, 1 = always) it grants `min`..`max` items of a rarity, `GEAR_USES_PER_ITEM` uses each.
+ */
+export interface ChestGearEntry { kind: 'bow' | 'arrow'; rarity: Rarity; min: number; max: number; chance: number }
+/** Uses per bow or arrow item: our own number (CL sells its balls in stacks of 10 / 50 / 100). Estimate. */
+export const GEAR_USES_PER_ITEM = { bow: 3, arrow: 5 } as const;
 
 // ── Costs (ECONOMY.md §4.4) — index = current level − 1 ──────────────────────
 // Sized to Cricket League's upgrade steps (parity slice d). Seen in CL: Common 4, 6, 20 (Lv4→5) and 200 (Lv8→9)
@@ -268,25 +273,49 @@ export const CHEST_PLATE: Record<ChestTier, [string, string]> = {
   gold: ['#c8f6f8', '#3e98ad'],
   epic: ['#c98cff', '#5e22a8'],
 };
-export const CHESTS: Record<ChestTier, { label: string; minutes: number; coins: number; gems: number; cards: number; color: number }> = {
+export const CHESTS: Record<ChestTier, { label: string; minutes: number; coins: number; gems: number; /** top of the gem range; absent = always `gems` */ gemsMax?: number; cards: number; color: number }> = {
   // Shown names are one step up from the keys (owner request 2026-11-28): basic → SILVER,
   // silver → GOLD, gold → PLATINUM. Keys stay as they are — saves and the server use them.
   // Sized to Cricket League's packs (ECONOMY.md §8, parity slice c): Basic 3 cards + 100 coins in 3 h,
   // Deluxe 9 cards + about 300 coins (at the 1.75 tour) + 2 gems in 4 h; Platinum and Epic are estimates.
   basic: { label: 'SILVER', minutes: 180, coins: 100, gems: 0, cards: 3, color: 0xd4e2fa },
-  silver: { label: 'GOLD', minutes: 240, coins: 170, gems: 2, cards: 9, color: 0xffc933 },
-  gold: { label: 'PLATINUM', minutes: 492, coins: 600, gems: 4, cards: 13, color: 0x3fe4f5 },
+  silver: { label: 'GOLD', minutes: 244, coins: 170, gems: 2, gemsMax: 3, cards: 9, color: 0xffc933 },
+  gold: { label: 'PLATINUM', minutes: 492, coins: 600, gems: 3, gemsMax: 4, cards: 13, color: 0x3fe4f5 },
   epic: { label: 'EPIC', minutes: 720, coins: 1500, gems: 15, cards: 45, color: 0xb35cff },
 };
 /** The unlock times before parity slice (c): a chest already unlocking when it shipped keeps its old timer. */
 export const LEGACY_CHEST_MINUTES: Record<ChestTier, number> = { basic: 15, silver: 60, gold: 180, epic: 480 };
 export const CHEST_ODDS_WIN: Record<ChestTier, number> = { basic: 0.55, silver: 0.3, gold: 0.13, epic: 0.02 };
 export const CHEST_ODDS_FLAWLESS: Record<ChestTier, number> = { basic: 0.2, silver: 0.4, gold: 0.32, epic: 0.08 };
-export const CHEST_RARITY_SPLIT: Record<ChestTier, Partial<Record<Rarity, number>>> = {
-  basic: { common: 1 },
-  silver: { common: 0.85, rare: 0.15 },
-  gold: { common: 0.7, rare: 0.24, epic: 0.05, legendary: 0.01 },
-  epic: { common: 0.55, rare: 0.3, epic: 0.12, legendary: 0.03 },
+/**
+ * Card rarities are rolled per pack, not per card (Cricket League's odds screens, §17.4): `guaranteed` cards of a rarity are always
+ * in the chest, then each `chance` entry rolls once and, on a hit, one more card is that rarity. The rest are Common.
+ * Basic, Deluxe (GOLD) and Elite (PLATINUM) are CL's published numbers; EPIC (Superstar) is an estimate: CL never showed it.
+ */
+export interface ChestPackOdds { guaranteed: Partial<Record<Rarity, number>>; chance: Partial<Record<Rarity, number>> }
+export const CHEST_PACK_ODDS: Record<ChestTier, ChestPackOdds> = {
+  basic: { guaranteed: {}, chance: { rare: 0.17, epic: 0.01 } },
+  silver: { guaranteed: {}, chance: { rare: 0.7, epic: 0.02 } },
+  gold: { guaranteed: { rare: 1 }, chance: { rare: 0.26, epic: 0.03 } },
+  epic: { guaranteed: { rare: 13, epic: 5, legendary: 1 }, chance: { legendary: 0.35 } }, // est.: the old per-card 55/30/12/3 average
+};
+/** Card rarity of the Spin & Win "cards" prize: the old Gold-chest split, kept as it was (not a chest, so not part of this table). */
+export const SPIN_CARD_SPLIT: Partial<Record<Rarity, number>> = { common: 0.85, rare: 0.15 };
+export const CHEST_GEAR: Record<ChestTier, ChestGearEntry[]> = {
+  basic: [],
+  silver: [{ kind: 'arrow', rarity: 'common', min: 1, max: 3, chance: 1 }],
+  gold: [
+    { kind: 'bow', rarity: 'common', min: 1, max: 1, chance: 1 },
+    { kind: 'arrow', rarity: 'common', min: 3, max: 3, chance: 1 },
+    { kind: 'arrow', rarity: 'common', min: 1, max: 5, chance: 0.9 },
+    { kind: 'bow', rarity: 'common', min: 1, max: 1, chance: 0.1 },
+  ], // est. (epic below too): CL's Elite pack list, our uses per item
+  epic: [
+    { kind: 'bow', rarity: 'common', min: 1, max: 1, chance: 1 },
+    { kind: 'arrow', rarity: 'common', min: 3, max: 5, chance: 1 },
+    { kind: 'arrow', rarity: 'rare', min: 1, max: 2, chance: 0.5 },
+    { kind: 'bow', rarity: 'rare', min: 1, max: 1, chance: 0.25 },
+  ],
 };
 
 // ── Daily deals (ECONOMY.md §9.2) ────────────────────────────────────────────

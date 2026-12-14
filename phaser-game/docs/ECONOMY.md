@@ -10,6 +10,8 @@
 >
 > **2026-12-14, Cricket League parity slice (b):** a rewarded match pays only a win, at Cricket League's *net* win per tour (their prize minus entry fee): 100 / 250 / 1,000 / 3,000 coins in tours 1–4 (planned 10,000 / 30,000 / 95,000 / 240,000 in tours 5–8), and a loss pays 0 coins. Hourly chest 100, Free Rewards ladder rows 1–2 150 / 250 at tour 1 rising evenly to 750 / 850 at tour 8, result-screen ad +100 × tour, friend gift 100, start 2,000 coins and 20 gems. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md`; observed CL numbers: `Documentation/CRICKET_LEAGUE_REFERENCE.md` §17. The 2026-12-07 note below is superseded for these numbers.
 >
+> **2026-12-15, chests match Cricket League's packs (plan `docs/superpowers/plans/2026-12-15-chest-cl-parity.md`):** card rarity is now rolled **per pack, not per card** (CL's odds screens: "17% a Rare" means the pack has a 17% chance of one Rare), Gold has 2 to 3 gems and Platinum 3 to 4 (was a fixed 2 and 4), Gold unlocks in 4 h 4 m, and the gear in a chest is a list of Common bows and arrows (§8) instead of one grant. Basic, Gold (CL Deluxe) and Platinum (CL Elite) are CL's seen numbers; **Epic (CL Superstar) stays an estimate**, CL never showed it. Our uses per bow or arrow are also an estimate. Platinum coins stay 600 × tour (CL says "up to 900"). Only chests changed.
+>
 > **2026-12-14, parity slice (c):** chests are sized to Cricket League's packs (3 / 9 / 20 / 45 cards, 3 h / 4 h / 8 h / 12 h; est. for the top two), the single-card gem prices are CL's (10 / 75 / 250 / 600, one card per deal), coins cost 50 per gem, the challenge pack bar is 500 points and opens Epic-table contents, challenge coins are 300–1,000, and the wheel pays 250 or 10,000 coins, 10 gems, a Silver / Gold / Platinum chest or gear. Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §6–§7.
 >
 > **2026-12-14, parity slice (d):** archer upgrade cards and coins are Cricket League's steps (Common Lv1→2 4 cards / 1,500 coins … Lv8→9 200 cards / 150,000 coins; Rare 4 cards / 50,000 coins at Lv1→2; Epic 4 cards / 150,000 coins at Lv2→3; the steps between and Legendary are fitted), coin unlocks are Rare 50,000 · Epic 150,000 · Legendary 400,000, the Archers screen shows CL's small SKILL scale (Common 1 → 45, Rare 10 → 68, Epic 20 → 99, Legendary 30 → 120 est.) while matchmaking and bots keep using the real strength index, and a new upgrade-points bar pays fixed rewards. No saves are rescaled (§4.4). Plan: `docs/superpowers/specs/2026-12-14-cl-parity-design.md` §3–§5.
@@ -405,12 +407,12 @@ cut unverified matches to XP only once `config/anticheat.integrity` is switched 
 Players see the tiers as **Silver · Gold · Platinum · Epic** (owner request, 2026-11-28). The code
 and saved data keep the original keys `basic · silver · gold · epic`, so the tables below name both.
 
-| Tier (shown / key) | Unlock time | Coins (× tour) | Gems | Cards |
-|---|---|---|---|---|
-| Silver / `basic` | 3 h | 100 | — | 3 |
-| Gold / `silver` | 4 h | 170 | 2 | 9 |
-| Platinum / `gold` | 8 h | 700 | 5 | 20 |
-| Epic / `epic` | 12 h | 1,500 | 15 | 45 |
+| Tier (shown / key) | CL pack | Unlock time | Coins (× tour) | Gems | Cards |
+|---|---|---|---|---|---|
+| Silver / `basic` | Basic | 3 h | 100 | — | 3 |
+| Gold / `silver` | Deluxe | 4 h 4 m | 170 | 2 to 3 | 9 |
+| Platinum / `gold` | Elite | 8 h 12 m | 600 | 3 to 4 | 13 |
+| Epic / `epic` | Superstar (est.) | 12 h | 1,500 | 15 | 45 |
 
 - **4 slots.** A win earns a chest if a slot is free. One chest unlocks at a time; the rest wait.
   Each filled slot is painted in its tier's colour (silver, gold, platinum, purple) with a matching
@@ -434,20 +436,18 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 - **Unlock time is fixed when the timer starts** (2026-12-14: the chest remembers it, so resizing the table never changes a running chest; a save from before keeps the old 15 min / 1 h / 3 h / 8 h for a chest already unlocking).
 - **No gem skip** (decided 2026-12-07, halal rule 2: gems can be bought, so paying them to open an unseen random chest is money for chance; DECISIONS "No gem chest skip"). A chest opens when its timer ends, or sooner by **one free skip a day** from a rewarded ad (§11.3).
 - **Tier odds on a win:** Silver 55% · Gold 30% · Platinum 13% · Epic 2%. A 5–0 win: 20 / 40 / 32 / 8.
-- **Card rarities inside a chest:**
+- **Card rarities inside a chest, per pack** (`CHEST_PACK_ODDS`): the chest has `cards` cards, all Common except the ones below. **Sure** cards are always rare or better; each **chance** is rolled once for the whole chest and, on a hit, turns one more Common card into that rarity. The card total never changes.
 
-  | Tier | Common | Rare | Epic | Legendary |
-  |---|---|---|---|---|
-  | Silver | 100% | — | — | — |
-  | Gold | 85% | 15% | — | — |
-  | Platinum | 70% | 24% | 5% | 1% |
-  | Epic | 55% | 30% | 12% | 3% |
+  | Tier | Sure cards | Chance of one more |
+  |---|---|---|
+  | Silver | none | Rare 17% · Epic 1% |
+  | Gold | none | Rare 70% · Epic 2% |
+  | Platinum | 1 Rare | Rare 26% · Epic 3% |
+  | Epic (est.) | 13 Rare · 5 Epic · 1 Legendary | Legendary 35% |
 
-  Within a rarity, the archer is drawn evenly across **all** archers of that rarity, owned or not.
-  Tours multiply coins and gems, **not** cards.
-- **Gear uses inside a chest (§4.6):** Silver 1 · Gold 2 · Platinum 4 · Epic 8 uses of one bow or
-  arrow (even chance of either), its rarity drawn from the card-rarity table above.
-- **Odds screen:** every chest has an "odds" button showing both tables above. Chests can't be
+  Silver, Gold and Platinum are CL's Basic, Deluxe ("VIP card" read as Epic) and Elite numbers. Epic is ours: the old per-card 55 / 30 / 12 / 3 split averaged to these counts. Within a rarity, the archer is drawn evenly across **all** archers of that rarity, owned or not. Tours multiply coins, **not** cards or gems. Gems are rolled evenly inside the range.
+- **Gear inside a chest (§4.6, `CHEST_GEAR`):** CL's bats and balls, as our bows and arrows. One **item** is 3 uses for a bow and 5 uses for an arrow (our numbers, est.; CL sells balls in stacks of 10 / 50 / 100). Silver: none. Gold: 1 to 3 Common arrows. Platinum: 1 Common bow and 3 Common arrows sure, then 90% for 1 to 5 more arrows and 10% for another bow. Epic (est.): 1 Common bow and 3 to 5 Common arrows sure, 50% for 1 to 2 Rare arrows, 25% for 1 Rare bow. Which Common bow or arrow it is, is fixed by rarity (§4.6). The reveal shows each grant; the first is `contents.gear` and the rest `contents.extraGear`, so an older app build shows one item and does not crash.
+- **Odds screen:** every chest has an "odds" button showing the tier odds and the per-pack rarity table above. Chests can't be
   bought with money or gems — only earned. Their timer is shortened only by waiting or a rewarded ad.
 
 ---

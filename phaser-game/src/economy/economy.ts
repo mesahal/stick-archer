@@ -12,7 +12,8 @@ import {
   ARROWS,
   BowId,
   BOWS,
-  CHEST_GEAR_USES,
+  CHEST_GEAR,
+  GEAR_USES_PER_ITEM,
   DailyPrize,
   SMASH,
   SMASH_PRIZES,
@@ -25,7 +26,8 @@ import {
   STARTER_BOW,
   CHEST_ODDS_FLAWLESS,
   CHEST_ODDS_WIN,
-  CHEST_RARITY_SPLIT,
+  CHEST_PACK_ODDS,
+  SPIN_CARD_SPLIT,
   CHEST_SLOTS,
   CHEST_TIERS,
   ChestTier,
@@ -197,8 +199,10 @@ export interface ChestContents {
   gems: number;
   cards: Partial<Record<ArcherId, number>>;
   overflowCoins: number;
-  /** Bow or arrow uses (ECONOMY.md §8); absent in chests rolled before bows and arrows existed. */
+  /** Bow or arrow uses (ECONOMY.md §8); absent in chests rolled before bows and arrows existed, and in Basic chests. */
   gear?: GearGrant;
+  /** The rest of the gear when a chest holds several. Older app builds read only `gear` and ignore this, so they show one item. */
+  extraGear?: GearGrant[];
 }
 
 /** One bow or arrow (no count). */
@@ -353,20 +357,25 @@ export class Economy {
     if (grant.kind === 'bow') this.e.gear.bows[grant.id] = (this.e.gear.bows[grant.id] ?? 0) + n;
     else this.e.gear.arrows[grant.id] = (this.e.gear.arrows[grant.id] ?? 0) + n;
   }
-  /** n uses of a bow or arrow whose rarity is drawn from a chest tier's card split. */
-  rollGear(tier: ChestTier, n: number): GearGrant {
-    const g = gearOfRarity(this.rollRarity(tier), this.rng());
-    return { ...g, n };
-  }
-  private rollRarity(tier: ChestTier): Rarity {
-    const split = CHEST_RARITY_SPLIT[tier];
+  private rollSpinRarity(): Rarity {
     let r = this.rng();
     for (const ra of RARITIES) {
-      const p = split[ra] ?? 0;
+      const p = SPIN_CARD_SPLIT[ra] ?? 0;
       if (r < p) return ra;
       r -= p;
     }
     return 'common';
+  }
+  /** The gear a chest tier holds (CHEST_GEAR): each entry rolls once; the grants come back in table order. */
+  rollGear(tier: ChestTier): GearGrant[] {
+    const out: GearGrant[] = [];
+    for (const e of CHEST_GEAR[tier]) {
+      if (e.chance < 1 && this.rng() >= e.chance) continue;
+      const items = e.min + Math.floor(this.rng() * (e.max - e.min + 1));
+      const g = gearOfRarity(e.rarity, e.kind === 'bow' ? 0 : 1);
+      out.push({ ...g, n: items * GEAR_USES_PER_ITEM[e.kind] });
+    }
+    return out;
   }
 
   /** Cards needed for the next upgrade (null while locked: unlocking costs coins/gems, not cards; null at max). */
@@ -740,6 +749,7 @@ export class Economy {
     this.prof.gems += contents.gems;
     for (const [id, n] of Object.entries(contents.cards)) contents.overflowCoins += this.addCards(id as ArcherId, n!);
     if (contents.gear) this.addGear(contents.gear);
+    for (const g of contents.extraGear ?? []) this.addGear(g);
   }
 
   /** What a daily prize (spin / Smash) is worth right now, rolled; `chest` handled by the caller. */
@@ -751,7 +761,7 @@ export class Economy {
     else if (p.kind === 'cards') {
       // Gold-chest rarities (the `silver` key), archer uniform within the rarity.
       for (let k = 0; k < p.n; k++) {
-        const pool = archersOf(this.rollRarity('silver'));
+        const pool = archersOf(this.rollSpinRarity());
         const id = pool[Math.floor(this.rng() * pool.length)];
         out.cards[id] = (out.cards[id] ?? 0) + 1;
       }
@@ -867,28 +877,35 @@ export class Economy {
     return contents;
   }
 
-  /** Card rarity per card from the tier's split, archer uniform within the rarity (owned or not). */
+  /**
+   * A chest's contents. Rarity is rolled per pack (CHEST_PACK_ODDS): the guaranteed cards, then one roll per chance entry
+   * for one more. The card total is always `cards`; the rest are Common. The archer is uniform within a rarity (owned or not).
+   */
   rollChest(tier: ChestTier, mult: number): ChestContents {
     const def = this.tun().chests[tier];
+    const odds = CHEST_PACK_ODDS[tier];
+    const rarities: Rarity[] = [];
+    for (const ra of RARITIES) for (let k = 0; k < (odds.guaranteed[ra] ?? 0); k++) rarities.push(ra);
+    for (const ra of RARITIES) {
+      const p = odds.chance[ra] ?? 0;
+      if (p > 0 && this.rng() < p) rarities.push(ra);
+    }
+    rarities.splice(def.cards); // an admin override with fewer cards than the pack's rares keeps the total
+    while (rarities.length < def.cards) rarities.push('common');
     const cards: Partial<Record<ArcherId, number>> = {};
-    const split = CHEST_RARITY_SPLIT[tier];
-    for (let k = 0; k < def.cards; k++) {
-      let r = this.rng();
-      let rarity: Rarity = 'common';
-      for (const ra of RARITIES) {
-        const p = split[ra] ?? 0;
-        if (r < p) {
-          rarity = ra;
-          break;
-        }
-        r -= p;
-      }
+    for (const rarity of rarities) {
       const pool = archersOf(rarity);
       const id = pool[Math.floor(this.rng() * pool.length)];
       cards[id] = (cards[id] ?? 0) + 1;
     }
-    const gear = this.rollGear(tier, CHEST_GEAR_USES[tier]);
-    return { coins: Math.round(def.coins * mult), gems: def.gems, cards, overflowCoins: 0, gear };
+    // Gems: the shipped range (CHESTS gems..gemsMax) moved with any admin override of the minimum.
+    const spread = (CHESTS[tier].gemsMax ?? CHESTS[tier].gems) - CHESTS[tier].gems;
+    const gems = def.gems + (spread > 0 ? Math.floor(this.rng() * (spread + 1)) : 0);
+    const grants = this.rollGear(tier);
+    const out: ChestContents = { coins: Math.round(def.coins * mult), gems, cards, overflowCoins: 0 };
+    if (grants.length) out.gear = grants[0];
+    if (grants.length > 1) out.extraGear = grants.slice(1);
+    return out;
   }
 
   // ── daily deals ─────────────────────────────────────────────────────────

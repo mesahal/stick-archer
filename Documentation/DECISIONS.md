@@ -5,13 +5,21 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (slice j).
+**Last updated:** 2026-12-15 (chest odds per pack).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
 
 ---
+
+## Chest card rarity is rolled per pack, as Cricket League shows it
+
+**Date:** 2026-12-15. Owner: "make the chests rewards exactly same with cl", then built from `docs/superpowers/plans/2026-12-15-chest-cl-parity.md` with that plan's defaults for its four open questions.
+- CL's odds screens give a chance **per pack** ("17% a Rare"), but we rolled a rarity **per card**, so a 3-card chest could never match. `CHEST_RARITY_SPLIT` is gone; `CHEST_PACK_ODDS` holds sure cards and one chance roll per rarity (ECONOMY.md §8). One table, no second source: the Spin card prize keeps its old Gold split as `SPIN_CARD_SPLIT` so the wheel did not change.
+- **Superstar stays an estimate** (our Epic chest): CL never showed it. Its sure counts are the old per-card split averaged. **Platinum coins stay 600 × tour**, not scaled to CL's "up to 900". Gear uses per item (3 a bow, 5 an arrow) are ours.
+- `gear` stays the first grant and `extraGear` carries the rest, because Android builds already out read one `gear` object.
+- **Not copied:** CL's gems-to-open (halal rule, §11.6). Chests in slots keep their tier and timer; only contents, rolled at opening, changed.
 
 ## Cricket League parity, slice (j): wild card and gear prices, gear for gems
 
