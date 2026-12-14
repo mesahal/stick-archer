@@ -51,8 +51,8 @@ export function contentsLines(c: ChestContents, chest: ChestTier | false): { ico
   if (chest) out.push({ icon: (s, x, y) => chestImage(s, x, y, chest, 170), text: `${CHESTS[chest].label[0]}${CHESTS[chest].label.slice(1).toLowerCase()} chest — in your chest slots` });
   if (c.coins > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'coin').fitSize(130), text: `${formatNumber(c.coins)} coins` });
   if (c.gems > 0) out.push({ icon: (s, x, y) => s.add.image(x, y, 'gem').fitSize(130), text: `${c.gems} gems` });
-  if (c.gear) {
-    const g: GearItem = c.gear.kind === 'bow' ? { kind: 'bow', id: c.gear.id } : { kind: 'arrow', id: c.gear.id };
+  for (const grant of [...(c.gear ? [c.gear] : []), ...(c.extraGear ?? [])]) {
+    const g: GearItem = grant.kind === 'bow' ? { kind: 'bow', id: grant.id } : { kind: 'arrow', id: grant.id };
     // The painted bows and arrows are dark and thin: on a rarity-coloured plate (as on the gear cards) they read on the dark popup.
     out.push({
       icon: (s, x, y) => {
@@ -63,7 +63,7 @@ export function contentsLines(c: ChestContents, chest: ChestTier | false): { ico
         plate.add(gearArt(s, g, 0, 0, g.kind === 'bow' ? 120 : 72));
         return plate;
       },
-      text: `${gearDef(g).name} ×${c.gear.n}`,
+      text: `${gearDef(g).name} ×${grant.n}`,
     });
   }
   for (const [id, n] of Object.entries(c.cards) as [ArcherId, number][]) {

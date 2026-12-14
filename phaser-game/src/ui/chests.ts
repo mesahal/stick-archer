@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Sfx } from '../audio/sfx';
 import { economy, ChestContents } from '../economy';
 import { liveTunables } from '../economy/tunables';
-import { CHEST_GEAR_USES, CHEST_ODDS_FLAWLESS, CHEST_PLATE, CHEST_ODDS_WIN, CHEST_RARITY_SPLIT, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
+import { CHEST_GEAR, CHEST_ODDS_FLAWLESS, CHEST_PLATE, CHEST_ODDS_WIN, CHEST_PACK_ODDS, CHEST_TIERS, ChestTier, CHESTS, RARITIES, RARITY_STYLE } from '../economy/data';
 import { formatCountdown, profile } from '../state/save';
 import { bodyText, CSS, gameLabel, INSET, PANEL, plainLabel } from './theme';
 import { buttonCase } from './textCase';
@@ -108,9 +108,10 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
     { icon: (x) => cardsIcon(scene, x, row1Y, 46), n: `x${def.cards} Cards` },
     { icon: (x) => scene.add.image(x, row1Y, 'coin').fitSize(44), n: `x${Math.round(def.coins * slot.mult).toLocaleString()}` },
   ];
-  if (def.gems) items.push({ icon: (x) => scene.add.image(x, row1Y, 'gem').fitSize(44), n: `x${def.gems}` });
-  // Bow / arrow uses (ECONOMY.md §4.6) come in every chest; they are one item, rolled by rarity.
-  items.push({ icon: (x) => scene.add.image(x, row1Y, 'bow').fitSize(44), n: `x${CHEST_GEAR_USES[slot.tier]} Gear` });
+  if (def.gems) items.push({ icon: (x) => scene.add.image(x, row1Y, 'gem').fitSize(44), n: def.gemsMax && def.gemsMax > def.gems ? `x${def.gems}–${def.gemsMax}` : `x${def.gems}` });
+  // Bows and arrows (ECONOMY.md §8): Basic has none; the others hold the guaranteed items (+ more by chance).
+  const gearRows = CHEST_GEAR[slot.tier];
+  if (gearRows.length) items.push({ icon: (x) => scene.add.image(x, row1Y, 'bow').fitSize(44), n: 'Gear' });
   const size = items.length > 3 ? 24 : 30;
   let x = -rowW / 2 + (items.length > 3 ? 235 : 260);
   items.forEach((it) => {
@@ -123,8 +124,8 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
   // Best rarity it can hold, in that rarity's colour.
   const row2Y = row1Y + 116;
   c.add(addPanel(scene, 0, row2Y, rowW, 92, INSET));
-  const split = CHEST_RARITY_SPLIT[slot.tier];
-  const held = RARITIES.filter((r) => split[r]);
+  const odds = CHEST_PACK_ODDS[slot.tier];
+  const held = RARITIES.filter((r) => odds.guaranteed[r] || odds.chance[r]);
   const best = held[held.length - 1];
   const parts: [string, string][] =
     held.length > 1 ? [['Chance to find ', CSS.white], [buttonCase(RARITY_STYLE[best].label), RARITY_STYLE[best].css], [' cards!', CSS.white]] : [['All ', CSS.white], [buttonCase(RARITY_STYLE[best].label), RARITY_STYLE[best].css], [' cards', CSS.white]];
@@ -195,14 +196,16 @@ export function showOdds(scene: Phaser.Scene) {
     c.add(scene.add.text(x + 90, -186, CHESTS[t].label, plainLabel(26)).setOrigin(0, 0.5));
     c.add(scene.add.text(x + 90, -154, `${pct(CHEST_ODDS_WIN[t])}  ·  5–0: ${pct(CHEST_ODDS_FLAWLESS[t])}`, bodyText(18, CSS.secondary, 800)).setOrigin(0, 0.5));
   });
-  c.add(scene.add.text(-560, -80, 'Card rarity in each chest', gameLabel(30, CSS.gold)).setOrigin(0, 0.5));
+  c.add(scene.add.text(-560, -80, 'Rarity per chest: sure cards, then the chance of one more', gameLabel(30, CSS.gold)).setOrigin(0, 0.5));
   RARITIES.forEach((r, k) => c.add(scene.add.text(-230 + k * 215, -30, RARITY_STYLE[r].label, gameLabel(24, RARITY_STYLE[r].css)).setOrigin(0.5)));
   CHEST_TIERS.forEach((t, row) => {
     const y = 30 + row * 56;
     c.add(scene.add.text(-560, y, `${CHESTS[t].label} (${liveTunables().chests[t].cards} cards)`, plainLabel(26)).setOrigin(0, 0.5));
     RARITIES.forEach((r, k) => {
-      const v = CHEST_RARITY_SPLIT[t][r];
-      c.add(scene.add.text(-230 + k * 215, y, v ? pct(v) : '—', plainLabel(26, v ? CSS.white : CSS.tertiary)).setOrigin(0.5));
+      const g = CHEST_PACK_ODDS[t].guaranteed[r];
+      const p = CHEST_PACK_ODDS[t].chance[r];
+      const cell = g && p ? `${g} +${pct(p)}` : g ? `${g}` : p ? pct(p) : r === 'common' ? 'rest' : '—';
+      c.add(scene.add.text(-230 + k * 215, y, cell, plainLabel(26, cell === '—' ? CSS.tertiary : CSS.white)).setOrigin(0.5));
     });
   });
   c.add(

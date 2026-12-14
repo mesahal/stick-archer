@@ -25,7 +25,9 @@ export function rewardQueue(c: ChestContents): Reward[] {
   const out: Reward[] = [];
   if (c.coins > 0) out.push({ kind: 'coins', n: c.coins, bonus: false });
   if (c.gems > 0) out.push({ kind: 'gems', n: c.gems });
-  if (c.gear && c.gear.n > 0) out.push({ kind: 'gear', g: c.gear.kind === 'bow' ? { kind: 'bow', id: c.gear.id } : { kind: 'arrow', id: c.gear.id }, n: c.gear.n });
+  for (const grant of [...(c.gear ? [c.gear] : []), ...(c.extraGear ?? [])]) {
+    if (grant.n > 0) out.push({ kind: 'gear', g: grant.kind === 'bow' ? { kind: 'bow', id: grant.id } : { kind: 'arrow', id: grant.id }, n: grant.n });
+  }
   const cards = (Object.entries(c.cards) as [ArcherId, number][])
     .filter(([, n]) => n > 0)
     .sort((a, b) => RARITIES.indexOf(ARCHERS[a[0]].rarity) - RARITIES.indexOf(ARCHERS[b[0]].rarity));

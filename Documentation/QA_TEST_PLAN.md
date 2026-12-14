@@ -188,13 +188,15 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | C-7 | P0 | B | Reveal: tap through all rewards | One reward per tap; summary matches what was added to the wallet / cards |
 | C-8 | P0 | B P | Close the reveal early (Android back) | Nothing lost — everything already paid |
 | C-9 | P0 | E | Change the device clock forward a day | Timers don't jump (server time) |
-| C-10 | P1 | B | `?` on a chest | Odds tables match ECONOMY.md §8 |
+| C-10 | P1 | B | `?` on a chest | Odds tables (tier odds, sure cards + chance per pack) match ECONOMY.md §8 |
 | C-11 | P1 | B | Speed up! bubble | Toast "Video ads are coming soon"; nothing else |
 | C-12 | P1 | B | Reload during an unlock | Countdown continues from the right time |
 | C-13 | P1 | B | Cards for a maxed archer | Converted to bonus coins in the reveal |
 | C-14 | P2 | B | Chest glint and reveal at 20:9 and 4:3, WebGL and `?canvas` | Draw correctly |
 | C-15 | P1 | B | Tap to open in the reveal, for a Silver/Gold chest and for an Epic chest | Chest swaps to the lid-open art (tier-coloured, light pouring out) under the flash; no squash or stretch; rewards rise out of it |
 | C-16 | P0 | U | A chest started before the CL resize, and one started after | `economy.test.ts` "a chest keeps the unlock time it started with": an old save's unlocking chest keeps its 15 min / 1 h / 3 h / 8 h; a new one stores its 3 h / 4 h / 8 h / 12 h; waiting chests show the new time |
+| C-17 | P0 | U | Open each tier many times | `economy.test.ts` chest cases: the card total always equals `cards`; Silver Rare rate near 17%; Gold Rare near 70%; Platinum always has a Rare; gems inside the range |
+| C-18 | P1 | B | Open a Gold and a Platinum chest (a seeded `?profile=`) | The reveal shows 2 to 3 / 3 to 4 gems, and one tap each for the bow and arrow grants; Silver shows no gear; the wallet and Gear tabs gain exactly what the summary says |
 
 ## 10. Free Rewards (hourly timer + ad ladder)
 
@@ -445,6 +447,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-15 | Chests match CL packs: per-pack rarity, gem ranges, gear list (branch `chest-cl-parity`, on `a365fd3`) | Desktop browser pane, local-only dev server on :5177 from the worktree (Firebase vars empty, no network to the live project), throwaway `?profile=chestqa` | C-7, C-10, C-17 (unit), C-18 (Platinum only) | 4 | 0 | Odds screen shows the sure + chance table; a Platinum chest opened: 1,050 coins (600 × 1.75), 3 gems, bow and arrow grants as four reveal taps, 13 cards, and the save held exactly the summary's gear (bows 6, arrows 25 uses). Popup row shows 3–4 gems and Gear. **Not run in the browser:** Silver, Gold and Epic openings (unit tests only), a phone, online or server-authoritative mode. |
 | 2026-12-14 | CL parity slice (h): tour levels, loss XP, XP curve, level 2 reward (branch `cl-parity-h-live-numbers`, on `1b44942`) | unit tests and the Firebase emulator suite on JDK 21 (shifted ports); no browser run | R9, R10, R12 (unit) | 3 | 0 | `phaser-game` typecheck + 537 tests pass (1 skipped); the new tests replay what the live phone showed: three losses give level 2, 14 XP banked, +20 gems and no coins; a loss pays 50 XP; tours unlock at 1 / 3 / 5 / 8; the curve reads 136 / 240 / 344 and about 10,000 at level 85. `functions` typecheck, unit and the emulator tests pass. **Not run:** the app in a browser or on a phone, a tour-unlock celebration at the new levels, the Profile bar at level 2 (the screen reads the same function) |
 | 2026-12-14 | CL parity slice (i): upgrade steps, Platinum chest, wheel odds, friend titles (branch `cl-slice-i`) | unit tests; no browser run | A-14, R12 (unit) | 1 | 0 | `phaser-game` typecheck + 539 tests pass; pinned wheel and step tests updated. **Not run:** the app in a browser (wheel, friends list titles), functions emulator suite |
 | 2026-12-14 | CL parity slice (j): wild card prices, gear packs for gems in three stacks (branch `cl-slice-j`) | unit tests, the functions emulator suite, and the local-only dev server (no Firebase) | shop cases, R12 (unit) | 1 | 0 | `phaser-game` typecheck + tests pass. In the browser: the stack picker for the Falcon bow showed x5 / x15 / x35 at 58 / 133 / 288 gems, and buying the middle stack took gems 1,000 → 867 and gave 15 uses. **Not run:** art-loaded shop tile layout (the local run had no textures), a phone |
