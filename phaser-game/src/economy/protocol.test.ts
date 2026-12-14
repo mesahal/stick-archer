@@ -398,7 +398,7 @@ describe('runAction (server economy)', () => {
       const id = (t.result as { matchId: string }).matchId;
       const out = runAction(t.state, 'uid-1', { action: 'reportMatch', args: { mode, won: true, matchId: id, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
       // A bot win pays (but doesn't rank without a server bot); practice pays nothing at all.
-      expect((out.result as { coins: number }).coins).toBe(mode === 'cpu' ? 0 : 100);
+      expect((out.result as { coins: number }).coins).toBe(mode === 'cpu' ? 0 : 50);
       expect(out.rankedWins).toBe(0);
     }
   });
@@ -525,7 +525,7 @@ describe('anti-cheat v2 (runAction)', () => {
       if (i === 3) expect(r.result).toMatchObject({ limited: 'pair', xp: 100 });
       s = r.state;
     }
-    expect(coins).toEqual([100, 100, 100, 0]);
+    expect(coins).toEqual([50, 50, 50, 0]);
     expect(s.pairs?.n[bots[0]!.id]).toBe(3);
   });
 
@@ -549,7 +549,7 @@ describe('anti-cheat v2 (runAction)', () => {
     // detect: 'log' records but doesn't cut pay
     const st2 = runAction(r.state, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, t0 + 600_000, rng(), false);
     const r2 = reportBot(st2.state, (st2.result as { matchId: string }).matchId, t0 + 600_000 + MIN_MATCH_MS + 60_000, [5, 2], { config: { integrity: 'log', detect: 'log', pairLimit: 3 } });
-    expect((r2.result as { coins: number }).coins).toBe(100);
+    expect((r2.result as { coins: number }).coins).toBe(50);
   });
 
   it('a deleted flags/{uid} clears the flag on the next call', () => {
@@ -564,7 +564,7 @@ describe('anti-cheat v2 (runAction)', () => {
     expect(st.state.tickets.at(-1)?.integrity).toBe('fail');
     const id = (st.result as { matchId: string }).matchId;
     const logged = reportBot(st.state, id, T + MIN_MATCH_MS + 1000);
-    expect((logged.result as { coins: number }).coins).toBe(100); // 'log' mode pays
+    expect((logged.result as { coins: number }).coins).toBe(50); // 'log' mode pays
     const st2 = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', nonce: 'n' } }, T, rng(), false, { integrity: { verdict: 'missing', reason: 'none' } });
     const enforced = reportBot(st2.state, (st2.result as { matchId: string }).matchId, T + MIN_MATCH_MS + 1000, [5, 2], { config: { integrity: 'enforce', detect: 'enforce', pairLimit: 3 } });
     expect(enforced.result).toMatchObject({ coins: 0, limited: 'integrity' });

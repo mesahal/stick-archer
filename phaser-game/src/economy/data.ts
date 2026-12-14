@@ -13,32 +13,72 @@ export const RARITY_STYLE: Record<Rarity, { label: string; color: number; css: s
   legendary: { label: 'LEGENDARY', color: 0xffa31a, css: '#ffc46b' },
 };
 
-export type ArcherId = 'adventurer' | 'soldier' | 'ranger' | 'hunter' | 'knight' | 'shadow' | 'phoenix';
+export type ArcherId =
+  | 'adventurer'
+  | 'soldier'
+  | 'ranger'
+  | 'hunter'
+  | 'knight'
+  | 'shadow'
+  | 'phoenix'
+  | 'scout'
+  | 'woodsman'
+  | 'trapper'
+  | 'sailor'
+  | 'nomad'
+  | 'militia'
+  | 'falconer'
+  | 'duelist'
+  | 'mercenary'
+  | 'samurai'
+  | 'warlock'
+  | 'assassin'
+  | 'dragoon';
 
 export interface ArcherDef {
   id: ArcherId;
   name: string;
   rarity: Rarity;
-  /** Sprite set to draw with (new archers reuse the two painted sets until their art exists). */
-  art: 'adventurer' | 'soldier' | 'ranger' | 'hunter' | 'knight' | 'shadow' | 'phoenix';
+  /** Sprite set to draw with (`chars/<art>_*.png`, `portraits/<art>.jpg`); every archer has its own. */
+  art: ArcherId;
   /** Placeholder colour tint for archers without their own art; null = original colours. */
   tint: number | null;
   avatar: 'avatar_p1' | 'avatar_p2';
   unlockCoins: number;
   unlockGems: number | null;
+  /** The tour shown as "Find it in Tour N" on a locked roster card. Display only: it never restricts a draw (owner, 2026-12-15, option A). */
+  unlockTour: number;
 }
 
 /** ECONOMY.md §4.1. Every archer has its own bow-less art (the bow is a separate layer). */
 export const ARCHERS: Record<ArcherId, ArcherDef> = {
-  adventurer: { id: 'adventurer', name: 'ADVENTURER', rarity: 'common', art: 'adventurer', tint: null, avatar: 'avatar_p1', unlockCoins: 0, unlockGems: null },
-  soldier: { id: 'soldier', name: 'SOLDIER', rarity: 'common', art: 'soldier', tint: null, avatar: 'avatar_p2', unlockCoins: 5000, unlockGems: null },
-  ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'ranger', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null },
-  hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'hunter', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null },
-  knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'knight', tint: null, avatar: 'avatar_p2', unlockCoins: 50000, unlockGems: null },
-  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 1000 },
-  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 400000, unlockGems: 2500 },
+  adventurer: { id: 'adventurer', name: 'ADVENTURER', rarity: 'common', art: 'adventurer', tint: null, avatar: 'avatar_p1', unlockCoins: 0, unlockGems: null, unlockTour: 1 },
+  soldier: { id: 'soldier', name: 'SOLDIER', rarity: 'common', art: 'soldier', tint: null, avatar: 'avatar_p2', unlockCoins: 5000, unlockGems: null, unlockTour: 1 },
+  ranger: { id: 'ranger', name: 'RANGER', rarity: 'rare', art: 'ranger', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null, unlockTour: 1 },
+  hunter: { id: 'hunter', name: 'HUNTER', rarity: 'rare', art: 'hunter', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null, unlockTour: 2 },
+  knight: { id: 'knight', name: 'KNIGHT', rarity: 'rare', art: 'knight', tint: null, avatar: 'avatar_p2', unlockCoins: 50000, unlockGems: null, unlockTour: 3 },
+  shadow: { id: 'shadow', name: 'SHADOW', rarity: 'epic', art: 'shadow', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 1000, unlockTour: 4 },
+  phoenix: { id: 'phoenix', name: 'PHOENIX', rarity: 'legendary', art: 'phoenix', tint: null, avatar: 'avatar_p1', unlockCoins: 400000, unlockGems: 2500, unlockTour: 8 },
+  // Phase A (2026-12-15): 13 archers with our own names. Coins/gems per rarity as the existing archers; `unlockTour` is display only.
+  scout: { id: 'scout', name: 'SCOUT', rarity: 'common', art: 'scout', tint: null, avatar: 'avatar_p1', unlockCoins: 5000, unlockGems: null, unlockTour: 1 },
+  woodsman: { id: 'woodsman', name: 'WOODSMAN', rarity: 'common', art: 'woodsman', tint: null, avatar: 'avatar_p2', unlockCoins: 5000, unlockGems: null, unlockTour: 1 },
+  trapper: { id: 'trapper', name: 'TRAPPER', rarity: 'common', art: 'trapper', tint: null, avatar: 'avatar_p1', unlockCoins: 5000, unlockGems: null, unlockTour: 2 },
+  sailor: { id: 'sailor', name: 'SAILOR', rarity: 'common', art: 'sailor', tint: null, avatar: 'avatar_p2', unlockCoins: 5000, unlockGems: null, unlockTour: 2 },
+  nomad: { id: 'nomad', name: 'NOMAD', rarity: 'common', art: 'nomad', tint: null, avatar: 'avatar_p1', unlockCoins: 5000, unlockGems: null, unlockTour: 3 },
+  militia: { id: 'militia', name: 'MILITIA', rarity: 'common', art: 'militia', tint: null, avatar: 'avatar_p2', unlockCoins: 5000, unlockGems: null, unlockTour: 3 },
+  falconer: { id: 'falconer', name: 'FALCONER', rarity: 'rare', art: 'falconer', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null, unlockTour: 3 },
+  duelist: { id: 'duelist', name: 'DUELIST', rarity: 'rare', art: 'duelist', tint: null, avatar: 'avatar_p2', unlockCoins: 50000, unlockGems: null, unlockTour: 4 },
+  mercenary: { id: 'mercenary', name: 'MERCENARY', rarity: 'rare', art: 'mercenary', tint: null, avatar: 'avatar_p1', unlockCoins: 50000, unlockGems: null, unlockTour: 5 },
+  samurai: { id: 'samurai', name: 'SAMURAI', rarity: 'epic', art: 'samurai', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 1000, unlockTour: 5 },
+  warlock: { id: 'warlock', name: 'WARLOCK', rarity: 'epic', art: 'warlock', tint: null, avatar: 'avatar_p1', unlockCoins: 150000, unlockGems: 1000, unlockTour: 6 },
+  assassin: { id: 'assassin', name: 'ASSASSIN', rarity: 'epic', art: 'assassin', tint: null, avatar: 'avatar_p2', unlockCoins: 150000, unlockGems: 1000, unlockTour: 7 },
+  dragoon: { id: 'dragoon', name: 'DRAGOON', rarity: 'legendary', art: 'dragoon', tint: null, avatar: 'avatar_p1', unlockCoins: 400000, unlockGems: 2500, unlockTour: 8 },
 };
 export const ARCHER_IDS = Object.keys(ARCHERS) as ArcherId[];
+export const isArcherId = (x: unknown): x is ArcherId => typeof x === 'string' && Object.prototype.hasOwnProperty.call(ARCHERS, x);
+/** What a client draws for an archer id it does not know (a newer client or server sent it): never crash, show a Soldier. */
+export const UNKNOWN_ARCHER: ArcherId = 'soldier';
+export const archerOrUnknown = (x: unknown): ArcherId => (isArcherId(x) ? x : UNKNOWN_ARCHER);
 export const archersOf = (r: Rarity) => ARCHER_IDS.filter((id) => ARCHERS[id].rarity === r);
 
 // ── Stats (ECONOMY.md §4.2) ─────────────────────────────────────────────────
@@ -59,8 +99,8 @@ export const MAX_ARCHER_LEVEL = 10;
 // ── Bows and arrows (ECONOMY.md §4.6) ───────────────────────────────────────
 /** 'starter' = the unlimited default item. */
 export type GearRarity = 'starter' | Rarity;
-export type BowId = 'training' | 'oak' | 'falcon' | 'storm' | 'dragonbone';
-export type ArrowId = 'wooden' | 'iron' | 'steel' | 'obsidian' | 'starfire';
+export type BowId = 'training' | 'oak' | 'falcon' | 'storm' | 'dragonbone' | 'ashwood' | 'gale';
+export type ArrowId = 'wooden' | 'iron' | 'steel' | 'obsidian' | 'starfire' | 'flint' | 'bronze' | 'thunder';
 
 export interface BowDef {
   id: BowId;
@@ -87,6 +127,9 @@ export const BOWS: Record<BowId, BowDef> = {
   falcon: { id: 'falcon', name: 'FALCON BOW', rarity: 'rare', hp: 6, speed: 1.04 },
   storm: { id: 'storm', name: 'STORM BOW', rarity: 'epic', hp: 9, speed: 1.06 },
   dragonbone: { id: 'dragonbone', name: 'DRAGONBONE BOW', rarity: 'legendary', hp: 12, speed: 1.08 },
+  // Phase A (2026-12-15): stats inside each rarity band, so duel balance is not disturbed.
+  ashwood: { id: 'ashwood', name: 'ASHWOOD BOW', rarity: 'common', hp: 2, speed: 1.01 },
+  gale: { id: 'gale', name: 'GALE BOW', rarity: 'epic', hp: 8, speed: 1.055 },
 };
 export const ARROWS: Record<ArrowId, ArrowDef> = {
   wooden: { id: 'wooden', name: 'WOODEN ARROW', rarity: 'starter', dmg: 1, wind: 1 },
@@ -94,6 +137,9 @@ export const ARROWS: Record<ArrowId, ArrowDef> = {
   steel: { id: 'steel', name: 'STEEL ARROW', rarity: 'rare', dmg: 1.08, wind: 0.8 },
   obsidian: { id: 'obsidian', name: 'OBSIDIAN ARROW', rarity: 'epic', dmg: 1.12, wind: 0.7 },
   starfire: { id: 'starfire', name: 'STARFIRE ARROW', rarity: 'legendary', dmg: 1.15, wind: 0.6 },
+  flint: { id: 'flint', name: 'FLINT ARROW', rarity: 'common', dmg: 1.02, wind: 0.95 },
+  bronze: { id: 'bronze', name: 'BRONZE ARROW', rarity: 'rare', dmg: 1.06, wind: 0.85 },
+  thunder: { id: 'thunder', name: 'THUNDER ARROW', rarity: 'epic', dmg: 1.10, wind: 0.75 },
 };
 export const BOW_IDS = Object.keys(BOWS) as BowId[];
 export const ARROW_IDS = Object.keys(ARROWS) as ArrowId[];
@@ -108,11 +154,18 @@ export interface Gear {
 export const STARTER_GEAR: Gear = { bow: STARTER_BOW, arrow: STARTER_ARROW };
 export const isBowId = (x: unknown): x is BowId => typeof x === 'string' && (BOW_IDS as string[]).includes(x);
 export const isArrowId = (x: unknown): x is ArrowId => typeof x === 'string' && (ARROW_IDS as string[]).includes(x);
-/** The non-Starter bow or arrow of a rarity, picked by a [0,1) roll (even chance bow vs arrow). */
+/**
+ * The non-Starter bow or arrow of a rarity, picked by a [0,1) roll: the lower half is a bow, the upper half an arrow, and
+ * within its half the roll picks uniformly among that rarity's items (Common and Epic have two bows or arrows since phase A;
+ * with one item per rarity this is the same pick as before). A rarity with no bow falls back to an arrow and vice versa.
+ */
 export function gearOfRarity(rarity: Rarity, r: number): { kind: 'bow'; id: BowId } | { kind: 'arrow'; id: ArrowId } {
-  return r < 0.5
-    ? { kind: 'bow', id: BOW_IDS.find((b) => BOWS[b].rarity === rarity)! }
-    : { kind: 'arrow', id: ARROW_IDS.find((a) => ARROWS[a].rarity === rarity)! };
+  const bows = BOW_IDS.filter((b) => BOWS[b].rarity === rarity);
+  const arrows = ARROW_IDS.filter((a) => ARROWS[a].rarity === rarity);
+  const within = r < 0.5 ? r / 0.5 : (r - 0.5) / 0.5;
+  const pick = <T,>(list: T[]): T => list[Math.min(list.length - 1, Math.floor(within * list.length))]!;
+  if ((r < 0.5 && bows.length > 0) || arrows.length === 0) return { kind: 'bow', id: pick(bows) };
+  return { kind: 'arrow', id: pick(arrows) };
 }
 // ── Spin & Win (ECONOMY.md §9.6) — free, once per UTC day ───────────────────
 export type DailyPrize =
@@ -211,28 +264,23 @@ export interface TourDef {
   mult: number;
   /** Multiplier on a rewarded match's coins only; far steeper than `mult` (ECONOMY.md §5). */
   matchMult: number;
-  bg: 'arena_forest' | 'arena_canyon' | 'arena_fortress' | 'arena_duel';
+  bg: 'arena_forest' | 'arena_canyon' | 'arena_fortress' | 'arena_duel' | 'arena_frozen' | 'arena_ruins' | 'arena_volcano' | 'arena_sky';
 }
-export const TOURS: TourDef[] = [
-  { name: 'FOREST', level: 1, mult: 1.0, matchMult: 1, bg: 'arena_forest' },
-  { name: 'CANYON', level: 3, mult: 1.2, matchMult: 2.5, bg: 'arena_canyon' },
-  { name: 'FORTRESS', level: 5, mult: 1.45, matchMult: 10, bg: 'arena_fortress' },
-  { name: 'DUEL GROUNDS', level: 8, mult: 1.75, matchMult: 30, bg: 'arena_duel' },
-];
-
 /**
- * Tours 5-8 (no arena art yet, so not in `TOURS`): the level each unlocks at, as seen in Cricket League
- * (10 / 12 / 14 / 16), and the win payouts DECIDED on 2026-12-14. CL's net wins there (10,000 / 30,000 /
- * 95,000 / 240,000) assume an entry fee that cancels most of a prize; we stake nothing and a loss pays 0, so
- * copying them would pay 100,000 to 2,400,000 coins a day and finish the whole roster in a week. These pay
- * 3,500 / 4,000 / 4,500 / 5,000 a win (about 1.2x, then 1.1x steps from tour 4's 3,000), so tour 8 earns
- * about 1.7 times tour 4. When the art lands, append these to `TOURS` with their `bg`.
+ * Win prize = `coinsPerWin` 100 x `matchMult`: 50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 coins at tours 1-8, the
+ * owner's own ladder (2026-12-14). Cricket League's net wins (100 ... 240,000) assume an entry fee that cancels most of a prize;
+ * we stake nothing and a loss pays 0, so copying them would flood coins and make coin-bought items too easy. Unlock levels of
+ * tours 5-8 (10 / 12 / 14 / 16) are as seen in Cricket League; the settings are our own.
  */
-export const PLANNED_TOURS: { name: string; level: number; mult: number; matchMult: number }[] = [
-  { name: 'TOUR 5', level: 10, mult: 2.1, matchMult: 35 },
-  { name: 'TOUR 6', level: 12, mult: 2.5, matchMult: 40 },
-  { name: 'TOUR 7', level: 14, mult: 3.0, matchMult: 45 },
-  { name: 'TOUR 8', level: 16, mult: 3.6, matchMult: 50 },
+export const TOURS: TourDef[] = [
+  { name: 'FOREST', level: 1, mult: 1.0, matchMult: 0.5, bg: 'arena_forest' },
+  { name: 'CANYON', level: 3, mult: 1.2, matchMult: 1, bg: 'arena_canyon' },
+  { name: 'FORTRESS', level: 5, mult: 1.45, matchMult: 2, bg: 'arena_fortress' },
+  { name: 'DUEL GROUNDS', level: 8, mult: 1.75, matchMult: 5, bg: 'arena_duel' },
+  { name: 'FROZEN PASS', level: 10, mult: 2.1, matchMult: 10, bg: 'arena_frozen' },
+  { name: 'DESERT RUINS', level: 12, mult: 2.5, matchMult: 20, bg: 'arena_ruins' },
+  { name: 'VOLCANO RIM', level: 14, mult: 3.0, matchMult: 50, bg: 'arena_volcano' },
+  { name: 'SKY CITADEL', level: 16, mult: 3.6, matchMult: 100, bg: 'arena_sky' },
 ];
 
 // ── Match rewards (ECONOMY.md §6–7) ──────────────────────────────────────────

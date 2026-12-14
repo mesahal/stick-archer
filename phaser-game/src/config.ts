@@ -80,4 +80,7 @@ export const AI_TUNING: Record<Difficulty, { delay: [number, number]; aimNoise: 
 export type { ArcherId as CharacterId } from './economy/data';
 export { ARCHERS as CHARACTERS } from './economy/data';
 
+/** Backgrounds a seed picks from when no tour is given. Kept at the original four: adding to it would change which arena an old seed draws. Tours 5-8 pass their own. */
 export const ARENAS = ['arena_duel', 'arena_forest', 'arena_canyon', 'arena_fortress'] as const;
+/** Every arena background, including the tour-only ones (`TOURS[].bg`). */
+export type ArenaBg = import('./economy/data').TourDef['bg'];

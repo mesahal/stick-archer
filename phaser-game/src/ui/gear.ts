@@ -96,4 +96,4 @@ export function gearLine(g: { bow: BowId; arrow: ArrowId }): string {
 }
 
 /** Trail colour of a flying arrow (white for the Starter arrow, then one per rarity). */
-export const ARROW_TRAIL: Record<ArrowId, number> = { wooden: 0xffffff, iron: 0xd5dbe3, steel: 0x8fd0ff, obsidian: 0xb06cff, starfire: 0xffb347 };
+export const ARROW_TRAIL: Record<ArrowId, number> = { wooden: 0xffffff, iron: 0xd5dbe3, steel: 0x8fd0ff, obsidian: 0xb06cff, starfire: 0xffb347, flint: 0xc4c9d1, bronze: 0xd9a066, thunder: 0xfff07a };

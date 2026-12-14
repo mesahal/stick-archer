@@ -133,21 +133,35 @@ export class ShopScene extends Phaser.Scene {
     return cy + H / 2 + 72;
   }
 
+  /**
+   * A modal of archers to choose from, each with a round portrait, a caption and a button. Up to four sit in one row; more wrap
+   * into two rows (Rare has six archers since phase A), and the modal grows to fit.
+   */
+  private archerChoice(title: string, ids: ArcherId[], caption: (id: ArcherId) => string, button: { label: (id: ArcherId) => string; icon?: string; size: number }, onPick: (id: ArcherId, close: () => void) => void) {
+    const two = ids.length > 4;
+    const perRow = two ? Math.ceil(ids.length / 2) : ids.length;
+    const m = makeModal(this, 1500, two ? 780 : 560, title);
+    ids.forEach((id, i) => {
+      const def = ARCHERS[id];
+      const rs = RARITY_STYLE[def.rarity];
+      const row = Math.floor(i / perRow);
+      const inRow = Math.min(perRow, ids.length - row * perRow);
+      const x = ((i % perRow) - (inRow - 1) / 2) * 400;
+      const y = two ? -110 + row * 270 : 0; // single row keeps its original layout: portrait -60, caption 40, button 120
+      m.content.add(this.add.circle(x, y - 60, two ? 56 : 70, rs.color));
+      m.content.add(archerAvatar(this, x, y - 60, id, two ? 96 : 120));
+      m.content.add(this.add.text(x, y + (two ? 22 : 40), caption(id), gameLabel(two ? 26 : 28, rs.css)).setOrigin(0.5));
+      m.content.add(makeButton(this, x, y + (two ? 90 : 120), 260, two ? 68 : 76, button.label(id), () => onPick(id, m.close), { skin: 'lime', size: button.size, icon: button.icon }));
+    });
+  }
+
   /** Starter Bundle: choose the Rare archer who gets the 50 cards, then pay. */
   private pickStarterArcher() {
     if (!billing.available()) return toast(this, ANDROID_ONLY, CSS.danger);
     const ids = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === 'rare');
-    const m = makeModal(this, 1500, 560, 'WHO GETS THE 50 CARDS?');
-    const rs = RARITY_STYLE.rare;
-    ids.forEach((id, i) => {
-      const x = (i - (ids.length - 1) / 2) * 400;
-      m.content.add(this.add.circle(x, -60, 70, rs.color));
-      m.content.add(archerAvatar(this, x, -60, id, 120));
-      m.content.add(this.add.text(x, 40, `${ARCHERS[id].name}  +${STARTER.cards}`, gameLabel(28, rs.css)).setOrigin(0.5));
-      m.content.add(makeButton(this, x, 120, 260, 76, 'CHOOSE', () => {
-        m.close();
-        this.buyProduct(STARTER.id, id);
-      }, { skin: 'lime', size: 28 }));
+    this.archerChoice('WHO GETS THE 50 CARDS?', ids, (id) => `${ARCHERS[id].name}  +${STARTER.cards}`, { label: () => 'CHOOSE', size: 28 }, (id, close) => {
+      close();
+      this.buyProduct(STARTER.id, id);
     });
   }
 
@@ -337,16 +351,25 @@ export class ShopScene extends Phaser.Scene {
     for (let k = 0; k < n; k++) c.add(this.add.image((k - (n - 1) / 2) * step, 12, icon).fitSize(size));
   }
 
-  /** Daily slot 2: pick the archer to get cards for (coins). */
+  /** Daily slot 2: pick the archer to get cards for (coins). 20 archers scroll inside the modal. */
   private pickArcher() {
-    const m = makeModal(this, 1500, 760, 'CHOOSE AN ARCHER');
-    const c = m.content;
+    // The shop page is a scroll list too and sees the same drags, so its place is kept and put back when this closes.
+    const shopAt = this.list.offset();
+    const m = makeModal(this, 1500, 760, 'CHOOSE AN ARCHER', () => {
+      list.root.destroy();
+      if (this.list.content.scene) this.list.scrollTo(shopAt); // not after the shop restarted itself
+    });
+    // The list lives in world coordinates (the modal is centred at 960, 540), above the modal's own layer.
+    const top = 275;
+    const list = makeScrollList(this, 240, top, 1440, 615);
+    list.root.setDepth(101);
     ARCHER_IDS.forEach((id, i) => {
       const def = ARCHERS[id];
       const rs = RARITY_STYLE[def.rarity];
       const [n, price] = DEALS.pickCards[def.rarity];
-      const x = -540 + (i % 4) * 360;
-      const y = -150 + Math.floor(i / 4) * 290;
+      const x = 960 - 540 + (i % 4) * 360;
+      const y = 390 + Math.floor(i / 4) * 290;
+      const c = list.content;
       c.add(this.add.circle(x, y - 40, 58, rs.color));
       c.add(archerAvatar(this, x, y - 40, id, 100));
       c.add(this.add.text(x, y + 34, `${def.name}  +${n}`, gameLabel(26, rs.css)).setOrigin(0.5));
@@ -360,6 +383,7 @@ export class ShopScene extends Phaser.Scene {
         }, { skin: 'lime', size: 26, icon: 'coin' }),
       );
     });
+    list.setContentHeight(390 + Math.floor((ARCHER_IDS.length - 1) / 4) * 290 + 96 + 50 - top);
   }
 
   /** Gear: pick one of the three stacks, then it is paid for in gems. */
@@ -386,24 +410,12 @@ export class ShopScene extends Phaser.Scene {
   private pickWildArcher(rarity: WildRarity) {
     const { cards, gems } = DEALS.wildCards[rarity];
     const ids = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === rarity);
-    const m = makeModal(this, 1500, 560, `CHOOSE A ${RARITY_STYLE[rarity].label} ARCHER`);
-    const c = m.content;
-    ids.forEach((id, i) => {
-      const def = ARCHERS[id];
-      const rs = RARITY_STYLE[rarity];
-      const x = (i - (ids.length - 1) / 2) * 400;
-      c.add(this.add.circle(x, -60, 70, rs.color));
-      c.add(archerAvatar(this, x, -60, id, 120));
-      c.add(this.add.text(x, 40, `${def.name}  +${cards}`, gameLabel(28, rs.css)).setOrigin(0.5));
-      c.add(
-        makeButton(this, x, 120, 260, 76, `${gems}`, () => {
-          const r = economy.buyWildCard(rarity, id);
-          if (!r.ok) return toast(this, r.reason, CSS.danger);
-          Sfx.coins();
-          m.close();
-          this.after(`+${r.cards} ${def.name} cards`);
-        }, { skin: 'lime', size: 28, icon: 'gem' }),
-      );
+    this.archerChoice(`CHOOSE A ${RARITY_STYLE[rarity].label} ARCHER`, ids, (id) => `${ARCHERS[id].name}  +${cards}`, { label: () => `${gems}`, icon: 'gem', size: 28 }, (id, close) => {
+      const r = economy.buyWildCard(rarity, id);
+      if (!r.ok) return toast(this, r.reason, CSS.danger);
+      Sfx.coins();
+      close();
+      this.after(`+${r.cards} ${ARCHERS[id].name} cards`);
     });
   }
 }

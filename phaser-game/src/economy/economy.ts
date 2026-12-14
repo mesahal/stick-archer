@@ -372,7 +372,9 @@ export class Economy {
     for (const e of CHEST_GEAR[tier]) {
       if (e.chance < 1 && this.rng() >= e.chance) continue;
       const items = e.min + Math.floor(this.rng() * (e.max - e.min + 1));
-      const g = gearOfRarity(e.rarity, e.kind === 'bow' ? 0 : 1);
+      // Pick uniformly among that rarity's bows (or arrows): Common and Epic have two of each since roster phase A.
+      const half = this.rng() * 0.5;
+      const g = gearOfRarity(e.rarity, e.kind === 'bow' ? half : 0.5 + half);
       out.push({ ...g, n: items * GEAR_USES_PER_ITEM[e.kind] });
     }
     return out;

@@ -1,17 +1,21 @@
 import Phaser from 'phaser';
-import { DAMAGE, GAME_W } from '../config';
+import { DAMAGE, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UPGRADE_POINTS } from '../economy/data';
 import { archerPoints, formatPower, skillOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
-import { buildShell } from '../ui/shell';
+import { buildShell, NAV_H } from '../ui/shell';
+import { makeScrollList } from '../ui/scrollList';
 import { pinToEdge } from '../ui/view';
 import { bodyText, COLORS, CSS, gameLabel, INSET, plainLabel } from '../ui/theme';
 import { addPanel, archerCardTexture } from '../ui/paint';
 import { statFractions } from '../ui/paintMath';
 import { archerCard, CardState, makeButton, makeModal, progressPill, queueToast, rarityBarColor, tabStrip, toast } from '../ui/widgets';
 import { gearArt, gearCard, gearDef, gearEffects, GearItem, gearRarityLabel } from '../ui/gear';
+
+/** Roster and gear scroll offsets, kept across the scene restarts a popup closing causes. */
+const scrollMemory = { roster: 0, bow: 0, arrow: 0 };
 
 /** ARCHERS: the roster, card progress, upgrades and unlocks (docs/ECONOMY.md §4), plus the Bows and Arrows tabs (§4.6). */
 export class ArchersScene extends Phaser.Scene {
@@ -41,35 +45,48 @@ export class ArchersScene extends Phaser.Scene {
   }
 
   private roster() {
+    // 20 archers in four columns: the grid scrolls, like the achievements list.
     const colW = 380;
+    const rowH = 360;
     const x0 = GAME_W / 2 - 1.5 * colW;
-    ARCHER_IDS.forEach((id, i) => this.card(id, x0 + (i % 4) * colW, 425 + Math.floor(i / 4) * 360));
-    // The 8th slot: roster grows as art lands.
-    addPanel(this, x0 + 3 * colW, 785, 300, 320, INSET);
-    this.add.text(x0 + 3 * colW, 785, 'More archers\ncoming soon', { ...bodyText(26, CSS.tertiary, 800), align: 'center' }).setOrigin(0.5);
+    const top = 250;
+    const list = makeScrollList(this, 0, top, GAME_W, GAME_H - NAV_H - 16 - top);
+    ARCHER_IDS.forEach((id, i) => this.card(id, x0 + (i % 4) * colW, 425 + Math.floor(i / 4) * rowH, list, 'roster'));
+    list.setContentHeight(425 - 160 - top + Math.ceil(ARCHER_IDS.length / 4) * rowH + 20);
+    list.scrollTo(scrollMemory.roster);
   }
 
   // ── bows and arrows (ECONOMY.md §4.6) ────────────────────────────────────
   private gearTab(kind: 'bow' | 'arrow') {
     const items: GearItem[] = kind === 'bow' ? BOW_IDS.map((id) => ({ kind, id })) : ARROW_IDS.map((id) => ({ kind: 'arrow' as const, id }));
     const equipped = economy.equipped;
+    // Up to 8 items in rows of four; the grid scrolls when the second row does not fit.
     const colW = 330;
-    const x0 = GAME_W / 2 - 2 * colW;
+    const rowH = 430;
+    const x0 = GAME_W / 2 - 1.5 * colW;
+    const top = 250;
+    const list = makeScrollList(this, 0, top, GAME_W, GAME_H - NAV_H - 16 - top);
     this.add
       .text(GAME_W - 150, 200, 'Each match uses 1  ·  Starter is unlimited', bodyText(22, CSS.secondary, 800))
       .setOrigin(1, 0.5);
     items.forEach((g, i) => {
       const count = g.kind === 'bow' ? economy.bowCount(g.id) : economy.arrowCount(g.id);
       const on = g.kind === 'bow' ? equipped.bow === g.id : equipped.arrow === g.id;
-      const card = gearCard(this, x0 + i * colW, 540, 300, 400, g, { count, equipped: on && count > 0 });
+      const card = gearCard(this, x0 + (i % 4) * colW, 470 + Math.floor(i / 4) * rowH, 300, 400, g, { count, equipped: on && count > 0 });
+      list.content.add(card);
       card.hit.on('pointerup', () => {
         Sfx.click();
+        scrollMemory[kind] = list.offset();
         this.gearDetail(g);
       });
     });
-    this.add
-      .text(GAME_W / 2, 820, 'Find more in chests, the daily spin, Target Smash and the shop.', bodyText(24, CSS.tertiary, 800))
+    const rows = Math.ceil(items.length / 4);
+    const note = this.add
+      .text(GAME_W / 2, 470 + (rows - 1) * rowH + 200 + 50, 'Find more in chests, the daily spin, Target Smash and the shop.', bodyText(24, CSS.tertiary, 800))
       .setOrigin(0.5);
+    list.content.add(note);
+    list.setContentHeight(470 + (rows - 1) * rowH + 200 + 90 - top);
+    list.scrollTo(scrollMemory[kind]);
   }
 
   /** What the item does, how many are left, and Equip. */
@@ -102,7 +119,7 @@ export class ArchersScene extends Phaser.Scene {
     c.add(btn);
   }
 
-  private card(id: ArcherId, x: number, y: number) {
+  private card(id: ArcherId, x: number, y: number, list: ReturnType<typeof makeScrollList>, memory: 'roster') {
     const a = economy.archer(id);
     const state: CardState = !a.owned ? 'locked' : economy.canUpgrade(id) ? 'upgradable' : 'owned';
     const goal = economy.nextCardGoal(id);
@@ -112,13 +129,17 @@ export class ArchersScene extends Phaser.Scene {
       cards: a.cards,
       goal,
       inUse: profile.character === id,
+      footer: a.owned ? undefined : `Find it in Tour ${ARCHERS[id].unlockTour}`,
     });
+    list.content.add(card);
     if (state === 'upgradable') {
       const dot = this.add.circle(x + 150 + 2, y - 160 - 2, 16, COLORS.danger).setStrokeStyle(3, 0xffffff);
       this.tweens.add({ targets: dot, scale: 1.2, duration: 500, yoyo: true, repeat: -1 });
+      list.content.add(dot);
     }
     card.hit.on('pointerup', () => {
       Sfx.click();
+      scrollMemory[memory] = list.offset();
       this.detail(id);
     });
   }

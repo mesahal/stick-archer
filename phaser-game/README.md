@@ -96,7 +96,7 @@ src/
   state/save.ts        profile/settings in localStorage (a cache when signed in), chest countdowns, XP curve; a loaded save is fitted to the defaults' shape by state/conform.ts
   audio/sfx.ts         Web Audio synth SFX (no audio files, no music)
 public/assets/         game art (the source of truth; add new art here)
-  portraits/           archer card portraits (512 px JPEG), listed in src/ui/portraits.ts; full-size originals in designs/generated_portraits/
+  portraits/           archer card portraits (512 px JPEG), one per archer (src/ui/portraits.ts derives the list from ARCHERS; art.test.ts checks the files); full-size originals in designs/generated_portraits/
 ```
 
 `../functions/` is the `eco` Cloud Function (bundled with esbuild from the shared economy code),

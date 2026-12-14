@@ -1,6 +1,6 @@
 import { DAMAGE, MATCH } from '../config';
 import { statsFor } from '../economy/stats';
-import { Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
+import { archerOrUnknown, Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import type { ZoneName } from '../game/ballistics';
 import type { Vec } from '../util/math';
 import { generateArena } from '../game/arena';
@@ -105,7 +105,9 @@ export class OnlineMatch {
     private readonly bowOf: (seat: Seat) => Vec = (seat) => arenaBow(this.state.seed, seat),
   ) {
     const opp = net.actors().find((a) => a.actorId !== net.actorId);
-    this._opponent = (opp?.props as unknown as PeerProfile) ?? null;
+    const theirs = (opp?.props as unknown as PeerProfile) ?? null;
+    // An archer id this build does not know (a newer client) plays and shows as a Soldier instead of crashing.
+    this._opponent = theirs ? { ...theirs, character: archerOrUnknown(theirs.character) } : null;
     const existing = net.roomProps().match as RoomMatchState | undefined;
     this.state = existing ?? {
       matchId: newId(),
@@ -156,7 +158,7 @@ export class OnlineMatch {
 
   statsOf(seat: Seat) {
     const p = this.profileOf(seat);
-    return statsFor(p?.character ?? 'adventurer', p?.archerLevel ?? 1, this.gearOf(seat));
+    return statsFor(archerOrUnknown(p?.character ?? 'adventurer'), p?.archerLevel ?? 1, this.gearOf(seat));
   }
 
   private fullHp(): [number, number] {

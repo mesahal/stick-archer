@@ -85,8 +85,8 @@ describe('tunables override', () => {
     const start = runAction(s0.state, 'u', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, ctx);
     const id = (start.result as { matchId: string }).matchId;
     const paid = runAction(start.state, 'u', { action: 'reportMatch', args: { mode: 'bot', won: true, matchId: id, scores: [5, 1], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false, ctx);
-    // First tour, matchMult 1: (10 + 60) coins and 150 XP, against 100 coins and 100 XP by default.
-    expect(paid.result).toMatchObject({ coins: 70, xp: 150 });
+    // First tour, matchMult 0.5: (10 + 60) x 0.5 = 35 coins and 150 XP, against 50 coins and 100 XP by default.
+    expect(paid.result).toMatchObject({ coins: 35, xp: 150 });
     const box = engineFor(paid.state, 'u', T, rng(), tun).eco.rollChest('basic', 1);
     expect(box).toMatchObject({ coins: 300, gems: 2 });
     expect(Object.values(box.cards).reduce((a, n) => a + (n ?? 0), 0)).toBe(12);

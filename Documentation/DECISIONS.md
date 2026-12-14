@@ -5,7 +5,7 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-15 (chest odds per pack).
+**Last updated:** 2026-12-15 (chest odds per pack; roster phase A, prize ladder).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
@@ -20,6 +20,26 @@
 - **Superstar stays an estimate** (our Epic chest): CL never showed it. Its sure counts are the old per-card split averaged. **Platinum coins stay 600 × tour**, not scaled to CL's "up to 900". Gear uses per item (3 a bow, 5 an arrow) are ours.
 - `gear` stays the first grant and `extraGear` carries the rest, because Android builds already out read one `gear` object.
 - **Not copied:** CL's gems-to-open (halal rule, §11.6). Chests in slots keep their tier and timer; only contents, rolled at opening, changed.
+
+## Roster phase A: 20 archers of a 60 target, our own names, no draw gating
+
+**Date:** 2026-12-15. Owner answers: names, rarities, tours and gear stats OK as proposed; question 3 = **A**.
+- **Size:** Cricket League shows 60 players (20 batsmen + 40 bowlers). We have one role, so 60 is one roster, reached in phases: **A = 20 archers** (13 new), B = 40, C = 60. Each archer is about 5 images (4 sprites + a portrait), so more than 13 at once is too much art to review. Phase A also adds 2 bows, 3 arrows and tours 5-8 (frozen pass, desert ruins, volcano rim, sky citadel).
+- **Own names, not CL's:** SCOUT, WOODSMAN, TRAPPER, SAILOR, NOMAD, MILITIA, FALCONER, DUELIST, MERCENARY, SAMURAI, WARLOCK, ASSASSIN, DRAGOON. No CL asset or name is used. Rarities Common 8 / Rare 6 / Epic 4 / Legendary 2 (we keep a Legendary tier CL does not show). Art follows the royal-blue restyle: all male, rarity colour behind each portrait; existing archers are not recoloured to fake variety.
+- **No draw gating (option A):** any archer can drop at any tour; chests, wild cards and the daily gem card pick uniformly inside a rarity. `unlockTour` in `ARCHERS` is display only ("Find it in Tour N" on locked cards). Reason: a filter would be a new rule the server, the bots and old clients all have to share, for little gain. **Cost:** with bigger pools each archer's card is rarer (a given Rare archer 1 in 6 Rare cards, was 1 in 3; Epic and Legendary were a single archer each), so the whole roster takes longer to collect. Pacing was not re-run.
+- **Duel balance:** stats depend on rarity only (`RARITY_BASE`), new gear sits inside the rarity bands (Ashwood a little under Oak, Gale a little under Storm, Flint / Bronze / Thunder between their neighbours), so no referee rule changed; both referees already read gear and archers by id.
+- **Old clients:** the server pays and the bots pick archers from the shared tables, so a build that predates phase A can be handed an archer id it does not know. New builds fall back to the Soldier for an unknown id from a peer, a bot or a profile (`archerOrUnknown`), but **old builds do not**: ship the Android build with the art before the functions deploy, or accept that old builds may fail on a bot or profile with a new archer.
+- **Placeholders:** bow anchors for the new archers and the new bows are provisional copies (marked `TODO(anchors)` in `src/game/geometry.ts`) until the final sprites are measured.
+
+## Tour win prizes: 50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 coins
+
+**Date:** 2026-12-14 (owner's ladder; applied 2026-12-15 with roster phase A, the owner having said it goes first). **Reverses** slice (b) (CL's net wins 100 / 250 / 1,000 / 3,000 at tours 1-4) and the 3,500-5,000 at tours 5-8 below. An earlier attempt (commit 362fa04) was reverted on `main` before it deployed.
+- CL's prize numbers only work because its entry fee takes most of a win back. We stake nothing (halal rule, ECONOMY.md §11.6), so a win is pure income; lower wins keep coin-bought items from becoming too easy and keep the gem coin packs (50 coins a gem) relevant.
+- `matchMult` on `coinsPerWin` 100: 0.5 / 1 / 2 / 5 / 10 / 20 / 50 / 100. Tour 8 pays 20 times tour 4 (the guard test allows steps of at most 2.5x). `mult` (chests, ads, wheel) is unchanged. `PLANNED_TOURS` is gone; tours 5-8 are in `TOURS`.
+- **Cost, honestly:** engaged income from wins at tour 4 falls from about 30,000 to 5,000 coins a day (10 wins) and at tour 1 from 1,000 to 500, so coin-gated upgrades and unlocks are slower for tour 1-4 players and faster at tours 7-8. Pacing was **not** re-run. Other coin areas (chests, hourly, challenges, wheel, upgrade costs) are reviewed separately and untouched.
+- Old Android builds read the prize from their bundled table: they show the old amount while the server pays the new one.
+
+---
 
 ## Cricket League parity, slice (j): wild card and gear prices, gear for gems
 
