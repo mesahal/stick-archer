@@ -95,15 +95,36 @@ Proposed settings, distinct from tours 1-4 (forest, canyon, fortress, duel): **f
 
 ## 7. Order of work and the check
 
-1. Owner confirms the roster and names (section 8). Agent writes Flow prompts into `Documentation/ART_ASSET_PROMPTS.md` (a new
-   "Roster phase A" section) for each image, with the exact size and file name.
-2. Owner generates the images in Flow and drops them in a folder; agent copies them in, checks sizes with a script, runs `art.test.ts`.
-3. Code and data (section 6), tests: `npm run typecheck` and `npm test` in `phaser-game/`, `npx tsc --noEmit` and `npm test` in `functions/`.
-4. Browser check on `phaser-game-local` (never the `.env.local` server): Team screen shows 20 archers with locked ones tagged, Tours shows 8,
-   each new bow and arrow shows in the loadout, one local match per tour 5-8 renders its background.
-5. Docs in the same change: `ECONOMY.md` (roster, pools, odds note), `DECISIONS.md` (roster size, own names, no draw gating),
+**The agent generates the art itself in Google Flow, as in earlier waves** (`Documentation/ART_ASSET_PROMPTS.md`, "Bow layer",
+"Arrows" and "bow-less poses" entries of 2026-12-01). The owner signs in and reviews; the owner does not generate.
+
+Flow procedure (per image):
+1. Use the in-app browser (`mcp__Claude_Browser__*`) at labs.google/fx/tools/flow, **the same Flow project as the earlier waves**
+   (never a new project). Check the active account is **mdsahal.info** (memory `flow-account`); if not, ask the owner to switch via the
+   account switcher. Never type credentials; the owner signs in.
+2. Model Nano Banana 2.1. Aspect: sprites and gear 3:4 (arrows are drawn vertical, then rotated 90 degrees clockwise), portraits 1:1,
+   backgrounds 16:9. Attach the right reference every time so the style matches: an existing `*_idle.png` for sprite poses, the new
+   archer's own approved portrait for its other three poses, an existing `arena_*.jpg` for backgrounds, an existing gear icon for gear.
+3. One new image per generation. **Do not use Flow's edit or modify on a bad pose; regenerate** (ART_ASSET_PROMPTS.md line about this).
+4. Save the result, remove the background where the asset is transparent, resize to the exact size in sections 3 to 5, name it as listed.
+   Confirm sizes with a small script, then let `art.test.ts` check that every archer has all five files.
+5. Log each generation (prompt, references, account, date) in `ART_ASSET_PROMPTS.md` under "Roster phase A".
+
+Batches, each ending with the owner's review of a contact sheet (all images of the batch on one page) **before** the next batch or any wiring:
+1. Prompts written into `ART_ASSET_PROMPTS.md` and shown to the owner. Stop for approval.
+2. Batch 1: 4 arena backgrounds and 5 gear icons.
+3. Batch 2 (style test): 3 archers, one Common, one Rare, one Epic (sprites x4 and portrait each). Owner approves the look.
+4. Batch 3: the other 10 archers, in groups of 3 to 4, a contact sheet after each group.
+5. Wiring and code (section 6), then tests: `npm run typecheck` and `npm test` in `phaser-game/`, `npx tsc --noEmit` and `npm test` in
+   `functions/`.
+6. Browser check on `phaser-game-local` (never the `.env.local` server): Team screen shows 20 archers with locked ones tagged, Tours
+   shows 8, each new bow and arrow shows in the loadout, one local match per tour 5-8 renders its background.
+7. Docs in the same change: `ECONOMY.md` (roster, pools, odds note), `DECISIONS.md` (roster size, own names, no draw gating),
    `QA_TEST_PLAN.md` (cases and a run row), `PROJECT_DOCUMENTATION.md` section 3 (partial: phase A of C), `ART_ASSET_PROMPTS.md`.
-6. Ship per CLAUDE.md section 5: merge, push, deploy functions. Android release is the owner's.
+8. Ship per CLAUDE.md section 5: merge, push, deploy functions. The Android release is the owner's.
+
+If Flow is unreachable, signed out, or out of generation credits, stop and tell the owner; do not substitute other image tools or reuse
+CL art. Images are never taken from Cricket League screenshots.
 
 ## 8. Open questions for the owner (answers 2026-12-15: 1, 2, 4, 5 OK as proposed; 3 = A)
 
