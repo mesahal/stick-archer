@@ -13,6 +13,11 @@
 
 ---
 
+## Tour win prizes: 50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 coins
+
+**Date:** 2026-12-14. Owner's own ladder. Reverses slice (b) (CL's net wins 100 / 250 / 1,000 / 3,000 at tours 1-4) and the 3,500-5,000 at tours 5-8.
+CL's prize numbers only work because its entry fee takes most of a win back; with no fee a win is pure income. Lower wins keep coin-bought items from becoming too easy and keep gem coin packs relevant. Taken one economy area at a time: this change touches only `matchMult`; chests, ads, hourly coins and challenges are reviewed next. Pacing not re-run yet (engaged income falls a lot at tour 4, 30,000 to 5,000 a day from wins).
+
 ## Cricket League parity, slice (j): wild card and gear prices, gear for gems
 
 **Date:** 2026-12-14. Owner: "yes" to slice (j). Prices read off the shop (CRICKET_LEAGUE_REFERENCE.md §17.12). Wild cards follow CL's first stacks; gear packs move from coins to gems in three stacks, so a coin hoard no longer buys gear (the daily slot-4 deal still does).
