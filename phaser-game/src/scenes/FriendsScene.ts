@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { levelTitle } from '../economy/data';
 import { GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import type { ArcherId } from '../economy/data';
@@ -120,7 +121,7 @@ export class FriendsScene extends Phaser.Scene {
       archerAvatar(this, LEFT + 130, y, (p?.archer ?? 'adventurer') as ArcherId, 84);
       this.add.text(LEFT + 200, y - 20, this.nameOf(uid), gameLabel(32)).setOrigin(0, 0.5);
       const status = !online ? 'Offline' : inMatch ? 'In a match' : 'Online';
-      const stats = p?.level ? `LV ${p.level}  ·  Power ${p.power ?? '—'}  ·  ${status}` : status;
+      const stats = p?.level ? `LV ${p.level} ${levelTitle(p.level)}  ·  Power ${p.power ?? '—'}  ·  ${status}` : status;
       this.add.text(LEFT + 200, y + 22, stats, bodyText(22, CSS.secondary, 800)).setOrigin(0, 0.5);
 
       const canChallenge = online && !inMatch && crossDeviceOnline();
@@ -171,7 +172,7 @@ export class FriendsScene extends Phaser.Scene {
       this.row(y);
       const p = social.presence[uid];
       archerAvatar(this, LEFT + 70, y, (p?.archer ?? 'adventurer') as ArcherId, 80);
-      this.add.text(LEFT + 140, y, `${this.nameOf(uid)}${p?.level ? `  ·  LV ${p.level}` : ''}`, gameLabel(30)).setOrigin(0, 0.5);
+      this.add.text(LEFT + 140, y, `${this.nameOf(uid)}${p?.level ? `  ·  LV ${p.level} ${levelTitle(p.level)}` : ''}`, gameLabel(30)).setOrigin(0, 0.5);
       makeButton(this, LEFT + W - 430, y, 220, 76, 'ACCEPT', () => void social.respond(uid, true).then((r) => this.say(r.ok ? "You're now friends!" : r.reason, r.ok ? CSS.gold : CSS.danger)), { skin: 'lime', size: 26 });
       makeButton(this, LEFT + W - 180, y, 220, 76, 'DECLINE', () => void social.respond(uid, false), { skin: 'primary', size: 26 });
       y += ROW_H;

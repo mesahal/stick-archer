@@ -5,13 +5,20 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-14 (tours 5-8 payouts).
+**Last updated:** 2026-12-14 (slice i).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
 
 ---
+
+## Cricket League parity, slice (i): exact upgrade steps, Elite pack, wheel odds
+
+**Date:** 2026-12-14. Owner: "Yes, slice (i)". Numbers read read-only off the level-85 account (CRICKET_LEAGUE_REFERENCE.md §17.10–17.11).
+- Tables took CL's seen steps; neighbours were nudged so no step gets cheaper going up (Epic's first two coin steps are equal, as in CL).
+- The wheel now matches CL's 35/43/22 split of coins/gems/packs. It is still free, once a day, odds published, so it is no stake. Gear and card wedges were dropped to make room.
+- **Not done on purpose:** the pacing script was too slow to re-run; changes are small (see ECONOMY.md banner). Tiered leagues with gem prizes, clubs, Fortune Shot odds stay out until the owner asks.
 
 ## Tours 5-8 pay 3,500 / 4,000 / 4,500 / 5,000 coins a win, not Cricket League's 10,000-240,000
 **Date:** 2026-12-14. Owner: "decide now". Answers the open point in the slice (h) entry below.

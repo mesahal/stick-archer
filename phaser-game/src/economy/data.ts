@@ -123,16 +123,17 @@ export type DailyPrize =
   | { kind: 'gems'; n: number };
 /** Wheel slices in drawing order (clockwise from the top); weights sum to 100. */
 export const SPIN_PRIZES: { prize: DailyPrize; weight: number }[] = [
-  { prize: { kind: 'coins', n: 250 }, weight: 24 },
-  { prize: { kind: 'gear', rarity: 'common', n: 5 }, weight: 18 },
-  { prize: { kind: 'cards', n: 10 }, weight: 13 },
-  { prize: { kind: 'gear', rarity: 'rare', n: 3 }, weight: 11 },
-  { prize: { kind: 'coins', n: 10000 }, weight: 5 },
+  // Slice (i): CL's wheel pays 35% coins, 43% gems, 22% a pack (seen on a level-85 account). Free daily spin, odds published.
+  { prize: { kind: 'coins', n: 250 }, weight: 18 },
+  { prize: { kind: 'gems', n: 3 }, weight: 22 },
   { prize: { kind: 'chest', tier: 'basic' }, weight: 12 },
-  { prize: { kind: 'chest', tier: 'silver' }, weight: 8 },
-  { prize: { kind: 'gems', n: 10 }, weight: 3 },
-  { prize: { kind: 'gear', rarity: 'epic', n: 2 }, weight: 4 },
-  { prize: { kind: 'chest', tier: 'gold' }, weight: 2 },
+  { prize: { kind: 'coins', n: 500 }, weight: 8 },
+  { prize: { kind: 'gems', n: 5 }, weight: 10 },
+  { prize: { kind: 'coins', n: 1000 }, weight: 5 },
+  { prize: { kind: 'chest', tier: 'silver' }, weight: 7 },
+  { prize: { kind: 'gems', n: 10 }, weight: 11 },
+  { prize: { kind: 'coins', n: 10000 }, weight: 4 },
+  { prize: { kind: 'chest', tier: 'gold' }, weight: 3 },
 ];
 /** What a bird pays in Daily Target Smash (ECONOMY.md §9.7). */
 export const SMASH_PRIZES: { prize: DailyPrize; weight: number }[] = [
@@ -159,15 +160,15 @@ export const CHEST_GEAR_USES: Record<'basic' | 'silver' | 'gold' | 'epic', numbe
 // cards, 3,000 (Lv2→3) and 150,000 (Lv8→9) coins; Rare 4 cards and 50,000 coins at Lv1→2; Epic 4 cards and
 // 150,000 coins at Lv2→3. The steps between, and Legendary (which CL doesn't show), are fitted and marked est.
 export const UPGRADE_CARDS: Record<Rarity, number[]> = {
-  common: [4, 6, 10, 20, 40, 70, 120, 200, 300],
-  rare: [4, 6, 8, 12, 20, 30, 45, 65, 90],
+  common: [4, 6, 10, 20, 40, 100, 150, 200, 250],
+  rare: [4, 6, 8, 15, 20, 30, 45, 65, 90],
   epic: [3, 4, 6, 10, 15, 20, 30, 45, 60],
   legendary: [2, 3, 4, 6, 8, 12, 18, 25, 35],
 };
 export const UPGRADE_COINS: Record<Rarity, number[]> = {
-  common: [1500, 3000, 6000, 12_000, 24_000, 50_000, 80_000, 150_000, 250_000],
-  rare: [50_000, 55_000, 65_000, 80_000, 100_000, 130_000, 170_000, 220_000, 300_000],
-  epic: [100_000, 150_000, 190_000, 240_000, 300_000, 380_000, 480_000, 600_000, 750_000],
+  common: [1500, 3000, 6000, 12_000, 24_000, 40_000, 80_000, 150_000, 220_000],
+  rare: [50_000, 55_000, 65_000, 100_000, 120_000, 140_000, 170_000, 220_000, 300_000],
+  epic: [150_000, 150_000, 190_000, 240_000, 300_000, 380_000, 480_000, 600_000, 750_000],
   legendary: [200_000, 260_000, 330_000, 420_000, 530_000, 670_000, 840_000, 1_050_000, 1_300_000],
 };
 export const UNLOCK_CARDS: Record<Rarity, number> = { common: 20, rare: 50, epic: 125, legendary: 250 };
@@ -274,7 +275,7 @@ export const CHESTS: Record<ChestTier, { label: string; minutes: number; coins: 
   // Deluxe 9 cards + about 300 coins (at the 1.75 tour) + 2 gems in 4 h; Platinum and Epic are estimates.
   basic: { label: 'SILVER', minutes: 180, coins: 100, gems: 0, cards: 3, color: 0xd4e2fa },
   silver: { label: 'GOLD', minutes: 240, coins: 170, gems: 2, cards: 9, color: 0xffc933 },
-  gold: { label: 'PLATINUM', minutes: 480, coins: 700, gems: 5, cards: 20, color: 0x3fe4f5 },
+  gold: { label: 'PLATINUM', minutes: 492, coins: 600, gems: 4, cards: 13, color: 0x3fe4f5 },
   epic: { label: 'EPIC', minutes: 720, coins: 1500, gems: 15, cards: 45, color: 0xb35cff },
 };
 /** The unlock times before parity slice (c): a chest already unlocking when it shipped keeps its old timer. */
@@ -393,3 +394,12 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'friends5', text: 'Add 5 friends', stat: 'friends', target: 5, gems: 10 },
   { id: 'fwin10', text: 'Win 10 friendly duels', stat: 'friendWins', target: 10, gems: 10 },
 ];
+
+/** Friend-list titles by account level, as Cricket League shows them (slice i): Trainee 4, Virtuoso 22, Expert 29, Professional 55. */
+export const LEVEL_TITLES: { level: number; title: string }[] = [
+  { level: 55, title: 'Professional' },
+  { level: 29, title: 'Expert' },
+  { level: 22, title: 'Virtuoso' },
+  { level: 4, title: 'Trainee' },
+];
+export const levelTitle = (level: number): string => LEVEL_TITLES.find((t) => level >= t.level)?.title ?? 'Rookie';
