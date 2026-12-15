@@ -813,7 +813,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       const pts = this.ghosts.last(seat);
       const color = seat === this.mySeat ? COLORS.gold : COLORS.gem;
       for (let i = 0; i < pts.length; i += 2) {
-        this.ghostG.fillStyle(color, 0.28).fillCircle(sx(pts[i].x), sy(pts[i].y), 3);
+        this.ghostG.fillStyle(color, 0.5).fillCircle(sx(pts[i].x), sy(pts[i].y), 3.5);
       }
     });
   }
