@@ -1983,3 +1983,9 @@ Cricket League's tours charge a coin entry fee and pay a prize of about double i
 **Why chests stayed gentle:** Cricket League's real coin income is chests, ads and fees recycling; a match ×30 on top of ×30 chests would flood the sink side (upgrades ×10, doubling per level).
 
 **How to apply:** don't add `tour_entry_fee_enabled` back. If coins inflate, raise the upgrade/gear prices or lower `matchMult`, not add a fee.
+
+## Game feel is visual only
+
+**Date:** 2026-12-16. Hook plan 1 of 3 (juice).
+
+Hit-stop and the kill cam slow tweens, the corpse and the camera — never `simulate()`. Online the round clock is server time and the draw window (1.5 s) must close at the same moment on both phones; slowing the simulation on one phone would split the match. Arrows still fly in real time during slow motion, which reads fine because the round is already decided. **How to apply:** new effects go through `fxTimeScale` (`src/game/killcam.ts`), not `this.time.timeScale` or a slower `dt`.
