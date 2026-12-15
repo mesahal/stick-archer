@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
-import { CharacterId, PPU, SWAY } from '../config';
-import { ARCHERS, Gear, STARTER_GEAR } from '../economy/data';
+import { ARROW, CharacterId, PPU, SWAY } from '../config';
+import { ARCHERS, ArrowId, Gear, STARTER_GEAR } from '../economy/data';
 import { ArcherStats, statsFor } from '../economy/stats';
 import { lerp, sx, sy, Vec, viewSign } from '../util/math';
 import { HitZones, speedForCharge, velocityFor } from './ballistics';
+import { arrowSprite } from '../ui/gear';
+import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
 import { anchorsFor, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
@@ -16,6 +18,13 @@ const FIGURE_PX = 410;
 const SPRITE_SCALE = (FIGURE_UNITS / FIGURE_PX) * PPU; // px per canvas px
 const ORIGIN_X = 0.52;
 const ORIGIN_Y = 450 / CANVAS_H;
+
+/** Most arrows that stay stuck in one archer; the oldest goes first. */
+const MAX_PINS = 6;
+/** Half the thickness of the lying ragdoll art, world units (centre height above the floor). */
+const LIE_HALF = 0.35;
+/** The ragdoll art's centre sits this far above the feet when it is created (matches the old 0.6 offset). */
+const CORPSE_LIFT = 0.6;
 
 export type Pose = 'idle' | 'charge' | 'fire';
 
@@ -75,7 +84,14 @@ export class Archer {
   private hitFlashT = 0;
 
   readonly sprite: Phaser.GameObjects.Image;
-  private corpse?: Phaser.GameObjects.Image;
+  /** The corpse: ragdoll image + the arrows that were stuck in it, moved as one. */
+  private corpse?: Phaser.GameObjects.Container;
+  private ragdoll?: RagdollBody;
+  private floorAt: (x: number) => number = () => -Infinity;
+  /** Arrows stuck in the living archer: offset from the feet (world units) and the image. */
+  private pins: { off: Vec; img: Phaser.GameObjects.Image }[] = [];
+  /** Set by the scene every frame: 0 during hit-stop, <1 in the kill cam. Visual only. */
+  fxScale = 1;
   /** Bow layer (only for bow-less art): the bow image behind the hand, the string above. */
   private bowImg?: Phaser.GameObjects.Image;
   /** Canvas px per bow-image px. */
@@ -175,6 +191,7 @@ export class Archer {
     this.feet = { ...feet };
     this.sprite.setPosition(sx(feet.x), sy(feet.y));
     this.layoutBow();
+    this.layoutPins();
   }
 
   bowPoint(): Vec {
@@ -201,7 +218,10 @@ export class Archer {
   }
 
   update(dt: number) {
-    if (this.dead) return;
+    if (this.dead) {
+      this.stepCorpse(dt);
+      return;
+    }
     this.phase += dt * SWAY.hz * Math.PI * 2;
     if (this.aimOverride !== null) {
       // AI steers its bow toward the solved angle instead of riding the sway.
@@ -290,6 +310,27 @@ export class Archer {
     return centerFor(this.feet);
   }
 
+  /** An arrow that hit this archer stays in it until the next round. */
+  pinArrow(at: Vec, vel: Vec, arrow: ArrowId) {
+    if (this.dead) return;
+    const len = ARROW.length * PPU * 0.7; // part of it is "inside"
+    const img = arrowSprite(this.scene, 0, 0, arrow, len).setDepth(20.6);
+    // The art points along +x (tip right): put the origin near the tip so the shaft sticks out behind.
+    img.setOrigin(0.82, 0.5).setRotation(Math.atan2(-vel.y, vel.x * viewSign()));
+    this.pins.push({ off: { x: at.x - this.feet.x, y: at.y - this.feet.y }, img });
+    if (this.pins.length > MAX_PINS) this.pins.shift()!.img.destroy();
+    this.layoutPins();
+  }
+
+  private layoutPins() {
+    for (const p of this.pins) p.img.setPosition(sx(this.feet.x + p.off.x), sy(this.feet.y + p.off.y));
+  }
+
+  private clearPins() {
+    this.pins.forEach((p) => p.img.destroy());
+    this.pins = [];
+  }
+
   takeDamage(amount: number): boolean {
     if (this.dead) return false;
     this.hp = Math.max(0, this.hp - amount);
@@ -297,31 +338,38 @@ export class Archer {
     return this.hp <= 0;
   }
 
-  /** Death: the painted ragdoll pose tumbles off along the arrow's push (Unity DECISIONS). */
-  die(push: Vec) {
+  /** Death: the painted ragdoll pose is thrown by the arrow and bounces to rest, arrows and all. */
+  die(push: Vec, opts: { head?: boolean; floorAt?: (x: number) => number } = {}) {
     this.dead = true;
     this.charging = false;
     this.sprite.setVisible(false);
     this.layoutBow();
     this.dropBow(push);
-    const c = this.scene.add
-      .image(this.sprite.x, this.sprite.y - 0.6 * PPU, `${ARCHERS[this.character].art}_ragdoll`)
-      .setScale(SPRITE_SCALE)
-      .setFlipX(this.screenFacing === -1)
-      .setDepth(19);
-    this.applyBaseTint(c);
+    const center = { x: this.feet.x, y: this.feet.y + CORPSE_LIFT };
+    const cx = sx(center.x);
+    const cy = sy(center.y);
+    const img = this.scene.add.image(0, 0, `${ARCHERS[this.character].art}_ragdoll`).setScale(SPRITE_SCALE).setFlipX(this.screenFacing === -1);
+    this.applyBaseTint(img);
+    const c = this.scene.add.container(cx, cy, [img]).setDepth(19);
+    // The stuck arrows move into the corpse, keeping where they were on screen.
+    for (const p of this.pins) {
+      p.img.setPosition(p.img.x - cx, p.img.y - cy);
+      c.add(p.img);
+    }
+    this.pins = [];
     this.corpse = c;
-    const dir = (Math.sign(push.x) || -this.facing) * viewSign();
-    this.scene.tweens.add({
-      targets: c,
-      x: c.x + dir * 1.4 * PPU,
-      angle: dir * 70,
-      duration: 650,
-      ease: 'Quad.Out',
-    });
-    this.scene.tweens.add({ targets: c, y: c.y - 0.5 * PPU, duration: 220, ease: 'Quad.Out', yoyo: false });
-    this.scene.tweens.add({ targets: c, y: sy(-5.2), delay: 220, duration: 700, ease: 'Quad.In' });
+    this.floorAt = opts.floorAt ?? (() => -Infinity);
+    this.ragdoll = launchRagdoll(center, push, !!opts.head, this.facing);
     this.scene.tweens.add({ targets: c, alpha: 0, delay: 1400, duration: 500 });
+  }
+
+  /** Advance the corpse (called from update while dead). */
+  private stepCorpse(dt: number) {
+    const b = this.ragdoll;
+    const c = this.corpse;
+    if (!b || !c) return;
+    stepRagdoll(b, dt * this.fxScale, (x) => this.floorAt(x) + LIE_HALF);
+    c.setPosition(sx(b.pos.x), sy(b.pos.y)).setAngle(b.angle * viewSign());
   }
 
   /** The bow leaves the hand and tumbles on its own. */
@@ -335,8 +383,10 @@ export class Archer {
   }
 
   respawn(feet: Vec) {
-    this.corpse?.destroy();
+    this.corpse?.destroy(); // also destroys the arrows that moved into it
     this.corpse = undefined;
+    this.ragdoll = undefined;
+    this.clearPins();
     this.hp = this.stats.maxHp;
     this.dead = false;
     this.charging = false;
@@ -354,5 +404,6 @@ export class Archer {
     this.bowImg?.destroy();
     this.stringG?.destroy();
     this.corpse?.destroy();
+    this.clearPins();
   }
 }
