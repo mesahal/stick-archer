@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
+import { ARENA, ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
 import { economy } from '../economy';
 import { social } from '../social';
 import { Gear, STARTER_GEAR, TOURS } from '../economy/data';
@@ -10,6 +10,7 @@ import { AIController } from '../game/ai';
 import { playStyleFor } from '../game/playStyle';
 import { ARROW_TRAIL, arrowSprite } from '../ui/gear';
 import { Archer } from '../game/archer';
+import { fxTimeScale, hitStopMs, KILLCAM, killCamBlend, KillCamKind, killCamFor, killCamOver } from '../game/killcam';
 import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, envForArrow, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
@@ -158,6 +159,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private stats = { headshots: 0, shots: 0, hits: 0, birds: 0 };
   /** Local referee (cpu/bot): first kill of the round and the draw window (G1). */
   private ending: { victim: Seat; at: number; closesAt: number; second: Seat | null } | null = null;
+  /** performance.now() until which the picture is frozen (hit-stop). Visual only. */
+  private hitStopUntil = 0;
+  /** The running kill cam: who it looks at and when it began (performance.now()). */
+  private killCam: { focus: Vec; startedAt: number; kind: KillCamKind } | null = null;
 
   // HUD
   private hpBars: { fill: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; shown: number; barX: number; right: boolean }[] = [];
@@ -182,6 +187,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.net = data.online?.net ?? null;
     this.mySeat = this.match ? this.match.mySeat : 0;
     this.arrows = [];
+    this.hitStopUntil = 0;
+    this.killCam = null;
     this.birdSprites = new Map();
     this.birdsDown = new Set();
     this.round = 0;
@@ -240,6 +247,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     view.mirror = this.mySeat === 1;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       view.mirror = false;
+      this.tweens.timeScale = 1;
       Sfx.cancelDraw();
     });
 
@@ -331,8 +339,17 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const zoom = Math.min(WORLD_ZOOM_MAX, Math.max(WORLD_ZOOM_MIN, v.h / GAME_H), v.w / ARENA_SPAN);
     const h = v.h / zoom;
     const top = Math.max(v.y, WORLD_BOTTOM - h);
-    this.worldCam.setZoom(zoom);
-    this.worldCam.centerOn(GAME_W / 2, top + h / 2);
+    let cx = GAME_W / 2;
+    let cy = top + h / 2;
+    let z = zoom;
+    if (this.killCam) {
+      const k = killCamBlend(performance.now() - this.killCam.startedAt);
+      z = zoom * (1 + (KILLCAM.zoomMul - 1) * k);
+      cx += (sx(this.killCam.focus.x) - cx) * k;
+      cy += (sy(this.killCam.focus.y) - cy) * k;
+    }
+    this.worldCam.setZoom(z);
+    this.worldCam.centerOn(cx, cy);
   }
 
   // ── Round flow ────────────────────────────────────────────────────────────
@@ -357,6 +374,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   private setupRound(info: RoundInfo) {
+    this.killCam = null;
+    this.hitStopUntil = 0;
+    this.tweens.timeScale = 1;
     this.round = info.round;
     this.scores = [...info.scores] as [number, number];
     this.updateScore();
@@ -517,8 +537,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
     const at = victim.zones().body;
     this.hitFeedback({ x: at.x, y: at.y + 0.2 }, msg.dmg, msg.zone === 'head');
+    this.hitStop(msg.zone, msg.killed);
     if (msg.killed && !victim.dead) {
-      victim.die({ x: msg.victim === 0 ? -1 : 1, y: 0 });
+      // Pushed away from the shooter (seat 0 shoots toward +x).
+      victim.die({ x: msg.victim === 0 ? -8 : 8, y: 0 }, { head: msg.zone === 'head', floorAt: this.floorAt });
+      this.maybeKillCam(msg.victim, shooterSeat, msg.zone);
       this.roundLive = false;
       this.worldCam.shake(300, 0.01);
     }
@@ -568,10 +591,15 @@ export class GameScene extends Phaser.Scene implements MatchView {
   // ── Main loop ─────────────────────────────────────────────────────────────
   update(_time: number, deltaMs: number) {
     this.lastFrameAt = performance.now();
+    const fx = fxTimeScale(this.lastFrameAt, this.hitStopUntil, this.killCam?.startedAt ?? null);
+    if (this.killCam && killCamOver(this.lastFrameAt - this.killCam.startedAt)) this.killCam = null;
+    this.tweens.timeScale = fx;
+    this.archers.forEach((a) => (a.fxScale = fx));
     if (this.paused && !this.liveOpponent) return;
     const dt = Math.min(deltaMs / 1000, 1 / 20);
     this.simulate(dt);
-    this.renderArrows(dt);
+    // Hit-stop freezes the arrows on screen; the simulation keeps running and they catch up.
+    if (fx > 0) this.renderArrows(dt);
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
     // The draw sound follows my charge, whatever ended it (hit, round reset, rejected shot).
@@ -689,6 +717,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private onArcherHit(a: ArrowState, victimSeat: Seat, zone: ZoneName, prev: Vec) {
     a.age = Infinity; // the arrow is consumed either way
     const at = { x: (prev.x + a.pos.x) / 2, y: (prev.y + a.pos.y) / 2 };
+    // Visual on every phone: the arrow stays in the archer it hit (online too, before HIT arrives).
+    this.archers[victimSeat].pinArrow(at, a.vel, this.archers[a.seat].gear.arrow);
 
     if (this.match) {
       // Online: the host referees. Show the impact now; damage arrives with HIT (G4).
@@ -713,9 +743,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const killed = victim.takeDamage(dmg);
     this.updateHp(victimSeat);
     this.hitFeedback(at, dmg, zone === 'head');
+    this.hitStop(zone, killed);
     if (!killed) return;
 
-    victim.die(a.vel);
+    victim.die(a.vel, { head: zone === 'head', floorAt: this.floorAt });
+    this.maybeKillCam(victimSeat, a.seat, zone);
     this.roundLive = false;
     this.worldCam.shake(300, 0.01);
     if (!this.ending) {
@@ -743,6 +775,27 @@ export class GameScene extends Phaser.Scene implements MatchView {
     } else {
       this.time.delayedCall(Math.max(500, MATCH.respawnDelay * 1000 - DRAW_WINDOW_MS), () => !this.matchOver && this.startLocalRound());
     }
+  }
+
+  /** The y of whatever an archer's corpse lands on at x: its platform top, else the ground. */
+  private floorAt = (x: number) => {
+    for (let i = 0; i < 2; i++) {
+      const p = this.layout.platforms[i];
+      if (Math.abs(x - p.x) <= p.w / 2) return this.layout.surfaces[i];
+    }
+    return ARENA.groundY;
+  };
+
+  private hitStop(zone: ZoneName, killed: boolean) {
+    this.hitStopUntil = Math.max(this.hitStopUntil, performance.now() + hitStopMs(zone, killed));
+  }
+
+  /** Slow motion + zoom on the victim for a headshot kill or the match-winning kill. */
+  private maybeKillCam(victim: Seat, shooter: Seat, zone: ZoneName) {
+    const kind = killCamFor({ zone, killed: true, shooterScoreBefore: this.scores[shooter], scoreToWin: MATCH.scoreToWin });
+    if (!kind) return;
+    this.killCam = { focus: this.archers[victim].center(), startedAt: performance.now(), kind };
+    if (kind === 'final') this.banner('FINAL BLOW', CSS.gold);
   }
 
   private hitFeedback(at: Vec, dmg: number, head: boolean) {
@@ -1084,6 +1137,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     if (this.matchOver) return;
     this.matchOver = true;
     this.roundLive = false;
+    this.tweens.timeScale = 1; // the result fade must run at full speed
     const result: MatchResult = {
       mode: this.mode,
       won: r.won,

@@ -91,6 +91,15 @@
         "demo-stick-archer"
       ],
       "port": 5002
+    },
+    {
+      "name": "admin-local",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "JAVA_HOME=$(/usr/libexec/java_home -v 21) PATH=\"$(/usr/libexec/java_home -v 21)/bin:$PATH\" firebase emulators:start --only auth,firestore,functions,hosting --project demo-stick-archer"
+      ],
+      "port": 5002
     }
   ]
 }
