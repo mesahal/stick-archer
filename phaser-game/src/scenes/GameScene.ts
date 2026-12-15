@@ -14,6 +14,8 @@ import { fxTimeScale, hitStopMs, KILLCAM, killCamBlend, KillCamKind, killCamFor,
 import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, envForArrow, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
+import { windTell, WindTell } from '../game/windTells';
+import { GhostTrails } from '../game/ghostTrail';
 import { TIMING_COLOR, timingLabel, TimingLabel } from '../game/timing';
 import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
@@ -24,7 +26,7 @@ import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
 import { coverBackground, pinToEdge, screenEdges, viewRect } from '../ui/view';
 import { bowArrowTexture } from '../ui/paint';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
-import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
+import { rand, segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
 
 /**
  * - cpu:    practice vs the computer (labelled CPU)
@@ -160,6 +162,14 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** Local referee (cpu/bot): first kill of the round and the draw window (G1). */
   private ending: { victim: Seat; at: number; closesAt: number; second: Seat | null } | null = null;
   /** performance.now() until which the picture is frozen (hit-stop). Visual only. */
+  private tell!: WindTell;
+  private flagG!: Phaser.GameObjects.Graphics;
+  private leafG!: Phaser.GameObjects.Graphics;
+  private ghostG!: Phaser.GameObjects.Graphics;
+  private ghosts = new GhostTrails();
+  private leaves: { x: number; y: number; phase: number; size: number }[] = [];
+  private leafDebt = 0;
+  private flagT = 0;
   private hitStopUntil = 0;
   /** The running kill cam: who it looks at and when it began (performance.now()). */
   private killCam: { focus: Vec; startedAt: number; kind: KillCamKind } | null = null;
@@ -187,6 +197,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.net = data.online?.net ?? null;
     this.mySeat = this.match ? this.match.mySeat : 0;
     this.arrows = [];
+    this.ghosts = new GhostTrails();
+    this.leaves = [];
+    this.leafDebt = 0;
     this.hitStopUntil = 0;
     this.killCam = null;
     this.birdSprites = new Map();
@@ -255,6 +268,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.bg = this.add.image(GAME_W / 2, GAME_H / 2, 'arena_duel').setDepth(0);
     this.arenaLayer = this.add.container(0, 0).setDepth(10);
     this.preview = this.add.graphics().setDepth(24);
+    this.ghostG = this.add.graphics().setDepth(23);
+    this.flagG = this.add.graphics().setDepth(12);
+    this.leafG = this.add.graphics().setDepth(17);
     const chars: [CharacterId, CharacterId] = this.mySeat === 0 ? [this.d.character, this.opponent.character] : [this.opponent.character, this.d.character];
     const levels: [number, number] = this.mySeat === 0 ? [this.myLevel, this.opponent.archerLevel] : [this.opponent.archerLevel, this.myLevel];
     // My gear: what the online match told the opponent, else what's equipped now (before
@@ -382,6 +398,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.updateScore();
     this.layout = generateArena(info.seed, TOURS[Math.min(this.tourIndex, TOURS.length - 1)].bg);
     this.env = envFor(this.layout);
+    this.tell = windTell(this.layout.wind);
+    this.ghosts.clear();
+    this.leaves = [];
     this.bg.setTexture(this.layout.background);
     coverBackground(this, this.bg, 1.02);
     this.buildArena();
@@ -508,6 +527,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       step(a.pos, a.vel, this.arrowEnv(a), SIM_DT);
       a.age += SIM_DT;
     }
+    this.ghosts.begin(shotId, seat, origin);
     this.arrows.push(a);
   }
 
@@ -600,6 +620,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.simulate(dt);
     // Hit-stop freezes the arrows on screen; the simulation keeps running and they catch up.
     if (fx > 0) this.renderArrows(dt);
+    this.drawFlag(dt);
+    this.updateLeaves(dt);
+    this.drawGhosts();
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
     // The draw sound follows my charge, whatever ended it (hit, round reset, rejected shot).
@@ -644,6 +667,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       a.age += dt;
       const prev = { ...a.pos };
       step(a.pos, a.vel, this.arrowEnv(a), dt);
+      this.ghosts.add(a.shotId, a.pos);
 
       let bestT = Infinity;
       let resolve: (() => void) | null = null;
@@ -672,7 +696,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
         resolve = () => this.stick(a, { x: prev.x + (a.pos.x - prev.x) * ts, y: prev.y + (a.pos.y - prev.y) * ts });
       }
       if (resolve) (resolve as () => void)();
-      else if (a.age > ARROW.lifetime || Math.abs(a.pos.x) > 14 || a.pos.y < -9) a.age = Infinity;
+      else if (a.age > ARROW.lifetime || Math.abs(a.pos.x) > 14 || a.pos.y < -9) {
+        this.ghosts.end(a.shotId);
+        a.age = Infinity;
+      }
     }
     const dead = this.arrows.filter((a) => a.age === Infinity || (a.stuck && a.stuckAge > ARROW.stuckFadeAfter + 0.6));
     dead.forEach((a) => this.destroyArrow(a));
@@ -706,6 +733,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   private stick(a: ArrowState, at: Vec) {
+    this.ghosts.end(a.shotId, at);
     a.stuck = true;
     a.pos = at;
     const d = Math.hypot(a.vel.x, a.vel.y) || 1;
@@ -717,6 +745,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private onArcherHit(a: ArrowState, victimSeat: Seat, zone: ZoneName, prev: Vec) {
     a.age = Infinity; // the arrow is consumed either way
     const at = { x: (prev.x + a.pos.x) / 2, y: (prev.y + a.pos.y) / 2 };
+    this.ghosts.end(a.shotId, at);
     // Visual on every phone: the arrow stays in the archer it hit (online too, before HIT arrives).
     this.archers[victimSeat].pinArrow(at, a.vel, this.archers[a.seat].gear.arrow);
 
@@ -777,6 +806,63 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
   }
 
+  /** Last arrow of each side as a faint dotted line (mine gold, theirs blue). */
+  private drawGhosts() {
+    this.ghostG.clear();
+    ([0, 1] as Seat[]).forEach((seat) => {
+      const pts = this.ghosts.last(seat);
+      const color = seat === this.mySeat ? COLORS.gold : COLORS.gem;
+      for (let i = 0; i < pts.length; i += 2) {
+        this.ghostG.fillStyle(color, 0.28).fillCircle(sx(pts[i].x), sy(pts[i].y), 3);
+      }
+    });
+  }
+
+  /** A pennant on top of the pillar: hangs in calm air, streams out and flutters in strong wind. */
+  private drawFlag(dt: number) {
+    const g = this.flagG;
+    g.clear();
+    if (!settings.windCues) return;
+    const t = this.tell;
+    this.flagT += dt * t.flutterHz * Math.PI * 2;
+    const P = this.layout.pillar;
+    const baseX = sx(P.x);
+    const topY = sy(P.y + P.h / 2 + 1.3);
+    const footY = sy(P.y + P.h / 2);
+    g.lineStyle(5, 0x3b2a1a, 1).lineBetween(baseX, footY, baseX, topY);
+    // Cloth: from straight down (lift 0) toward the wind (lift 90°), drawn on screen (mirror-aware).
+    const screenDir = (t.dir === 0 ? 1 : t.dir) * viewSign();
+    const lift = Phaser.Math.DegToRad(t.flagLiftDeg + Math.sin(this.flagT) * 6 * (0.3 + t.strength));
+    const len = 0.9 * PPU;
+    const tipX = baseX + Math.sin(lift) * len * screenDir;
+    const tipY = topY + Math.cos(lift) * len;
+    const wave = Math.sin(this.flagT * 1.7) * 8 * t.strength;
+    g.fillStyle(0xd23b2b, 1).fillTriangle(baseX, topY, baseX, topY + 0.36 * PPU, tipX, tipY + wave);
+  }
+
+  /** Leaves drifting with the wind; in calm air a few float about slowly. */
+  private updateLeaves(dt: number) {
+    const g = this.leafG;
+    g.clear();
+    if (!settings.windCues) return;
+    const t = this.tell;
+    const EDGE = 11.5;
+    this.leafDebt += t.leavesPerSec * dt;
+    while (this.leafDebt >= 1) {
+      this.leafDebt -= 1;
+      const from = t.dir === 0 ? rand(-EDGE, EDGE) : -t.dir * EDGE;
+      this.leaves.push({ x: from, y: rand(-3.5, 5), phase: rand(0, 6.28), size: rand(4, 8) });
+    }
+    for (const l of this.leaves) {
+      l.phase += dt * 3;
+      l.x += (t.leafDrift + Math.sin(l.phase) * 0.25) * dt;
+      l.y += (Math.cos(l.phase * 0.7) * 0.3 - 0.15) * dt;
+      g.fillStyle(0x7a9a3a, 0.85).fillEllipse(sx(l.x), sy(l.y), l.size * 1.6, l.size);
+    }
+    this.leaves = this.leaves.filter((l) => Math.abs(l.x) <= EDGE + 0.5 && l.y > -5);
+    if (this.leaves.length > 40) this.leaves.splice(0, this.leaves.length - 40);
+  }
+
   /** The y of whatever an archer's corpse lands on at x: its platform top, else the ground. */
   private floorAt = (x: number) => {
     for (let i = 0; i < 2; i++) {
@@ -816,6 +902,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   private onBirdHit(a: ArrowState, b: BirdSpec, p: Vec) {
+    this.ghosts.end(a.shotId, p);
     a.age = Infinity;
     if (a.seat === this.mySeat) this.stats.birds++;
     this.birdsDown.add(b.id);
