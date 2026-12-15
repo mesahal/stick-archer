@@ -47,6 +47,8 @@ export interface Settings {
   vibration: boolean;
   muted: boolean;
   aimAssist: boolean;
+  /** Pennant and leaves that show the wind's direction and rough strength (DECISIONS "Wind tells"). */
+  windCues: boolean;
 }
 
 /**
@@ -86,7 +88,7 @@ const DEFAULT_PROFILE: Profile = {
   recentOpponents: [],
 };
 
-const DEFAULT_SETTINGS: Settings = { sfx: 1, vibration: true, muted: false, aimAssist: true };
+export const DEFAULT_SETTINGS: Settings = { sfx: 1, vibration: true, muted: false, aimAssist: true, windCues: true };
 
 function load<T>(key: string, fallback: T): T {
   try {
