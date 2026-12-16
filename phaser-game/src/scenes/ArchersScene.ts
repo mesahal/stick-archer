@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DAMAGE, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
+import { ABILITIES, abilityOf } from '../game/abilities';
 import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UPGRADE_POINTS } from '../economy/data';
 import { archerPoints, formatPower, skillOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
@@ -203,6 +204,9 @@ export class ArchersScene extends Phaser.Scene {
     else status = [`Needs ${cost.cards} cards + ${formatNumber(cost.coins)} coins`, bodyText(28, CSS.secondary, 800)];
     c.add(this.add.text(x0, -58, status[0], status[1]).setOrigin(0, 0.5));
     c.add(this.add.text(x0 + 600, -58, 'Headshots always kill.', bodyText(20, CSS.tertiary, 700)).setOrigin(0, 0.5));
+    const ab = ABILITIES[abilityOf(id)];
+    c.add(this.add.text(x0 + 600, -22, ab.name, gameLabel(24, CSS.gold)).setOrigin(0, 0.5));
+    c.add(this.add.text(x0 + 600, 8, ab.blurb, { ...bodyText(18, CSS.secondary, 700), wordWrap: { width: 380 } }).setOrigin(0, 0));
 
     // Stats panel beside the card: icon, name, next-level gain (green) and value, then the bar.
     const top = ARCHER_IDS.map((k) => statsFor(k, MAX_ARCHER_LEVEL)).reduce((acc, st) => ({
