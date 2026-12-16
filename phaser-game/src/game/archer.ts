@@ -5,6 +5,7 @@ import { ArcherStats, statsFor } from '../economy/stats';
 import { lerp, sx, sy, Vec, viewSign } from '../util/math';
 import { HitZones, speedForCharge, velocityFor } from './ballistics';
 import { arrowSprite } from '../ui/gear';
+import { AbilityId, abilityOf, shotWindMul, STEADY } from './abilities';
 import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
 import { anchorsFor, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
@@ -69,6 +70,10 @@ export class Archer {
   hp: number;
   dead = false;
   score = 0;
+  /** Signature ability (by rarity, src/game/abilities.ts). */
+  readonly ability: AbilityId;
+  /** Armed: the next release uses the ability (Steady Aim also slows the sway while armed). */
+  armed = false;
 
   /** Sway phase (radians); each archer starts at a random phase so they don't sway in sync. */
   private phase = Math.random() * Math.PI * 2;
@@ -111,6 +116,7 @@ export class Archer {
   ) {
     this.facing = index === 0 ? 1 : -1;
     this.stats = statsFor(character, level, gear);
+    this.ability = abilityOf(character);
     this.hp = this.stats.maxHp;
     this.sprite = scene.add
       .image(0, 0, `${ARCHERS[character].art}_idle`)
@@ -222,7 +228,8 @@ export class Archer {
       this.stepCorpse(dt);
       return;
     }
-    this.phase += dt * SWAY.hz * Math.PI * 2;
+    const steady = this.armed && this.ability === 'steady' ? STEADY.swayMul : 1;
+    this.phase += dt * SWAY.hz * Math.PI * 2 * steady;
     if (this.aimOverride !== null) {
       // AI steers its bow toward the solved angle instead of riding the sway.
       this.aimDeg += (this.aimOverride - this.aimDeg) * Math.min(1, dt * 6);
@@ -306,6 +313,11 @@ export class Archer {
     return zonesFor(this.feet, this.facing);
   }
 
+  /** Wind factor of the next arrow (Heavy Arrow ignores wind). */
+  get shotWindMul() {
+    return this.armed ? shotWindMul(this.stats.windMul, this.ability) : this.stats.windMul;
+  }
+
   center(): Vec {
     return centerFor(this.feet);
   }
@@ -387,6 +399,7 @@ export class Archer {
     this.corpse = undefined;
     this.ragdoll = undefined;
     this.clearPins();
+    this.armed = false;
     this.hp = this.stats.maxHp;
     this.dead = false;
     this.charging = false;
