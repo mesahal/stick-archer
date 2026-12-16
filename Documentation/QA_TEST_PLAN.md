@@ -111,6 +111,12 @@ S6 Pause in a match → Resume → Quit · S7 Reload the page → coins, gems, X
 | D30 | P1 | B | Fire a shot, then another | A faint dotted ghost of each side's last arrow stays (gold mine, blue theirs) until that side shoots again; all cleared at the next round |
 | D31 | P1 | B | Settings → Wind cues off, start a match | No pennant or leaves; ghosts still show |
 | D32 | P1 | B | Online (two tabs): the guest's mirrored view | Pennant and leaves blow the same way relative to the arrows on both |
+| D33 | P1 | B | Practice, Common archer: body hits until the ring is full, tap the ability button (or E), then shoot | The ring fills with damage dealt and pulses at full; armed, the bow sways almost not at all; the shot fires normally and the ring empties |
+| D34 | P1 | B | Rare archer, armed draw with Aim assist off | The long dotted path (3 s, wind included) shows while drawing |
+| D35 | P1 | B | Epic archer, armed shot at the opponent's body, then at the head | The arrow flies straight through wind; the body hit takes ~30% more HP than unarmed; a headshot still just kills |
+| D36 | P1 | B | Legendary archer, armed shot | Three arrows fan out; each can hit; one release spends one meter |
+| D37 | P1 | B | Computer with an Epic or Legendary archer | It arms and uses its ability once its meter is full; a Common or Rare computer never does |
+| D38 | P1 | B | Die, then play the next round; start a new match | Dying gives a quarter ring; the meter carries into the next round; a new match starts empty; arming resets at each round |
 | D28 | P1 | B | Online (two tabs): get a kill | Ragdoll and kill cam show on both; the kill cam on one never delays the next round on the other |
 | D23 | P1 | B | Duel at 20:9, 16:9 and 4:3: arena is zoomed ~1.15–1.25× and cropped at the bottom | Pillar runs off the bottom edge; both crates fully visible; platforms and archers inside the frame; HUD, modals and the pause dim stay unzoomed and full-screen; a high lob stays visible; camera shake moves the arena only |
 
@@ -135,6 +141,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
+| O31 | P1 | B2 | Two tabs on the local hub: the guest with an Epic/Legendary fills the ring and spends Heavy Arrow / Split Shot | Arrows land the same on both screens; HP and rings match on both; a Common archer's armed ability is spent too; a tab on an `sa-3` build is never matched with an `sa-4` one |
 | O1 | P0 | B2 | Two tabs, same tour, PLAY | Paired; same arena seed on both; both see the same score throughout |
 | O2 | P0 | B2 | Play to 5 | Same winner on both; each paid once (E: server balances) |
 | O3 | P0 | B2 | Compare rules with D5–D10 | Damage, headshot, respawn, draw round identical to local play |
@@ -230,6 +237,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
+| A-19 | P1 | B | Open an archer's detail | The ability name and one line of text show beside the Skill number, clear of the stats panel |
 | A-1 | P0 | B | Upgrade with enough coins + cards | Level +1; coins and cards taken per ECONOMY.md §4.4; power rises |
 | A-2 | P0 | B | Upgrade without enough | Button disabled or refused; nothing taken |
 | A-3 | P0 | B | Locked archer's popup | Only coin (and gem, where priced) unlock buttons; no cards button; no "UNLOCK!" badge from cards alone |
@@ -466,6 +474,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-16 | Archer abilities, protocol sa-4 (branch `hook-abilities`) | Desktop browser pane, dev server :5173, throwaway `?profile=ab`, hidden pane with `__game.loop.step` pumped; hits injected through `onArcherHit`, shots through `fire` | D33 (Steady), D34 (Hawk, aim assist was on), D35, D36, D37, D38 (death bonus, carry, disarm), A-19 | 7 | 0 | `phaser-game` typecheck + 607 tests pass (incl. 7 new online-referee tests, 11 ability tests). Saw: Split fired 3 arrows at 7.8° / 12.8° / 2.8° (base ±5°) and emptied the ring; Heavy: arrow wind ×0, 46 damage vs base 35, headshot kills; Steady sway rate 0.31 vs 2.03 unarmed (0.15×); computer (forced to Split) armed and fired three arrows; death +25 and the meter carried into round 2. The archer-card first placement overlapped the stats panel and was moved. **Not run:** O31 (two tabs on the local hub), D34 with Aim assist off, a phone, the full Smoke set. Bot calibration (`duelSim`) was not re-run and predates abilities |
 | 2026-12-16 | Game feel: wind tells and ghost trails (branch `hook-wind-tells`) | Desktop browser pane, dev server :5173, throwaway `?profile=wind`, hidden pane with `__game.loop.step` pumped; shots injected through `spawnArrow` | D29 (strong wind both directions), D30, D31 (via the saved setting) | 3 | 0 | `phaser-game` typecheck + 590 tests pass. Saw: wind +5.57 gave a right-pointing pennant (lift 62°) and leaves 22 on screen; wind −4.72 a left-pointing one; ghost dots of a fired arrow (61 points kept) drawn as a faint dotted arc; with `windCues:false` in the stored settings the flag and leaf layers drew nothing. A first alpha of 0.28 was too faint to see; raised to 0.5. **Not run:** D32 (two tabs), the Settings page toggle by click (D31/AC0c by storage only), a calm round by eye, a phone |
 | 2026-12-16 | Game feel: juice (branch `hook-juice`) | Desktop browser pane, dev server :5173, throwaway `?profile=juice`; hits injected through `GameScene.onArcherHit` (no aimed shots) | D25, D26, D27 (headshot + final blow) | 3 | 0 | `phaser-game` typecheck + 577 tests pass. Saw: 8 hits left exactly 6 arrows in the chest, shafts pointing back toward the shooter; a limb-hit kill threw the body onto the platform edge and it lay flat; a headshot kill ran time scale 0 → 0.3 → 1 and camera zoom 1.13 → 1.35 → 1.0 within ~1.4 s; the final blow showed "FINAL BLOW", zoom 1.69, then the Result screen opened with time scale 1 and no console errors. **Not run:** D28 (online two tabs), Pause during a kill cam, the cap-and-clear at the next round by eye, a phone, the full Smoke set |
 | 2026-12-15 | Chests match CL packs: per-pack rarity, gem ranges, gear list (branch `chest-cl-parity`, on `a365fd3`) | Desktop browser pane, local-only dev server on :5177 from the worktree (Firebase vars empty, no network to the live project), throwaway `?profile=chestqa` | C-7, C-10, C-17 (unit), C-18 (Platinum only) | 4 | 0 | Odds screen shows the sure + chance table; a Platinum chest opened: 1,050 coins (600 × 1.75), 3 gems, bow and arrow grants as four reveal taps, 13 cards, and the save held exactly the summary's gear (bows 6, arrows 25 uses). Popup row shows 3–4 gems and Gear. **Not run in the browser:** Silver, Gold and Epic openings (unit tests only), a phone, online or server-authoritative mode. |
