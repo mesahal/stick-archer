@@ -205,8 +205,8 @@ export class ArchersScene extends Phaser.Scene {
     c.add(this.add.text(x0, -58, status[0], status[1]).setOrigin(0, 0.5));
     c.add(this.add.text(x0 + 600, -58, 'Headshots always kill.', bodyText(20, CSS.tertiary, 700)).setOrigin(0, 0.5));
     const ab = ABILITIES[abilityOf(id)];
-    c.add(this.add.text(x0 + 600, -22, ab.name, gameLabel(24, CSS.gold)).setOrigin(0, 0.5));
-    c.add(this.add.text(x0 + 600, 8, ab.blurb, { ...bodyText(18, CSS.secondary, 700), wordWrap: { width: 380 } }).setOrigin(0, 0));
+    c.add(this.add.text(x0 + 450, -238, ab.name, gameLabel(26, CSS.gold)).setOrigin(0, 0.5));
+    c.add(this.add.text(x0 + 450, -214, ab.blurb, { ...bodyText(20, CSS.secondary, 700), wordWrap: { width: 400 } }).setOrigin(0, 0));
 
     // Stats panel beside the card: icon, name, next-level gain (green) and value, then the bar.
     const top = ARCHER_IDS.map((k) => statsFor(k, MAX_ARCHER_LEVEL)).reduce((acc, st) => ({
