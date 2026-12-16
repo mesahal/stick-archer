@@ -60,6 +60,7 @@ What stands between today and a store release, roughly in order. Status per item
 |---|---|---|
 | Core duel vs computer (sway, charge, arrows, wind/gravity, head/body/leg damage, rounds, first to 5) | ✅ | Full CPU-vs-CPU matches run to the Result screen with no errors (browser harness, 2026-11-27) |
 | Game feel: stuck arrows, ragdoll deaths, hit-stop, kill cam on headshot and winning kills ([plan](../docs/superpowers/plans/2026-12-16-hook-1-juice.md)) | 🟡 | Built 2026-12-16. Visual only (no rule or protocol change). Unit tests for the ragdoll and kill-cam timing; checked in one browser tab against the computer (arrows stay, capped at 6; kill ragdoll lands and lies on the platform; headshot and final-blow kill cam zoom to 1.35× / slow to 0.3× and ease back; result screen opens). Not checked: online two-tab view, pause during a kill cam, a phone |
+| Wind tells (pennant on the pillar, drifting leaves) and ghost trails of each side's last arrow ([plan](../docs/superpowers/plans/2026-12-16-hook-2-wind-tells.md)); Settings → Wind cues | 🟡 | Built 2026-12-16. Visual only, from the round seed (same on both phones, no protocol change). Unit tests for the tell maths, ghost paths and the setting's default; checked in one browser tab against the computer: pennant points the way of the wind (right for +5.6, left for −4.7) and leaves cross the same way, ghost dots follow a fired arrow, cues hidden with the setting off, an old save without the setting loads with cues on. Default **on** (owner, 2026-12-16). Not checked: two-tab mirrored view, toggling from the Settings page by click, a phone |
 | AI opponent, 3 difficulties | ✅ | Vitest: a hitting shot exists in ≥97% of 300 arenas from both sides; Hard ~90–100% / Normal ~40–90% / Easy ~15–40% accuracy. **Bots that shoot like people (2026-12-13, 🟡):** server-played accounts ride the sway and play by their stored skill (see §5), calibrated in a simulator (44/54/60% for skill 0.42/0.52/0.62 vs Normal); watched in a bot duel in the browser on the emulator (bow sweeps −30°…58°, no steering override, release offsets fall on both sides of the solved angle, a kill landed); **deployed with the functions 2026-12-13; the app build is not released, not checked on a phone, and not measured against human players** |
 | Arena generation (seeded), birds, trajectory preview, HUD, pause | ✅ | |
 | Home, Settings, Daily Rewards, Results, local save (coins/gems/XP/levels) | ✅ | Daily Rewards claim + claimed state verified in browser |
@@ -115,6 +116,7 @@ What stands between today and a store release, roughly in order. Status per item
 - The bow sways automatically — timing the release is the skill. The sway shows in the archer's
   drawing pose; no separate aim arrow is drawn (removed 2026-11-28, see DECISIONS). The dotted arc
   (Settings → Aim Assist) previews the first part of the flight while drawing.
+- **Wind cues** (Settings, default on): a pennant on the pillar and drifting leaves show the wind's direction and rough strength — never a number. A dotted ghost shows each side's last arrow (gold mine, blue theirs; not a wind readout, always on).
 
 ---
 

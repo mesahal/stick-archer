@@ -1549,7 +1549,7 @@ The HUD used to show a wind arrow and "WIND 6.8 · HIGH GRAVITY" under the score
 (the `wind_arrow` icon is no longer loaded). Wind and gravity still roll every round and still
 act on every arrow, in both referees — only the readout was removed, so players learn the round's
 conditions from the first shots. **How to apply:** don't re-add a wind indicator as a "missing
-feature"; if one comes back, it's an owner decision (a difficulty option is a natural place).
+feature"; if one comes back, it's an owner decision (a difficulty option is a natural place). See "Wind tells" below (2026-12-16).
 
 ## Sway aim arrow removed; platform art lifted so boots land on the wood
 **Date:** 2026-11-28. Owner request after playing on a phone.
@@ -1989,3 +1989,9 @@ Cricket League's tours charge a coin entry fee and pay a prize of about double i
 **Date:** 2026-12-16. Hook plan 1 of 3 (juice).
 
 Hit-stop and the kill cam slow tweens, the corpse and the camera — never `simulate()`. Online the round clock is server time and the draw window (1.5 s) must close at the same moment on both phones; slowing the simulation on one phone would split the match. Arrows still fly in real time during slow motion, which reads fine because the round is already decided. **How to apply:** new effects go through `fxTimeScale` (`src/game/killcam.ts`), not `this.time.timeScale` or a slower `dt`.
+
+## Wind tells (pennant, leaves) and ghost trails
+
+**Date:** 2026-12-16. Hook plan 2 of 3. Owner decision: Wind cues default **on** (answered in chat, 2026-12-16).
+
+The 2026-11-28 decision removed the wind *readout* so players learn the wind from their arrows. Play-testing thought: with only the arrows to go on, every round's first shot is a guess, which feels unfair rather than skilful. The tells keep the spirit — no number, no arrow icon, only approximate cues a player learns to read — and a setting turns them off. Birds do not drift with the wind on purpose: `birdPos` is shared with hit detection and Target Smash. **How to apply:** never add a wind value or icon to the HUD; new tells go through `windTell()` (`src/game/windTells.ts`).
