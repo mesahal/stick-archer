@@ -14,6 +14,7 @@ import { fxTimeScale, hitStopMs, KILLCAM, killCamBlend, KillCamKind, killCamFor,
 import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, envForArrow, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
+import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, limbDamage, METER, meterAfterHit, shotsFor, shotWindMul } from '../game/abilities';
 import { windTell, WindTell } from '../game/windTells';
 import { GhostTrails } from '../game/ghostTrail';
 import { TIMING_COLOR, timingLabel, TimingLabel } from '../game/timing';
@@ -109,6 +110,9 @@ interface ArrowState {
   sprite: Phaser.GameObjects.Image;
   trail: Phaser.GameObjects.Graphics;
   history: Vec[];
+  ability?: AbilityId;
+  /** Wind factor this arrow feels (its shooter's arrow, or 0 for Heavy Arrow). */
+  windMul: number;
 }
 
 const HUD_STRIP = GAME_H * 0.13;
@@ -170,6 +174,12 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private leaves: { x: number; y: number; phase: number; size: number }[] = [];
   private leafDebt = 0;
   private flagT = 0;
+  private abilityMeters: [number, number] = [0, 0];
+  /** The seat the computer plays (practice/bot: 1; ?autoplay online: mine); null = none. */
+  private aiSeat: Seat | null = null;
+  private abilityBtn!: Phaser.GameObjects.Container;
+  private abilityRing!: Phaser.GameObjects.Graphics;
+  private abilityLabel!: Phaser.GameObjects.Text;
   private hitStopUntil = 0;
   /** The running kill cam: who it looks at and when it began (performance.now()). */
   private killCam: { focus: Vec; startedAt: number; kind: KillCamKind } | null = null;
@@ -197,6 +207,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.net = data.online?.net ?? null;
     this.mySeat = this.match ? this.match.mySeat : 0;
     this.arrows = [];
+    this.abilityMeters = [0, 0];
+    this.aiSeat = null;
     this.ghosts = new GhostTrails();
     this.leaves = [];
     this.leafDebt = 0;
@@ -292,6 +304,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       if (new URLSearchParams(location.search).has('autoplay')) {
         this.ai = new AIController(this.me, this.archers[this.oppSeat], 'normal', () => this.env, () => this.layout.solids);
         this.ai.fire = () => this.fire(this.mySeat);
+        this.aiSeat = this.mySeat;
       }
     } else {
       // A server-played account shoots like a person (sway-riding release, by its skill and id); the rest use the tiers.
@@ -299,6 +312,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       const style = this.d.mode === 'bot' && o?.play && o.uid ? playStyleFor(o.play.s, o.uid) : undefined;
       this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids, style);
       this.ai.fire = () => this.fire(1);
+      this.aiSeat = 1;
     }
 
     this.buildHud();
@@ -315,6 +329,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       // Start from the match's current round, not the one that opened this screen: a hidden tab
       // can open the game screen late (Phaser pauses scene changes while hidden).
       const cur = this.match.currentRound;
+      this.abilityMeters = this.match.meters;
       this.registerOnline(); // also when this screen opens mid-match (late or hidden tab)
       this.roundStart(cur.round > 0 ? cur : this.d.online!.firstRound);
       if (cur.round > 0) {
@@ -468,6 +483,31 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.input.keyboard?.on('keydown-SPACE', () => this.playerPress());
     this.input.keyboard?.on('keyup-SPACE', () => this.playerRelease());
     this.input.keyboard?.on('keydown-ESC', () => this.openPause());
+    this.input.keyboard?.on('keydown-E', () => this.toggleArm());
+  }
+
+  private toggleArm() {
+    const me = this.me;
+    if (me.armed) {
+      me.armed = false;
+      return;
+    }
+    if (!this.canAct() || me.dead || this.abilityMeters[this.mySeat] < METER.full) return;
+    me.armed = true;
+    Sfx.click();
+    Sfx.vibrate(20);
+  }
+
+  private updateAbilityHud() {
+    const m = this.abilityMeters[this.mySeat] / METER.full;
+    const g = this.abilityRing;
+    g.clear();
+    g.lineStyle(8, 0x0f1421, 1).beginPath().arc(0, 0, 66, 0, Math.PI * 2).strokePath();
+    if (m > 0) g.lineStyle(8, m >= 1 ? COLORS.gold : COLORS.gem, 1).beginPath().arc(0, 0, 66, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m).strokePath();
+    if (this.me.armed) g.fillStyle(COLORS.gold, 0.35).fillCircle(0, 0, 58);
+    const ready = m >= 1 && !this.me.armed;
+    this.abilityBtn.setScale(ready ? 1 + 0.05 * Math.sin(this.time.now / 150) : 1);
+    this.abilityLabel.setColor(this.me.armed ? CSS.gold : CSS.white);
   }
 
   private canAct() {
@@ -494,14 +534,20 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   private fire(seat: Seat) {
-    const shot = this.archers[seat].release();
+    const archer = this.archers[seat];
+    const ability = archer.armed ? archer.ability : undefined;
+    const windMul = archer.shotWindMul; // read before release disarms
+    const shot = archer.release();
     if (!shot) return;
+    archer.armed = false;
     let shotId = `${seat}-${this.round}-${++this.shotSeq}`;
     if (this.match && seat === this.mySeat) {
-      const id = this.match.localFire(shot.origin, shot.vel);
+      const id = this.match.localFire(shot.origin, shot.vel, ability);
       if (!id) return;
       shotId = id;
     }
+    // Spend now: the local referee owns it; online the host confirms with a `meter` message.
+    if (ability) this.abilityMeters[seat] = 0;
     if (seat === this.mySeat) {
       this.stats.shots++;
       this.timingPop(seat, timingLabel(shot.power, shot.heldAtFull));
@@ -510,18 +556,18 @@ export class GameScene extends Phaser.Scene implements MatchView {
     } else {
       Sfx.release(shot.power * 0.7);
     }
-    this.spawnArrow(seat, shotId, shot.origin, shot.vel, this.nowMs(), 0);
+    for (const s of shotsFor(shotId, shot.vel, ability)) this.spawnArrow(seat, s.shotId, shot.origin, s.vel, this.nowMs(), 0, ability, windMul);
   }
 
   /** The round's env as this arrow feels it (its shooter's arrow wind factor). */
   private arrowEnv(a: ArrowState): Env {
-    return envForArrow(this.env, this.archers[a.seat].stats.windMul);
+    return envForArrow(this.env, a.windMul);
   }
 
-  private spawnArrow(seat: Seat, shotId: string, origin: Vec, vel: Vec, firedAt: number, fastForwardMs: number) {
+  private spawnArrow(seat: Seat, shotId: string, origin: Vec, vel: Vec, firedAt: number, fastForwardMs: number, ability?: AbilityId, windMul = this.archers[seat].stats.windMul) {
     const sprite = arrowSprite(this, sx(origin.x), sy(origin.y), this.archers[seat].gear.arrow, ARROW.length * PPU).setDepth(25);
     const trail = this.add.graphics().setDepth(24);
-    const a: ArrowState = { pos: { ...origin }, vel: { ...vel }, seat, shotId, firedAt, age: 0, stuck: false, stuckAge: 0, sprite, trail, history: [] };
+    const a: ArrowState = { pos: { ...origin }, vel: { ...vel }, seat, shotId, firedAt, age: 0, stuck: false, stuckAge: 0, sprite, trail, history: [], ability, windMul };
     // Catch a remote arrow up to where it is "now" (latency), so it lands in sync.
     for (let t = 0; t < fastForwardMs / 1000; t += SIM_DT) {
       step(a.pos, a.vel, this.arrowEnv(a), SIM_DT);
@@ -541,10 +587,16 @@ export class GameScene extends Phaser.Scene implements MatchView {
   remoteFire(msg: FireMsg, ageMs: number) {
     this.archers[msg.seat].playRelease();
     Sfx.release(0.7);
-    this.spawnArrow(msg.seat, msg.shotId, msg.origin, msg.vel, msg.firedAt, ageMs);
+    const windMul = shotWindMul(this.archers[msg.seat].stats.windMul, msg.ability);
+    for (const s of shotsFor(msg.shotId, msg.vel, msg.ability)) this.spawnArrow(msg.seat, s.shotId, msg.origin, s.vel, msg.firedAt, ageMs, msg.ability, windMul);
+  }
+
+  meters(m: [number, number]) {
+    this.abilityMeters = [...m] as [number, number];
   }
 
   hit(msg: HitMsg) {
+    this.abilityMeters = [...msg.meters] as [number, number];
     const victim = this.archers[msg.victim];
     victim.hp = msg.hp[msg.victim];
     this.archers[1 - msg.victim].hp = msg.hp[1 - msg.victim];
@@ -625,6 +677,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.drawGhosts();
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
+    this.updateAbilityHud();
     // The draw sound follows my charge, whatever ended it (hit, round reset, rejected shot).
     if (!this.me.charging) Sfx.cancelDraw();
     this.drawPreview();
@@ -650,6 +703,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
     this.archers.forEach((a) => a.update(dt));
     if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.liveOpponent) && !this.netBlocked) this.ai.update(dt);
+    // The computer arms its ability as soon as it can — Heavy and Split only (DECISIONS "Archer abilities").
+    if (this.aiSeat !== null && this.roundLive && !this.ending) {
+      const a = this.archers[this.aiSeat];
+      if (!a.armed && !a.charging && !a.dead && this.abilityMeters[this.aiSeat] >= METER.full && AI_ARMS.includes(a.ability)) a.armed = true;
+    }
 
     this.accumulator += dt;
     while (this.accumulator >= SIM_DT) {
@@ -764,12 +822,15 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
     // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
     const shooter = this.archers[a.seat];
-    const dmg = zone === 'head' ? victim.hp : Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * shooter.stats.dmg);
+    const base = Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * shooter.stats.dmg);
+    const dmg = zone === 'head' ? victim.hp : limbDamage(base, a.ability);
+    const hpBefore = victim.hp;
     if (a.seat === this.mySeat && victimSeat === this.oppSeat) {
       this.stats.hits++;
       if (zone === 'head') this.stats.headshots++;
     }
     const killed = victim.takeDamage(dmg);
+    this.abilityMeters = meterAfterHit(this.abilityMeters, a.seat, victimSeat, hpBefore - victim.hp, killed);
     this.updateHp(victimSeat);
     this.hitFeedback(at, dmg, zone === 'head');
     this.hitStop(zone, killed);
@@ -955,9 +1016,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private drawPreview() {
     this.preview.clear();
     const me = this.me;
-    if (!settings.aimAssist || !me.charging || me.dead) return;
+    const hawk = me.armed && me.ability === 'hawkeye';
+    if ((!settings.aimAssist && !hawk) || !me.charging || me.dead) return;
     const vel = velocityFor(me.aimDeg, me.facing, speedForCharge(me.charge01, me.stats.speedMul));
-    const pts = tracePath(me.bowPoint(), vel, envForArrow(this.env, me.stats.windMul), this.layout.solids, 0.9, 5);
+    const pts = tracePath(me.bowPoint(), vel, envForArrow(this.env, me.shotWindMul), this.layout.solids, hawk ? HAWKEYE.previewSeconds : 0.9, 5);
     pts.forEach((p, i) => {
       if (i === 0) return;
       const k = 1 - i / pts.length;
@@ -1043,6 +1105,17 @@ export class GameScene extends Phaser.Scene implements MatchView {
     disc.on('pointerout', () => this.fireBtn.setScale(1));
     pinToEdge(this, 'right', this.fireBtn);
     pinToEdge(this, 'bottom', this.fireBtn);
+
+    // Ability button above the fire button: ring = meter, glows when full, gold when armed.
+    this.abilityBtn = this.add.container(edge.right - 150, GAME_H - 370).setDepth(depth);
+    const abDisc = this.add.circle(0, 0, 58, COLORS.ink, 0.85).setStrokeStyle(4, COLORS.gold, 0.4);
+    this.abilityRing = this.add.graphics();
+    this.abilityLabel = this.add.text(0, 0, ABILITIES[this.me.ability].short, gameLabel(22)).setOrigin(0.5);
+    this.abilityBtn.add([abDisc, this.abilityRing, this.abilityLabel]);
+    abDisc.setInteractive();
+    abDisc.on('pointerdown', () => this.toggleArm());
+    pinToEdge(this, 'right', this.abilityBtn);
+    pinToEdge(this, 'bottom', this.abilityBtn);
 
     // Connection banner (opponent reconnecting / we are reconnecting).
     this.statusBg = this.add.rectangle(GAME_W / 2, GAME_H * 0.62, 880, 96, COLORS.ink, 0.9).setDepth(70).setStrokeStyle(3, COLORS.gold, 0.6).setVisible(false);
