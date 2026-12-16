@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { profile, xpToAdvance } from './save';
+import { conform } from './conform';
+import { DEFAULT_SETTINGS, profile, xpToAdvance } from './save';
 
 describe('economy (Unity ProfileManager rules)', () => {
   beforeEach(() => {
@@ -14,4 +15,12 @@ describe('economy (Unity ProfileManager rules)', () => {
     expect(xpToAdvance(85)).toBeLessThan(10_100);
   });
 
+});
+
+describe('wind cues setting', () => {
+  it('defaults to on, also for a save written before the setting existed', () => {
+    expect(DEFAULT_SETTINGS.windCues).toBe(true);
+    const old = { sfx: 0.5, vibration: false, muted: false, aimAssist: false };
+    expect(conform(old, DEFAULT_SETTINGS)).toEqual({ ...old, windCues: true });
+  });
 });
