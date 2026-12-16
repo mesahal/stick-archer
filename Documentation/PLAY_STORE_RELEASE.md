@@ -156,6 +156,26 @@ Matches can include computer-controlled opponents (bots shown like players, owne
 added 2026-12-13). Say so in the store listing and in `site/privacy.html` / `site/terms.html` (one plain sentence),
 and enable Cloud Tasks for the challenge delay (ONLINE_AND_ACCOUNTS.md §2.1). Owner step, not done.
 
+## 5c. Release notes (what's new, per upload)
+
+Paste into the Play Console "Release notes" box (max 500 characters per language).
+
+**1.2.0** (versionCode 10200) — drafted 2026-12-16, not uploaded yet:
+
+```text
+<en-US>
+New: every archer now has a signature ability. Deal damage to fill your ring, tap it, and your next shot is special — Steady Aim, Hawk Eye, Heavy Arrow or Split Shot, by rarity.
+Look and feel: arrows stay stuck in archers, defeated archers fall, and headshots and match-winning hits get a slow-motion close-up. A pennant and drifting leaves show the wind (Settings → Wind cues).
+Online play needs this update: older versions can no longer match with it.
+</en-US>
+```
+
+Owner-only text (not for the store): builds before 1.2.0 speak online protocol `sa-3`, this one `sa-4`. The two never
+meet in matchmaking, so a player on an old build searches until the bot fallback and sees only bots. Roll the update
+out to testers first and tell them to update before playing each other.
+
+---
+
 ## 6. After launch
 
 - Watch Crashlytics (crash-free users) and Analytics retention (targets: ECONOMY.md §15).
