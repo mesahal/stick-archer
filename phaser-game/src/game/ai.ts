@@ -84,7 +84,7 @@ export class AIController {
     const origin = this.me.bowPoint();
     const target = this.foe.center();
     const zones = this.foe.zones();
-    const env = envForArrow(this.getEnv(), this.me.stats.windMul);
+    const env = envForArrow(this.getEnv(), this.me.shotWindMul);
     const solids = this.getSolids();
     const speed = this.me.stats.speedMul;
     const solve: ShotCtx['solve'] = (charge) =>
@@ -97,7 +97,7 @@ export class AIController {
   }
 
   private solve(): { angle: number; charge: number } {
-    const best = solveShot(this.me.bowPoint(), this.me.facing, this.foe.center(), this.foe.zones(), envForArrow(this.getEnv(), this.me.stats.windMul), this.getSolids(), this.me.stats.speedMul);
+    const best = solveShot(this.me.bowPoint(), this.me.facing, this.foe.center(), this.foe.zones(), envForArrow(this.getEnv(), this.me.shotWindMul), this.getSolids(), this.me.stats.speedMul);
     const tune = AI_TUNING[this.difficulty];
     let angle = best.angle + rand(-tune.aimNoise, tune.aimNoise);
     let charge = best.charge;

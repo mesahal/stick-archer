@@ -2,6 +2,7 @@ import type { CharacterId } from '../config';
 import type { Vec } from '../util/math';
 import type { ZoneName } from '../game/ballistics';
 import type { ArrowId, BowId } from '../economy/data';
+import type { AbilityId } from '../game/abilities';
 
 /**
  * Online duel wire protocol (docs/ONLINE_AND_ACCOUNTS.md §2). Bump PROTOCOL_VERSION on any
@@ -9,7 +10,8 @@ import type { ArrowId, BowId } from '../economy/data';
  */
 // sa-2 (2026-11-28): archers 20% bigger (geometry.ts FIGURE_UNITS) — hit zones differ from sa-1.
 // sa-3 (2026-11-30): bows and arrows (ECONOMY.md §4.6) change damage, draw, arrow speed and wind.
-export const PROTOCOL_VERSION = 'sa-3';
+// sa-4 (2026-12-16): archer abilities — fire carries `ability`, hit carries `meters`, new `meter` message.
+export const PROTOCOL_VERSION = 'sa-4';
 
 /** Seconds a dropped player has to come back before forfeiting (C1–C5). */
 export const PLAYER_TTL_MS = 15_000;
@@ -54,8 +56,10 @@ export type NetMsg =
   | { t: 'hello'; profile: PeerProfile; proto: string }
   | { t: 'roundStart'; round: number; seed: number; startAt: number; scores: [number, number] }
   | { t: 'charge'; seat: Seat; on: boolean; round: number }
-  | { t: 'fire'; seat: Seat; shotId: string; origin: Vec; vel: Vec; firedAt: number; round: number }
-  | { t: 'hit'; shotId: string; victim: Seat; zone: ZoneName; dmg: number; hp: [number, number]; killed: boolean; round: number }
+  | { t: 'fire'; seat: Seat; shotId: string; origin: Vec; vel: Vec; firedAt: number; round: number; ability?: AbilityId }
+  | { t: 'hit'; shotId: string; victim: Seat; zone: ZoneName; dmg: number; hp: [number, number]; killed: boolean; round: number; meters: [number, number] }
+  /** Host: an ability was spent (or meters otherwise changed outside a hit). */
+  | { t: 'meter'; meters: [number, number]; round: number }
   | { t: 'roundEnd'; round: number; scores: [number, number]; draw: boolean; nextAt: number }
   | { t: 'matchEnd'; winner: Seat | null; reason: MatchEndReason; scores: [number, number]; matchId: string }
   | { t: 'rematch'; seat: Seat; action: 'request' | 'accept' | 'decline' }
@@ -74,6 +78,8 @@ export interface RoomMatchState {
   startAt: number;
   scores: [number, number];
   hp: [number, number];
+  /** Ability meters per seat (0–100); carry across rounds, reset on rematch. */
+  meters: [number, number];
   winner: Seat | null;
   reason: MatchEndReason | null;
   /** uid per seat — a rejoiner finds its seat by uid. */

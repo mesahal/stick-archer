@@ -11,7 +11,7 @@ a random 10–15 s with no opponent.
 | Room server stand-in (Photon semantics) | `src/net/hub.ts`, `hubClient.ts`, `hubWorker.ts` | `net.test.ts` (9) |
 | Photon Realtime client (region `in`, Chennai) | `src/net/photonClient.ts`, `photonSdk.ts`, `factory.ts` | `photonClient.test.ts` (16, fake SDK); live runs (§4) |
 | Photon login check (Custom Authentication) | `functions/src/photonAuth.ts` (`photonAuth` HTTPS function) | `functions/test/photonAuth.test.ts` (4) |
-| Match referee + edge cases | `src/net/match.ts`, `protocol.ts` | `match.test.ts` (15) |
+| Match referee + edge cases | `src/net/match.ts`, `protocol.ts` | `match.test.ts` (22) |
 | Online game screen, matchmaking, result/rematch | `src/scenes/GameScene.ts`, `MatchmakingScene.ts`, `ResultScene.ts` | two-tab runs (below) |
 | Cloud save merge | `src/account/merge.ts` | `merge.test.ts` (8) |
 | Account flow (guest, Google link, conflict, sign out, delete, retry) | `src/account/account.ts`, `firebaseBackend.ts`, `nativeGoogle.ts` (Android picker) | `account.test.ts` (8, fake backend) |
@@ -308,12 +308,19 @@ duplicate ones are ignored)
 | `HELLO` | each | name, level, character, uid, protocol version |
 | `ROUND_START` | host | round, arena seed, start time (Photon server clock) |
 | `CHARGE` | shooter | started / cancelled (drives the opponent's draw animation) |
-| `FIRE` | shooter | shot id, origin, velocity vector, fire time |
-| `HIT` | host | shot id, victim, zone, damage, both HPs, killed? |
+| `FIRE` | shooter | shot id, origin, velocity vector, fire time, optional `ability` (sa-4) |
+| `HIT` | host | shot id, victim, zone, damage, both HPs, killed?, both ability meters (sa-4) |
+| `METER` | host | both ability meters, sent when an ability is spent (sa-4) |
 | `ROUND_END` | host | scores, next round time |
 | `MATCH_END` | host | winner, reason (`score` / `forfeit` / `abandon`) |
 | `REMATCH` | each | request / accept / decline |
 
+- **Abilities (`sa-4`, 2026-12-16):** `FIRE.ability` asks to spend the shooter's armed ability. The host
+  rejects the shot (no arrow shown, no hit counted) if the meter isn't full (100) or the ability isn't
+  the one that archer's rarity gives; otherwise it zeroes that meter and sends `METER`. A Split Shot is
+  three arrows with ids `<id>`, `<id>b`, `<id>c` (5° apart); the host registers all three and each can
+  hit once. Heavy Arrow's damage (×1.3 on body/leg) is applied by the host in `reportHit`. Meters live in
+  `RoomMatchState.meters`, carry across rounds, reset on a rematch, and every `HIT` carries them.
 - `FIRE` sends the **velocity vector**, not an angle: the flight then uses only `+ − ×`, which give
   identical results on every device. (`Math.sin/cos` can differ slightly between browsers.)
 - The remote arrow is **fast-forwarded by the measured latency**, so it lands at the same moment
@@ -516,8 +523,8 @@ the next Monday, ranked by **coins earned** this week from counted wins (2026-12
 
 **Photon** is used whenever `VITE_PHOTON_APP_ID` is set (`.env.local`). Every player connects to
 region **`in` (Chennai)** with app version = `PROTOCOL_VERSION`; public queues are join-random
-rooms filtered on the room property `v` (`sa-3:t<tour>`), a friend challenge is a hidden room
-named after its queue string (`sa-3:p:<invite>`); `sa-3` since 2026-11-30 (bows and arrows change
+rooms filtered on the room property `v` (`sa-4:t<tour>`), a friend challenge is a hidden room
+named after its queue string (`sa-4:p:<invite>`); `sa-4` since 2026-12-16 (archer abilities change what a FIRE and a HIT carry, so sa-3 builds are never matched with it); `sa-3` was 2026-11-30 (bows and arrows change
 damage, draw, speed and wind, so sa-2 builds are never matched with it; `sa-2` was the bigger
 archers of 2026-11-28); player TTL 15 s with `reconnectAndRejoin`.
 Photon admits only players with a valid Firebase ID token: the client sends `token=<ID token>`,

@@ -1,5 +1,6 @@
 import { DAMAGE, MATCH } from '../config';
 import { statsFor } from '../economy/stats';
+import { AbilityId, abilityOf, isAbilityId, limbDamage, METER, meterAfterHit, shotsFor } from '../game/abilities';
 import { archerOrUnknown, Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import type { ZoneName } from '../game/ballistics';
 import type { Vec } from '../util/math';
@@ -37,6 +38,8 @@ export interface MatchView {
   /** An opponent arrow; `ageMs` is how long it has already been flying (fast-forward it). */
   remoteFire(msg: FireMsg, ageMs: number): void;
   hit(msg: HitMsg): void;
+  /** Ability meters changed (spent, or a rejoin). Hits carry them too. Optional. */
+  meters?(m: [number, number]): void;
   roundEnd(info: { scores: [number, number]; draw: boolean; nextAt: number }): void;
   matchEnd(result: MatchResultInfo): void;
   /** Opponent connection: 'here', or reconnecting with seconds left. */
@@ -50,6 +53,7 @@ interface ShotRecord {
   round: number;
   firedAt: number;
   resolved: boolean;
+  ability?: AbilityId;
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -116,6 +120,7 @@ export class OnlineMatch {
       seed: 0,
       startAt: 0,
       scores: [0, 0],
+      meters: [0, 0],
       hp: [100, 100], // replaced with each archer's health when a round starts
       winner: null,
       reason: null,
@@ -186,6 +191,9 @@ export class OnlineMatch {
   get scores() {
     return this.state.scores;
   }
+  get meters(): [number, number] {
+    return [...(this.state.meters ?? [0, 0])] as [number, number];
+  }
   get round() {
     return this.state.round;
   }
@@ -214,12 +222,14 @@ export class OnlineMatch {
     this.net.send({ t: 'charge', seat: this.mySeat, on, round: this.state.round });
   }
 
-  localFire(origin: Vec, vel: Vec): string | null {
+  localFire(origin: Vec, vel: Vec, ability?: AbilityId): string | null {
     if (this.state.phase !== 'live' && this.state.phase !== 'ending') return null;
     const shotId = `${this.mySeat}-${this.state.round}-${++this.shotSeq}`;
-    const msg: FireMsg = { t: 'fire', seat: this.mySeat, shotId, origin, vel, firedAt: this.net.serverTime(), round: this.state.round };
+    const msg: FireMsg = { t: 'fire', seat: this.mySeat, shotId, origin, vel, firedAt: this.net.serverTime(), round: this.state.round, ...(ability ? { ability } : {}) };
+    // The host validates its own ability shot first: a rejected one is never shown to the guest.
+    const accepted = this.isHost ? this.registerShot(msg) : true;
+    if (!accepted && ability) return null;
     this.net.send(msg);
-    if (this.isHost) this.registerShot(msg);
     return shotId;
   }
 
@@ -238,12 +248,15 @@ export class OnlineMatch {
     shot.resolved = true;
 
     // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
-    const dmg = zone === 'head' ? this.state.hp[victim] : Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * this.statsOf(shot.seat).dmg);
+    const base = Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * this.statsOf(shot.seat).dmg);
+    const dmg = zone === 'head' ? this.state.hp[victim] : limbDamage(base, shot.ability);
     const hp: [number, number] = [...this.state.hp] as [number, number];
+    const before = hp[victim];
     hp[victim] = Math.max(0, hp[victim] - dmg);
     const killed = hp[victim] === 0;
     this.state.hp = hp;
-    const msg: HitMsg = { t: 'hit', shotId, victim, zone, dmg, hp, killed, round: this.state.round };
+    this.state.meters = meterAfterHit(this.meters, shot.seat, victim, before - hp[victim], killed);
+    const msg: HitMsg = { t: 'hit', shotId, victim, zone, dmg, hp, killed, round: this.state.round, meters: this.meters };
     this.net.send(msg);
     this.view.hit(msg);
 
@@ -385,8 +398,22 @@ export class OnlineMatch {
   private registerShot(msg: FireMsg): boolean {
     const reason = validateFire(msg, this.bowOf(msg.seat), this.lastShotAt[msg.seat], this.state.round, this.statsOf(msg.seat).speedMul);
     if (reason) return false;
+    let ability: AbilityId | undefined;
+    if (msg.ability !== undefined) {
+      const own = abilityOf(archerOrUnknown(this.profileOf(msg.seat)?.character ?? 'adventurer'));
+      if (!isAbilityId(msg.ability) || msg.ability !== own || this.meters[msg.seat] < METER.full) return false;
+      ability = msg.ability;
+      const m = this.meters;
+      m[msg.seat] = 0;
+      this.state.meters = m;
+      this.net.send({ t: 'meter', meters: m, round: this.state.round });
+      this.view.meters?.(m);
+      this.publish();
+    }
     this.lastShotAt[msg.seat] = msg.firedAt;
-    this.shots.set(msg.shotId, { seat: msg.seat, round: msg.round, firedAt: msg.firedAt, resolved: false });
+    for (const s of shotsFor(msg.shotId, msg.vel, ability)) {
+      this.shots.set(s.shotId, { seat: msg.seat, round: msg.round, firedAt: msg.firedAt, resolved: false, ability });
+    }
     return true;
   }
 
@@ -415,6 +442,7 @@ export class OnlineMatch {
           if (pm?.matchId) this.state.matchId = pm.matchId;
         }
         this.state = { ...this.state, phase: 'countdown', round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores, hp: this.fullHp() };
+        if (msg.round === 1) this.state.meters = [0, 0];
         this.view.roundStart({ round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores });
         return;
       case 'charge':
@@ -430,7 +458,13 @@ export class OnlineMatch {
       case 'hit':
         if (msg.round !== this.state.round || this.isHost) return;
         this.state.hp = msg.hp;
+        this.state.meters = msg.meters;
         this.view.hit(msg);
+        return;
+      case 'meter':
+        if (msg.round !== this.state.round || this.isHost) return;
+        this.state.meters = msg.meters;
+        this.view.meters?.(msg.meters);
         return;
       case 'roundEnd':
         if (msg.round !== this.state.round) return;
@@ -478,7 +512,7 @@ export class OnlineMatch {
     this.rematchStarted = true;
     if (!this.isHost) return;
     this.finished = false;
-    this.state = { ...this.state, matchId: newId(), scores: [0, 0], winner: null, reason: null, round: 0 };
+    this.state = { ...this.state, matchId: newId(), scores: [0, 0], winner: null, reason: null, round: 0, meters: [0, 0] };
     this.startRound(1);
   }
 
@@ -532,6 +566,7 @@ export class OnlineMatch {
     this.endResend = null;
     this.ending = null;
     this.state = { ...s };
+    this.view.meters?.(this.meters);
     if (s.phase === 'over') this.finish(s.winner, s.reason ?? 'score');
     // The host replays the round on actorRejoined; if *we* are host now (C7), restart it ourselves.
     else if (this.isHost) this.startRound(Math.max(1, s.round));

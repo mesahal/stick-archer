@@ -1995,3 +1995,9 @@ Hit-stop and the kill cam slow tweens, the corpse and the camera — never `simu
 **Date:** 2026-12-16. Hook plan 2 of 3. Owner decision: Wind cues default **on** (answered in chat, 2026-12-16).
 
 The 2026-11-28 decision removed the wind *readout* so players learn the wind from their arrows. Play-testing thought: with only the arrows to go on, every round's first shot is a guess, which feels unfair rather than skilful. The tells keep the spirit — no number, no arrow icon, only approximate cues a player learns to read — and a setting turns them off. Birds do not drift with the wind on purpose: `birdPos` is shared with hit detection and Target Smash. **How to apply:** never add a wind value or icon to the HUD; new tells go through `windTell()` (`src/game/windTells.ts`).
+
+## Archer abilities (one per rarity, meter charged by damage)
+
+**Date:** 2026-12-16. Hook plan 3 of 3. Protocol `sa-4`.
+
+Common Steady Aim, Rare Hawk Eye, Epic Heavy Arrow, Legendary Split Shot; the ability comes from the archer's rarity, so no data change and no `eco` function redeploy. A 0–100 meter fills with damage dealt (+25 when you die, so the loser catches up), carries across rounds and starts empty each match. The counterweight is the existing rule that **a headshot always kills**, with or without an ability. The computer arms Heavy Arrow and Split Shot only: Steady Aim would break the human-style shot planner (`playStyle.ts` predicts the normal sway) and Hawk Eye is useless to it, so a disguised bot with a Common archer never uses its ability — a known tell. The bot calibration in `duelSim.ts` does not model abilities. The protocol bump means phones on the `sa-3` build are never matched with `sa-4` builds (M4) until the owner ships the new Android build. **How to apply:** every number is a constant in `src/game/abilities.ts`; tune after play-testing and change both referees through those shared functions, never one side.

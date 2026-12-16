@@ -285,6 +285,8 @@ Bar sizes 30 and 150 were seen in CL; the rest, and every reward, are estimates.
   stat — and gains a draw-time check: a shot can't be released sooner after the previous one than
   that archer can draw. *(Since §4.6 the speed check is per seat: `18.05 × the bow's speed ×`.)*
 
+Each rarity brings a signature ability (PROJECT_DOCUMENTATION §4 Combat): Common Steady Aim, Rare Hawk Eye, Epic Heavy Arrow, Legendary Split Shot. It comes from the archer's rarity, so `src/economy/data.ts` is unchanged.
+
 ### 4.6 Bows and arrows (equipment)
 
 **Owner decision 2026-11-30**, after Cricket League's bats and balls. Each player equips one bow
