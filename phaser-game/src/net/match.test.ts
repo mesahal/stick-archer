@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MATCH } from '../config';
+import { DAMAGE, MATCH } from '../config';
+import type { CharacterId } from '../config';
+import { HEAVY, METER } from '../game/abilities';
+import { statsFor } from '../economy/stats';
 import { MatchResultInfo, MatchView, OnlineMatch } from './match';
 import { DRAW_WINDOW_MS, PeerProfile, PLAYER_TTL_MS, PROTOCOL_VERSION, ROUND_LEAD_MS, Seat } from './protocol';
 import { makeNet } from './testkit';
@@ -15,6 +18,10 @@ class FakeView implements MatchView {
   ends: { scores: [number, number]; draw: boolean }[] = [];
   opp: string[] = [];
   rematchStates: string[] = [];
+  meterLog: [number, number][] = [];
+  meters(m: [number, number]) {
+    this.meterLog.push(m);
+  }
   roundStart(i: { round: number; seed: number; startAt: number; scores: [number, number] }) {
     this.rounds.push(i);
   }
@@ -40,23 +47,23 @@ class FakeView implements MatchView {
   }
 }
 
-const profile = (uid: string): PeerProfile => ({ uid, name: uid.toUpperCase(), level: 3, character: 'adventurer' });
+const profile = (uid: string, character: CharacterId = 'adventurer'): PeerProfile => ({ uid, name: uid.toUpperCase(), level: 3, character });
 
-async function setup() {
+async function setup(chars: [CharacterId, CharacterId] = ['adventurer', 'adventurer']) {
   const net = makeNet();
   const a = net.client();
   const b = net.client();
   await Promise.all([a.connect('host'), b.connect('guest'), net.step(100)]);
-  const ja = a.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...profile('host') } });
+  const ja = a.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...profile('host', chars[0]) } });
   await net.step(100);
-  const jb = b.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...profile('guest') } });
+  const jb = b.joinRandomOrCreate({ version: PROTOCOL_VERSION, ttlMs: PLAYER_TTL_MS, props: { ...profile('guest', chars[1]) } });
   await net.step(100);
   await ja;
   await jb;
   const va = new FakeView();
   const vb = new FakeView();
-  const host = new OnlineMatch(a, profile('host'), va, (s) => BOWS[s]);
-  const guest = new OnlineMatch(b, profile('guest'), vb, (s) => BOWS[s]);
+  const host = new OnlineMatch(a, profile('host', chars[0]), va, (s) => BOWS[s]);
+  const guest = new OnlineMatch(b, profile('guest', chars[1]), vb, (s) => BOWS[s]);
   const step = async (ms: number) => {
     for (let e = 0; e < ms; e += 50) {
       await net.step(50);
@@ -407,5 +414,103 @@ describe('online match: host cut off at the final kill (no split match)', () => 
     expect(env.va.result).toEqual(expect.objectContaining({ winner: 0, reason: 'score' }));
     expect(env.vb.result).toEqual(expect.objectContaining({ winner: 0, reason: 'score' }));
     expect(env.va.result!.matchId).toBe(env.vb.result!.matchId);
+  });
+});
+
+/** Guest/host body-hits the other until the host's meter for `shooter` is full; kills roll into new rounds. */
+async function fillMeter(env: Awaited<ReturnType<typeof setup>>, shooter: Seat) {
+  const m = shooter === 0 ? env.host : env.guest;
+  const victim = (1 - shooter) as Seat;
+  for (let guard = 0; env.host.meters[shooter] < METER.full && guard < 20; guard++) {
+    const id = m.localFire(BOWS[shooter], { x: shooter === 0 ? 12 : -12, y: 3 })!;
+    await env.step(300);
+    env.host.reportHit(id, victim, 'body');
+    await env.step(100);
+    if (env.host.phase === 'ending') await env.step(DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + ROUND_LEAD_MS + 300);
+  }
+  expect(env.host.meters[shooter]).toBe(METER.full);
+}
+
+describe('online match: abilities (sa-4)', () => {
+  it('hits fill the shooter’s meter and both phones agree', async () => {
+    const env = await setup();
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 })!;
+    await env.step(300);
+    env.host.reportHit(id, 0, 'body');
+    await env.step(100);
+    expect(env.host.meters).toEqual([0, 30]);
+    expect(env.guest.meters).toEqual([0, 30]);
+    expect(env.vb.hits.at(-1)).toMatchObject({ meters: [0, 30] });
+  });
+
+  it('a kill gives the victim the comeback bonus', async () => {
+    const env = await setup();
+    await kill(env, 1, 0);
+    expect(env.host.meters[0]).toBe(METER.onDeath);
+    expect(env.guest.meters[0]).toBe(METER.onDeath);
+  });
+
+  it('an ability shot with an empty meter is rejected: no fire shown, no hit counted', async () => {
+    const env = await setup(['adventurer', 'phoenix']);
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 }, 'split')!;
+    await env.step(300);
+    expect(env.va.fires).not.toContain(id);
+    env.host.reportHit(id, 0, 'head');
+    await env.step(100);
+    expect(env.vb.hits).toEqual([]);
+  });
+
+  it("an ability that isn't the archer's is rejected even with a full meter", async () => {
+    const env = await setup(); // adventurer = Steady Aim
+    await fillMeter(env, 1);
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 }, 'split')!;
+    await env.step(300);
+    expect(env.va.fires).not.toContain(id);
+    expect(env.host.meters[1]).toBe(METER.full);
+  });
+
+  it('Split Shot from a full meter: three arrows, each can hit, meter back to 0 on both phones', async () => {
+    const env = await setup(['adventurer', 'phoenix']);
+    await fillMeter(env, 1);
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 }, 'split')!;
+    await env.step(300);
+    expect(env.va.fires).toContain(id);
+    expect(env.host.meters[1]).toBe(0);
+    expect(env.guest.meters[1]).toBe(0);
+    expect(env.vb.meterLog.at(-1)?.[1]).toBe(0);
+    env.host.reportHit(`${id}b`, 0, 'legs');
+    await env.step(100);
+    expect(env.vb.hits.at(-1)).toMatchObject({ shotId: `${id}b`, victim: 0, zone: 'legs' });
+  });
+
+  it('Heavy Arrow hits the body 30% harder; a headshot still just kills', async () => {
+    const env = await setup(['adventurer', 'shadow']);
+    await fillMeter(env, 1);
+    const hpBefore = env.host.currentRound.hp[0];
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 }, 'heavy')!;
+    await env.step(300);
+    env.host.reportHit(id, 0, 'body');
+    await env.step(100);
+    const base = Math.round(DAMAGE.body * statsFor('shadow', 1).dmg);
+    const expected = Math.min(hpBefore, Math.round(base * HEAVY.dmgMul));
+    expect(hpBefore - env.host.currentRound.hp[0]).toBe(expected);
+  });
+
+  it('a rematch starts with empty meters', async () => {
+    const env = await setup();
+    const id = env.guest.localFire(BOWS[1], { x: -12, y: 3 })!;
+    await env.step(300);
+    env.host.reportHit(id, 0, 'body');
+    await env.step(100);
+    for (let i = 0; i < MATCH.scoreToWin; i++) {
+      await kill(env, 0, 1);
+      await env.step(DRAW_WINDOW_MS + MATCH.respawnDelay * 1000 + ROUND_LEAD_MS + 300);
+    }
+    await env.step(6000); // past the end-ack wait
+    env.host.requestRematch();
+    env.guest.requestRematch();
+    await env.step(ROUND_LEAD_MS + 300);
+    expect(env.host.meters).toEqual([0, 0]);
+    expect(env.guest.meters).toEqual([0, 0]);
   });
 });
