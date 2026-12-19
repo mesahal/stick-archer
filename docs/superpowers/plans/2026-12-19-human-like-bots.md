@@ -52,7 +52,7 @@ Each task's last steps repeat this; do not skip them.
 | Task | What | Needs | Ships via | Status |
 |---|---|---|---|---|
 | 0 | Pin the existing play-style traits (regression test) | – | next Android build | done |
-| 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | todo |
+| 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | done |
 | 2 | Human-like (right-skewed) reaction times | 0 | next Android build | todo |
 | 3 | Per-bot misjudgement of the wind | 0 | next Android build | todo |
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | todo |
@@ -130,12 +130,12 @@ git commit -m "test: pin the original bot play-style traits"
 
 **Interfaces:** none (docs only).
 
-- [ ] **Step 1: Re-verify before editing** (the code may have moved since 2026-12-19):
+- [x] **Step 1: Re-verify before editing** (the code may have moved since 2026-12-19):
 
 Run: `grep -n "pickBot\|NEAREST\|RECENT_BOTS" src/economy/bots.ts` and `grep -n "playStyleFor\|AI_DUCK_CHANCE" src/scenes/GameScene.ts` and `sed -n 345,366p src/scenes/MatchmakingScene.ts`
 Expected: `pickBot` sorts bots by `|botPower - playerPower|` and keeps the nearest `NEAREST` (6); `GameScene` builds the style with `playStyleFor(o.play.s, o.uid)`; `MatchmakingScene.startBot` derives `difficulty` from the **opponent's level** (`>= 10 → hard`, `>= 3 → normal`). If any of that differs, write the replacement to match what you see, not this text.
 
-- [ ] **Step 2: Replace** the bullet beginning `- **The bot is generated at your Skill ±2%**` (its three lines, ending "…a maxed player never farms a weak bot.") with:
+- [x] **Step 2: Replace** the bullet beginning `- **The bot is generated at your Skill ±2%**` (its three lines, ending "…a maxed player never farms a weak bot.") with:
 
 ```markdown
 - **Which bot you get:** `pickBot` (`src/economy/bots.ts`) takes the 6 non-lapsed bots whose Power (gear included) is nearest yours,
@@ -147,12 +147,12 @@ Expected: `pickBot` sorts bots by `|botPower - playerPower|` and keeps the neare
 
 and in the preceding **Matchmaking** bullet change "After a random 10–15 s" to "After a random wait (`botFallbackMs`, `src/net/protocol.ts`)" (Task 7 changes the numbers; the wording must not repeat them).
 
-- [ ] **Step 3: Check nothing else repeats the wrong claim**
+- [x] **Step 3: Check nothing else repeats the wrong claim**
 
 Run: `grep -rn "Skill ±2%\|recent win rate" docs Documentation ../Documentation ../docs 2>/dev/null`
 Expected: no remaining hit that says bots are generated at your Skill or matched to your win rate. Fix any that do.
 
-- [ ] **Step 4: Commit and ship**
+- [x] **Step 4: Commit and ship**
 
 ```bash
 git checkout -b bots-docs-economy-5
