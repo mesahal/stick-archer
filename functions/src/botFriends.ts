@@ -31,9 +31,10 @@ export async function runBotFriendsPing(db: Firestore, now: number, rng: () => n
         const s = social.data() as SocialDoc;
         const day = Math.floor(now / DAY_MS);
         if (s.botChallengeDay === day) return 0;
+        if (s.openInvite && s.openInvite.expiresAt > now) return 0; // their own "Waiting for…" modal is up
         const ids = Object.keys(s.friends).filter((id) => BOT_IDS.includes(id));
         if (!ids.length) return 0;
-        const open = await tx.get(db.collection('invites').where('to', '==', p.id).where('status', '==', 'open').limit(5));
+        const open = await tx.get(db.collection('invites').where('to', '==', p.id).where('status', '==', 'open'));
         if (open.docs.some((i) => (i.get('expiresAt') as number) > now)) return 0;
         const botSnaps = await tx.getAll(...ids.map((id) => db.doc(`bots/${id}`)));
         for (let i = 0; i < ids.length; i++) {

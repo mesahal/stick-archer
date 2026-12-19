@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getFirestore as adminDb, Timestamp } from 'firebase-admin/firestore';
 import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
-import { applyBotGifts, botGiftDue } from '../../phaser-game/src/economy/botFriends';
+import { applyBotGifts, BOT_GIFTS_PER_DAY, botGiftDue } from '../../phaser-game/src/economy/botFriends';
 import { DAY_MS } from '../../phaser-game/src/economy/economy';
 import { freshSocial, Invite } from '../../phaser-game/src/economy/social';
 import { ensureBots } from '../src/botRoster';
@@ -29,8 +29,10 @@ describe('bot gifts', () => {
     const now = Math.floor(Date.now() / DAY_MS) * DAY_MS + 23 * HOUR; // late in the day: every window has opened
     const friends = Object.fromEntries(BOT_IDS.map((id) => [id, { since: 0 }]));
     const me = applyBotGifts({ ...freshSocial('AAAAAAAA'), friends }, 'player-1', bots, now);
-    const expected = BOT_IDS.filter((id) => botGiftDue(bots[id]!, id, 'player-1', now, false));
-    expect(me.inbox.map((g) => g.from).sort()).toEqual(expected.slice(-50).sort());
+    const due = BOT_IDS.filter((id) => botGiftDue(bots[id]!, id, 'player-1', now, false));
+    expect(due.length).toBeGreaterThan(BOT_GIFTS_PER_DAY);
+    expect(me.inbox.length).toBe(BOT_GIFTS_PER_DAY); // capped per day
+    for (const g of me.inbox) expect(due).toContain(g.from);
     expect(applyBotGifts(me, 'player-1', bots, now + 60_000)).toBe(me);
   });
 });
@@ -75,6 +77,17 @@ describe('botFriendsPing', () => {
     await db.doc('presence/pinger-3').set({ name: 'Tester', state: 'online', at: Timestamp.fromMillis(asleep - 1000) });
     await runBotFriendsPing(db, asleep, () => 0);
     expect((await db.collection('invites').where('to', '==', 'pinger-3').get()).size).toBe(0);
+  });
+
+  it('does not challenge a player who has their own invite open', async () => {
+    const { id, now } = await awakeBot();
+    await playerAt('pinger-5', id, now);
+    await db.doc('social/pinger-5').update({ openInvite: { id: 'own1', expiresAt: now + 30_000 } });
+    await runBotFriendsPing(db, now, () => 0);
+    expect((await db.collection('invites').where('to', '==', 'pinger-5').get()).size).toBe(0);
+    await db.doc('social/pinger-5').update({ openInvite: { id: 'own1', expiresAt: now - 1 } }); // expired: no longer blocks
+    expect(await runBotFriendsPing(db, now, () => 0)).toBeGreaterThanOrEqual(1);
+    expect((await db.collection('invites').where('to', '==', 'pinger-5').get()).size).toBe(1);
   });
 
   it('does nothing when the roll fails', async () => {

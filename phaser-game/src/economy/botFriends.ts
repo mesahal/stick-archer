@@ -95,23 +95,36 @@ export function botGiftDue(d: BotDoc, botId: string, uid: string, now: number, g
   return mulberry32(hashStr(`${botId}|${uid}|gift|${day}`))() < p;
 }
 
+/** At most this many bot gifts per player per UTC day, however many bot friends they have (keeps free coins bounded). */
+export const BOT_GIFTS_PER_DAY = 2;
+
 /**
- * The gifts my bot friends have sent today. Applied on any social call; `botGifts` remembers the day of the last one
- * so a gift that was collected cannot come back. Returns `me` itself when nothing was added.
+ * The gifts my bot friends have sent today, at most `BOT_GIFTS_PER_DAY` a day. Applied on any social call; `botGifts`
+ * remembers the day of the last one so a gift that was collected cannot come back. When more bots are due than the
+ * allowance, the ones with the lowest seeded order win (deterministic, so repeat calls agree). A bot that became a
+ * friend today waits for tomorrow. Returns `me` itself when nothing was added.
  */
 export function applyBotGifts(me: SocialDoc, uid: string, bots: Record<string, BotDoc>, now: number): SocialDoc {
   const day = Math.floor(now / DAY_MS);
   const botGifts = { ...(me.botGifts ?? {}) };
-  const fresh: Gift[] = [];
+  const room = BOT_GIFTS_PER_DAY - Object.values(botGifts).filter((v) => v === day).length;
+  if (room <= 0) return me;
+  const due: { id: string; order: number }[] = [];
   for (const id of Object.keys(me.friends)) {
     const d = bots[id];
-    if (!d || (botGifts[id] ?? -1) >= day) continue;
+    if (!d || (botGifts[id] ?? -1) >= day || me.friends[id]!.since >= day * DAY_MS) continue;
     const giftedYesterday = me.giftDay === day - 1 && me.giftedToday.includes(id);
     if (!botGiftDue(d, id, uid, now, giftedYesterday)) continue;
-    botGifts[id] = day;
-    fresh.push({ id: `${id}-${day}`, from: id, amount: SOCIAL.giftCoins, expiresAt: now + SOCIAL.giftExpiryMs });
+    due.push({ id, order: mulberry32(hashStr(`${id}|${uid}|order|${day}`))() });
   }
-  if (!fresh.length) return me;
+  if (!due.length) return me;
+  const fresh: Gift[] = due
+    .sort((x, y) => x.order - y.order || (x.id < y.id ? -1 : 1))
+    .slice(0, room)
+    .map(({ id }) => {
+      botGifts[id] = day;
+      return { id: `${id}-${day}`, from: id, amount: SOCIAL.giftCoins, expiresAt: now + SOCIAL.giftExpiryMs };
+    });
   return { ...me, botGifts, inbox: [...me.inbox.filter((g) => g.expiresAt > now), ...fresh].slice(-SOCIAL.inboxMax) };
 }
 

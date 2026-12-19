@@ -131,12 +131,35 @@ describe('social client', () => {
   it('while a request is waiting, each heartbeat looks for the answer', async () => {
     vi.useFakeTimers();
     try {
-      const s = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: 0 } } }) } });
+      const s = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: T - 1000 } } }) } });
       s.signIn('me');
       await vi.advanceTimersByTimeAsync(10);
       const before = s.calls.filter((c) => c === 'social').length;
       await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + 10);
       expect(s.calls.filter((c) => c === 'social').length).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a request older than ten minutes is no longer watched, and nothing is watched during a match', async () => {
+    vi.useFakeTimers();
+    try {
+      const old = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: T - 11 * 60_000 } } }) } });
+      old.signIn('me');
+      await vi.advanceTimersByTimeAsync(10);
+      const b1 = old.calls.filter((c) => c === 'social').length;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+      expect(old.calls.filter((c) => c === 'social').length).toBe(b1);
+
+      const m = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: T - 1000 } } }) } });
+      m.signIn('me');
+      await vi.advanceTimersByTimeAsync(10);
+      m.client.setPresence('match');
+      await vi.advanceTimersByTimeAsync(10);
+      const b2 = m.calls.filter((c) => c === 'social').length;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+      expect(m.calls.filter((c) => c === 'social').length).toBe(b2);
     } finally {
       vi.useRealTimers();
     }

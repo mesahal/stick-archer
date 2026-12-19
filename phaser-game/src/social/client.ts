@@ -12,6 +12,8 @@ export type LiveInvite = Invite & { id: string };
 
 export const HEARTBEAT_MS = 60_000;
 export const OFFLINE_AFTER_MS = 150_000;
+/** How long after sending a friend request I keep looking for a bot's answer on each heartbeat. */
+export const ANSWER_WATCH_MS = 10 * 60_000;
 
 /** What the client needs from the rest of the game — injected so it can be tested alone. */
 export interface SocialDeps {
@@ -138,8 +140,12 @@ export class SocialClient {
   private beat() {
     if (!this.uid || (typeof document !== 'undefined' && document.hidden)) return;
     void this.deps.account.setPresence({ name: this.deps.name(), state: this.state });
-    // A bot's answer is applied on my next social call, so while a request is waiting I look once a minute.
-    if (this.heartbeat && this.view && Object.keys(this.view.requestsOut).length) void this.refresh();
+    // A bot's answer is applied on my next social call, so while a recent request is waiting I look once a minute
+    // (not during a match, and not forever for a request that is ignored).
+    if (this.heartbeat && this.view && this.state !== 'match') {
+      const now = this.deps.now();
+      if (Object.values(this.view.requestsOut).some((r) => now - r.at < ANSWER_WATCH_MS)) void this.refresh();
+    }
   }
 
   isOnline(uid: string, now = this.deps.now()) {
