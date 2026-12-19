@@ -148,27 +148,49 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     if (r.online) r.online.match.setView(this);
   }
 
-  /** Round tour emblem with a gold ring and the tour's name on a ribbon (CL's city badge). */
   /** ADD FRIEND under REMATCH after an online or bot-fallback match (human and bot look the same). */
   private friendButton(r: MatchResult): Button | null {
     const uid = r.opponent.uid;
     if (!uid || r.friendly || !social.enabled || !social.view) return null;
     if (r.mode !== 'online' && r.mode !== 'bot') return null;
     let offer = friendOffer(social.view, uid);
+    let busy = false;
     const label = () => ({ add: 'ADD FRIEND', sent: 'REQUEST SENT', accept: 'ACCEPT FRIEND', friends: 'FRIENDS' })[offer];
     const btn = makeButton(this, RIGHT_X, FRIEND_Y, 290, 72, label(), () => {
-      if (offer === 'sent' || offer === 'friends') return;
+      if (busy || offer === 'sent' || offer === 'friends') return;
+      busy = true;
       const done = offer === 'accept' ? social.respond(uid, true) : social.request({ uid }, { won: r.won, margin: r.scores[0] - r.scores[1] });
       void done.then((res) => {
+        busy = false;
         if (!this.sys.isActive()) return;
         if (!res.ok) return toast(this, res.reason, CSS.danger);
         offer = res.friends ? 'friends' : 'sent';
         btn.setLabel(label());
       });
     }, { skin: 'lime', size: 26 });
+    // A bot's quick answer lands while this screen is open. The global toast in ui/invite.ts stays silent on
+    // Result (BUSY), so this is the only toast: no double.
+    const offFriend = social.onNewFriend((u) => {
+      if (!this.sys.isActive() || u !== uid) return;
+      offer = 'friends';
+      btn.setLabel(label());
+      toast(this, `${r.opponent.name} accepted your request`, CSS.gold);
+    });
+    const offChange = social.onChange(() => {
+      if (!this.sys.isActive() || !social.view) return;
+      const next = friendOffer(social.view, uid);
+      if (next === offer) return;
+      offer = next;
+      btn.setLabel(label());
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      offFriend();
+      offChange();
+    });
     return btn;
   }
 
+  /** Round tour emblem with a gold ring and the tour's name on a ribbon (CL's city badge). */
   private tourBadge(x: number, y: number) {
     const t = TOURS[economy.tourIndex] ?? TOURS[0];
     const c = this.add.container(x, y);
