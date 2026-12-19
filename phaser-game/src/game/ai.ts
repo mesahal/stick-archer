@@ -35,6 +35,11 @@ export class AIController {
     return rand(lo, hi);
   }
 
+  /** A round just ended: tell the planner whether this bot scored. No effect for the old tiered AI. */
+  noteRound(botScored: boolean) {
+    this.planner?.noteRound(botScored);
+  }
+
   reset() {
     this.planner?.reset();
     this.plan = null;

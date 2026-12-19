@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SWAY } from '../config';
 import { makeRng } from '../util/math';
-import { MAX_HOLD_S, nextForm, playStyleFor, reactionSeconds, ShotPlanner, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
+import { MAX_HOLD_S, nextForm, playStyleFor, reactionSeconds, ShotPlanner, shotTolerance, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
 
 describe('playStyleFor', () => {
   it('is the same for the same bot and different for different bots', () => {
@@ -73,13 +73,20 @@ function playOne(planner: ShotPlanner, solve: ShotCtx['solve'], seed: number, dt
 
 describe('ShotPlanner', () => {
   const full = { angle: 30, charge: 1, err: 0 };
+  /** A planner past the four-shot warm-up (the first shots of a match are deliberately looser) and back at neutral form. */
+  const warmedUp = (style: ShotPlanner['style'], seed: number) => {
+    const p = new ShotPlanner(style, makeRng(seed));
+    for (let i = 0; i < 4; i++) playOne(p, () => full, seed + 1000 + i);
+    p.form = 0;
+    return p;
+  };
 
   it('releases as the sway passes a goal within its spread of the solved angle, on both sides of it', () => {
     const style = { ...playStyleFor(0.52, 'x'), mistime: 0, habitShort: 0 };
     let above = 0;
     let below = 0;
     for (let seed = 1; seed <= 80; seed++) {
-      const shot = playOne(new ShotPlanner(style, makeRng(seed)), () => full, seed);
+      const shot = playOne(warmedUp(style, seed), () => full, seed);
       expect(Math.abs(shot.aimDeg - 30)).toBeLessThanOrEqual(style.tolerance + 2.5);
       expect(shot.charge).toBeCloseTo(1, 1);
       if (shot.aimDeg > 30) above++;
@@ -176,5 +183,32 @@ describe('windRead', () => {
     expect(a.windRead).toBeLessThan(1.3);
     const buckets = new Set(Array.from({ length: 50 }, (_, i) => Math.round(playStyleFor(0.5, `b${i}`).windRead * 20)));
     expect(buckets.size).toBeGreaterThan(5);
+  });
+});
+
+describe('shotTolerance', () => {
+  it('is looser for the first shots of a match and then settles', () => {
+    expect(shotTolerance(7, 0, 0)).toBeCloseTo(8.4, 5); // +20% on the very first shot
+    expect(shotTolerance(7, 0, 2)).toBeCloseTo(7.7, 5);
+    expect(shotTolerance(7, 0, 4)).toBeCloseTo(7, 5);
+    expect(shotTolerance(7, 0, 40)).toBeCloseTo(7, 5);
+  });
+  it('is tighter when in form and looser when out of form', () => {
+    expect(shotTolerance(7, 1, 10)).toBeCloseTo(5.25, 5);
+    expect(shotTolerance(7, -1, 10)).toBeCloseTo(8.75, 5);
+  });
+});
+
+describe('ShotPlanner.noteRound', () => {
+  it('lifts form on a point, drops it on a conceded point, and stays within ±1', () => {
+    const p = new ShotPlanner(playStyleFor(0.5, 'm'), makeRng(1));
+    p.noteRound(true);
+    expect(p.form).toBeCloseTo(0.15, 5);
+    p.noteRound(false);
+    expect(p.form).toBeCloseTo(0, 5);
+    for (let i = 0; i < 20; i++) p.noteRound(false);
+    expect(p.form).toBe(-1);
+    for (let i = 0; i < 20; i++) p.noteRound(true);
+    expect(p.form).toBe(1);
   });
 });

@@ -973,6 +973,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.ending = null;
     const draw = e.second !== null;
     if (!draw) this.scores[(1 - e.victim) as Seat]++;
+    if (!draw && this.aiSeat !== null) this.ai?.noteRound(1 - e.victim === this.aiSeat);
     this.updateScore(!draw);
     if (draw) this.banner('DRAW', CSS.gold);
     else Sfx.point();

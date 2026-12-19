@@ -76,6 +76,7 @@ Result → Continue, and the RANK board.
 |---|---|---|
 | BP22 | Play 5 bot matches; each time note how long the bot takes to start drawing after a point | Mostly about the same, but now and then clearly slower; never a metronome |
 | BP23 | Watch 10 bot shots in strong wind and 10 in calm air | In strong wind its misses lean with the wind (the same way for the same bot); in calm air it is accurate. Two different bots lean differently |
+| BP24 | Win the first three rounds against a bot, then watch its next shots | It looks rattled (more misses) for a few shots, not for the whole match; its first shots of a match are a little loose |
 
 ## What to record
 
