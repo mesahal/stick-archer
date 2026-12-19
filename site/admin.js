@@ -35,7 +35,7 @@ const cur = (kind, n) => h('span', { class: `cur ${kind}` }, Number(n ?? 0).toLo
 const coin = (n) => cur('coin', n);
 const gem = (n) => cur('gem', n);
 /** Gold, silver and bronze discs for the top three; plain number after that. */
-const medal = (rank) => (rank >= 1 && rank <= 3 ? h('span', { class: `rank r${rank}` }, rank) : rank);
+const medal = (rank) => h('span', { class: `rank ${rank >= 1 && rank <= 3 ? `r${rank}` : 'plain'}` }, rank);
 
 /** Objects and lists as small key/value chips instead of raw JSON; text and numbers pass through. */
 function pretty(v) {

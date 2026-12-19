@@ -293,6 +293,7 @@ table.kv tbody tr:nth-child(even), table.kv tbody tr:hover { background:none; }
 .rank.r1 { background:linear-gradient(180deg,#ffe066,#e6b800); }
 .rank.r2 { background:linear-gradient(180deg,#f3f6fb,#aab4c8); }
 .rank.r3 { background:linear-gradient(180deg,#f0b27a,#b86b2e); }
+.rank.plain { box-shadow:none; color:var(--muted); font-weight:500; }
 
 /* stat tiles */
 .stat .lab { color:var(--muted); }
@@ -321,3 +322,7 @@ p.warn { background:var(--warn-soft); }
 .modal h2 { font-family:var(--display); font-weight:400; font-size:24px; margin:0 0 8px; color:#fff3a0; text-shadow:0 2px 0 rgba(14,20,40,.7); }
 .modal p { color:rgba(255,255,255,.9); margin:0 0 18px; }
 .modal-actions { display:flex; justify-content:flex-end; gap:10px; }
+
+/* ===== game theme: review fixes ===== */
+#signin .err { color:#ffd0d0; }
+.nav button:focus-visible { box-shadow:inset 0 0 0 2px var(--gold); }
