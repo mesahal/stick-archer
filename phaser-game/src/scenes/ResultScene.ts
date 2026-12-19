@@ -8,6 +8,8 @@ import { ARCHERS, ARROWS, BOWS, ChestTier, CHESTS, STARTER_GEAR, TOURS } from '.
 import { clearActiveMatch, formatNumber, profile, recordAbandon } from '../state/save';
 import { flagEmoji } from '../state/country';
 import { account } from '../account/account';
+import { friendOffer } from '../economy/social';
+import { social } from '../social';
 import { bodyText, CSS, gameLabel } from '../ui/theme';
 import { addPanel, coinStackTexture, loadPhoto, roundTexture } from '../ui/paint';
 import { BLEED_X, BLEED_Y, coverBackground, pinToEdge, screenEdges } from '../ui/view';
@@ -23,6 +25,7 @@ const AVATAR_Y = 440;
 const SCORE_Y = 700;
 const REMATCH_Y = 815;
 const REWARD_Y = 850;
+const FRIEND_Y = 930;
 const CONTINUE_Y = 975;
 import type { GameSceneData, MatchResult } from './GameScene';
 
@@ -116,7 +119,8 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       });
     }, { skin: 'lime', size: 26 });
     adBtn.setVisible(false).setAlpha(0);
-    const finals: Phaser.GameObjects.Container[] = [side, cont];
+    const friend = this.friendButton(r);
+    const finals: Phaser.GameObjects.Container[] = [side, cont, ...(friend ? [friend] : [])];
     finals.forEach((b) => b.setVisible(false).setAlpha(0));
     let shown = false;
     const showButtons = () => {
@@ -145,6 +149,26 @@ export class ResultScene extends Phaser.Scene implements MatchView {
   }
 
   /** Round tour emblem with a gold ring and the tour's name on a ribbon (CL's city badge). */
+  /** ADD FRIEND under REMATCH after an online or bot-fallback match (human and bot look the same). */
+  private friendButton(r: MatchResult): Button | null {
+    const uid = r.opponent.uid;
+    if (!uid || r.friendly || !social.enabled || !social.view) return null;
+    if (r.mode !== 'online' && r.mode !== 'bot') return null;
+    let offer = friendOffer(social.view, uid);
+    const label = () => ({ add: 'ADD FRIEND', sent: 'REQUEST SENT', accept: 'ACCEPT FRIEND', friends: 'FRIENDS' })[offer];
+    const btn = makeButton(this, RIGHT_X, FRIEND_Y, 290, 72, label(), () => {
+      if (offer === 'sent' || offer === 'friends') return;
+      const done = offer === 'accept' ? social.respond(uid, true) : social.request({ uid }, { won: r.won, margin: r.scores[0] - r.scores[1] });
+      void done.then((res) => {
+        if (!this.sys.isActive()) return;
+        if (!res.ok) return toast(this, res.reason, CSS.danger);
+        offer = res.friends ? 'friends' : 'sent';
+        btn.setLabel(label());
+      });
+    }, { skin: 'lime', size: 26 });
+    return btn;
+  }
+
   private tourBadge(x: number, y: number) {
     const t = TOURS[economy.tourIndex] ?? TOURS[0];
     const c = this.add.container(x, y);

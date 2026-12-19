@@ -37,6 +37,10 @@ export interface SocialDoc {
   claimedToday: number;
   /** This player's one open challenge. */
   openInvite: { id: string; expiresAt: number } | null;
+  /** Bots that sent me their daily gift: botId → UTC day of the last one (absent on older docs). */
+  botGifts?: Record<string, number>;
+  /** UTC day a bot last challenged me (at most one a day; absent on older docs). */
+  botChallengeDay?: number;
 }
 
 /** `invites/{id}` — readable by its two players. */
@@ -165,4 +169,13 @@ export function cancelInvite(inv: Invite, uid: string): { ok: true; invite: Invi
   if (inv.from !== uid) return fail('Not your challenge');
   if (inv.status !== 'open') return fail('Already answered');
   return { ok: true, invite: { ...inv, status: 'cancelled' } };
+}
+
+/** What the "add friend" button on the result screen offers for this opponent. */
+export type FriendOffer = 'add' | 'sent' | 'accept' | 'friends';
+export function friendOffer(me: SocialDoc, themUid: string): FriendOffer {
+  if (me.friends[themUid]) return 'friends';
+  if (me.requestsOut[themUid]) return 'sent';
+  if (me.requestsIn[themUid]) return 'accept';
+  return 'add';
 }

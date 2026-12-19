@@ -39,6 +39,7 @@ export class SocialClient {
   presence: Record<string, Presence> = {};
   private uid: string | null = null;
   private state: PresenceState = 'online';
+  private friendFns = new Set<(uid: string) => void>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private offInvites: (() => void) | null = null;
   private offSocial: (() => void) | null = null;
@@ -94,8 +95,20 @@ export class SocialClient {
     this.changeFns.forEach((fn) => fn());
   }
 
+  /** Someone I asked has become my friend (a bot's answer arrives while the app is open). */
+  onNewFriend(fn: (uid: string) => void) {
+    this.friendFns.add(fn);
+    return () => this.friendFns.delete(fn);
+  }
+
+  private noteFriends(prev: SocialDoc | null, next: SocialDoc) {
+    if (!prev) return;
+    for (const u of Object.keys(next.friends)) if (!prev.friends[u] && prev.requestsOut[u]) this.friendFns.forEach((fn) => fn(u));
+  }
+
   /** A live update of my social doc; reads presence for anyone new on it. */
   private onSocial(d: SocialDoc) {
+    this.noteFriends(this.view, d);
     this.view = d;
     this.changed();
     const fresh = [...Object.keys(d.friends), ...Object.keys(d.requestsIn), ...d.inbox.map((g) => g.from)].filter((u) => !this.presence[u]);
@@ -125,6 +138,8 @@ export class SocialClient {
   private beat() {
     if (!this.uid || (typeof document !== 'undefined' && document.hidden)) return;
     void this.deps.account.setPresence({ name: this.deps.name(), state: this.state });
+    // A bot's answer is applied on my next social call, so while a request is waiting I look once a minute.
+    if (this.heartbeat && this.view && Object.keys(this.view.requestsOut).length) void this.refresh();
   }
 
   isOnline(uid: string, now = this.deps.now()) {
@@ -143,6 +158,7 @@ export class SocialClient {
     const r = (await this.deps.call(action, args)) as (Result<T> & { social?: SocialDoc }) | null;
     if (!r) return OFFLINE;
     if (r.social && !same(this.view, r.social)) {
+      this.noteFriends(this.view, r.social);
       this.view = r.social;
       this.changed();
     }
@@ -161,8 +177,8 @@ export class SocialClient {
     this.changed();
   }
 
-  request(target: { code?: string; uid?: string }) {
-    return this.act<{ friends: boolean }>('friendRequest', target);
+  request(target: { code?: string; uid?: string }, after?: { won: boolean; margin: number }) {
+    return this.act<{ friends: boolean }>('friendRequest', after ? { ...target, after } : target);
   }
   respond(uid: string, accept: boolean) {
     return this.act<{ friends: boolean }>('respondFriend', { uid, accept });

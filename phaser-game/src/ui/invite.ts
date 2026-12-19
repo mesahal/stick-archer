@@ -3,7 +3,7 @@ import { account } from '../account/account';
 import { Sfx } from '../audio/sfx';
 import { SOCIAL } from '../economy/social';
 import { LiveInvite, social } from '../social';
-import { nowMs } from '../state/save';
+import { nowMs, profile } from '../state/save';
 import { bodyText, CSS, gameLabel } from './theme';
 import { makeButton, makeModal, toast } from './widgets';
 
@@ -65,6 +65,12 @@ export function installInvitePopup(game: Phaser.Game) {
       return;
     }
     showInvite(scene, inv);
+  });
+  social.onNewFriend((uid) => {
+    const scene = game.scene.getScenes(true).find((s) => s.sys.settings.key !== 'Boot');
+    if (!scene || BUSY.has(scene.sys.settings.key)) return;
+    const name = profile.recentOpponents?.find((o) => o.uid === uid)?.name || social.presence[uid]?.name || 'A player';
+    toast(scene, `${name} accepted your request`, CSS.gold);
   });
 }
 
