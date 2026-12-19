@@ -436,7 +436,7 @@ async function configTab(v) {
   const featReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for features change' });
   const featCard = feats ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Game features (config/features)'),
       h('p', { class: 'muted' }, 'On or off for every player at once, not per account. Open apps pick a change up within seconds and use it from their next match; an offline app uses the last value it saw.'),
-      h('div', { class: 'row' }, h('label', { class: 'switchrow' }, sit, h('span', null, 'Sit: hold the left half of the screen to kneel under arrows (practice against the computer only; never in online or bot matches)'))),
+      h('div', { class: 'row' }, h('label', { class: 'switchrow' }, sit, h('span', null, 'Sit: hold the left half of the screen to kneel under arrows (practice, bot, online and friend matches; app builds on online protocol sa-5 or later)'))),
       h('div', { class: 'row' }, featReason),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('features', { sit: sit.checked }, featReason) }, 'Save features'))) : '';
   v.replaceChildren(

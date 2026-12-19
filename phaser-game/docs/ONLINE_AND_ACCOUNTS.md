@@ -287,7 +287,7 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   accepts `doc: 'economy'` (owner only, strict, audited), and the Config tab has a form with each number's default
   and allowed range, plus a reset. Shop prices and upgrade costs are not editable yet.
 - **Game features (built 2026-12-19):** `config/features` holds the owner's game-wide on/off switches, today only
-  `{ sit: boolean }` (the Sit prototype, practice against the computer only). `config.set` accepts
+  `{ sit: boolean }` (Sit, in every match type: practice, bot, online and friend duels). `config.set` accepts
   `doc: 'features'` (owner only, strict, audited); `config.get` returns it under `effective.features` (missing =
   off). It is the **one** `config/*` doc a client may read: the rules allow `get` of `config/features` to anyone,
   no listing and no writes. The app watches it live (`AccountBackend.watchFeatures`, `src/state/features.ts`),
@@ -313,8 +313,9 @@ duplicate ones are ignored)
 | Event | Sender | Payload |
 |---|---|---|
 | `HELLO` | each | name, level, character, uid, protocol version |
-| `ROUND_START` | host | round, arena seed, start time (Photon server clock) |
+| `ROUND_START` | host | round, arena seed, start time (Photon server clock), `sit` on/off (sa-5) |
 | `CHARGE` | shooter | started / cancelled (drives the opponent's draw animation) |
+| `SIT` | each | sat down / stood up (sa-5) |
 | `FIRE` | shooter | shot id, origin, velocity vector, fire time, optional `ability` (sa-4) |
 | `HIT` | host | shot id, victim, zone, damage, both HPs, killed?, both ability meters (sa-4) |
 | `METER` | host | both ability meters, sent when an ability is spent (sa-4) |
@@ -328,6 +329,16 @@ duplicate ones are ignored)
   three arrows with ids `<id>`, `<id>b`, `<id>c` (5° apart); the host registers all three and each can
   hit once. Heavy Arrow's damage (×1.3 on body/leg) is applied by the host in `reportHit`. Meters live in
   `RoomMatchState.meters`, carry across rounds, reset on a rematch, and every `HIT` carries them.
+- **Sit (`sa-5`, 2026-12-19):** the host puts its copy of the game-wide switch (`config/features.sit`, read
+  when the match is made) in every `ROUND_START` and in `RoomMatchState.sit`; the guest follows the host,
+  so both phones always agree even if their own copies differ. Each player sends `SIT` when they sit down or
+  stand up. The host keeps a referee copy of each seat's Sit state (`game/duck.ts` rules, stepped on the
+  server clock) and: shows a sit only if the rules allow it (a press inside the cooldown is ignored, with
+  0.25 s grace for jitter; a press while dead is ignored); stands a seat up after 1.5 s even if no stand
+  message comes; refuses a `FIRE` from a seat that is down (standing up is allowed, since the stand message
+  arrives first); and turns a head hit on a seated archer into a body hit in `reportHit`. The lower hit
+  zones come from the host's scene, whose copy of the remote archer sits on the same messages. Known limit:
+  the host sees a remote sit one network delay late, so an arrow landing in that gap still counts as standing.
 - `FIRE` sends the **velocity vector**, not an angle: the flight then uses only `+ − ×`, which give
   identical results on every device. (`Math.sin/cos` can differ slightly between browsers.)
 - The remote arrow is **fast-forwarded by the measured latency**, so it lands at the same moment
@@ -530,8 +541,8 @@ the next Monday, ranked by **coins earned** this week from counted wins (2026-12
 
 **Photon** is used whenever `VITE_PHOTON_APP_ID` is set (`.env.local`). Every player connects to
 region **`in` (Chennai)** with app version = `PROTOCOL_VERSION`; public queues are join-random
-rooms filtered on the room property `v` (`sa-4:t<tour>`), a friend challenge is a hidden room
-named after its queue string (`sa-4:p:<invite>`); `sa-4` since 2026-12-16 (archer abilities change what a FIRE and a HIT carry, so sa-3 builds are never matched with it); `sa-3` was 2026-11-30 (bows and arrows change
+rooms filtered on the room property `v` (`sa-5:t<tour>`), a friend challenge is a hidden room
+named after its queue string (`sa-5:p:<invite>`); `sa-5` since 2026-12-19 (Sit adds a message, so sa-4 builds are never matched with it); `sa-4` was 2026-12-16 (archer abilities change what a FIRE and a HIT carry, so sa-3 builds are never matched with it); `sa-3` was 2026-11-30 (bows and arrows change
 damage, draw, speed and wind, so sa-2 builds are never matched with it; `sa-2` was the bigger
 archers of 2026-11-28); player TTL 15 s with `reconnectAndRejoin`.
 Photon admits only players with a valid Firebase ID token: the client sends `token=<ID token>`,

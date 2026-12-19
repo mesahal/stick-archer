@@ -5,6 +5,7 @@ import { archerOrUnknown, Gear, isArrowId, isBowId, STARTER_GEAR } from '../econ
 import type { ZoneName } from '../game/ballistics';
 import type { Vec } from '../util/math';
 import { generateArena } from '../game/arena';
+import { DuckState, duckedZone, SIT_NET_GRACE_SEC } from '../game/duck';
 import { bowPointFor } from '../game/geometry';
 import {
   DRAW_WINDOW_MS,
@@ -35,6 +36,8 @@ export interface MatchResultInfo {
 export interface MatchView {
   roundStart(info: { round: number; seed: number; startAt: number; scores: [number, number] }): void;
   remoteCharge(seat: Seat, on: boolean): void;
+  /** The other player sat down or stood up (already checked by the host when we are host). Optional. */
+  remoteSit?(seat: Seat, down: boolean): void;
   /** An opponent arrow; `ageMs` is how long it has already been flying (fast-forward it). */
   remoteFire(msg: FireMsg, ageMs: number): void;
   hit(msg: HitMsg): void;
@@ -100,6 +103,14 @@ export class OnlineMatch {
   private lastEndedId: string | null = null;
   /** Host: the match is decided but not yet shown — waiting for the guest's matchEndAck. */
   private pendingEnd: { winner: Seat | null; reason: MatchEndReason; deadline: number } | null = null;
+  /** Host: each seat's Sit state as the referee sees it (game/duck.ts rules), stepped on the server clock. */
+  private ducks: [DuckState, DuckState] = [new DuckState(), new DuckState()];
+  private ducksAt = 0;
+  /**
+   * Host: the game-wide Sit switch (state/features.ts), read when the match is made. Each round
+   * start carries it, so the guest follows the host even if its own copy of the switch differs.
+   */
+  sitFeature = false;
 
   constructor(
     private readonly net: NetClient,
@@ -203,6 +214,10 @@ export class OnlineMatch {
   get phase() {
     return this.state.phase;
   }
+  /** Sit is on in this match (the host's switch, as of the current round). */
+  get sitOn() {
+    return this.state.sit === true;
+  }
 
   /** Host kicks off round 1 once both players are in. Non-host waits for ROUND_START. */
   begin() {
@@ -220,6 +235,40 @@ export class OnlineMatch {
   localCharge(on: boolean) {
     if (this.state.phase !== 'live') return;
     this.net.send({ t: 'charge', seat: this.mySeat, on, round: this.state.round });
+  }
+
+  /**
+   * The local player sat down or stood up. False when the host's own sit breaks the rules (the
+   * scene checks first, so that only happens if the two copies drift); a guest's sit is checked by the host.
+   */
+  localSit(down: boolean): boolean {
+    if (!this.sitOn || this.state.phase !== 'live') return false;
+    if (this.isHost && !this.applySit(this.mySeat, down, 0)) return false;
+    this.net.send({ t: 'sit', seat: this.mySeat, down, round: this.state.round });
+    return true;
+  }
+
+  /** Host: apply a sit or stand to a seat's referee state. False if the rules refuse it. */
+  private applySit(seat: Seat, down: boolean, graceSec: number): boolean {
+    this.stepDucks();
+    const d = this.ducks[seat];
+    if (!down) {
+      d.release();
+      return true;
+    }
+    return this.state.hp[seat] > 0 && d.press(graceSec);
+  }
+
+  private stepDucks() {
+    const now = this.net.serverTime();
+    const dt = this.ducksAt ? Math.max(0, now - this.ducksAt) / 1000 : 0;
+    this.ducksAt = now;
+    if (dt > 0) this.ducks.forEach((d) => d.step(dt));
+  }
+
+  private resetDucks() {
+    this.ducks.forEach((d) => d.reset());
+    this.ducksAt = this.net.serverTime();
   }
 
   localFire(origin: Vec, vel: Vec, ability?: AbilityId): string | null {
@@ -246,6 +295,9 @@ export class OnlineMatch {
     // In the draw window only arrows already in flight at the first kill still count (G1).
     if (this.ending && shot.firedAt > this.ending.killTime) return;
     shot.resolved = true;
+    // Sit: a seated archer's tucked head takes body damage (the scene already used the lower zones).
+    this.stepDucks();
+    zone = duckedZone(zone, this.sitOn && this.ducks[victim].down);
 
     // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
     const base = Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * this.statsOf(shot.seat).dmg);
@@ -294,6 +346,7 @@ export class OnlineMatch {
   /** Runs on every network tick (subscribed in the constructor); safe to call extra times. */
   update(_dtMs = 0) {
     const now = this.net.serverTime();
+    this.stepDucks();
 
     if (this.opponentAwaySince !== null && this.state.phase !== 'over') {
       const left = Math.max(0, Math.ceil((PLAYER_TTL_MS - (now - this.opponentAwaySince)) / 1000));
@@ -336,12 +389,13 @@ export class OnlineMatch {
   private startRound(round: number) {
     const seed = (Math.random() * 2 ** 31) | 0;
     const startAt = this.net.serverTime() + ROUND_LEAD_MS;
-    this.state = { ...this.state, phase: 'countdown', round, seed, startAt, hp: this.fullHp() };
+    this.state = { ...this.state, phase: 'countdown', round, seed, startAt, hp: this.fullHp(), sit: this.sitFeature };
     this.endResend = null;
     this.ending = null;
     this.shots.clear();
     this.lastShotAt = [undefined, undefined];
-    const msg: NetMsg = { t: 'roundStart', round, seed, startAt, scores: this.state.scores };
+    this.resetDucks();
+    const msg: NetMsg = { t: 'roundStart', round, seed, startAt, scores: this.state.scores, sit: this.sitFeature };
     this.publish(); // props first: the joiner reads the (new) matchId from them on roundStart
     this.net.send(msg);
     this.view.roundStart({ round, seed, startAt, scores: this.state.scores });
@@ -398,6 +452,10 @@ export class OnlineMatch {
   private registerShot(msg: FireMsg): boolean {
     const reason = validateFire(msg, this.bowOf(msg.seat), this.lastShotAt[msg.seat], this.state.round, this.statsOf(msg.seat).speedMul);
     if (reason) return false;
+    // Sit: no shot while seated. Standing up (rising) is allowed here: the stand message is sent
+    // before the shot, and the host's copy runs a little behind the shooter's own.
+    this.stepDucks();
+    if (this.sitOn && this.ducks[msg.seat].down) return false;
     let ability: AbilityId | undefined;
     if (msg.ability !== undefined) {
       const own = abilityOf(archerOrUnknown(this.profileOf(msg.seat)?.character ?? 'adventurer'));
@@ -441,12 +499,19 @@ export class OnlineMatch {
           const pm = this.net.roomProps().match as RoomMatchState | undefined;
           if (pm?.matchId) this.state.matchId = pm.matchId;
         }
-        this.state = { ...this.state, phase: 'countdown', round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores, hp: this.fullHp() };
+        this.state = { ...this.state, phase: 'countdown', round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores, hp: this.fullHp(), sit: msg.sit === true };
+        this.resetDucks();
         if (msg.round === 1) this.state.meters = [0, 0];
         this.view.roundStart({ round: msg.round, seed: msg.seed, startAt: msg.startAt, scores: msg.scores });
         return;
       case 'charge':
         if (msg.round === this.state.round && msg.seat !== this.mySeat) this.view.remoteCharge(msg.seat, msg.on);
+        return;
+      case 'sit':
+        if (msg.round !== this.state.round || msg.seat === this.mySeat || !this.sitOn) return;
+        // The host shows (and referees) only a sit the rules allow; the guest mirrors the host.
+        if (this.isHost && !this.applySit(msg.seat, msg.down, SIT_NET_GRACE_SEC)) return;
+        this.view.remoteSit?.(msg.seat, msg.down);
         return;
       case 'fire': {
         if (msg.round !== this.state.round || msg.seat === this.mySeat) return; // G2: stale round
@@ -565,6 +630,7 @@ export class OnlineMatch {
     this.pendingEnd = null;
     this.endResend = null;
     this.ending = null;
+    this.resetDucks();
     this.state = { ...s };
     this.view.meters?.(this.meters);
     if (s.phase === 'over') this.finish(s.winner, s.reason ?? 'score');

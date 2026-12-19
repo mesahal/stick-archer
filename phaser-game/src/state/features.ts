@@ -5,7 +5,7 @@
  * A build without Firebase, or a doc that was never written, means every switch is off.
  */
 export interface Features {
-  /** Sit (the duck prototype, `game/duck.ts`): practice against the computer only. */
+  /** Sit (`game/duck.ts`): in every match type; online, the host's copy decides (net/match.ts). */
   sit: boolean;
 }
 

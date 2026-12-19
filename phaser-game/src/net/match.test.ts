@@ -26,6 +26,10 @@ class FakeView implements MatchView {
     this.rounds.push(i);
   }
   remoteCharge() {}
+  sits: string[] = [];
+  remoteSit(seat: Seat, down: boolean) {
+    this.sits.push(`${seat}:${down ? 'down' : 'up'}`);
+  }
   remoteFire(msg: { shotId: string }) {
     this.fires.push(msg.shotId);
   }
@@ -49,7 +53,7 @@ class FakeView implements MatchView {
 
 const profile = (uid: string, character: CharacterId = 'adventurer'): PeerProfile => ({ uid, name: uid.toUpperCase(), level: 3, character });
 
-async function setup(chars: [CharacterId, CharacterId] = ['adventurer', 'adventurer']) {
+async function setup(chars: [CharacterId, CharacterId] = ['adventurer', 'adventurer'], sit = false) {
   const net = makeNet();
   const a = net.client();
   const b = net.client();
@@ -71,6 +75,7 @@ async function setup(chars: [CharacterId, CharacterId] = ['adventurer', 'adventu
       guest.update(0);
     }
   };
+  host.sitFeature = sit;
   host.begin();
   await step(ROUND_LEAD_MS + 200);
   return { net, a, b, host, guest, va, vb, step };
@@ -512,5 +517,83 @@ describe('online match: abilities (sa-4)', () => {
     await env.step(ROUND_LEAD_MS + 300);
     expect(env.host.meters).toEqual([0, 0]);
     expect(env.guest.meters).toEqual([0, 0]);
+  });
+});
+
+describe('online match: Sit (protocol sa-5)', () => {
+  it("is off unless the host's switch is on, and the guest follows the host", async () => {
+    const off = await setup();
+    expect(off.host.sitOn).toBe(false);
+    expect(off.guest.sitOn).toBe(false);
+    expect(off.guest.localSit(true)).toBe(false);
+    const on = await setup(undefined, true);
+    expect(on.host.sitOn).toBe(true);
+    expect(on.guest.sitOn).toBe(true);
+    expect(PROTOCOL_VERSION).toBe('sa-5');
+  });
+
+  it("a seated guest's head hit does body damage, and each phone sees the other sit", async () => {
+    const env = await setup(undefined, true);
+    expect(env.guest.localSit(true)).toBe(true);
+    await env.step(100);
+    expect(env.va.sits).toEqual(['1:down']);
+    const id = env.host.localFire(BOWS[0], { x: 12, y: 3 })!;
+    await env.step(100);
+    env.host.reportHit(id, 1, 'head');
+    await env.step(100);
+    expect(env.vb.hits.at(-1)).toEqual(expect.objectContaining({ victim: 1, zone: 'body', killed: false }));
+    expect(env.host.localSit(true)).toBe(true);
+    await env.step(100);
+    expect(env.vb.sits).toEqual(['0:down']);
+  });
+
+  it('a standing head hit still kills', async () => {
+    const env = await setup(undefined, true);
+    const id = env.host.localFire(BOWS[0], { x: 12, y: 3 })!;
+    await env.step(100);
+    env.host.reportHit(id, 1, 'head');
+    await env.step(100);
+    expect(env.vb.hits.at(-1)).toEqual(expect.objectContaining({ zone: 'head', killed: true }));
+  });
+
+  it('the host refuses a shot from a seated guest, and accepts it once they stand', async () => {
+    const env = await setup(undefined, true);
+    env.guest.localSit(true);
+    await env.step(100);
+    const bad = env.guest.localFire(BOWS[1], { x: -12, y: 3 })!;
+    await env.step(300);
+    expect(env.va.fires).not.toContain(bad);
+    env.guest.localSit(false);
+    await env.step(300);
+    const ok = env.guest.localFire(BOWS[1], { x: -12, y: 3 })!;
+    await env.step(100);
+    expect(env.va.fires).toContain(ok);
+  });
+
+  it('the host stands a guest up after the time limit and refuses a sit during the cooldown', async () => {
+    const env = await setup(undefined, true);
+    env.guest.localSit(true); // never lets go
+    await env.step(1500 + 300 + 100); // DUCK.maxSec, then riseSec
+    const id = env.host.localFire(BOWS[0], { x: 12, y: 3 })!;
+    await env.step(50);
+    env.host.reportHit(id, 1, 'head');
+    await env.step(100);
+    expect(env.vb.hits.at(-1)).toEqual(expect.objectContaining({ zone: 'head', killed: true }));
+  });
+
+  it('a sit sent again inside the cooldown is ignored by the host', async () => {
+    const env = await setup(undefined, true);
+    env.guest.localSit(true);
+    await env.step(100);
+    env.guest.localSit(false);
+    await env.step(400); // rising 0.3 s, then 1.5 s cooldown starts
+    env.guest.localSit(true); // a modded client ignoring its cooldown
+    await env.step(100);
+    expect(env.va.sits).toEqual(['1:down', '1:up']);
+    const id = env.host.localFire(BOWS[0], { x: 12, y: 3 })!;
+    await env.step(50);
+    env.host.reportHit(id, 1, 'head');
+    await env.step(100);
+    expect(env.vb.hits.at(-1)).toEqual(expect.objectContaining({ zone: 'head', killed: true }));
   });
 });
