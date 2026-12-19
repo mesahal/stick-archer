@@ -41,7 +41,7 @@ export function acceptChance(botId: string, after: AfterMatch | null): number {
   return Math.min(0.95, Math.max(0.05, p));
 }
 
-/** The start (ms) of the bot's next play window strictly after `t` when it is not active at `t`. */
+/** The start (ms) of the bot's next play window, for a bot that is not active at `t`. */
 function nextWindowStart(d: BotDoc, t: number): number {
   const hour = new Date(t).getUTCHours();
   return Math.floor(t / HOUR_MS) * HOUR_MS + ((d.activeFrom - hour + 24) % 24) * HOUR_MS;
@@ -69,7 +69,7 @@ export function botAnswer(botId: string, requester: string, d: BotDoc, now: numb
   const awake = !d.lapsed && botActive(d, now);
   const t = r();
   let at: number;
-  if (awake && t < 0.12) {
+  if (awake && t < 0.12 && windowEnd(d, now) - now > 150_000) {
     at = now + 20_000 + Math.floor(r() * 130_000); // while the player is still in the menus
   } else if (t < 0.8) {
     // 3 min – 3 h, from now when awake (never past the window's end), otherwise from the next window start.

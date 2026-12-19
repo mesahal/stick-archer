@@ -108,4 +108,26 @@ describe('botAnswer', () => {
       expect(botActive(d, a.at)).toBe(true);
     }
   });
+  it('an awake bot near the end of its window never answers in the gap after it closes', () => {
+    const late = DAY_MS * 20_000 + 13 * HOUR + 58 * 60_000; // 13:58, window 08–14
+    const nextOpen = DAY_MS * 20_001 + 8 * HOUR;
+    for (let i = 0; i < 500; i++) {
+      const a = botAnswer('b', `u${i}`, d, late);
+      expect(botActive(d, a.at) || a.at >= nextOpen).toBe(true);
+    }
+  });
+  it('handles a window that wraps past midnight UTC', () => {
+    const w = { ...d, activeFrom: 22, activeHours: 6 };
+    const day = DAY_MS * 20_000;
+    for (const t of [day + 23 * HOUR + 30 * 60_000, day + HOUR + 30 * 60_000]) {
+      expect(botActive(w, t)).toBe(true);
+      for (let i = 0; i < 300; i++) expect(botActive(w, botAnswer('b', `u${i}`, w, t).at)).toBe(true);
+    }
+    const noon = day + 12 * HOUR;
+    for (let i = 0; i < 300; i++) {
+      const a = botAnswer('b', `u${i}`, w, noon);
+      expect(botActive(w, a.at)).toBe(true);
+      expect(a.at).toBeGreaterThanOrEqual(day + 22 * HOUR);
+    }
+  });
 });
