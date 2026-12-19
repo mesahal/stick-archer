@@ -218,6 +218,12 @@ to hit than before (0.6 → at most 0.52, usually less). Practice and made-up op
 
 ---
 
+## The bot's search wait is skewed, not 10–15 s flat (2026-12-19)
+Owner: the wait before a bot takes the seat was uniform 10–15 s. It is now 8–28 s skewed to the short end (median about 11.5 s, mean about
+13.7 s). **Cost:** the average wait is about 1.2 s longer and 1 search in 4 is longer than 18 s; if players complain, lower `BOT_FALLBACK_MAX_MS`.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 

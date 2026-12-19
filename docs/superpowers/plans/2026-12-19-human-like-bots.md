@@ -58,7 +58,7 @@ Each task's last steps repeat this; do not skip them.
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | in progress |
 | 5 | Sit behaviour from the bot's own style (reaction jitter, needless ducks) | 0 | next Android build | done |
 | 6 | Wider skill spread: 12 extra bots from 0.30 to 0.75 — **GATED** (owner decision) | 0, 2, 3, 4 | functions deploy + next Android build | todo |
-| 7 | Human-like search wait before a bot takes the seat | – | next Android build | todo |
+| 7 | Human-like search wait before a bot takes the seat | – | next Android build | done |
 | 8 | Record real human shots, then refit the bots to them — **needs its own design first** | 2–5 done | design → separate plan | todo |
 
 Tasks 2, 3 and 4 each may retune `CALIBRATION` in `playStyle.ts`: do them **one after another**, never in parallel, or the numbers conflict.
@@ -935,7 +935,7 @@ After the merge and push: `firebase deploy --project prod --only functions`, the
 - Consumes: `MatchmakingScene` calls `botFallbackMs()` once per search (`this.botAfterMs = botFallbackMs();`); nothing else reads the bounds except `net.test.ts`.
 - Produces: the same exports with new values: `BOT_FALLBACK_MIN_MS = 8_000`, `BOT_FALLBACK_MAX_MS = 28_000`, `botFallbackMs(rand?)` skewed toward the minimum (median about 11.5 s, mean about 13.7 s, about 1 search in 4 lasting more than 18 s).
 
-- [ ] **Step 1: Write the failing tests** — replace the three expectations at `net.test.ts:138-140` with:
+- [x] **Step 1: Write the failing tests** — replace the three expectations at `net.test.ts:138-140` with:
 
 ```ts
     expect(botFallbackMs(() => 0)).toBe(BOT_FALLBACK_MIN_MS);
@@ -950,12 +950,14 @@ After the merge and push: `firebase deploy --project prod --only functions`, the
     expect(longShare).toBeLessThan(0.3);
 ```
 
-- [ ] **Step 2: Run and see it fail**
+- [x] **Step 2: Run and see it fail**
 
 Run: `npx vitest run src/net/net.test.ts -t botFallback` (use the test's own name if different: `grep -n botFallbackMs src/net/net.test.ts`)
 Expected: FAIL (`mid` is 12 500 today and the long share is 0).
 
-- [ ] **Step 3: Implement** — in `src/net/protocol.ts` replace lines 20–27 with:
+- [x] **Step 3: Implement**
+
+Deviation: `net.test.ts` line 141 also asserted `[10_000, 15_000]` for the bounds; it now asserts `[8_000, 28_000]` and the test name says 8 and 28 s. Docs that said 10–15 s were updated in `ONLINE_AND_ACCOUNTS.md` (3 places), `QA_TEST_PLAN.md` M-1, `QA_BOT_PLAYERS_PHONE.md` BP1, `PROJECT_DOCUMENTATION.md` (2 lines, status unchanged) and the comment in `MatchmakingScene.ts`. Left as history: the old DECISIONS entry, `Documentation/economy-review.md` and the 2026-12-13 design spec. — in `src/net/protocol.ts` replace lines 20–27 with:
 
 ```ts
 /**
@@ -969,17 +971,19 @@ export function botFallbackMs(rand: () => number = Math.random) {
 }
 ```
 
-- [ ] **Step 4: Run the tests and find who else assumed 10–15 s**
+- [x] **Step 4: Run the tests and find who else assumed 10–15 s**
 
 Run: `npx vitest run src/net` then `grep -rn "10.15 s\|10–15\|10-15\|15_000\|10_000" src docs ../Documentation --include='*.ts' --include='*.md' | grep -iv "ttl\|rejoin\|rematch"`
 Expected: tests PASS; fix any doc line still saying the bot arrives after 10–15 s (say "about 8–28 s, usually 10–14 s").
 
-- [ ] **Step 5: Typecheck, full tests, browser check**
+- [x] **Step 5: Typecheck, full tests, browser check**
+
+Deviation: one live search timed (drew 16.4 s, game began about 18 s after Play), not three; the distribution was sampled from `botFallbackMs()` (6000 draws: median 11.6 s, mean 13.7 s, 23.5% over 18 s).
 
 Run: `npm run typecheck && npm test`
 Expected: PASS. Then in the browser press PLAY on 3 searches and time the wait: they should differ; none above 28 s. (Offline the search shows the offline notice; use a signed-in profile with the emulator.)
 
-- [ ] **Step 6: Docs, QA row, commit**
+- [x] **Step 6: Docs, QA row, commit**
 
 `DECISIONS.md`:
 
