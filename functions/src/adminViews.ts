@@ -57,14 +57,14 @@ async function botRows(c: ViewCtx) {
     .map((s) => ({ id: s.id, d: upgradeBotDoc(s.id, s.data() as BotDoc, c.now) }))
     .sort((a, b) => b.d.level - a.d.level)
     .map(({ id, d }) => ({
-      uid: id, bot: true, name: d.name, coins: 0, gems: 0, level: d.level, wins: d.wins, losses: d.losses, character: d.character,
+      uid: id, bot: true, name: d.name, coins: null, gems: null, level: d.level, wins: d.wins, losses: d.losses, character: d.character,
       tour: 0, archersOwned: 0, updatedAt: d.lastSeen, flagged: false, banned: false, device: false,
     }));
 }
 
-/** What each sort orders by, for a server bot (which has no economy doc): the same fields, 0 where a bot has none. */
-const botKey = (sort: keyof typeof PLAYER_SORTS, r: { coins: number; gems: number; level: number; wins: number; updatedAt: number | null }) =>
-  sort === 'coins' ? r.coins : sort === 'gems' ? r.gems : sort === 'level' ? r.level : sort === 'wins' ? r.wins : (r.updatedAt ?? 0);
+/** What each sort orders by, for a server bot (which has no economy doc and no wallet: its coins and gems are null, listed as 0 here so bots sit below every player). */
+const botKey = (sort: keyof typeof PLAYER_SORTS, r: { coins: number | null; gems: number | null; level: number; wins: number; updatedAt: number | null }) =>
+  sort === 'coins' ? r.coins ?? 0 : sort === 'gems' ? r.gems ?? 0 : sort === 'level' ? r.level : sort === 'wins' ? r.wins : (r.updatedAt ?? 0);
 
 /** The account photo (Google sign-in) per uid, https only; a player without one has none and the panel shows the archer. */
 async function photosOf(auth: Auth | undefined, uids: string[]): Promise<Record<string, string>> {

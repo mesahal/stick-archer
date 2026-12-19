@@ -313,7 +313,7 @@ function playerList(v) {
       if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : kind.value === 'all' ? `${r.total} players and bots` : `${r.total} players with a save`));
       const t = body.querySelector('table');
       // Coins and gems sit left-aligned (a plain wrapper keeps them out of the right-aligned number columns).
-      const rows = r.rows.map((p) => [playerCell(p), p.level, h('span', { class: 'left' }, coin(p.coins)), h('span', { class: 'left' }, gem(p.gems)), `${p.wins} / ${p.losses}`, archerCell(p), p.archersOwned, fmt(p.updatedAt)]);
+      const rows = r.rows.map((p) => [playerCell(p), p.level, p.bot ? h('span', { class: 'left muted', title: 'Bots have no wallet' }, '—') : h('span', { class: 'left' }, coin(p.coins)), p.bot ? h('span', { class: 'left muted', title: 'Bots have no wallet' }, '—') : h('span', { class: 'left' }, gem(p.gems)), `${p.wins} / ${p.losses}`, archerCell(p), p.archersOwned, fmt(p.updatedAt)]);
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(grid(['Player', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
       next = r.next;

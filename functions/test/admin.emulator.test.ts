@@ -454,6 +454,8 @@ describe('admin panel callable (emulator)', () => {
     const bots = (await owner.admin('players.list', { kind: 'bots', limit: 50 })).rows;
     expect(bots.length).toBeGreaterThan(0);
     expect(bots.every((r: { bot: boolean }) => r.bot)).toBe(true);
+    // A bot has no wallet: its coins and gems are null (the panel shows a dash), never a made-up 0.
+    expect(bots.every((r: { coins: unknown; gems: unknown }) => r.coins === null && r.gems === null)).toBe(true);
     const humans = (await owner.admin('players.list', { limit: 50 })).rows;
     expect(humans.length).toBeGreaterThan(0);
     expect(humans.every((r: { bot: boolean }) => r.bot === false)).toBe(true);
