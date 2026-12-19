@@ -207,5 +207,9 @@ export function createFirebaseBackend(cfg: FirebaseWebConfig): AccountBackend {
       // An error (offline, rules) is ignored: the server still refuses a replaced device's calls.
       return onSnapshot(doc(db, 'devices', uid), (s) => fn((s.get('device') as string | undefined) ?? null), () => undefined);
     },
+    watchFeatures(fn) {
+      // An error (offline, rules not deployed yet) is ignored: the last value seen stays in use.
+      return onSnapshot(doc(db, 'config', 'features'), (s) => fn(s.data() ?? null), () => undefined);
+    },
   };
 }

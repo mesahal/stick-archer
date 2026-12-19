@@ -21,13 +21,6 @@ describe('wind cues setting', () => {
   it('defaults to on, also for a save written before the setting existed', () => {
     expect(DEFAULT_SETTINGS.windCues).toBe(true);
     const old = { sfx: 0.5, vibration: false, muted: false, aimAssist: false };
-    expect(conform(old, DEFAULT_SETTINGS)).toEqual({ ...old, windCues: true, duckPrototype: false });
-  });
-});
-
-describe('duck prototype setting', () => {
-  it('is off by default and for older saves', () => {
-    expect(DEFAULT_SETTINGS.duckPrototype).toBe(false);
-    expect(conform({ sfx: 1, vibration: true, muted: false, aimAssist: true, windCues: true }, DEFAULT_SETTINGS).duckPrototype).toBe(false);
+    expect(conform(old, DEFAULT_SETTINGS)).toEqual({ ...old, windCues: true });
   });
 });

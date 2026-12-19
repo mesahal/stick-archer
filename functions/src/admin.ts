@@ -90,7 +90,7 @@ const strList = (v: unknown, what: string): string[] => {
   return [...new Set(out)];
 };
 
-export type ConfigDoc = 'ads' | 'anticheat' | 'economy';
+export type ConfigDoc = 'ads' | 'anticheat' | 'economy' | 'features';
 /** Strict: the panel refuses what the server's lenient readers would silently turn into a default. */
 export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc; value: Record<string, unknown> } {
   const v = obj(value);
@@ -113,6 +113,13 @@ export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc
     const p = parseOverride(value);
     if (!p.ok) return bad(p.field === 'v' ? 'economy needs "v": 1' : `economy: ${p.field} is unknown or out of range`);
     return { doc, value: p.value as unknown as Record<string, unknown> };
+  }
+  if (doc === 'features') {
+    // Game-wide switches every player's app reads live (phaser-game/src/state/features.ts).
+    const extra = Object.keys(v).filter((k) => k !== 'sit');
+    if (extra.length) bad(`unknown field ${extra[0]}`);
+    if (typeof v.sit !== 'boolean') bad('sit must be true or false');
+    return { doc, value: { sit: v.sit } };
   }
   return bad('unknown config doc');
 }
@@ -465,9 +472,9 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
     write: false,
     run: async (c) => {
       const out: Record<string, unknown> = {};
-      for (const doc of ['ads', 'anticheat', 'economy', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
+      for (const doc of ['ads', 'anticheat', 'economy', 'features', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
       // What the server actually uses (missing or malformed values fall back to these).
-      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy) }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
+      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy), features: { sit: (out.features as { sit?: unknown } | null)?.sit === true } }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
     },
   },
 

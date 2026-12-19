@@ -358,6 +358,17 @@ describe('admin panel callable (emulator)', () => {
     expect((await aDb.doc('config/ads').get()).get('live')).not.toBe(true);
   });
 
+  it('the Sit switch: the owner sets it with an audit row, support cannot, config.get reports it', async () => {
+    await rejects(support.admin('config.set', { doc: 'features', value: { sit: true }, reason: 'no' }), 'permission-denied');
+    await rejects(owner.admin('config.set', { doc: 'features', value: { sit: 1 }, reason: 'try' }), 'invalid-argument');
+    expect((await owner.admin('config.set', { doc: 'features', value: { sit: true }, reason: 'testers try Sit' })).ok).toBe(true);
+    expect((await aDb.doc('config/features').get()).data()).toEqual({ sit: true });
+    expect((await owner.admin('config.get')).effective.features).toEqual({ sit: true });
+    const row = (await owner.admin('audit.list', { limit: 30 })).rows.find((x: any) => x.action === 'config.set' && x.target === 'config/features');
+    expect(row).toMatchObject({ reason: 'testers try Sit', after: { sit: true } });
+    await owner.admin('config.set', { doc: 'features', value: { sit: false }, reason: 'clean up after test' });
+  });
+
   it('economy numbers: bad values are refused, a valid one reaches the player and the catalog, support cannot set it, reset restores the defaults', async () => {
     // Only an epic chest's gems are touched, so the payout tests in the other files (matches, basic chests) stay unaffected while this runs in parallel.
     const bad = (value: unknown) => rejects(owner.admin('config.set', { doc: 'economy', value, reason: 'try' }), 'invalid-argument');
