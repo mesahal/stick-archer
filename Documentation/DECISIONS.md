@@ -5,13 +5,21 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-15 (chest odds per pack; roster phase A, prize ladder).
+**Last updated:** 2026-12-19 (admin panel game theme).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
 
 ---
+
+## Admin panel adopts the game theme, one dark theme
+
+**Date:** 2026-12-19. Owner chose a "game-like theme"; built from `docs/superpowers/plans/2026-12-19-admin-ui-polish.md`.
+- `/admin` now uses the game's royal-blue and gold look (enamel buttons, raised panels, coin/gem chips, toasts, a styled confirm dialog). **Single dark theme:** the old light/dark pair was dropped because the game has no light mode.
+- **Tokens mirror `phaser-game/src/ui/theme.ts`** and live at the top of `site/admin.css`; change both together. **How to apply:** new admin UI uses those tokens; do not add brand hex values elsewhere.
+- **Lilita One is for titles only** (brand, `h1`, stat values, modal titles) so tables and forms stay readable; the font is self-hosted in `site/fonts/`.
+- Styles moved out of `admin.html` into `site/admin.css`. Behaviour is unchanged: `say()` shows toasts instead of the message bar, and `ask()` replaces `window.confirm` (the typed GO LIVE box stays).
 
 ## Chest card rarity is rolled per pack, as Cricket League shows it
 
