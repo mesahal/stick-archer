@@ -63,6 +63,9 @@ function round(seed: number, shooters: [SimShooter, SimShooter], planners: [Shot
     const origin = bowPointFor(feet(L, me), facing);
     const target = centerFor(feet(L, foe));
     const zones = zonesFor(feet(L, foe), foe === 0 ? 1 : -1);
+    const sh = shooters[me];
+    // A style bot solves for the wind it believes in; every arrow still flies in the real `env`.
+    const believed = sh.kind === 'style' ? { ...env, wind: env.wind * sh.style.windRead } : env;
     const cache = new Map<string, { angle: number; charge: number; err: number }>();
     const solveFree = () => solveShot(origin, facing, target, zones, env, L.solids);
     const solveSway: ShotCtx['solve'] = (charge) => {
@@ -70,8 +73,8 @@ function round(seed: number, shooters: [SimShooter, SimShooter], planners: [Shot
       let r = cache.get(key);
       if (!r) {
         r = charge === undefined
-          ? solveShot(origin, facing, target, zones, env, L.solids, 1, [SWAY.minDeg, SWAY.maxDeg])
-          : { ...solveAt(origin, facing, target, zones, env, L.solids, charge, 1, [SWAY.minDeg, SWAY.maxDeg]), charge };
+          ? solveShot(origin, facing, target, zones, believed, L.solids, 1, [SWAY.minDeg, SWAY.maxDeg])
+          : { ...solveAt(origin, facing, target, zones, believed, L.solids, charge, 1, [SWAY.minDeg, SWAY.maxDeg]), charge };
         cache.set(key, r);
       }
       return r;
