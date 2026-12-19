@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ARENA, ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
 import { economy } from '../economy';
 import { social } from '../social';
-import { Gear, STARTER_GEAR, TOURS } from '../economy/data';
+import { ARCHERS, Gear, STARTER_GEAR, TOURS } from '../economy/data';
 import { loadoutNearPower, powerOf } from '../economy/stats';
 import { archerAvatar } from '../ui/widgets';
 import { Sfx } from '../audio/sfx';
@@ -183,6 +183,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** Duck prototype: practice against the computer with the setting on (src/game/duck.ts). */
   private duckOn = false;
   private duckBtn?: Phaser.GameObjects.Container;
+  /** The pointer holding the left (sit) half of the screen, if any. */
+  private sitPointer: number | null = null;
   private duckDisc?: Phaser.GameObjects.Arc;
   /** Shots the computer has already decided whether to duck (one roll per arrow). */
   private aiDuckRolled = new Set<string>();
@@ -487,9 +489,23 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length > 0 || p.worldY < HUD_STRIP) return;
+      // Two thumbs: with Sit on, the left half of the screen sits and the right half draws.
+      if (this.duckOn && p.x < GAME_W / 2) {
+        this.sitPointer = p.id;
+        this.playerDuck(true);
+        return;
+      }
       this.playerPress();
     });
-    this.input.on('pointerup', () => this.playerRelease());
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      // Lifting the sitting thumb stands up; it never lets go of a draw held by the other thumb.
+      if (p.id === this.sitPointer) {
+        this.sitPointer = null;
+        this.playerDuck(false);
+        return;
+      }
+      this.playerRelease();
+    });
     this.input.keyboard?.on('keydown-SPACE', () => this.playerPress());
     this.input.keyboard?.on('keyup-SPACE', () => this.playerRelease());
     this.input.keyboard?.on('keydown-ESC', () => this.openPause());
@@ -1133,8 +1149,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
     // No wind or gravity readout: players read the wind from the arrows' flight (owner request).
     pinToEdge(this, 'top', g, this.scoreText, firstTo, this.weakNet);
 
-    // Charge meter bottom-left, bow button bottom-right (owner request 2026-11-28: swapped sides).
-    const mx = edge.left + 80;
+    // Charge meter bottom-middle, out from under both thumbs; bow button bottom-right
+    // (owner requests 2026-11-28: bow on the right; 2026-12-19: left side is for Sit).
+    const mx = GAME_W / 2 - 190;
     const my = GAME_H - 86;
     const m = this.add.graphics().setDepth(depth);
     m.fillStyle(0x000000, 0.35).fillRoundedRect(mx, my - 30 + 5, 380, 60, 30);
@@ -1144,7 +1161,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.chargeAt = { x: mx, y: my };
     this.chargeLabel = this.add.text(mx + 190, my - 1, 'HOLD TO DRAW', gameLabel(26)).setOrigin(0.5).setDepth(depth + 1);
     // chargeFill is redrawn at chargeAt in its own local space, so moving the object is enough.
-    pinToEdge(this, 'left', m, this.chargeFill, this.chargeLabel);
     pinToEdge(this, 'bottom', m, this.chargeFill, this.chargeLabel);
 
     this.fireBtn = this.add.container(edge.right - 150, GAME_H - 150).setDepth(depth);
@@ -1174,18 +1190,26 @@ export class GameScene extends Phaser.Scene implements MatchView {
     pinToEdge(this, 'right', this.abilityBtn);
     pinToEdge(this, 'bottom', this.abilityBtn);
 
-    // Duck button (prototype), left thumb, above the charge meter: hold to stay down.
+    // Sit (the duck prototype; players see "Sit"): the whole left half of the screen is the button,
+    // the right half draws. This is the marker for the left thumb; it takes no input itself.
     if (this.duckOn) {
-      this.duckBtn = this.add.container(edge.left + 150, GAME_H - 240).setDepth(depth);
-      this.duckDisc = this.add.circle(0, 0, 66, COLORS.ink, 0.85).setStrokeStyle(4, COLORS.gold, 0.6);
-      const label = this.add.text(0, 0, 'DUCK', gameLabel(26)).setOrigin(0.5);
-      this.duckBtn.add([this.duckDisc, label]);
-      this.duckDisc.setInteractive();
-      this.duckDisc.on('pointerdown', () => this.playerDuck(true));
-      this.duckDisc.on('pointerup', () => this.playerDuck(false));
-      this.duckDisc.on('pointerout', () => this.playerDuck(false));
-      pinToEdge(this, 'left', this.duckBtn);
-      pinToEdge(this, 'bottom', this.duckBtn);
+      this.duckBtn = this.add.container(edge.left + 150, GAME_H - 150).setDepth(depth);
+      this.duckDisc = this.add.circle(0, 0, 92, COLORS.ink, 0.85).setStrokeStyle(5, COLORS.gold, 0.8);
+      const ring = this.add.circle(0, 6, 92, 0x000000, 0.35);
+      this.duckBtn.add([ring, this.duckDisc]);
+      const art = `${ARCHERS[this.me.character].art}_duck`;
+      if (this.textures.exists(art)) {
+        // The player's own archer, kneeling.
+        const icon = this.add.image(0, -12, art);
+        icon.setScale(230 / icon.height); // the figure fills about half its frame
+        this.duckBtn.add(icon);
+      }
+      // Above the disc, where the thumb doesn't cover it.
+      this.duckBtn.add(this.add.text(0, -118, 'SIT', gameLabel(28)).setOrigin(0.5));
+      const tip = this.add.text(edge.left + 60, GAME_H - 370, 'HOLD LEFT SIDE TO SIT', gameLabel(24)).setOrigin(0, 0.5).setDepth(depth);
+      this.tweens.add({ targets: tip, alpha: 0, delay: 5000, duration: 600, onComplete: () => tip.destroy() });
+      pinToEdge(this, 'left', this.duckBtn, tip);
+      pinToEdge(this, 'bottom', this.duckBtn, tip);
     }
 
     // Connection banner (opponent reconnecting / we are reconnecting).

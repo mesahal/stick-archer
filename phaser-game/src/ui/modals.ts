@@ -75,7 +75,7 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
   L.section('Controls');
   toggle(L.row('Aim assist (trajectory preview)'), () => settings.aimAssist, (v) => (settings.aimAssist = v));
   toggle(L.row('Wind cues (flag and leaves)'), () => settings.windCues, (v) => (settings.windCues = v));
-  toggle(L.row('Duck (test, practice only)'), () => settings.duckPrototype, (v) => (settings.duckPrototype = v));
+  toggle(L.row('Sit (test, practice only)'), () => settings.duckPrototype, (v) => (settings.duckPrototype = v));
 
   L.section('Sound');
   const volumeRows: Phaser.GameObjects.Container[] = [];
