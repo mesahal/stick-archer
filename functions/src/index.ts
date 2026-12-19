@@ -7,7 +7,8 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import * as authV1 from 'firebase-functions/v1';
-import { BOT_IDS, BotDoc, botAnswer, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BOT_IDS, BotDoc, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
@@ -131,7 +132,10 @@ async function socialCall(uid: string, req: EcoRequest) {
     const res = out.result as { ok?: boolean; friends?: boolean };
     if (req.action === 'friendRequest' && otherUid && botDocs[otherUid] && res.ok && !res.friends) {
       const d = botWrites[otherUid] ?? botDocs[otherUid]!;
-      botWrites[otherUid] = { ...d, pending: { ...d.pending, [uid]: botAnswer(otherUid, uid, botDocs[otherUid]!, botNow) } };
+      botWrites[otherUid] = {
+        ...d,
+        pending: { ...d.pending, [uid]: botAnswer(otherUid, uid, botDocs[otherUid]!, botNow, parseAfter((req.args as { after?: unknown } | undefined)?.after)) },
+      };
     }
     tx.set(db.doc(`economy/${uid}`), { ...out.state, updatedAt: FieldValue.serverTimestamp() });
     for (const [id, d] of Object.entries(out.social)) tx.set(db.doc(`social/${id}`), d);

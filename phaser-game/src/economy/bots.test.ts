@@ -350,33 +350,3 @@ describe('bot names are unique', () => {
     expect(fixDuplicateNames(dup.map((b) => fixed.find((f) => f.id === b.id) ?? b))).toEqual([]);
   });
 });
-
-import { botAnswer } from './bots';
-
-describe('botAnswer', () => {
-  const d = { ...makeBot(2, T).doc, lapsed: false, activeFrom: 8, activeHours: 6 };
-  it('is deterministic per bot, requester and day', () => {
-    expect(botAnswer('b', 'u1', d, T)).toEqual(botAnswer('b', 'u1', d, T));
-  });
-  it('splits about 70/15/15 across many requesters', () => {
-    const n = { accept: 0, decline: 0, ignore: 0 };
-    for (let i = 0; i < 3000; i++) n[botAnswer('b', `u${i}`, d, T).answer]++;
-    expect(n.accept / 3000).toBeGreaterThan(0.64);
-    expect(n.accept / 3000).toBeLessThan(0.76);
-    expect(n.decline / 3000).toBeGreaterThan(0.1);
-    expect(n.ignore / 3000).toBeGreaterThan(0.1);
-  });
-  it('answers within 1–90 minutes while awake, and at the next window start plus that when asleep', () => {
-    const noon = DAY_MS * 20_000 + 12 * 3_600_000; // inside 8–14 UTC
-    for (let i = 0; i < 50; i++) {
-      const a = botAnswer('b', `u${i}`, d, noon);
-      expect(a.at - noon).toBeGreaterThanOrEqual(60_000);
-      expect(a.at - noon).toBeLessThanOrEqual(90 * 60_000);
-    }
-    const night = DAY_MS * 20_000 + 2 * 3_600_000; // 6 h before the window opens
-    expect(botAnswer('b', 'u1', d, night).at - night).toBeGreaterThanOrEqual(6 * 3_600_000);
-  });
-  it('a lapsed bot never answers', () => {
-    for (let i = 0; i < 30; i++) expect(botAnswer('b', `u${i}`, { ...d, lapsed: true }, T).answer).toBe('ignore');
-  });
-});
