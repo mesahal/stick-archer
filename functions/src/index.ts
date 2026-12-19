@@ -8,7 +8,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import * as authV1 from 'firebase-functions/v1';
 import { BOT_IDS, BotDoc, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
-import { botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
+import { applyBotGifts, botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
@@ -117,6 +117,11 @@ async function socialCall(uid: string, req: EcoRequest) {
         mineNow = r.them;
         socialWrites[id] = r.me;
       }
+    }
+    // Gifts my bot friends have sent today.
+    if (mineNow) {
+      const withGifts = applyBotGifts(mineNow, uid, botDocs, botNow);
+      if (withGifts !== mineNow) mineNow = withGifts;
     }
     const out = runSocial(ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null, uid, req, Date.now(), rng, {
       mine: mineNow,

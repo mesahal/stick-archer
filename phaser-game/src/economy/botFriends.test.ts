@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { botActive, makeBot } from './bots';
-import { acceptChance, AfterMatch, botAnswer, friendliness, parseAfter } from './botFriends';
+import { acceptChance, AfterMatch, applyBotGifts, botAnswer, botGiftDue, friendliness, giftChance, parseAfter } from './botFriends';
 import { DAY_MS } from './economy';
+import { freshSocial, SOCIAL } from './social';
 
 const HOUR = 3_600_000;
 const T = DAY_MS * 20_000 + 12 * HOUR; // noon UTC
@@ -129,5 +130,52 @@ describe('botAnswer', () => {
       expect(botActive(w, a.at)).toBe(true);
       expect(a.at).toBeGreaterThanOrEqual(day + 22 * HOUR);
     }
+  });
+});
+
+describe('bot gifts', () => {
+  const noon = DAY_MS * 20_000 + 12 * HOUR; // inside d's 08–14 window
+  const early = DAY_MS * 20_000 + 3 * HOUR; // before it opens
+  it('giftChance runs from one day in five to most days', () => {
+    expect(giftChance(0.2)).toBeCloseTo(0.2, 5);
+    expect(giftChance(0.9)).toBeCloseTo(0.8, 5);
+  });
+  it('never before the bot’s window opens that day, never from a lapsed bot', () => {
+    for (let i = 0; i < 100; i++) {
+      expect(botGiftDue(d, `b${i}`, 'u', early, false)).toBe(false);
+      expect(botGiftDue({ ...d, lapsed: true }, `b${i}`, 'u', noon, false)).toBe(false);
+    }
+  });
+  it('is deterministic per bot, player and day, and a gift back raises the odds', () => {
+    expect(botGiftDue(d, 'b', 'u', noon, false)).toBe(botGiftDue(d, 'b', 'u', noon, false));
+    let plain = 0;
+    let back = 0;
+    for (let i = 0; i < 2000; i++) {
+      if (botGiftDue(d, `b${i % 60}`, `u${i}`, noon, false)) plain++;
+      if (botGiftDue(d, `b${i % 60}`, `u${i}`, noon, true)) back++;
+    }
+    expect(plain / 2000).toBeGreaterThan(0.4);
+    expect(plain / 2000).toBeLessThan(0.6);
+    expect(back).toBeGreaterThan(plain);
+  });
+  it('adds one gift per bot friend per day, with a stable id, and is idempotent', () => {
+    let me = { ...freshSocial('AAAAAAAA'), friends: Object.fromEntries(ids.map((id) => [id, { since: 0 }])) };
+    me = applyBotGifts(me, 'u', Object.fromEntries(ids.map((id) => [id, d])), noon);
+    expect(me.inbox.length).toBeGreaterThan(0);
+    expect(me.inbox.length).toBeLessThanOrEqual(SOCIAL.inboxMax);
+    for (const g of me.inbox) {
+      expect(g.amount).toBe(SOCIAL.giftCoins);
+      expect(g.expiresAt).toBe(noon + SOCIAL.giftExpiryMs);
+      expect(g.id).toBe(`${g.from}-${Math.floor(noon / DAY_MS)}`);
+    }
+    const again = applyBotGifts(me, 'u', Object.fromEntries(ids.map((id) => [id, d])), noon + 5 * 60_000);
+    expect(again).toBe(me); // nothing new, same object
+    // a collected gift must not come back the same day
+    const collected = { ...me, inbox: [] };
+    expect(applyBotGifts(collected, 'u', Object.fromEntries(ids.map((id) => [id, d])), noon + 60_000)).toBe(collected);
+  });
+  it('a human friend or an unknown id never produces a gift', () => {
+    const me = { ...freshSocial('AAAAAAAA'), friends: { human1: { since: 0 } } };
+    expect(applyBotGifts(me, 'u', {}, noon)).toBe(me);
   });
 });

@@ -1,6 +1,7 @@
 import { MATCH } from '../config';
 import { botActive, BotDoc, hashStr, mulberry32, PendingAnswer } from './bots';
 import { DAY_MS } from './economy';
+import { Gift, SOCIAL, SocialDoc } from './social';
 
 /**
  * How a server bot behaves as someone's friend (docs/superpowers/specs/2026-12-20-friend-after-match-design.md).
@@ -80,4 +81,36 @@ export function botAnswer(botId: string, requester: string, d: BotDoc, now: numb
     at = intoWindow(d, now + (20 + r() * 10) * HOUR_MS, r); // a day later
   }
   return { answer, at };
+}
+
+/** Chance a friendly bot sends today's gift: one day in five at the least friendly, four in five at the most. */
+export const giftChance = (f: number): number => 0.2 + (f - 0.2) * (0.6 / 0.7);
+
+/** Does this bot send `uid` a gift today? Seeded per (bot, player, UTC day); only once its window has opened. */
+export function botGiftDue(d: BotDoc, botId: string, uid: string, now: number, giftedYesterday: boolean): boolean {
+  if (d.lapsed) return false;
+  const day = Math.floor(now / DAY_MS);
+  if (now < day * DAY_MS + d.activeFrom * HOUR_MS) return false;
+  const p = Math.min(0.95, giftChance(friendliness(botId)) + (giftedYesterday ? 0.2 : 0));
+  return mulberry32(hashStr(`${botId}|${uid}|gift|${day}`))() < p;
+}
+
+/**
+ * The gifts my bot friends have sent today. Applied on any social call; `botGifts` remembers the day of the last one
+ * so a gift that was collected cannot come back. Returns `me` itself when nothing was added.
+ */
+export function applyBotGifts(me: SocialDoc, uid: string, bots: Record<string, BotDoc>, now: number): SocialDoc {
+  const day = Math.floor(now / DAY_MS);
+  const botGifts = { ...(me.botGifts ?? {}) };
+  const fresh: Gift[] = [];
+  for (const id of Object.keys(me.friends)) {
+    const d = bots[id];
+    if (!d || (botGifts[id] ?? -1) >= day) continue;
+    const giftedYesterday = me.giftDay === day - 1 && me.giftedToday.includes(id);
+    if (!botGiftDue(d, id, uid, now, giftedYesterday)) continue;
+    botGifts[id] = day;
+    fresh.push({ id: `${id}-${day}`, from: id, amount: SOCIAL.giftCoins, expiresAt: now + SOCIAL.giftExpiryMs });
+  }
+  if (!fresh.length) return me;
+  return { ...me, botGifts, inbox: [...me.inbox.filter((g) => g.expiresAt > now), ...fresh].slice(-SOCIAL.inboxMax) };
 }
