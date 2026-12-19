@@ -17,6 +17,8 @@ import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
 import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, limbDamage, METER, meterAfterHit, shotsFor, shotWindMul } from '../game/abilities';
 import { windTell, WindTell } from '../game/windTells';
 import { GhostTrails } from '../game/ghostTrail';
+import { AI_DUCK_CHANCE, AI_DUCK_REACT_SEC, duckedZone, predictHit } from '../game/duck';
+import { zonesFor } from '../game/geometry';
 import { TIMING_COLOR, timingLabel, TimingLabel } from '../game/timing';
 import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
@@ -178,6 +180,12 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** The seat the computer plays (practice/bot: 1; ?autoplay online: mine); null = none. */
   private aiSeat: Seat | null = null;
   private abilityBtn!: Phaser.GameObjects.Container;
+  /** Duck prototype: practice against the computer with the setting on (src/game/duck.ts). */
+  private duckOn = false;
+  private duckBtn?: Phaser.GameObjects.Container;
+  private duckDisc?: Phaser.GameObjects.Arc;
+  /** Shots the computer has already decided whether to duck (one roll per arrow). */
+  private aiDuckRolled = new Set<string>();
   private abilityRing!: Phaser.GameObjects.Graphics;
   private abilityLabel!: Phaser.GameObjects.Text;
   private hitStopUntil = 0;
@@ -315,6 +323,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.aiSeat = 1;
     }
 
+    // Duck is a prototype the online referee does not know: practice (cpu) only.
+    this.duckOn = this.mode === 'cpu' && settings.duckPrototype;
     this.buildHud();
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
@@ -484,6 +494,50 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.input.keyboard?.on('keyup-SPACE', () => this.playerRelease());
     this.input.keyboard?.on('keydown-ESC', () => this.openPause());
     this.input.keyboard?.on('keydown-E', () => this.toggleArm());
+    for (const k of ['S', 'DOWN']) {
+      this.input.keyboard?.on(`keydown-${k}`, () => this.playerDuck(true));
+      this.input.keyboard?.on(`keyup-${k}`, () => this.playerDuck(false));
+    }
+  }
+
+  private playerDuck(down: boolean) {
+    if (!this.duckOn) return;
+    if (!down) return this.me.releaseDuck();
+    if (!this.canAct()) return;
+    if (this.me.pressDuck()) Sfx.vibrate(15);
+  }
+
+  private updateDuckHud() {
+    if (!this.duckBtn || !this.duckDisc) return;
+    const d = this.me.duck;
+    const ready = d.phase === 'up' && d.cooldown <= 0 && !this.me.dead;
+    this.duckDisc.setFillStyle(d.down ? COLORS.gold : COLORS.ink, d.down ? 0.6 : 0.85);
+    this.duckBtn.setAlpha(ready || d.down ? 1 : 0.45);
+  }
+
+  /** The computer ducks some arrows that would hit its head or body, by difficulty. */
+  private aiDuck() {
+    if (this.aiSeat === null) return;
+    const me = this.archers[this.aiSeat];
+    if (me.dead) return;
+    const standing = zonesFor(me.feet, me.facing);
+    const threat = (a: ArrowState, horizon: number) =>
+      a.seat !== this.aiSeat && !a.stuck && Number.isFinite(a.age) ? predictHit(a.pos, a.vel, this.arrowEnv(a), this.layout.solids, standing, horizon) : null;
+    if (me.duck.down) {
+      // Stand up once nothing is about to arrive (or DUCK.maxSec stands it up anyway).
+      if (!this.arrows.some((a) => threat(a, AI_DUCK_REACT_SEC + 0.25))) me.releaseDuck();
+      return;
+    }
+    for (const a of this.arrows) {
+      if (this.aiDuckRolled.has(a.shotId)) continue;
+      const h = threat(a, AI_DUCK_REACT_SEC);
+      if (!h || h.zone === 'legs') continue;
+      this.aiDuckRolled.add(a.shotId);
+      if (Math.random() < AI_DUCK_CHANCE[this.d.difficulty]) {
+        me.pressDuck();
+        return;
+      }
+    }
   }
 
   private toggleArm() {
@@ -678,6 +732,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
     this.updateAbilityHud();
+    this.updateDuckHud();
     // The draw sound follows my charge, whatever ended it (hit, round reset, rejected shot).
     if (!this.me.charging) Sfx.cancelDraw();
     this.drawPreview();
@@ -708,6 +763,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       const a = this.archers[this.aiSeat];
       if (!a.armed && !a.charging && !a.dead && this.abilityMeters[this.aiSeat] >= METER.full && AI_ARMS.includes(a.ability)) a.armed = true;
     }
+    if (this.duckOn && this.roundLive && !this.ending && !this.paused) this.aiDuck();
 
     this.accumulator += dt;
     while (this.accumulator >= SIM_DT) {
@@ -816,6 +872,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
     // Local referee (cpu/bot).
     const victim = this.archers[victimSeat];
+    zone = duckedZone(zone, victim.duck.down); // duck prototype: a tucked head takes body damage
     if (this.ending && a.firedAt > this.ending.at) {
       this.puff(at, 'hit_burst', 0.6); // fired after the round was decided: no damage (G1)
       return;
@@ -1116,6 +1173,20 @@ export class GameScene extends Phaser.Scene implements MatchView {
     abDisc.on('pointerdown', () => this.toggleArm());
     pinToEdge(this, 'right', this.abilityBtn);
     pinToEdge(this, 'bottom', this.abilityBtn);
+
+    // Duck button (prototype), left thumb, above the charge meter: hold to stay down.
+    if (this.duckOn) {
+      this.duckBtn = this.add.container(edge.left + 150, GAME_H - 240).setDepth(depth);
+      this.duckDisc = this.add.circle(0, 0, 66, COLORS.ink, 0.85).setStrokeStyle(4, COLORS.gold, 0.6);
+      const label = this.add.text(0, 0, 'DUCK', gameLabel(26)).setOrigin(0.5);
+      this.duckBtn.add([this.duckDisc, label]);
+      this.duckDisc.setInteractive();
+      this.duckDisc.on('pointerdown', () => this.playerDuck(true));
+      this.duckDisc.on('pointerup', () => this.playerDuck(false));
+      this.duckDisc.on('pointerout', () => this.playerDuck(false));
+      pinToEdge(this, 'left', this.duckBtn);
+      pinToEdge(this, 'bottom', this.duckBtn);
+    }
 
     // Connection banner (opponent reconnecting / we are reconnecting).
     this.statusBg = this.add.rectangle(GAME_W / 2, GAME_H * 0.62, 880, 96, COLORS.ink, 0.9).setDepth(70).setStrokeStyle(3, COLORS.gold, 0.6).setVisible(false);

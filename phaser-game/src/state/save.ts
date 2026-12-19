@@ -49,6 +49,8 @@ export interface Settings {
   aimAssist: boolean;
   /** Pennant and leaves that show the wind's direction and rough strength (DECISIONS "Wind tells"). */
   windCues: boolean;
+  /** Duck prototype in practice matches (DECISIONS "Duck prototype"). Off by default. */
+  duckPrototype: boolean;
 }
 
 /**
@@ -88,7 +90,7 @@ const DEFAULT_PROFILE: Profile = {
   recentOpponents: [],
 };
 
-export const DEFAULT_SETTINGS: Settings = { sfx: 1, vibration: true, muted: false, aimAssist: true, windCues: true };
+export const DEFAULT_SETTINGS: Settings = { sfx: 1, vibration: true, muted: false, aimAssist: true, windCues: true, duckPrototype: false };
 
 function load<T>(key: string, fallback: T): T {
   try {
