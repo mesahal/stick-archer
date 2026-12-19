@@ -222,22 +222,29 @@ function attachPager(table, opts = {}) {
   const nav = h('div', { class: 'pager' });
   const st = { page: 0, opts, busy: false };
   const rows = () => [...table.tBodies[0].rows];
-  const canMore = () => !!(st.opts.hasMore && st.opts.hasMore());
+  const canMoreRaw = () => !!(st.opts.hasMore && st.opts.hasMore());
+  const canMore = canMoreRaw;
   const go = async (p) => {
-    const pages = Math.max(1, Math.ceil(rows().length / pageSize));
-    if (p >= pages && canMore() && !st.busy) {
+    if (st.busy) return;
+    // Fetch batches until the wanted page is filled (a batch can be smaller than a page) or the list ends.
+    if (p * pageSize >= rows().length && canMore()) {
       st.busy = true; st.render();
-      try { await st.opts.more(); } finally { st.busy = false; }
+      try {
+        for (let i = 0; i < 50 && (p + 1) * pageSize > rows().length && canMore(); i++) await st.opts.more();
+      } finally { st.busy = false; }
     }
     st.page = Math.max(0, Math.min(p, Math.ceil(rows().length / pageSize) - 1));
     st.render();
   };
   st.render = () => {
-    const all = rows(), n = all.length, pages = Math.max(1, Math.ceil(n / pageSize));
+    const all = rows(), loaded = all.length;
+    // With a known server total the pager counts every page, loaded or not.
+    const known = st.opts.total ? st.opts.total() : null;
+    const n = known != null && canMoreRaw() ? Math.max(known, loaded) : loaded, pages = Math.max(1, Math.ceil(n / pageSize));
     if (st.page >= pages) st.page = pages - 1;
     all.forEach((r, i) => { r.hidden = Math.floor(i / pageSize) !== st.page; });
-    const more = canMore();
-    if (n <= pageSize && !more) { nav.hidden = true; nav.replaceChildren(); return; }
+    const more = canMore() && known == null;
+    if (n <= pageSize && !canMore()) { nav.hidden = true; nav.replaceChildren(); return; }
     nav.hidden = false;
     const a = n ? st.page * pageSize + 1 : 0, b = Math.min(n, (st.page + 1) * pageSize);
     const btn = (label, p, extra = {}) => h('button', { onclick: () => go(p), ...extra }, label);
@@ -253,10 +260,10 @@ function attachPager(table, opts = {}) {
     const size = h('select', { 'aria-label': 'Rows per page', onchange: (e) => { pageSize = Number(e.target.value); localStorage.setItem('adminPageSize', String(pageSize)); st.page = 0; document.querySelectorAll('#view table').forEach((t) => t._pager?.render()); } },
       [10, 20, 50, 100].map((k) => h('option', { value: String(k), ...(k === pageSize ? { selected: true } : {}) }, `${k} / page`)));
     nav.replaceChildren(
-      h('span', { class: 'info' }, st.busy ? 'Loading…' : `${a}–${b} of ${n}${more ? '+' : ''}`),
+      h('span', { class: 'info' }, st.busy ? 'Loading…' : `${a}–${Math.min(b, n)} of ${n}${more ? '+' : ''}`),
       btn('‹ Prev', st.page - 1, { disabled: st.page === 0 || st.busy, 'aria-label': 'Previous page' }),
       ...nums,
-      btn('Next ›', st.page + 1, { disabled: (st.page >= pages - 1 && !more) || st.busy, 'aria-label': 'Next page' }),
+      btn('Next ›', st.page + 1, { disabled: (st.page >= pages - 1 && !canMore()) || st.busy, 'aria-label': 'Next page' }),
       size);
   };
   st.go = go;
@@ -280,11 +287,14 @@ const loading = (v) => v.append(loadingEl());
 const fail = (v, e) => v.replaceChildren(h('p', { class: 'err' }, e.message));
 
 const ART = (id) => `/img/archers/${/^[a-z]+$/.test(id || '') ? id : 'adventurer'}.jpg`;
-/** Round tile: the account photo when there is one (Google sign-in), else the archer's portrait, as in the game's header. */
+/** A player's own profile picture (their Google photo); without one (and for a bot, which has none), a neutral tile with their initial. */
+const initial = (p) => h('span', { class: 'ptile init', 'aria-hidden': 'true' }, (p.name || p.uid || '?').trim().charAt(0).toUpperCase());
 function tile(p) {
   const img = h('img', { class: 'ptile', alt: '', loading: 'lazy', width: 32, height: 32 });
-  img.src = p.photo || ART(p.art);
-  if (p.photo) img.addEventListener('error', () => { img.src = ART(p.art); }, { once: true });
+  if (!p.photo) return initial(p);
+  img.src = p.photo;
+  img.referrerPolicy = 'no-referrer';
+  img.addEventListener('error', () => img.replaceWith(initial(p)), { once: true });
   return img;
 }
 const archerCell = (p) => h('span', { class: 'archer' }, h('img', { class: 'aicon', alt: '', loading: 'lazy', width: 28, height: 28, src: ART(p.art) }), p.character);
@@ -294,11 +304,12 @@ function playerList(v) {
   const sort = h('select', { 'aria-label': 'Sort players' }, ['recent', 'coins', 'gems', 'level', 'wins', 'flagged'].map((k) => h('option', { value: k }, { recent: 'Most recently active', coins: 'Most coins', gems: 'Most gems', level: 'Highest level', wins: 'Most wins', flagged: 'Cheat-flagged' }[k])));
   const kind = h('select', { 'aria-label': 'Players or bots' }, h('option', { value: 'all' }, 'Players and bots'), h('option', { value: 'humans' }, 'Players only'), h('option', { value: 'bots' }, 'Bots only'));
   const body = h('div');
-  let next = null;
+  let next = null, total = null;
   const load = async (reset) => {
-    if (reset) { body.replaceChildren(); next = null; }
+    if (reset) { body.replaceChildren(); next = null; total = null; }
     try {
       const r = await call('players.list', { sort: sort.value, limit: 25, ...(kind.value !== 'humans' ? { kind: kind.value } : {}), ...(next ? { after: next } : {}) });
+      total = r.total;
       if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : kind.value === 'all' ? `${r.total} players and bots` : `${r.total} players with a save`));
       const t = body.querySelector('table');
       // Coins and gems sit left-aligned (a plain wrapper keeps them out of the right-aligned number columns).
@@ -306,7 +317,7 @@ function playerList(v) {
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(grid(['Player', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
       next = r.next;
-      attachPager(body.querySelector('table'), { more: () => load(false), hasMore: () => !!next });
+      attachPager(body.querySelector('table'), { more: () => load(false), hasMore: () => !!next, total: () => total });
     } catch (e) { fail(body, e); }
   };
   sort.addEventListener('change', () => load(true));

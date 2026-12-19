@@ -72,7 +72,11 @@ async function photosOf(auth: Auth | undefined, uids: string[]): Promise<Record<
   const out: Record<string, string> = {};
   try {
     const r = await auth.getUsers(uids.slice(0, 100).map((uid) => ({ uid })));
-    for (const u of r.users) if (u.photoURL && /^https:\/\//.test(u.photoURL) && u.photoURL.length < 512) out[u.uid] = u.photoURL;
+    for (const u of r.users) {
+      // A guest that linked Google may have an empty top-level photo; the Google provider entry has it (same as the app).
+      const url = u.photoURL || u.providerData.find((x) => x.providerId === 'google.com')?.photoURL;
+      if (url && /^https:\/\//.test(url) && url.length < 512) out[u.uid] = url;
+    }
   } catch {
     /* a photo is decoration: the list still loads without it */
   }

@@ -387,3 +387,4 @@ button.danger.solid { --body:#e6432f; }
 .archer { display:inline-flex; align-items:center; gap:8px; text-transform:capitalize; }
 .aicon { width:28px; height:28px; flex-shrink:0; border-radius:50%; object-fit:cover; object-position:center top; box-shadow:0 0 0 2px #f7c948; background:#0e1a3d; }
 td .left { display:flex; justify-content:flex-start; }
+.ptile.init { display:inline-flex; align-items:center; justify-content:center; font:700 15px var(--display); color:#fff; background:linear-gradient(135deg,#3b6fd6,#1b3f8f); }
