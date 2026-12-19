@@ -402,7 +402,7 @@ give an emulator Google account the claim with `node scripts/grant-admin.mjs <em
 |---|---|---|---|---|
 | AD1 | P0 | E | Sign in with a Google account that has no `admin` claim; then as an anonymous player call `admin` | "is not an admin" message and signed out; the callable answers `permission-denied` (emulator test) |
 | AD2 | P0 | E | Sign in with the admin account | Tabs Players / Config / Audit log; the signed-in email shown |
-| AD3 | P0 | E | Players: find by uid, by email, by exact name | The player card shows account, economy, ban/flag state, purchases, online matches. Several players with one name: a list to pick from. Unknown: "No player found" |
+| AD3 | P0 | E | Players: find by uid, by email, by exact name | The player card shows account (including the friend code, as XXXX-XXXX), economy, ban/flag state, purchases, online matches. Several players with one name: a list to pick from. Unknown: "No player found" |
 | AD4 | P0 | E | Grant 100 coins with no reason, then with a reason | Refused with the reason message; then the balance moves by 100 and an Audit row shows before and after. The player's next `eco` call returns the new balance |
 | AD5 | P0 | E | Grant more than the cap, or take more than the player has | Refused; nothing changes |
 | AD15 | P0 | E | Grant 500 gems four times, then once more (same admin, same UTC day) | The fifth is refused with "Daily limit: 2000 gems per admin per day (… left)"; a take counts too; nothing changes and no Audit row is added for the refusal (emulator test incl. two at once) |
