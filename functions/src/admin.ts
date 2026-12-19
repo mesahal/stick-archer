@@ -3,6 +3,7 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
 import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { FEATURE_KEYS, readFeatures } from '../../phaser-game/src/economy/featureFlags';
 import { profileOfBot } from '../../phaser-game/src/economy/profileBuild';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
@@ -115,11 +116,15 @@ export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc
     return { doc, value: p.value as unknown as Record<string, unknown> };
   }
   if (doc === 'features') {
-    // Game-wide switches every player's app reads live (phaser-game/src/state/features.ts).
-    const extra = Object.keys(v).filter((k) => k !== 'sit');
+    // Game-wide switches every player's app reads live (phaser-game/src/economy/featureFlags.ts): all eight, each true or false.
+    const extra = Object.keys(v).filter((k) => !(FEATURE_KEYS as readonly string[]).includes(k));
     if (extra.length) bad(`unknown field ${extra[0]}`);
-    if (typeof v.sit !== 'boolean') bad('sit must be true or false');
-    return { doc, value: { sit: v.sit } };
+    const out: Record<string, boolean> = {};
+    for (const k of FEATURE_KEYS) {
+      if (typeof v[k] !== 'boolean') bad(`${k} must be true or false`);
+      out[k] = v[k] as boolean;
+    }
+    return { doc, value: out };
   }
   return bad('unknown config doc');
 }
@@ -474,7 +479,7 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
       const out: Record<string, unknown> = {};
       for (const doc of ['ads', 'anticheat', 'economy', 'features', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
       // What the server actually uses (missing or malformed values fall back to these).
-      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy), features: { sit: (out.features as { sit?: unknown } | null)?.sit === true } }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
+      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy), features: readFeatures(out.features) }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
     },
   },
 

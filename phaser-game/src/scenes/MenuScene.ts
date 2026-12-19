@@ -6,6 +6,7 @@ import { ADS } from '../economy/ads';
 import { ARCHERS, CHEST_SLOTS } from '../economy/data';
 import { ads } from '../native/ads';
 import { canClaim, commitProfile, hasClaimableChest, profile } from '../state/save';
+import { featureOn } from '../state/features';
 import { drawChestSlot, showOdds, SLOT_H, SLOT_W } from '../ui/chests';
 import { openDailyRewards } from '../ui/modals';
 import { addPanel, coinStackTexture } from '../ui/paint';
@@ -124,7 +125,9 @@ export class MenuScene extends Phaser.Scene {
       c.add(t);
     };
 
+    // Each of the three is hidden when the owner switches it off (config/features).
     // CHALLENGES: a blue banner as wide as PRACTICE and lined up under it, the trophy at its left end, a bar of today's progress.
+if (featureOn('challenges')) {
     const ch = profile.eco.daily.challenges;
     const frac = ch.length ? ch.reduce((sum, x) => sum + Math.min(1, x.progress / Math.max(1, economy.challengeDef(x.id).target)), 0) / ch.length : 0;
     const chal = entry(colX, 322, economy.pendingCounts().challenges, () => goTo(this, 'Challenges'), { w: 310, h: 92 });
@@ -136,9 +139,11 @@ export class MenuScene extends Phaser.Scene {
     chal.c.add(this.add.rectangle(-52, 14, 176, 18, 0x0e1a44).setOrigin(0, 0.5).setStrokeStyle(2, 0xffffff, 0.5));
     if (frac > 0) chal.c.add(this.add.rectangle(-51, 14, Math.max(8, 174 * frac), 14, COLORS.gold).setOrigin(0, 0.5));
     chal.badge(138, -42);
+    }
 
     // Below it, smaller and stacked: SPIN & WIN as a half wheel, then TARGET SMASH as a red diamond under it.
     const K = 0.8;
+if (featureOn('spinWin')) {
     const spin = entry(colX - 76, 425, economy.spinReady ? 1 : 0, () => goTo(this, 'Spin'), { w: 190, h: 140 }, K);
     // A half wheel: the top half of a coloured wheel on a flat base, a hub on the base line.
     const R = 72;
@@ -164,7 +169,9 @@ export class MenuScene extends Phaser.Scene {
     spin.c.add([shadow, wheel]);
     caption(spin.c, 90, 'SPIN & WIN', 190);
     spin.badge(52, 8);
+    }
 
+if (featureOn('targetSmash')) {
     const smash = entry(colX - 76, 610, economy.smashState === 'ready' ? 1 : 0, () => goTo(this, 'Smash'), { w: 190, h: 190 }, K);
     smash.c.add(this.add.rectangle(0, 6, 104, 104, 0x000000, 0.35).setAngle(45));
     smash.c.add(this.add.rectangle(0, 0, 100, 100, 0xe5343c).setAngle(45).setStrokeStyle(6, 0xffffff));
@@ -172,6 +179,7 @@ export class MenuScene extends Phaser.Scene {
     smash.c.add(this.add.image(0, 0, 'target').fitSize(72));
     caption(smash.c, 100, 'TARGET SMASH', 190);
     smash.badge(46, -46);
+    }
   }
 
   /** Practice vs the computer in the current tour's arena — training only, no rewards (ECONOMY.md §7). */

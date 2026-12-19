@@ -489,15 +489,32 @@ async function configTab(v) {
   const pair = h('input', { type: 'number', min: '1', max: '100', value: String(ac.pairLimit), style: 'width:90px', 'aria-label': 'Pair limit' });
   const acReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for anti-cheat change' });
   const save = (doc, value, reason, extra) => act(() => call('config.set', { doc, value, reason: reason.value, ...extra }), 'Saved');
-  // An older admin function (before config/features) sends no `features`: the card is left out until it is deployed.
-  const feats = c.effective.features;
-  const sit = h('input', { type: 'checkbox', class: 'switch', ...(feats?.sit ? { checked: true } : {}) });
+  // An older admin function (one `sit` switch, before the eight below) sends no `online`: the card is left out until the new one is deployed.
+  const feats = c.effective.features?.online === undefined ? null : c.effective.features;
+  const FEATURE_ROWS = [
+    ['Sit: kneel under arrows', 'Hold the left half of the screen. One switch per match type; needs an app build on online protocol sa-5 or later.', [
+      ['sitPractice', 'Practice', 'vs the computer'],
+      ['sitBot', 'Bot matches', 'the matched opponent is a server bot'],
+      ['sitOnline', 'Online matches', 'the host phone decides for both players'],
+      ['sitFriend', 'Friend duels', 'a friend challenge, online or against a server-played friend']]],
+    ['Game parts', 'All on today. Switch one off to hide it from every player.', [
+      ['spinWin', 'Spin & Win', 'hides the daily wheel on HOME'],
+      ['targetSmash', 'Target Smash', 'hides the mini-game on HOME'],
+      ['challenges', 'Challenges', 'hides the Challenges banner on HOME'],
+      ['online', 'Online and friend duels', 'off: PLAY meets the server bot instead of searching, and friend duels are refused']]],
+  ];
+  const featBoxes = {};
   const featReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for features change' });
+  const featRow = ([key, name, note]) => {
+    const box = h('input', { type: 'checkbox', class: 'switch', 'aria-label': name, ...(feats[key] ? { checked: true } : {}) });
+    featBoxes[key] = box;
+    return h('div', { class: 'row' }, h('label', { class: 'switchrow' }, box, h('span', null, h('b', null, name), ' ', h('span', { class: 'muted' }, note))));
+  };
   const featCard = feats ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Game features (config/features)'),
-      h('p', { class: 'muted' }, 'On or off for every player at once, not per account. Open apps pick a change up within seconds and use it from their next match; an offline app uses the last value it saw.'),
-      h('div', { class: 'row' }, h('label', { class: 'switchrow' }, sit, h('span', null, 'Sit: hold the left half of the screen to kneel under arrows (practice, bot, online and friend matches; app builds on online protocol sa-5 or later)'))),
+      h('p', { class: 'muted' }, 'On or off for every player at once, not per account. Open apps pick a change up within seconds and use it from their next match; an offline app uses the last value it saw. These are app switches, not server blocks: an old app build ignores them.'),
+      ...FEATURE_ROWS.flatMap(([title, blurb, rows]) => [h('h3', null, title), h('p', { class: 'muted', style: 'margin:0 0 8px' }, blurb), ...rows.map(featRow)]),
       h('div', { class: 'row' }, featReason),
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('features', { sit: sit.checked }, featReason) }, 'Save features'))) : '';
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('features', Object.fromEntries(Object.entries(featBoxes).map(([key, box]) => [key, box.checked])), featReason) }, 'Save features'))) : '';
   v.replaceChildren(
     featCard,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads (config/ads)'),

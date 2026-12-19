@@ -79,12 +79,16 @@ describe('admin input parsing', () => {
     expect(code(() => parseConfigValue('ads', { live: true, testUids: Array(201).fill('x'), testDevices: [] }))).toBe('invalid-argument');
   });
 
-  it('features config is one strict on/off switch', () => {
-    expect(parseConfigValue('features', { sit: true })).toEqual({ doc: 'features', value: { sit: true } });
-    expect(parseConfigValue('features', { sit: false }).value).toEqual({ sit: false });
-    expect(code(() => parseConfigValue('features', { sit: 'yes' }))).toBe('invalid-argument');
+  it('features config is eight strict on/off switches', () => {
+    const all = { sitPractice: true, sitBot: false, sitOnline: true, sitFriend: false, spinWin: true, targetSmash: false, challenges: true, online: false };
+    expect(parseConfigValue('features', all)).toEqual({ doc: 'features', value: all });
+    expect(code(() => parseConfigValue('features', { ...all, sitBot: 'yes' }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('features', { ...all, online: 1 }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('features', { sit: true }))).toBe('invalid-argument'); // the old single switch is no longer accepted
     expect(code(() => parseConfigValue('features', {}))).toBe('invalid-argument');
-    expect(code(() => parseConfigValue('features', { sit: true, duck: true }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('features', { ...all, duck: true }))).toBe('invalid-argument');
+    const { spinWin: _gone, ...missing } = all;
+    expect(code(() => parseConfigValue('features', missing))).toBe('invalid-argument');
   });
 
   it('anticheat config is strict, and only known docs can be set', () => {
