@@ -36,7 +36,7 @@
 
 **Files:** none changed.
 
-- [ ] **Step 1: Branch from up-to-date main**
+- [x] **Step 1: Branch from up-to-date main**
 
 ```bash
 cd /Users/bs01100/projects/my/stick-archer
@@ -44,12 +44,12 @@ git checkout main && git pull --ff-only origin main
 git checkout -b admin-game-theme
 ```
 
-- [ ] **Step 2: Check the other admin branches**
+- [x] **Step 2: Check the other admin branches**
 
 Run: `git branch --no-merged main | grep -i admin; git worktree list`
 Expected: possibly `claude/admin-panel-gaps-f70570` and `claude/admin-runbook-054d58`. They edit `site/admin.js`/`admin.html`. Do **not** touch those worktrees. If they are unmerged when you reach Task 8, rebase onto `main` after they land; if they are still unmerged then, resolve conflicts by keeping their behaviour changes and re-applying yours (this plan's edits are small and anchored on exact strings). Mention it in the final report.
 
-- [ ] **Step 3: Start the local stack and take baseline screenshots**
+- [x] **Step 3: Start the local stack and take baseline screenshots**
 
 Use the `admin-local` entry in `.claude/launch.json` (emulators incl. hosting on :5002; needs JDK 21). Then:
 
@@ -68,14 +68,14 @@ Open `http://127.0.0.1:5002/admin`, sign in with the emulator Google popup (`own
 
 **Produces:** stylesheet `/admin.css`; font files at `/fonts/…`.
 
-- [ ] **Step 1: Copy font + licence**
+- [x] **Step 1: Copy font + licence**
 
 ```bash
 mkdir -p site/fonts
 cp phaser-game/public/assets/fonts/LilitaOne-Regular.ttf phaser-game/public/assets/fonts/LilitaOne-OFL.txt site/fonts/
 ```
 
-- [ ] **Step 2: Move the CSS verbatim**
+- [x] **Step 2: Move the CSS verbatim**
 
 Take everything between `<style>` and `</style>` in `site/admin.html` (the block starts with `:root { color-scheme:light dark; …` and ends with the `@media (max-width:480px) { … }` rule) and write it, unchanged and without the tags, to `site/admin.css`. Replace the whole `<style>…</style>` element in `admin.html` with:
 
@@ -85,11 +85,11 @@ Take everything between `<style>` and `</style>` in `site/admin.html` (the block
 
 (`firebase.json` already serves `/admin**` with `no-store`, so the stylesheet is never stale.)
 
-- [ ] **Step 3: Verify nothing changed**
+- [x] **Step 3: Verify nothing changed**
 
 Reload `/admin`, sign in, and compare each tab to the `before-*` shots. Expected: pixel-identical. Console: no 404s (`read_console_messages`).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add site/admin.css site/admin.html site/fonts
@@ -105,7 +105,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 - Modify: `site/admin.js` (env pill, near `$('envtag').hidden = !local;`)
 - Modify: `site/admin.html` (`#signin` heading, `#envtag` text)
 
-- [ ] **Step 1: Replace the tokens**
+- [x] **Step 1: Replace the tokens**
 
 In `admin.css`, delete the line beginning `@media (prefers-color-scheme: dark) { :root {` and replace the first `:root { color-scheme:light dark; … }` rule with exactly:
 
@@ -133,7 +133,7 @@ In `admin.css`, delete the line beginning `@media (prefers-color-scheme: dark) {
 @font-face { font-family:'Lilita One'; src:url('/fonts/LilitaOne-Regular.ttf') format('truetype'); font-display:swap; }
 ```
 
-- [ ] **Step 2: Append the shell block to the end of `admin.css`**
+- [x] **Step 2: Append the shell block to the end of `admin.css`**
 
 ```css
 /* ===== game theme: shell ===== */
@@ -157,7 +157,7 @@ body { background:radial-gradient(1100px 520px at 72% -8%, #2456b8 0%, rgba(36,8
 #signin .brand img { width:64px; height:64px; border-radius:18px; }
 ```
 
-- [ ] **Step 3: Sign-in heading markup**
+- [x] **Step 3: Sign-in heading markup**
 
 In `admin.html` replace
 
@@ -170,7 +170,7 @@ with
   <h1>Stick Archer admin</h1>
 ```
 
-- [ ] **Step 4: Environment pill (live vs emulator)**
+- [x] **Step 4: Environment pill (live vs emulator)**
 
 In `admin.js` replace `$('envtag').hidden = !local;` with:
 
@@ -182,7 +182,7 @@ $('envtag').hidden = false;
 
 In `admin.css` change the 480px rule `#envtag { display:none; }` to `#envtag:not(.live) { display:none; }` so the LIVE marker is never hidden on phones.
 
-- [ ] **Step 5: Verify**
+- [x] **Step 5: Verify**
 
 Reload at 1280 and 375 px. Expected: navy gradient page, dark nav with gold active bar, gold display title, sign-in as a raised royal panel (sign out first to see it), `emulator` pill (and, by temporarily running `document.getElementById('envtag').classList.add('live')`, the orange LIVE look). No console errors.
 
@@ -199,7 +199,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Files:** Modify `site/admin.css` (append).
 
-- [ ] **Step 1: Append the component block**
+- [x] **Step 1: Append the component block**
 
 ```css
 /* ===== game theme: components ===== */
@@ -268,11 +268,11 @@ table.kv tbody tr:nth-child(even), table.kv tbody tr:hover { background:none; }
 p.warn { background:var(--warn-soft); }
 ```
 
-- [ ] **Step 2: Verify every tab**
+- [x] **Step 2: Verify every tab**
 
 Walk Players (list, find a player → card with Economy/Actions), Games, Shop, Catalog, Leaderboard, Dashboard, Settings, Audit log at 1280 px and 375 px. Check: table header sticks while scrolling a long list; inputs show a gold focus ring (Tab through one form); the Save/Find buttons are gold, Ban is red; switch toggles green; text readable everywhere (no dark-on-dark). Use `javascript_tool` for one computed-style spot check: `getComputedStyle(document.querySelector('.card')).backgroundImage` contains `linear-gradient`.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add site/admin.css
@@ -290,7 +290,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Produces:** `say(text, kind)` keeps its signature (`kind` is `'ok'` or `'err'`; empty `text` clears all toasts). Every existing caller works unchanged.
 
-- [ ] **Step 1: Markup**
+- [x] **Step 1: Markup**
 
 In `admin.html` delete `      <div id="msg" role="status"></div>` and, just before `<script type="module" src="/admin.js"></script>`, add:
 
@@ -298,7 +298,7 @@ In `admin.html` delete `      <div id="msg" role="status"></div>` and, just befo
 <div id="toasts" class="toasts" aria-live="polite"></div>
 ```
 
-- [ ] **Step 2: Replace `say()` in `admin.js`**
+- [x] **Step 2: Replace `say()` in `admin.js`**
 
 Replace the whole existing function
 
@@ -323,7 +323,7 @@ function say(text, kind = 'ok') {
 }
 ```
 
-- [ ] **Step 3: CSS**
+- [x] **Step 3: CSS**
 
 In `admin.css` delete the five `#msg…` rules (`#msg:empty`, `#msg`, `#msg p`, `#msg p.ok`, `#msg p.err` lines) and append:
 
@@ -339,11 +339,11 @@ In `admin.css` delete the five `#msg…` rules (`#msg:empty`, `#msg`, `#msg p`, 
 @media (max-width:760px) { .toasts { top:auto; bottom:calc(12px + env(safe-area-inset-bottom)); right:12px; } }
 ```
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 On the Players tab press **Find** with an unknown uid → red toast stays and has a working ×; grant 1 coin with a reason on a real player → green toast that disappears in ~5 s; `document.getElementById('msg')` is `null`; trigger 6 errors quickly (repeat Find) → at most 4 toasts remain.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add site/admin.html site/admin.js site/admin.css
@@ -358,7 +358,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Produces:** `ask(title: string, body: string, okLabel?: string, danger?: boolean): Promise<boolean>`.
 
-- [ ] **Step 1: Add `ask()` to `admin.js`** (directly after `say()`)
+- [x] **Step 1: Add `ask()` to `admin.js`** (directly after `say()`)
 
 ```js
 /** A styled replacement for window.confirm: resolves true on the confirm button, false on Cancel, Esc or a click outside. */
@@ -385,7 +385,7 @@ function ask(title, body, okLabel = 'Confirm', danger = false) {
 }
 ```
 
-- [ ] **Step 2: Replace the three `confirm(` call sites**
+- [x] **Step 2: Replace the three `confirm(` call sites**
 
 1. Reset device lock (the `onclick` of the `'Reset device lock'` button). Replace
 `onclick: () => confirm('Release the device lock? The next device to open the game takes the account; nobody is signed out now.') && run('players.resetDevice', {}, 'Device lock released')`
@@ -405,7 +405,7 @@ with
 
 Then `grep -n "confirm(" site/admin.js` must print nothing except the variable `confirmBox` lines (the typed "GO LIVE" box is a different, kept safeguard).
 
-- [ ] **Step 3: CSS** (append to `admin.css`)
+- [x] **Step 3: CSS** (append to `admin.css`)
 
 ```css
 /* confirm dialog */
@@ -416,11 +416,11 @@ Then `grep -n "confirm(" site/admin.js` must print nothing except the variable `
 .modal-actions { display:flex; justify-content:flex-end; gap:10px; }
 ```
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 On a player card: **Ban** → dialog with red "Ban" and focus on **Cancel**; Cancel/Esc/click-outside do nothing (no network call: `read_network_requests` shows no `admin` POST); confirm → toast "Banned" and the card reloads. Tab cycles only between the two buttons; focus returns to the Ban/Unban button afterwards. **Reset device lock** and **Reset all to defaults** (Settings) behave the same. At 375 px the dialog fits.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add site/admin.js site/admin.css
@@ -435,7 +435,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Produces:** `coin(n)`, `gem(n)`, `medal(rank)`; `grid()` right-aligns these cells.
 
-- [ ] **Step 1: Helpers.** After the `short` helper near the top of `admin.js`, add:
+- [x] **Step 1: Helpers.** After the `short` helper near the top of `admin.js`, add:
 
 ```js
 const cur = (kind, n) => h('span', { class: `cur ${kind}` }, Number(n ?? 0).toLocaleString());
@@ -445,7 +445,7 @@ const gem = (n) => cur('gem', n);
 const medal = (rank) => (rank >= 1 && rank <= 3 ? h('span', { class: `rank r${rank}` }, rank) : rank);
 ```
 
-- [ ] **Step 2: Make `grid()` treat chips as numbers.** Replace
+- [x] **Step 2: Make `grid()` treat chips as numbers.** Replace
 
 ```js
   const numCol = (i) => rows.length > 0 && typeof rows[0][i] === 'number';
@@ -459,13 +459,13 @@ with
 ```
 and replace `h('td', typeof c === 'number' ? { class: 'num' } : null, cell(c))` with `h('td', isNum(c) ? { class: 'num' } : null, cell(c))`.
 
-- [ ] **Step 3: Use them.**
+- [x] **Step 3: Use them.**
   - Players list: replace `p.level, p.coins, p.gems,` with `p.level, coin(p.coins), gem(p.gems),`.
   - Leaderboard: replace `[x.rank, ` with `[medal(x.rank), ` and `: uidLink(x.id, x.name), x.coins,` with `: uidLink(x.id, x.name), coin(x.coins),`.
 
-- [ ] **Step 4: Verify.** Players list shows a gold coin dot and blue gem diamond, right-aligned, header aligned right too; Leaderboard top three show gold/silver/bronze discs; rows past 3 show plain numbers; pagination still works (the MutationObserver pager is untouched).
+- [x] **Step 4: Verify.** Players list shows a gold coin dot and blue gem diamond, right-aligned, header aligned right too; Leaderboard top three show gold/silver/bronze discs; rows past 3 show plain numbers; pagination still works (the MutationObserver pager is untouched).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add site/admin.js
@@ -478,7 +478,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Files:** Modify `site/admin.css` (and `admin.js` only if a screen needs a class).
 
-- [ ] **Step 1: Review against this checklist**, at 1280 and 375 px, as owner and as support (`support@example.com`: Settings must be absent):
+- [x] **Step 1: Review against this checklist**, at 1280 and 375 px, as owner and as support (`support@example.com`: Settings must be absent):
   1. Sign-in: panel centred, logo, gold title, error text readable (`#signin-msg` uses `.err` → light red on blue; if it fails contrast, add `#signin .err { color:#ffd0d0; }`).
   2. Players: toolbar controls align; player card's Economy/Actions rows wrap cleanly; Ban/Unban red; `.tag` badges legible.
   3. Games, Shop, Catalog: wide tables scroll inside `.tablewrap`, sticky header works inside cards.
@@ -489,9 +489,9 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
   8. Phone: drawer opens/closes (scrim, Esc), toasts at bottom, modal fits, no horizontal page scroll (`document.documentElement.scrollWidth <= innerWidth` via `javascript_tool`).
   9. `prefers-reduced-motion` still disables animations (existing rule; confirm toasts/modal respect it).
 
-- [ ] **Step 2: Fix each failure** with the smallest CSS change, re-screenshot, and save `after-*.png`.
+- [x] **Step 2: Fix each failure** with the smallest CSS change, re-screenshot, and save `after-*.png`.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add site/admin.css site/admin.js
@@ -504,7 +504,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Files:** Modify `Documentation/QA_TEST_PLAN.md`, `Documentation/DECISIONS.md`, `Documentation/PROJECT_DOCUMENTATION.md`.
 
-- [ ] **Step 1: QA cases.** In `Documentation/QA_TEST_PLAN.md` §15b add (continue the AD numbering; look up the next free number first):
+- [x] **Step 1: QA cases.** In `Documentation/QA_TEST_PLAN.md` §15b add (continue the AD numbering; look up the next free number first):
 
 | ID | Pri | Where | Steps | Expected |
 |---|---|---|---|---|
@@ -514,11 +514,11 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 | ADn+3 | P2 | E | Players list and Leaderboard | Coin/gem chips right-aligned; top three ranks as gold/silver/bronze discs |
 | ADn+4 | P2 | E | 375 px phone width, every tab | Drawer works, no horizontal page scroll, toasts bottom, dialog fits |
 
-- [ ] **Step 2: DECISIONS.md entry** (date 2026-12-19): the admin panel adopts the game's royal-blue/gold theme with a single dark theme (the old light/dark pair was dropped because the game has none); tokens mirror `phaser-game/src/ui/theme.ts` and must be changed together; Lilita One is used for titles only so tables stay readable; styles moved to `site/admin.css`. **How to apply:** new admin UI uses the tokens in `admin.css`; do not add brand hex values elsewhere.
+- [x] **Step 2: DECISIONS.md entry** (date 2026-12-19): the admin panel adopts the game's royal-blue/gold theme with a single dark theme (the old light/dark pair was dropped because the game has none); tokens mirror `phaser-game/src/ui/theme.ts` and must be changed together; Lilita One is used for titles only so tables stay readable; styles moved to `site/admin.css`. **How to apply:** new admin UI uses the tokens in `admin.css`; do not add brand hex values elsewhere.
 
-- [ ] **Step 3: PROJECT_DOCUMENTATION.md §3.** Add/adjust the admin-panel row noting the game theme (✅ only for what was verified; say what was not, e.g. support-role view if not walked, real phone).
+- [x] **Step 3: PROJECT_DOCUMENTATION.md §3.** Add/adjust the admin-panel row noting the game theme (✅ only for what was verified; say what was not, e.g. support-role view if not walked, real phone).
 
-- [ ] **Step 4: Gate on the merged result**
+- [x] **Step 4: Gate on the merged result**
 
 ```bash
 git fetch origin && git rebase origin/main   # resolve conflicts per Task 0 Step 2
@@ -526,7 +526,7 @@ cd phaser-game && npm run typecheck && npm test
 ```
 Expected: both pass (nothing in `phaser-game/` changed). `functions/` is untouched, so no emulator tests are required. Re-run the Task 7 checklist quickly on the rebased result.
 
-- [ ] **Step 5: Secrets scan, merge, push**
+- [x] **Step 5: Secrets scan, merge, push**
 
 ```bash
 git diff origin/main --stat | grep -Ei '\.env|keystore|service-account' || echo "clean"
