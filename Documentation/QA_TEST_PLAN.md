@@ -429,7 +429,7 @@ give an emulator Google account the claim with `node scripts/grant-admin.mjs <em
 | AD27 | P0 | E | Ban a player; cancel via Cancel, Esc, click outside; then confirm | Cancel paths send no request; confirm bans and toasts "Banned"; same for Reset device lock and Reset all economy numbers (focus returns to the button only when the card is not re-rendered, e.g. after Cancel) |
 | AD28 | P2 | E | Players list and Leaderboard | Coin/gem chips right-aligned; top three ranks as gold/silver/bronze discs, later ranks in the same column |
 | AD29 | P2 | E | 375 px phone width, every tab | Drawer works, no horizontal page scroll, toasts bottom, dialog fits |
-| AD30 | P2 | E | Players list, a player card, a dialog, sign-in at 1280 and 375 px | Coins and gems show in the game's dark currency pill with its coin and gem icons; buttons are flat blue/gold/red plates with a lip and an outlined white Fredoka label; dialog and sign-in use the royal panel (white edge, gold title in a darker band); `/img/coin.png`, `/img/gem.png` and the Fredoka font load with no 404 |
+| AD30 | P2 | E | Players list, a player card, a dialog, sign-in at 1280 and 375 px | Coins and gems show in the game's dark currency pill with its coin and gem icons; buttons are flat blue/green/red plates with a lip and an outlined white Fredoka label; dialog and sign-in use the royal panel (white edge, gold title in a darker band); `/img/coin.png`, `/img/gem.png` and the Fredoka font load with no 404 |
 
 ## 16. Automated coverage map
 
