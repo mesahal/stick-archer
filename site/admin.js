@@ -134,7 +134,7 @@ function navBtn(k, label) {
 function drawTabs() {
   const all = Object.entries(tabs());
   $('tabs').replaceChildren(...all.filter(([k]) => k !== 'config').map(([k, l]) => navBtn(k, l)));
-  // Settings lives on the account avatar (owner only): a gear badge on the "M", and the whole account block opens it.
+  // Settings lives on the account avatar (owner only): a gear in place of the letter, and the whole account block opens it.
   $('tabs-bottom').replaceChildren();
   $('tabs-bottom').parentElement.hidden = true;
   const canConfig = all.some(([k]) => k === 'config');
@@ -149,11 +149,8 @@ function drawTabs() {
     who.title = 'Settings';
     who.onclick = open;
     who.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
-    if (!$('avatar').querySelector('.gear')) {
-      const g = h('span', { class: 'gear', 'aria-hidden': 'true' });
-      g.innerHTML = `<svg viewBox="0 0 24 24">${ICONS.config}</svg>`;
-      $('avatar').append(g);
-    }
+    // The gear replaces the letter on the avatar.
+    if (!$('avatar').querySelector('svg')) $('avatar').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.config}</svg>`;
   } else {
     who.removeAttribute('role');
     who.removeAttribute('tabindex');
