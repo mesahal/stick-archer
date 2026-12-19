@@ -326,3 +326,23 @@ p.warn { background:var(--warn-soft); }
 /* ===== game theme: review fixes ===== */
 #signin .err { color:#ffd0d0; }
 .nav button:focus-visible { box-shadow:inset 0 0 0 2px var(--gold); }
+
+/* ===== game art: the same coin, gem, button and panel sprites the game uses (copied from phaser-game/public/assets) ===== */
+.cur::before { width:18px; height:18px; border-radius:0; box-shadow:none; transform:none; background:url(/img/coin.png) center/contain no-repeat; }
+.cur.gem::before { background:url(/img/gem.png) center/contain no-repeat; border-radius:0; box-shadow:none; transform:none; }
+
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) {
+  border:10px solid transparent; border-image:url(/img/btn_primary.png) 56 64 fill / 10px 14px stretch; border-radius:0;
+  background:none; box-shadow:none; padding:0 4px; min-height:40px; line-height:1.1;
+  color:#fff; text-shadow:0 1px 0 rgba(0,24,70,.65);
+}
+button.primary:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) { border-image-source:url(/img/btn_gold.png); color:var(--gold-ink); text-shadow:0 1px 0 rgba(255,255,255,.4); }
+button.danger:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) { border-image-source:url(/img/btn_danger.png); color:#fff; text-shadow:0 1px 0 rgba(90,0,0,.6); }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):hover { filter:brightness(1.1); background:none; }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):active { transform:translateY(2px); }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):focus-visible { outline:2px solid var(--gold); outline-offset:1px; box-shadow:none; }
+button:disabled { filter:grayscale(.7) brightness(.8); }
+
+#signin, .modal { border:30px solid transparent; border-image:url(/img/panel_modal.png) 36 fill / 30px stretch; border-radius:0; background:none; box-shadow:none; }
+#signin { padding:6px 8px; }
+.modal { padding:0 4px; }
