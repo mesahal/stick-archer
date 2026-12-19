@@ -20,7 +20,7 @@ export const DUCK = {
   riseSec: 0.3,
   cooldownSec: 1.5,
   /** Height of the ducked figure (and its hit zones) as a share of standing. */
-  crouch: 0.62,
+  crouch: 0.67,
   /** Seconds to get all the way down (visual only; protection starts at once). */
   downSec: 0.08,
 } as const;

@@ -103,3 +103,17 @@ describe('predictHit', () => {
     expect(predictHit({ x: 0, y: zones.head.c.y }, { x: 20, y: 0 }, env, [wall], zones, 1)).toBeNull();
   });
 });
+
+describe('crouch art anchors', () => {
+  it('every bow-less archer has a crouch grip inside the sprite frame', async () => {
+    const { BOWLESS_ART, DUCK_ANCHORS } = await import('./geometry');
+    for (const art of BOWLESS_ART) {
+      const a = DUCK_ANCHORS[art];
+      expect(a, art).toBeDefined();
+      expect(a.grip.x).toBeGreaterThan(180);
+      expect(a.grip.x).toBeLessThan(360);
+      expect(a.grip.y).toBeGreaterThan(200);
+      expect(a.grip.y).toBeLessThan(450);
+    }
+  });
+});

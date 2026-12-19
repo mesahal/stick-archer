@@ -8,7 +8,7 @@ import { arrowSprite } from '../ui/gear';
 import { AbilityId, abilityOf, shotWindMul, STEADY } from './abilities';
 import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
 import { DUCK, DuckState, duckedZonesFor } from './duck';
-import { anchorsFor, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
+import { anchorsFor, DUCK_ANCHORS, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
  * Sprite geometry, measured from the imported 360×480 canvases (public/assets/characters):
@@ -28,7 +28,7 @@ const LIE_HALF = 0.35;
 /** The ragdoll art's centre sits this far above the feet when it is created (matches the old 0.6 offset). */
 const CORPSE_LIFT = 0.6;
 
-export type Pose = 'idle' | 'charge' | 'fire';
+export type Pose = 'idle' | 'charge' | 'fire' | 'duck';
 
 const BOW_TEX = 'bowlayer';
 const BOW_COLOR: Record<string, number> = { training: 0x9a6a38, oak: 0xb98a4e, falcon: 0x4fa3e0, storm: 0xa65bd8, dragonbone: 0xf0a020 };
@@ -154,7 +154,8 @@ export class Archer {
     if (!this.bowImg || !this.stringG) return;
     const sf = this.screenFacing;
     const pose = this.pose;
-    const A = anchorsFor(ARCHERS[this.character].art)[pose];
+    const art = ARCHERS[this.character].art;
+    const A = pose === 'duck' ? (DUCK_ANCHORS[art] ?? anchorsFor(art).idle) : anchorsFor(art)[pose];
     const grip = this.canvasToScreen(A.grip.x, A.grip.y);
     const k = A.scale * SPRITE_SCALE;
     const ki = k * this.bowUnit;
@@ -255,7 +256,13 @@ export class Archer {
     // idle breathing bob
     this.bobT += dt;
     const bob = this.charging ? 0 : Math.sin(this.bobT * 2.4) * 0.012;
-    this.sprite.setScale(SPRITE_SCALE, SPRITE_SCALE * (1 + bob) * this.crouchScale);
+    // Duck: the crouch art when this archer has it (swap at half way), else the standing art squashed.
+    if (this.hasDuckArt) {
+      const low = this.duck.lowered01 > 0.5;
+      if (low && this.pose !== 'duck') this.setPose('duck');
+      else if (!low && this.pose === 'duck') this.setPose('idle');
+    }
+    this.sprite.setScale(SPRITE_SCALE, SPRITE_SCALE * (1 + bob) * (this.hasDuckArt ? 1 : this.crouchScale));
 
     if (this.hitFlashT > 0) {
       this.hitFlashT -= dt;
@@ -264,6 +271,10 @@ export class Archer {
     }
     this.layoutBow();
     this.layoutPins();
+  }
+
+  private get hasDuckArt() {
+    return this.scene.textures.exists(`${ARCHERS[this.character].art}_duck`);
   }
 
   /** Vertical scale of the figure: 1 standing, DUCK.crouch fully ducked. */

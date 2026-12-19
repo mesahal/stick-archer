@@ -1421,3 +1421,30 @@ Each archer is made in this order, one image per generation:
 | 2026-12-15 | 13 portraits | ranger / knight / shadow / phoenix portrait by rarity | accepted, 1 each |
 | 2026-12-15 | 13 idles | own portrait + soldier idle | accepted, 1 each |
 | 2026-12-15 | 39 charge/fire/ragdoll | own idle + soldier pose | accepted; falconer charge failed twice (content filter), reworded once |
+
+## Duck crouch poses (2026-12-19) — Flow, installed
+
+For the duck prototype (DECISIONS "Duck prototype"). Account **mdsahal.info@gmail.com** (`/u/0` in Chrome now), project **Stick Archer**,
+Nano Banana 2.1, 3:4, x1, one new image per generation, 0 credits. Nothing edited with Flow's edit tool.
+
+1. **Pose guide, Soldier** (reference `soldier_idle_ref.jpg`, the bow-less Soldier idle): "Same character as the attached image (same armour,
+   face, colours, proportions, line weight and cel-shaded art style), full-body game sprite in 3/4 side view facing right, NEW POSE: ducking low to
+   dodge an arrow - crouched down on deeply bent knees with the back knee almost touching the ground, back hunched forward, head tucked down low
+   between the shoulders, front arm held forward at chest height as a loose fist as if holding a bow upright that is not there, the other hand
+   resting on the front knee. The whole crouched figure is only about 60% as tall as when standing. No bow, no bowstring, no weapon, exactly two arms
+   and two legs. Plain flat solid magenta (#ff00ff) background, no shadow, no text, one character only. Polished mobile game cel-shaded style with
+   dark outline, fantasy archer game." Accepted first time; renamed `soldier_duck_src` in Flow.
+2. **The other 19** (references: the archer's bow-less idle — `<id>_idle_src.jpg` for the 13 roster-A archers, and `<id>_bowless_idle.jpg`
+   uploaded for adventurer, hunter, knight, phoenix, ranger, shadow — plus `soldier_duck_src`): "Same character as the FIRST image (same costume,
+   face, hair, colours, proportions, line weight and cel-shaded art style), full-body game sprite in 3/4 side view facing right, in the EXACT same
+   crouching pose, size and framing as the armoured soldier in the SECOND image: ducking low on deeply bent knees with the back knee almost touching
+   the ground, back hunched forward, head tucked down, front arm held forward at chest height as a loose fist as if holding a bow upright that is not
+   there, the other hand resting on the front knee. No bow, no bowstring, nothing in the hands, no weapon, exactly two arms and two legs. Plain flat
+   solid magenta (#ff00ff) background, no shadow, no text, one character only. Polished mobile game cel-shaded style with dark outline, fantasy
+   archer game." All accepted; the Mercenary failed once in Flow ("failed to generate", not charged) and passed on the second try. Four extra images
+   in the Flow project from this run were made with only the Soldier reference (a picker step failed) and are not used.
+3. **Fitting:** `scripts/key-magenta.py`, then `scripts/fit-sprite.sh` at 280 px (293 for the tall headwear of knight, falconer, duelist, samurai,
+   dragoon), i.e. 67% of the standing 416/436 px — `DUCK.crouch` is 0.67 to match. Grips measured with `scripts/measure-duck-grip.py`
+   (front-most opaque column between chest and knee, 16 px in) into `DUCK_ANCHORS`; checked on a contact sheet with the grip marked.
+   Sources (JPG 80) in `designs/generated_duck/` with `contact_duck_src.jpg`.
+
