@@ -430,7 +430,14 @@ async function configTab(v) {
   const pair = h('input', { type: 'number', min: '1', max: '100', value: String(ac.pairLimit), style: 'width:90px', 'aria-label': 'Pair limit' });
   const acReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for anti-cheat change' });
   const save = (doc, value, reason, extra) => act(() => call('config.set', { doc, value, reason: reason.value, ...extra }), 'Saved');
+  const sit = h('input', { type: 'checkbox', class: 'switch', ...(c.effective.features.sit ? { checked: true } : {}) });
+  const featReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for features change' });
   v.replaceChildren(
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Game features (config/features)'),
+      h('p', { class: 'muted' }, 'On or off for every player at once, not per account. Open apps pick a change up within seconds and use it from their next match; an offline app uses the last value it saw.'),
+      h('div', { class: 'row' }, h('label', { class: 'switchrow' }, sit, h('span', null, 'Sit: hold the left half of the screen to kneel under arrows (practice against the computer only; never in online or bot matches)'))),
+      h('div', { class: 'row' }, featReason),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('features', { sit: sit.checked }, featReason) }, 'Save features'))),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads (config/ads)'),
       h('p', { class: 'muted' }, 'Test ads are shown until live is on. Accounts in "tester uids" always get test ads, even when live is on.'),
       h('div', { class: 'row' }, h('label', { class: 'switchrow' }, live, h('span', null, 'Live ads'))),

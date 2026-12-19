@@ -24,6 +24,7 @@ import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '.
 import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
 import type { ConnectionState, NetClient } from '../net/types';
 import { markActiveMatch, recordAbandon, settings } from '../state/save';
+import { featureOn } from '../state/features';
 import { confirm } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
 import { coverBackground, pinToEdge, screenEdges, viewRect } from '../ui/view';
@@ -326,7 +327,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
 
     // Duck is a prototype the online referee does not know: practice (cpu) only.
-    this.duckOn = this.mode === 'cpu' && settings.duckPrototype;
+    this.duckOn = this.mode === 'cpu' && featureOn('sit');
     this.buildHud();
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);

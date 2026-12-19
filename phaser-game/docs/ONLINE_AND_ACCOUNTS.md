@@ -286,6 +286,13 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   contents (ECONOMY.md §14.1b); `config.get` returns `raw`, `effective`, `defaults` and `economyBounds`, `config.set`
   accepts `doc: 'economy'` (owner only, strict, audited), and the Config tab has a form with each number's default
   and allowed range, plus a reset. Shop prices and upgrade costs are not editable yet.
+- **Game features (built 2026-12-19):** `config/features` holds the owner's game-wide on/off switches, today only
+  `{ sit: boolean }` (the Sit prototype, practice against the computer only). `config.set` accepts
+  `doc: 'features'` (owner only, strict, audited); `config.get` returns it under `effective.features` (missing =
+  off). It is the **one** `config/*` doc a client may read: the rules allow `get` of `config/features` to anyone,
+  no listing and no writes. The app watches it live (`AccountBackend.watchFeatures`, `src/state/features.ts`),
+  keeps the last value in localStorage for offline launches, and reads it when a match starts. A dev build also
+  takes `?sit=1` / `?sit=0` in the URL; a release build ignores the URL.
 - **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only.
 
 ## 2. Online duel (Photon Realtime, JavaScript SDK)

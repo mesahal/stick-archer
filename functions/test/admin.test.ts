@@ -79,6 +79,14 @@ describe('admin input parsing', () => {
     expect(code(() => parseConfigValue('ads', { live: true, testUids: Array(201).fill('x'), testDevices: [] }))).toBe('invalid-argument');
   });
 
+  it('features config is one strict on/off switch', () => {
+    expect(parseConfigValue('features', { sit: true })).toEqual({ doc: 'features', value: { sit: true } });
+    expect(parseConfigValue('features', { sit: false }).value).toEqual({ sit: false });
+    expect(code(() => parseConfigValue('features', { sit: 'yes' }))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('features', {}))).toBe('invalid-argument');
+    expect(code(() => parseConfigValue('features', { sit: true, duck: true }))).toBe('invalid-argument');
+  });
+
   it('anticheat config is strict, and only known docs can be set', () => {
     expect(parseConfigValue('anticheat', { integrity: 'enforce', detect: 'log', pairLimit: 5 }).value).toEqual({ integrity: 'enforce', detect: 'log', pairLimit: 5 });
     for (const value of [

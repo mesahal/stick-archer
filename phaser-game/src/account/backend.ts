@@ -67,4 +67,6 @@ export interface AccountBackend {
   watchInvite(id: string, fn: (inv: Invite | null) => void): () => void;
   /** `devices/{uid}`, live: the device that holds the account (one device per account). */
   watchDevice?(uid: string, fn: (device: string | null) => void): () => void;
+  /** `config/features`, live: the owner's game-wide switches (state/features.ts); null when the doc is missing. */
+  watchFeatures?(fn: (raw: unknown) => void): () => void;
 }

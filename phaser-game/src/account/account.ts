@@ -1,4 +1,5 @@
 import { economy } from '../economy';
+import { readFeatures, setFeatures } from '../state/features';
 import { commitProfile, onProfileChanged, profile, resetToFreshGuest, setClockOffset } from '../state/save';
 import type { Invite, SocialDoc } from '../economy/social';
 import type { Leaderboard } from '../economy/league';
@@ -65,6 +66,7 @@ export class Account {
     this.backend = backend;
     this.prefsSnapshot = this.prefs();
     backend.onUser((u) => this.onUser(u));
+    backend.watchFeatures?.((raw) => setFeatures(readFeatures(raw)));
     this.offProfile = onProfileChanged(() => this.onLocalChange());
     if (typeof window !== 'undefined')
       window.addEventListener('online', () => {
