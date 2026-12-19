@@ -373,3 +373,12 @@ button.danger.solid { --body:#e6432f; }
 .collapsed .brand:hover .brand-link img, .collapsed .brand:has(.menu-btn:focus-visible) .brand-link img { opacity:0; }
 @media (max-width:760px), (hover:none) { #btn-menu-top { display:inline-flex; } .collapsed .brand .menu-btn { display:none; } }
 @media (max-width:760px) { .brand .menu-btn { display:none; } }
+
+/* Settings on the account avatar: gear badge, and the account block is the Settings button (owner) */
+.avatar { position:relative; overflow:visible; width:36px; height:36px; font-size:15px; }
+.avatar .gear { position:absolute; right:-5px; bottom:-5px; width:16px; height:16px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--nav); color:var(--gold); box-shadow:0 0 0 2px rgba(255,255,255,.85); }
+.avatar .gear svg { width:10px; height:10px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.who-wrap.is-link { cursor:pointer; }
+.who-wrap.is-link:hover { background:rgba(111,176,255,.12); }
+.who-wrap.on { background:linear-gradient(180deg,rgba(77,163,255,.30),rgba(31,115,217,.18)); box-shadow:inset 4px 0 0 var(--gold); }
+.who-wrap:focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
