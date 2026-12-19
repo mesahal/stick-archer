@@ -1,3 +1,4 @@
+import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
@@ -18,6 +19,8 @@ export interface ViewCtx {
   db: Firestore;
   data: Record<string, unknown>;
   now: number;
+  /** Firebase Auth, for profile photos in the players list (absent in unit tests). */
+  auth?: Auth;
 }
 
 const bad = (m: string): never => {
@@ -59,10 +62,29 @@ async function botRows(c: ViewCtx) {
     }));
 }
 
+/** What each sort orders by, for a server bot (which has no economy doc): the same fields, 0 where a bot has none. */
+const botKey = (sort: keyof typeof PLAYER_SORTS, r: { coins: number; gems: number; level: number; wins: number; updatedAt: number | null }) =>
+  sort === 'coins' ? r.coins : sort === 'gems' ? r.gems : sort === 'level' ? r.level : sort === 'wins' ? r.wins : (r.updatedAt ?? 0);
+
+/** The account photo (Google sign-in) per uid, https only; a player without one has none and the panel shows the archer. */
+async function photosOf(auth: Auth | undefined, uids: string[]): Promise<Record<string, string>> {
+  if (!auth || !uids.length) return {};
+  const out: Record<string, string> = {};
+  try {
+    const r = await auth.getUsers(uids.slice(0, 100).map((uid) => ({ uid })));
+    for (const u of r.users) if (u.photoURL && /^https:\/\//.test(u.photoURL) && u.photoURL.length < 512) out[u.uid] = u.photoURL;
+  } catch {
+    /* a photo is decoration: the list still loads without it */
+  }
+  return out;
+}
+
 export async function playersList(c: ViewCtx) {
-  // `kind: 'bots'` lists the server-played accounts (tagged); the default list is real players, as before.
-  if (c.data.kind === 'bots') {
-    const rows = await botRows(c);
+  // `kind`: 'humans' (default, real players only), 'bots' (the server-played accounts, tagged) or 'all' (both in one list).
+  const kind = c.data.kind === 'bots' ? 'bots' : c.data.kind === 'all' ? 'all' : 'humans';
+  const withArt = <T extends { character: string }>(r: T) => ({ ...r, art: ARCHERS[r.character as keyof typeof ARCHERS]?.art ?? 'adventurer' });
+  if (kind === 'bots') {
+    const rows = (await botRows(c)).map(withArt);
     return { ok: true, rows, total: rows.length, next: null, sort: 'level' };
   }
   const sort = typeof c.data.sort === 'string' && Object.hasOwn(PLAYER_SORTS, c.data.sort) ? (c.data.sort as keyof typeof PLAYER_SORTS) : 'recent';
@@ -71,19 +93,31 @@ export async function playersList(c: ViewCtx) {
   let q: FirebaseFirestore.Query = c.db.collection('economy');
   if (sort === 'flagged') q = q.where('flag.until', '>', c.now);
   q = q.orderBy(PLAYER_SORTS[sort], 'desc');
+  // The sort value of a human row, to place bots between pages (below).
+  const keyOf = (e: Record<string, unknown>): number => {
+    const v = e[PLAYER_SORTS[sort]] as unknown;
+    if (typeof v === 'number') return v;
+    const t = (v as { toMillis?: () => number } | undefined)?.toMillis?.();
+    return typeof t === 'number' ? t : 0;
+  };
+  let prevKey = Infinity; // the sort value of the last row on the previous page
   if (after) {
     const snap = await c.db.doc(`economy/${after}`).get();
-    if (snap.exists) q = q.startAfter(snap);
+    if (snap.exists) {
+      q = q.startAfter(snap);
+      prevKey = keyOf(snap.data() as Record<string, unknown>);
+    }
   }
   const [page, total] = await Promise.all([q.limit(n).get(), c.db.collection('economy').count().get()]);
   const uids = page.docs.map((d) => d.id);
-  const [names, bans] = await Promise.all([namesOf(c.db, uids), uids.length ? c.db.getAll(...uids.map((u) => c.db.doc(`bans/${u}`))) : []]);
+  const [names, bans, photos] = await Promise.all([namesOf(c.db, uids), uids.length ? c.db.getAll(...uids.map((u) => c.db.doc(`bans/${u}`))) : [], photosOf(c.auth, uids)]);
   const banned = new Set(bans.filter((b) => b.exists).map((b) => b.id));
-  const rows = page.docs.map((d) => {
+  const humans = page.docs.map((d) => {
     const e = d.data() as EcoSnapshot & { updatedAt?: FirebaseFirestore.Timestamp };
-    return {
+    return withArt({
       uid: d.id,
       name: names[d.id] ?? null,
+      photo: photos[d.id] ?? null,
       coins: e.coins, gems: e.gems, level: e.level, wins: e.wins, losses: e.losses, character: e.character,
       tour: e.eco?.tour ?? 0,
       archersOwned: Object.values(e.eco?.archers ?? {}).filter((a) => a?.owned).length,
@@ -92,9 +126,26 @@ export async function playersList(c: ViewCtx) {
       banned: banned.has(d.id),
       device: !!e.device,
       bot: false,
-    };
+    });
   });
-  return { ok: true, rows, total: total.data().count, next: page.size === n ? uids[uids.length - 1] : null, sort };
+  const next = page.size === n ? uids[uids.length - 1]! : null;
+  let rows: Array<Record<string, unknown>> = humans;
+  let count = total.data().count;
+  // Bots (never cheat-flagged) join the same list. They have no economy doc to page by, so each one sits on the page whose last row
+  // is the first to sort below it: page i holds the bots with a sort value in (last row of page i, last row of page i-1]. Every
+  // bot lands on exactly one page, and equal values put the bot after the humans that share it.
+  if (kind === 'all' && sort !== 'flagged') {
+    const lastKey = next ? keyOf(page.docs[page.docs.length - 1]!.data() as Record<string, unknown>) : -Infinity;
+    const roster = await botRows(c);
+    const bots = roster.filter((b) => {
+      const k = botKey(sort, b);
+      return k <= prevKey && k > lastKey;
+    });
+    count += roster.length;
+    rows = [...humans, ...bots.map(withArt)];
+    rows.sort((a, b) => botKey(sort, b as never) - botKey(sort, a as never) || Number(!!a.bot) - Number(!!b.bot));
+  }
+  return { ok: true, rows, total: count, next, sort };
 }
 
 export async function bansList(c: ViewCtx) {

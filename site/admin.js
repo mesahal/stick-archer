@@ -279,20 +279,32 @@ const loadingEl = () => h('div', { class: 'loading', role: 'status' }, 'Loadingâ
 const loading = (v) => v.append(loadingEl());
 const fail = (v, e) => v.replaceChildren(h('p', { class: 'err' }, e.message));
 
+const ART = (id) => `/img/archers/${/^[a-z]+$/.test(id || '') ? id : 'adventurer'}.jpg`;
+/** Round tile: the account photo when there is one (Google sign-in), else the archer's portrait, as in the game's header. */
+function tile(p) {
+  const img = h('img', { class: 'ptile', alt: '', loading: 'lazy', width: 32, height: 32 });
+  img.src = p.photo || ART(p.art);
+  if (p.photo) img.addEventListener('error', () => { img.src = ART(p.art); }, { once: true });
+  return img;
+}
+const archerCell = (p) => h('span', { class: 'archer' }, h('img', { class: 'aicon', alt: '', loading: 'lazy', width: 28, height: 28, src: ART(p.art) }), p.character);
+const playerCell = (p) => h('span', { class: 'pcell' }, tile(p), uidLink(p.uid, p.name), tags(p));
+
 function playerList(v) {
   const sort = h('select', { 'aria-label': 'Sort players' }, ['recent', 'coins', 'gems', 'level', 'wins', 'flagged'].map((k) => h('option', { value: k }, { recent: 'Most recently active', coins: 'Most coins', gems: 'Most gems', level: 'Highest level', wins: 'Most wins', flagged: 'Cheat-flagged' }[k])));
-  const kind = h('select', { 'aria-label': 'Players or bots' }, h('option', { value: 'humans' }, 'Players'), h('option', { value: 'bots' }, 'Bots'));
+  const kind = h('select', { 'aria-label': 'Players or bots' }, h('option', { value: 'all' }, 'Players and bots'), h('option', { value: 'humans' }, 'Players only'), h('option', { value: 'bots' }, 'Bots only'));
   const body = h('div');
   let next = null;
   const load = async (reset) => {
     if (reset) { body.replaceChildren(); next = null; }
     try {
-      const r = await call('players.list', { sort: sort.value, limit: 25, ...(kind.value === 'bots' ? { kind: 'bots' } : {}), ...(next ? { after: next } : {}) });
-      if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : `${r.total} players with a save`));
+      const r = await call('players.list', { sort: sort.value, limit: 25, ...(kind.value !== 'humans' ? { kind: kind.value } : {}), ...(next ? { after: next } : {}) });
+      if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : kind.value === 'all' ? `${r.total} players and bots` : `${r.total} players with a save`));
       const t = body.querySelector('table');
-      const rows = r.rows.map((p) => [uidLink(p.uid, p.name), tags(p), p.level, coin(p.coins), gem(p.gems), `${p.wins} / ${p.losses}`, p.character, p.archersOwned, fmt(p.updatedAt)]);
+      // Coins and gems sit left-aligned (a plain wrapper keeps them out of the right-aligned number columns).
+      const rows = r.rows.map((p) => [playerCell(p), p.level, h('span', { class: 'left' }, coin(p.coins)), h('span', { class: 'left' }, gem(p.gems)), `${p.wins} / ${p.losses}`, archerCell(p), p.archersOwned, fmt(p.updatedAt)]);
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
-      else body.append(grid(['Player', '', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
+      else body.append(grid(['Player', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
       next = r.next;
       attachPager(body.querySelector('table'), { more: () => load(false), hasMore: () => !!next });
     } catch (e) { fail(body, e); }

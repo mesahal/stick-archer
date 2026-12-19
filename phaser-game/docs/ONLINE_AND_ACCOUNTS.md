@@ -387,7 +387,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
     stick-archer-ea654`) and the function's runtime service account needs `roles/cloudtasks.enqueuer`; the queue
     is addressed as `locations/asia-south1/functions/botAnswerInvite` (the default location would be us-central1).
     If enqueueing fails the invite simply expires.
-  - **Admin:** the only place a bot is marked. `players.list {kind: 'bots'}` and `players.find` of a bot return
+  - **Admin:** the only place a bot is marked. `players.list {kind: 'bots'}` (or `'all'`, bots merged into the player pages; rows carry `art` and the Google `photo` when there is one) and `players.find` of a bot return
     `bot: true` plus the hidden settings (skill, style, play window, lapsed, pending answers), read-only; every
     admin write whose `uid` is a bot is refused; friend lists in a player's card mark bot friends.
   - **Known limit:** the app's code and network traffic still show `mode: 'bot'` for matchmaking and the `l:` room
