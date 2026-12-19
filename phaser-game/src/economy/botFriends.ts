@@ -114,3 +114,6 @@ export function applyBotGifts(me: SocialDoc, uid: string, bots: Record<string, B
   if (!fresh.length) return me;
   return { ...me, botGifts, inbox: [...me.inbox.filter((g) => g.expiresAt > now), ...fresh].slice(-SOCIAL.inboxMax) };
 }
+
+/** Chance, per 10-minute run, that an online bot friend challenges an online player: 2% up to 6%. */
+export const challengeChance = (f: number): number => 0.02 + (f - 0.2) * (0.04 / 0.7);

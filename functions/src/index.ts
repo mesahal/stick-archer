@@ -10,6 +10,7 @@ import * as authV1 from 'firebase-functions/v1';
 import { BOT_IDS, BotDoc, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { applyBotGifts, botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
+import { runBotFriendsPing } from './botFriends';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
 import { profileOfBot, profileOfPlayer } from '../../phaser-game/src/economy/profileBuild';
@@ -445,6 +446,11 @@ export const botAnswerInvite = onTaskDispatched({ region: 'asia-south1', retryCo
 
 export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
   await runBotsTick(db, Date.now(), rng);
+});
+
+/** Every 10 minutes: an online bot friend may challenge an online player (botFriends.ts). Capped at 100 players a run. */
+export const botFriendsPing = onSchedule({ schedule: 'every 10 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
+  await runBotFriendsPing(db, Date.now(), rng);
 });
 
 /**

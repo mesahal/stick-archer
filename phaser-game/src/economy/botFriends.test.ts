@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { botActive, makeBot } from './bots';
-import { acceptChance, AfterMatch, applyBotGifts, botAnswer, botGiftDue, friendliness, giftChance, parseAfter } from './botFriends';
+import { acceptChance, AfterMatch, applyBotGifts, botAnswer, botGiftDue, challengeChance, friendliness, giftChance, parseAfter } from './botFriends';
 import { DAY_MS } from './economy';
 import { freshSocial, SOCIAL } from './social';
 
@@ -177,5 +177,12 @@ describe('bot gifts', () => {
   it('a human friend or an unknown id never produces a gift', () => {
     const me = { ...freshSocial('AAAAAAAA'), friends: { human1: { since: 0 } } };
     expect(applyBotGifts(me, 'u', {}, noon)).toBe(me);
+  });
+});
+
+describe('challengeChance', () => {
+  it('is small per 10-minute run and higher for friendlier bots', () => {
+    expect(challengeChance(0.2)).toBeCloseTo(0.02, 5);
+    expect(challengeChance(0.9)).toBeCloseTo(0.06, 5);
   });
 });

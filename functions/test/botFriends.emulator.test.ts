@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initializeApp as initAdmin } from 'firebase-admin/app';
-import { getFirestore as adminDb } from 'firebase-admin/firestore';
+import { getFirestore as adminDb, Timestamp } from 'firebase-admin/firestore';
 import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { applyBotGifts, botGiftDue } from '../../phaser-game/src/economy/botFriends';
 import { DAY_MS } from '../../phaser-game/src/economy/economy';
-import { freshSocial } from '../../phaser-game/src/economy/social';
+import { freshSocial, Invite } from '../../phaser-game/src/economy/social';
 import { ensureBots } from '../src/botRoster';
+import { runBotFriendsPing } from '../src/botFriends';
 
 // Friend-after-match bot behaviour against the emulators.
 process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
@@ -31,5 +32,55 @@ describe('bot gifts', () => {
     const expected = BOT_IDS.filter((id) => botGiftDue(bots[id]!, id, 'player-1', now, false));
     expect(me.inbox.map((g) => g.from).sort()).toEqual(expected.slice(-50).sort());
     expect(applyBotGifts(me, 'player-1', bots, now + 60_000)).toBe(me);
+  });
+});
+
+describe('botFriendsPing', () => {
+  const playerAt = async (uid: string, botId: string, now: number, state: 'online' | 'match' = 'online') => {
+    await db.doc(`social/${uid}`).set({ ...freshSocial('ZZZZZZZZ'), friends: { [botId]: { since: 0 } } });
+    await db.doc(`presence/${uid}`).set({ name: 'Tester', state, at: Timestamp.fromMillis(now - 1000) });
+  };
+  const awakeBot = async () => {
+    const bots = await loadBots();
+    const id = BOT_IDS.find((b) => !bots[b]!.lapsed)!;
+    const d = bots[id]!;
+    const now = Math.floor(Date.now() / DAY_MS) * DAY_MS + (d.activeFrom * HOUR) + 30 * 60_000 + 40 * DAY_MS; // inside its window
+    return { id, d, now };
+  };
+
+  it('sends one challenge from an online bot friend to an online player, and only one a day', async () => {
+    const { id, now } = await awakeBot();
+    await playerAt('pinger-1', id, now);
+    expect(await runBotFriendsPing(db, now, () => 0)).toBeGreaterThanOrEqual(1);
+    const invites = await db.collection('invites').where('to', '==', 'pinger-1').get();
+    expect(invites.size).toBe(1);
+    const inv = invites.docs[0]!.data() as Invite;
+    expect(inv.from).toBe(id);
+    expect(inv.status).toBe('open');
+    expect(inv.room).toBe(`l:${invites.docs[0]!.id}`);
+    expect(inv.expiresAt).toBe(now + 60_000);
+    // re-running changes nothing: one open invite, and one bot challenge per day
+    await runBotFriendsPing(db, now + 2 * 60_000, () => 0);
+    await runBotFriendsPing(db, now + 70_000, () => 0);
+    expect((await db.collection('invites').where('to', '==', 'pinger-1').get()).size).toBe(1);
+  });
+
+  it('never challenges a player who is in a match, or whose bot friend is asleep', async () => {
+    const { id, d, now } = await awakeBot();
+    await playerAt('pinger-2', id, now, 'match');
+    await runBotFriendsPing(db, now, () => 0);
+    expect((await db.collection('invites').where('to', '==', 'pinger-2').get()).size).toBe(0);
+    await playerAt('pinger-3', id, now);
+    const asleep = now + ((d.activeHours + 2) * HOUR);
+    await db.doc('presence/pinger-3').set({ name: 'Tester', state: 'online', at: Timestamp.fromMillis(asleep - 1000) });
+    await runBotFriendsPing(db, asleep, () => 0);
+    expect((await db.collection('invites').where('to', '==', 'pinger-3').get()).size).toBe(0);
+  });
+
+  it('does nothing when the roll fails', async () => {
+    const { id, now } = await awakeBot();
+    await playerAt('pinger-4', id, now);
+    await runBotFriendsPing(db, now, () => 0.999);
+    expect((await db.collection('invites').where('to', '==', 'pinger-4').get()).size).toBe(0);
   });
 });
