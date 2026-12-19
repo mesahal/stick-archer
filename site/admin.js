@@ -386,6 +386,7 @@ function playerCard(p, reload) {
       h('h2', { style: 'margin-top:0' }, p.profile?.displayName || a?.displayName || 'Player', ' ', p.ban ? h('span', { class: 'tag bad' }, 'banned') : null, ' ', p.flag || e?.flag ? h('span', { class: 'tag bad' }, 'flagged') : null),
       table([
         ['uid', h('code', null, p.uid)],
+        ['friend code', p.friendCode ? h('code', null, `${p.friendCode.slice(0, 4)}-${p.friendCode.slice(4)}`) : '—'],
         ['email', a?.email ?? '—'],
         ['sign-in', (a?.providers ?? []).join(', ') || 'none'],
         ['created / last seen', `${a?.created ?? '—'} / ${a?.lastSignIn ?? '—'}`],

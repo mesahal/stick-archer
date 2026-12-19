@@ -207,6 +207,7 @@ async function playerView(c: Ctx, uid: string) {
   return {
     uid,
     bot: false,
+    friendCode: (social.get('code') as string | undefined) ?? null,
     friends: Object.entries((social.get('friends') ?? {}) as Record<string, { since: number }>).map(([friend, f]) => ({ uid: friend, since: f.since, bot: BOT_IDS.includes(friend) })),
     auth: user && {
       email: user.email ?? null,
