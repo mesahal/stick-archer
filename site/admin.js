@@ -134,7 +134,32 @@ function navBtn(k, label) {
 function drawTabs() {
   const all = Object.entries(tabs());
   $('tabs').replaceChildren(...all.filter(([k]) => k !== 'config').map(([k, l]) => navBtn(k, l)));
-  $('tabs-bottom').replaceChildren(...all.filter(([k]) => k === 'config').map(([k]) => navBtn(k, 'Settings')));
+  // Settings lives on the account avatar (owner only): a gear badge on the "M", and the whole account block opens it.
+  $('tabs-bottom').replaceChildren();
+  $('tabs-bottom').parentElement.hidden = true;
+  const canConfig = all.some(([k]) => k === 'config');
+  const who = $('who-wrap');
+  who.classList.toggle('is-link', canConfig);
+  who.classList.toggle('on', canConfig && tab === 'config');
+  who.toggleAttribute('hidden', false);
+  if (canConfig) {
+    const open = () => { tab = 'config'; say(''); setDrawer(false); drawTabs(); show(); };
+    who.setAttribute('role', 'button');
+    who.tabIndex = 0;
+    who.title = 'Settings';
+    who.onclick = open;
+    who.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    if (!$('avatar').querySelector('.gear')) {
+      const g = h('span', { class: 'gear', 'aria-hidden': 'true' });
+      g.innerHTML = `<svg viewBox="0 0 24 24">${ICONS.config}</svg>`;
+      $('avatar').append(g);
+    }
+  } else {
+    who.removeAttribute('role');
+    who.removeAttribute('tabindex');
+    who.onclick = null;
+    who.onkeydown = null;
+  }
   $('title').textContent = tab === 'config' ? 'Settings' : (ALL_TABS[tab] ?? '');
 }
 const shell = () => $('app');
