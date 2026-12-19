@@ -70,6 +70,12 @@ Run the whole Smoke set once on the phone. The bot work touched matchmaking, the
 duel's AI path, so confirm: a Practice match, a bot match to the Result screen with rewards, Rematch, FRIENDS add-by-code,
 Result → Continue, and the RANK board.
 
+## 7. Human-likeness (bot play style)
+
+| ID | Steps | Expected |
+|---|---|---|
+| BP22 | Play 5 bot matches; each time note how long the bot takes to start drawing after a point | Mostly about the same, but now and then clearly slower; never a metronome |
+
 ## What to record
 
 - Pass / fail per case, with the phone and build.

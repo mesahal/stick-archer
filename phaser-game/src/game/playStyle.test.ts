@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SWAY } from '../config';
 import { makeRng } from '../util/math';
-import { MAX_HOLD_S, nextForm, playStyleFor, ShotPlanner, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
+import { MAX_HOLD_S, nextForm, playStyleFor, reactionSeconds, ShotPlanner, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
 
 describe('playStyleFor', () => {
   it('is the same for the same bot and different for different bots', () => {
@@ -145,5 +145,25 @@ describe('playStyleFor keeps the original traits (never change a live bot)', () 
       tolerance: 6.9, mistime: 0.072, mistimeDeg: 7.867355266585946, reactionCentre: 1.4867769343852997,
       reactionSpread: 0.3639325832715258, habitShort: 0, habitMin: 0.7744960554642604,
     });
+  });
+});
+
+describe('reactionSeconds', () => {
+  const draw = (centre: number, spread: number, n = 20000) => {
+    const r = makeRng(7);
+    return Array.from({ length: n }, () => reactionSeconds(centre, spread, r)).sort((a, b) => a - b);
+  };
+  it('keeps the mean at the centre (so the calibration still holds)', () => {
+    const xs = draw(1.4, 0.4);
+    const mean = xs.reduce((s, x) => s + x, 0) / xs.length;
+    expect(Math.abs(mean - 1.4)).toBeLessThan(0.04);
+  });
+  it('is right-skewed: a slow tail well above the median, and never outside 0.35 to 4 s', () => {
+    const xs = draw(1.4, 0.55);
+    const median = xs[Math.floor(xs.length / 2)]!;
+    const p95 = xs[Math.floor(xs.length * 0.95)]!;
+    expect(p95 / median).toBeGreaterThan(1.4);
+    expect(xs[0]!).toBeGreaterThanOrEqual(0.35);
+    expect(xs[xs.length - 1]!).toBeLessThanOrEqual(4);
   });
 });

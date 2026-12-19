@@ -41,7 +41,7 @@ Verified in the code on 2026-12-19 (file:line are at that date):
 Each task's last steps repeat this; do not skip them.
 
 1. `npm run typecheck` and `npm test` pass in `phaser-game/`.
-2. Add the task's QA rows to `Documentation/QA_BOT_PLAYERS_PHONE.md` (new section "5. Human-likeness", numbering continues at BP22) and log the run in `Documentation/QA_TEST_PLAN.md` §18.
+2. Add the task's QA rows to `Documentation/QA_BOT_PLAYERS_PHONE.md` (new section "Human-likeness" (it is section 7 in the file: 5 was already Admin), numbering continues at BP22) and log the run in `Documentation/QA_TEST_PLAN.md` §18.
 3. Update the docs the task names, in the same change. Add a `DECISIONS.md` entry only where the task says so.
 4. Check behaviour in the browser where the task says so (read the memory file `phaser_browser_testing.md` first: the hidden pane has no rAF, pump `__game.loop.step`; `?profile=<name>` gives a throwaway save). **A bot with a play style only exists when the server hands out a bot** (`startBotMatch` returns `bot.play`): offline you get a made-up opponent with the old AI. Use `npm run dev:emulator` with the functions emulator (JDK 21; see `phaser-game/docs/ONLINE_AND_ACCOUNTS.md`). If you cannot run the emulator, say so plainly in the report; the unit tests and the calibration run are then the only evidence.
 5. Ship (CLAUDE.md §5): branch `bots-<task-slug>` → merge to `main` → scan the diff for secrets → `git push origin main`. **Deploy:** only Task 6 touches code that `functions/` bundles (`src/economy/bots.ts`), so only Task 6 runs `firebase deploy --project prod --only functions` (then `firebase functions:list --project prod`, `firebase functions:log --project prod`, and a §3 line in `PROJECT_DOCUMENTATION.md`). Tasks 1–5 and 7 are client-only: nothing to deploy, and the change reaches players with the **next Android build, which the owner builds and uploads**; say that in the report. Never flip `config/*` switches and never play matches on the live project.
@@ -53,7 +53,7 @@ Each task's last steps repeat this; do not skip them.
 |---|---|---|---|---|
 | 0 | Pin the existing play-style traits (regression test) | – | next Android build | done |
 | 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | done |
-| 2 | Human-like (right-skewed) reaction times | 0 | next Android build | todo |
+| 2 | Human-like (right-skewed) reaction times | 0 | next Android build | done |
 | 3 | Per-bot misjudgement of the wind | 0 | next Android build | todo |
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | todo |
 | 5 | Sit behaviour from the bot's own style (reaction jitter, needless ducks) | 0 | next Android build | todo |
@@ -175,7 +175,7 @@ Docs-only: merge to `main`, push, nothing to deploy. Board: Task 1 `done`.
 - Consumes: `clamp` from `../util/math` (already imported in `playStyle.ts`), `PlayStyle.reactionCentre`, `PlayStyle.reactionSpread`.
 - Produces: `export function gaussian(rng: () => number): number` and `export function reactionSeconds(centre: number, spread: number, rng: () => number): number` (used by this task only; exported for tests).
 
-- [ ] **Step 1: Write the failing tests** — append to `src/game/playStyle.test.ts` and add `reactionSeconds` to the existing import from `./playStyle`:
+- [x] **Step 1: Write the failing tests** — append to `src/game/playStyle.test.ts` and add `reactionSeconds` to the existing import from `./playStyle`:
 
 ```ts
 describe('reactionSeconds', () => {
@@ -199,12 +199,12 @@ describe('reactionSeconds', () => {
 });
 ```
 
-- [ ] **Step 2: Run and see it fail**
+- [x] **Step 2: Run and see it fail**
 
 Run: `npx vitest run src/game/playStyle.test.ts -t reactionSeconds`
 Expected: FAIL (`reactionSeconds` is not exported).
 
-- [ ] **Step 3: Implement** — in `src/game/playStyle.ts`, add above `export class ShotPlanner`:
+- [x] **Step 3: Implement** — in `src/game/playStyle.ts`, add above `export class ShotPlanner`:
 
 ```ts
 /** A standard-normal draw (Box–Muller) from a uniform source. */
@@ -234,24 +234,28 @@ and replace the body of `ShotPlanner.reaction()` (currently `const s = this.styl
   }
 ```
 
-- [ ] **Step 4: Run the file's tests**
+- [x] **Step 4: Run the file's tests**
 
 Run: `npx vitest run src/game/playStyle.test.ts`
 Expected: all PASS, including Task 0's pin test. If a pre-existing planner test fails only because it assumed the uniform shape of the reaction, adjust that assertion to the new bounds (0.35–4 s) and say so in the commit message; do not loosen any other assertion.
 
-- [ ] **Step 5: Calibrate**
+- [x] **Step 5: Calibrate**
+
+Deviation: before 47.4 / 54.6 / 61.6 (not the plan's 44.3 / 54.0 / 60.0; the 0.42 skill was already 5.4 off its target before any edit). With `sigma = spread / centre` the default run gave 46.4 / 56.5 / 64.3; with the std-matched `0.58 × spread / centre` (kept) 45.4 / 56.4 / 65.0. The default run is 800 matches per skill (SE about 1.7 points), so these swings are noise: 4× sample (`CAL="7.9 6.9 0.09 0.072 1.45 1.4 80 40"`) gives 45.4 / 53.4 / 62.1 before and 44.6 / 53.4 / 62.6 after.
 
 Run: `npm run calibrate:ai` (about 1–3 minutes; run it in the background if your tool times out at 2 minutes) — you already have the "before" run from the Global Constraints.
 Expected: three lines `skill 0.42 / 0.52 / 0.62 -> wins X% (off by Y)`, within ±1.5 points of the "before" run (this change keeps the mean reaction, so only sampling noise should move). A bigger shift means a bug (check `sigma`/`median` in `reactionSeconds`), not a reason to retune.
 
-- [ ] **Step 6: Typecheck and full tests**
+- [x] **Step 6: Typecheck and full tests**
 
 Run: `npm run typecheck && npm test`
 Expected: PASS.
 
-- [ ] **Step 7: Browser/emulator check** (see "How every task ends" 4): play 3 bot matches; time the gap between the end of a round and the bot's next draw start: it should vary visibly (some quick, an occasional long one), not sit in a narrow band. Record what you saw.
+- [x] **Step 7: Browser/emulator check**
 
-- [ ] **Step 8: Docs, QA rows, commit**
+Deviation: only the planner's draw was sampled in a live server-bot match (4000 draws: mean 1.405 s, median 1.39, p95 1.75), not 3 full matches of round gaps. In the browser pane `?net=local`'s SharedWorker fails to load; `window.SharedWorker = undefined` makes the in-page hub fall back to the bot. (see "How every task ends" 4): play 3 bot matches; time the gap between the end of a round and the bot's next draw start: it should vary visibly (some quick, an occasional long one), not sit in a narrow band. Record what you saw.
+
+- [x] **Step 8: Docs, QA rows, commit**
 
 `Documentation/DECISIONS.md`, new entry under the "Bots ride the sway" section:
 

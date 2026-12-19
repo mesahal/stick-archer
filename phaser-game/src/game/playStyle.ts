@@ -72,6 +72,25 @@ export interface ShotCtx {
 export type PlannerAction = 'wait' | 'begin' | 'release';
 
 /** Decides each frame whether to wait, begin a draw, or let go. The scene performs the action. */
+/** A standard-normal draw (Box–Muller) from a uniform source. */
+export function gaussian(rng: () => number): number {
+  const u1 = Math.max(rng(), 1e-9);
+  const u2 = rng();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+/**
+ * Seconds before a bot starts its next draw. Log-normal, like human reaction times: usually near the centre,
+ * sometimes a lot slower. `centre` is the mean (the old uniform draw had the same mean, so the calibration holds);
+ * `spread` sets the width. Never below 0.35 s or above 4 s.
+ */
+export function reactionSeconds(centre: number, spread: number, rng: () => number): number {
+  // 0.58 = the std of the old uniform `±spread` draw per unit of spread, so the variability (and the calibration) is kept.
+  const sigma = clamp((0.58 * spread) / centre, 0.08, 0.5);
+  const median = centre * Math.exp((-sigma * sigma) / 2);
+  return clamp(median * Math.exp(sigma * gaussian(rng)), 0.35, 4);
+}
+
 export class ShotPlanner {
   form = 0;
   private wait: number;
@@ -87,8 +106,7 @@ export class ShotPlanner {
   }
 
   private reaction() {
-    const s = this.style;
-    return Math.max(0.35, s.reactionCentre + (this.rng() - 0.5) * 2 * s.reactionSpread);
+    return reactionSeconds(this.style.reactionCentre, this.style.reactionSpread, this.rng);
   }
 
   reset() {
