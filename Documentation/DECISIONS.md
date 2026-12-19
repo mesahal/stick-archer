@@ -13,6 +13,14 @@
 
 ---
 
+## Feature switches: Sit per match type, and four game parts, with different defaults
+
+**Date:** 2026-12-19. Owner: "different toggles for different features": split Sit, and add Spin & Win, Target Smash, Challenges, Online + Friends.
+- `config/features` now has eight booleans (`phaser-game/src/economy/featureFlags.ts`, shared by the app and the admin function so the keys cannot drift). Sit is one switch per match type (practice, bot, online, friend). **Defaults differ on purpose:** Sit is off unless `true`, the four game parts are **on unless `false`**, because they exist today and a missing doc or key must never hide them.
+- **Legacy:** the first doc had one `sit`. It still decides every per-match Sit key that is missing, so the live doc kept working with no migration. `config.set` is strict and now requires all eight keys, so the old shape is refused; an admin panel against an older function hides the card.
+- **App switches, not server blocks:** they hide HOME entries and redirect `online` to the server bot. `eco` does not check them and old app builds ignore the new keys; a real block would need server checks. **How to apply:** gate a new game part with a key in `featureFlags.ts`, default it on, and keep it in the admin card.
+- `online` off reuses the "Photon refused" path (a normal-looking search that ends with a bot) so players never see an error; friend duels are refused with a toast.
+
 ## Admin panel adopts the game theme, one dark theme
 
 **Date:** 2026-12-19. Owner chose a "game-like theme"; built from `docs/superpowers/plans/2026-12-19-admin-ui-polish.md`.

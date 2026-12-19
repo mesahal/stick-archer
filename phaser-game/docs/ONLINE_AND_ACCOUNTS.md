@@ -286,50 +286,23 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
   contents (ECONOMY.md §14.1b); `config.get` returns `raw`, `effective`, `defaults` and `economyBounds`, `config.set`
   accepts `doc: 'economy'` (owner only, strict, audited), and the Config tab has a form with each number's default
   and allowed range, plus a reset. Shop prices and upgrade costs are not editable yet.
-- **Game features (built 2026-12-19):** `config/features` holds the owner's game-wide on/off switches, today only
-  `{ sit: boolean }` (Sit, in every match type: practice, bot, online and friend duels). `config.set` accepts
-  `doc: 'features'` (owner only, strict, audited); `config.get` returns it under `effective.features` (missing =
-  off). It is the **one** `config/*` doc a client may read: the rules allow `get` of `config/features` to anyone,
-  no listing and no writes. The app watches it live (`AccountBackend.watchFeatures`, `src/state/features.ts`),
-  keeps the last value in localStorage for offline launches, and reads it when a match starts. A dev build also
-  takes `?sit=1` / `?sit=0` in the URL; a release build ignores the URL.
-- **Rules:** `bans`, `adminLog`, `adminQuota`, `stats` are server only.
-
-## 2. Online duel (Photon Realtime, JavaScript SDK)
-
-**Why it's simpler than most shooters:** archers never move. The only things in motion are arrows
-and birds, and arrows are pure physics from a known start. So both phones can compute the same
-flight from one small "I fired" message — no position streaming, no lag compensation for movement.
-
-**Roles**
-- Both players run the same arena (same seed) and simulate every arrow locally.
-- The room's **host** (Photon master client) is the referee: it decides hits, HP, score, round
-  start and match end, and stores the match state in room properties so a reconnecting player can
-  resync. Photon hands the host role over automatically if the host drops.
-
-**Messages** (reliable Photon events; every message carries `round` and a sequence id so stale or
-duplicate ones are ignored)
-
-| Event | Sender | Payload |
-|---|---|---|
-| `HELLO` | each | name, level, character, uid, protocol version |
-| `ROUND_START` | host | round, arena seed, start time (Photon server clock), `sit` on/off (sa-5) |
-| `CHARGE` | shooter | started / cancelled (drives the opponent's draw animation) |
-| `SIT` | each | sat down / stood up (sa-5) |
-| `FIRE` | shooter | shot id, origin, velocity vector, fire time, optional `ability` (sa-4) |
-| `HIT` | host | shot id, victim, zone, damage, both HPs, killed?, both ability meters (sa-4) |
-| `METER` | host | both ability meters, sent when an ability is spent (sa-4) |
-| `ROUND_END` | host | scores, next round time |
-| `MATCH_END` | host | winner, reason (`score` / `forfeit` / `abandon`) |
-| `REMATCH` | each | request / accept / decline |
-
-- **Abilities (`sa-4`, 2026-12-16):** `FIRE.ability` asks to spend the shooter's armed ability. The host
-  rejects the shot (no arrow shown, no hit counted) if the meter isn't full (100) or the ability isn't
-  the one that archer's rarity gives; otherwise it zeroes that meter and sends `METER`. A Split Shot is
-  three arrows with ids `<id>`, `<id>b`, `<id>c` (5° apart); the host registers all three and each can
-  hit once. Heavy Arrow's damage (×1.3 on body/leg) is applied by the host in `reportHit`. Meters live in
-  `RoomMatchState.meters`, carry across rounds, reset on a rematch, and every `HIT` carries them.
-- **Sit (`sa-5`, 2026-12-19):** the host puts its copy of the game-wide switch (`config/features.sit`, read
+- **Game features (built 2026-12-19, split into eight switches 2026-12-19):** `config/features` holds the owner's
+  game-wide on/off switches. Sit has one per match type, `sitPractice`, `sitBot`, `sitOnline`, `sitFriend`
+  (off unless exactly `true`); four game parts, `spinWin`, `targetSmash`, `challenges`, `online` (on unless
+  exactly `false`: they exist today, so a missing doc or key never switches one off). `online` off makes PLAY
+  search as usual and end with the server's bot, as when Photon is full, and refuses friend duels (back to
+  FRIENDS). The first doc had one `sit`; where a per-match key is missing, that legacy `sit` decides it. The
+  keys, defaults and parser live in one file, `phaser-game/src/economy/featureFlags.ts`, used by both the app and
+  the admin function. `config.set` accepts `doc: 'features'` (owner only, strict: all eight keys, each a
+  boolean, nothing else; audited); `config.get` returns it under `effective.features`. It is the **one**
+  `config/*` doc a client may read: the rules allow `get` of `config/features` to anyone, no listing and no
+  writes. The app watches it live (`AccountBackend.watchFeatures`, `src/state/features.ts`), keeps the last value
+  in localStorage for offline launches, and reads it when a match starts or HOME is drawn. These are **app
+  switches, not server blocks**: an old build ignores the new keys, and `eco` does not check them (Spin, Smash
+  and challenge rewards are still granted server-side if a client calls them). A dev build also takes
+  `?sit=1` / `?sit=0` (all four Sit keys) or any key by name (`?sitBot=1`, `?online=0`) in the URL; a release
+  build ignores the URL.
+- **Sit (`sa-5`, 2026-12-19):** the host puts its copy of the game-wide switch (`config/features.sitOnline`, or `sitFriend` in a friend duel, read
   when the match is made) in every `ROUND_START` and in `RoomMatchState.sit`; the guest follows the host,
   so both phones always agree even if their own copies differ. Each player sends `SIT` when they sit down or
   stand up. The host keeps a referee copy of each seat's Sit state (`game/duck.ts` rules, stepped on the

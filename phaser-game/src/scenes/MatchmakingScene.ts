@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { featureOn } from '../state/features';
+import { featureOn, sitKey } from '../state/features';
 import { CHARACTERS, CharacterId, Difficulty, GAME_H, GAME_W } from '../config';
 import { ARCHER_IDS, archerOrUnknown, Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import { account } from '../account/account';
@@ -166,7 +166,8 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     pinToEdge(this, 'left', back);
     this.ui.push(back);
     // A challenge to a friend the server plays has no Photon room: a local match against the AI with a friendly ticket.
-    if (this.privateRoom?.startsWith('l:') && this.friendUid) void this.startFriendBot(this.friendUid);
+    if (!featureOn('online')) this.onlineOff();
+    else if (this.privateRoom?.startsWith('l:') && this.friendUid) void this.startFriendBot(this.friendUid);
     else void this.start();
   }
 
@@ -265,6 +266,21 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     } else if (this.elapsed >= this.botAfterMs) void this.fallbackToBot();
   }
 
+  /**
+   * The owner switched online duels off (config/features.online). A public search still looks like any other and
+   * ends with the server's bot, exactly as when Photon is full; a friend duel can't happen, so it goes back to FRIENDS.
+   */
+  private onlineOff() {
+    if (this.privateRoom) {
+      this.state = 'leaving';
+      toast(this, 'Online duels are switched off right now', CSS.danger);
+      this.time.delayedCall(1400, () => goTo(this, 'Friends'));
+      return;
+    }
+    this.state = 'searching';
+    this.status.setText('Searching for opponents…');
+  }
+
   /** The friend never arrived in the private room: back to FRIENDS (no bot for friendly duels). */
   private friendNoShow() {
     this.state = 'leaving';
@@ -304,7 +320,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     rememberOpponent(p.uid, p.name);
     this.showOpponent(p.name, p.level, archerOrUnknown(p.character));
     const match = new OnlineMatch(this.net, this.me(), this);
-    match.sitFeature = featureOn('sit'); // used only if this phone is the host
+    match.sitFeature = featureOn(sitKey('online', !!this.privateRoom)); // used only if this phone is the host
     this.match = match;
     void this.opponentLevel(p).then(({ level, gear }) => {
       if (this.match !== match) return;

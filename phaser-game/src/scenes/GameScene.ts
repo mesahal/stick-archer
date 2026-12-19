@@ -24,7 +24,7 @@ import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '.
 import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
 import type { ConnectionState, NetClient } from '../net/types';
 import { markActiveMatch, recordAbandon, settings } from '../state/save';
-import { featureOn } from '../state/features';
+import { featureOn, sitKey } from '../state/features';
 import { confirm } from '../ui/modals';
 import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
 import { coverBackground, pinToEdge, screenEdges, viewRect } from '../ui/view';
@@ -329,8 +329,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
 
     this.buildHud();
-    // Sit: the owner's game-wide switch. Online, the host's copy decides (it arrives with each round).
-    this.setSitOn(this.match ? this.match.sitOn : featureOn('sit'));
+    // Sit: the owner's game-wide switch for this match type. Online, the host's copy decides (it arrives with each round).
+    this.setSitOn(this.match ? this.match.sitOn : featureOn(sitKey(this.mode, this.d.friendly)));
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
     this.worldCam.fadeIn(300, 10, 14, 28);
