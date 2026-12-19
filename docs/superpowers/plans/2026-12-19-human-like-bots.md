@@ -56,7 +56,7 @@ Each task's last steps repeat this; do not skip them.
 | 2 | Human-like (right-skewed) reaction times | 0 | next Android build | done |
 | 3 | Per-bot misjudgement of the wind | 0 | next Android build | done |
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | in progress |
-| 5 | Sit behaviour from the bot's own style (reaction jitter, needless ducks) | 0 | next Android build | todo |
+| 5 | Sit behaviour from the bot's own style (reaction jitter, needless ducks) | 0 | next Android build | done |
 | 6 | Wider skill spread: 12 extra bots from 0.30 to 0.75 — **GATED** (owner decision) | 0, 2, 3, 4 | functions deploy + next Android build | todo |
 | 7 | Human-like search wait before a bot takes the seat | – | next Android build | todo |
 | 8 | Record real human shots, then refit the bots to them — **needs its own design first** | 2–5 done | design → separate plan | todo |
@@ -571,7 +571,7 @@ Ship per "How every task ends" 5. Board: Task 4 `done`.
 
 Effect to expect, on purpose: a high-level bot used to sit for 60% of threatening arrows with a perfect forecast at exactly 0.45 s. Now the chance is 0.08–0.52 by its skill, the notice time varies 0.3–0.6 s per bot, and it sometimes ducks an arrow that was going to miss. That is **easier** against high-level bots than today; say so in the report.
 
-- [ ] **Step 1: Write the failing test** — append to `src/game/playStyle.test.ts`:
+- [x] **Step 1: Write the failing test** — append to `src/game/playStyle.test.ts`:
 
 ```ts
 describe('Sit traits', () => {
@@ -596,12 +596,12 @@ describe('Sit traits', () => {
 });
 ```
 
-- [ ] **Step 2: Run and see it fail**
+- [x] **Step 2: Run and see it fail**
 
 Run: `npx vitest run src/game/playStyle.test.ts -t "Sit traits"`
 Expected: FAIL (`duckChance` undefined).
 
-- [ ] **Step 3: Implement the traits** — in `playStyle.ts` add to `interface PlayStyle`:
+- [x] **Step 3: Implement the traits** — in `playStyle.ts` add to `interface PlayStyle`:
 
 ```ts
   /** Chance it sits for an arrow that is about to hit its head or body. */
@@ -622,12 +622,12 @@ and append to the object returned by `playStyleFor`, **after** `windRead` if Tas
 
 (`lerp(0.12,0.4,t)*(0.7..1.3)` spans 0.084–0.52.)
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `npx vitest run src/game/playStyle.test.ts`
 Expected: PASS, including Task 0's pin test.
 
-- [ ] **Step 5: Use the traits in `GameScene`** — in `src/scenes/GameScene.ts`:
+- [x] **Step 5: Use the traits in `GameScene`** — in `src/scenes/GameScene.ts`:
 
 (a) change the import on line 10 to `import { PlayStyle, playStyleFor } from '../game/playStyle';`
 
@@ -681,14 +681,16 @@ Expected: PASS, including Task 0's pin test.
   }
 ```
 
-- [ ] **Step 6: Typecheck and tests**
+- [x] **Step 6: Typecheck and tests**
 
 Run: `npm run typecheck && npm test`
 Expected: PASS. (`aiDuck` needs Phaser, so it is covered by the browser check, not by a unit test.)
 
-- [ ] **Step 7: Browser/emulator check** — Sit must be switched on (`config/features` `sit`; locally it follows `featureOn('sit')`). Play 3 bot matches and count: how often the bot sits for your arrows that would have hit; how often it sits for a miss; that it never sits twice for one arrow; that it stands up afterwards. Also play one **Practice** match and confirm the computer's Sit still behaves like before (it must not use the new traits). Record the counts.
+- [x] **Step 7: Browser/emulator check**
 
-- [ ] **Step 8: Docs, QA rows, commit**
+Deviation: one bot, 20 arrows only (sat for 4 of 17 that would hit, 1 of 3 that would miss); no Practice match was played (code-read only). Also added `this.aiStyle = undefined; this.aiSeen.clear();` at the start of the AI setup in `GameScene.create`, because a scene instance is reused between matches and the plan's field would have kept the last bot's style into an autoplay match. — Sit must be switched on (`config/features` `sit`; locally it follows `featureOn('sit')`). Play 3 bot matches and count: how often the bot sits for your arrows that would have hit; how often it sits for a miss; that it never sits twice for one arrow; that it stands up afterwards. Also play one **Practice** match and confirm the computer's Sit still behaves like before (it must not use the new traits). Record the counts.
+
+- [x] **Step 8: Docs, QA rows, commit**
 
 In `phaser-game/docs/ECONOMY.md` change the Task 1 sentence "Its Sit chance comes from a tier by the bot's **level** (`AI_DUCK_CHANCE`, …)" to "Its Sit chance, notice time and needless-sit chance come from its own style (`duckChance`, `duckReact`, `falseDuck` in `playStyleFor`); Practice and made-up opponents still use the level tier (`AI_DUCK_CHANCE`)."
 

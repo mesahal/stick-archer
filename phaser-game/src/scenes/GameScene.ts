@@ -7,7 +7,7 @@ import { loadoutNearPower, powerOf } from '../economy/stats';
 import { archerAvatar } from '../ui/widgets';
 import { Sfx } from '../audio/sfx';
 import { AIController } from '../game/ai';
-import { playStyleFor } from '../game/playStyle';
+import { PlayStyle, playStyleFor } from '../game/playStyle';
 import { ARROW_TRAIL, arrowSprite } from '../ui/gear';
 import { Archer } from '../game/archer';
 import { fxTimeScale, hitStopMs, KILLCAM, killCamBlend, KillCamKind, killCamFor, killCamOver } from '../game/killcam';
@@ -191,6 +191,10 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private duckDisc?: Phaser.GameObjects.Arc;
   /** Shots the computer has already decided whether to duck (one roll per arrow). */
   private aiDuckRolled = new Set<string>();
+  /** The server-played account's style, when the opponent has one (Sit follows it too). */
+  private aiStyle: PlayStyle | undefined;
+  /** Enemy arrows the computer has already had its one "needless duck" roll for. */
+  private aiSeen = new Set<string>();
   private abilityRing!: Phaser.GameObjects.Graphics;
   private abilityLabel!: Phaser.GameObjects.Text;
   private hitStopUntil = 0;
@@ -305,6 +309,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const gears: [Gear, Gear] = this.mySeat === 0 ? [myGear, oppGear] : [oppGear, myGear];
     this.archers = [new Archer(this, 0, chars[0], levels[0], gears[0]), new Archer(this, 1, chars[1], levels[1], gears[1])];
 
+    this.aiStyle = undefined; // a scene instance is reused between matches: never carry the last bot's style into an autoplay or practice match
+    this.aiSeen.clear();
     if (this.mode === 'online') {
       this.match!.setView(this);
       markActiveMatch(this.match!.matchId);
@@ -323,6 +329,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       // A server-played account shoots like a person (sway-riding release, by its skill and id); the rest use the tiers.
       const o = this.d.opponent;
       const style = this.d.mode === 'bot' && o?.play && o.uid ? playStyleFor(o.play.s, o.uid) : undefined;
+      this.aiStyle = style;
       this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids, style);
       this.ai.fire = () => this.fire(1);
       this.aiSeat = 1;
@@ -571,25 +578,36 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.duckBtn.setAlpha(ready || d.down ? 1 : 0.45);
   }
 
-  /** The computer ducks some arrows that would hit its head or body, by difficulty. */
+  /** The computer ducks some arrows that would hit its head or body: by its own style (server bots) or by difficulty. */
   private aiDuck() {
     if (this.aiSeat === null) return;
     const me = this.archers[this.aiSeat];
     if (me.dead) return;
+    const st = this.aiStyle;
+    const react = st?.duckReact ?? AI_DUCK_REACT_SEC;
+    const chance = st?.duckChance ?? AI_DUCK_CHANCE[this.d.difficulty];
     const standing = zonesFor(me.feet, me.facing);
     const threat = (a: ArrowState, horizon: number) =>
       a.seat !== this.aiSeat && !a.stuck && Number.isFinite(a.age) ? predictHit(a.pos, a.vel, this.arrowEnv(a), this.layout.solids, standing, horizon) : null;
     if (me.duck.down) {
       // Stand up once nothing is about to arrive (or DUCK.maxSec stands it up anyway).
-      if (!this.arrows.some((a) => threat(a, AI_DUCK_REACT_SEC + 0.25))) this.sitSeat(this.aiSeat, false);
+      if (!this.arrows.some((a) => threat(a, react + 0.25))) this.sitSeat(this.aiSeat, false);
       return;
     }
     for (const a of this.arrows) {
       if (this.aiDuckRolled.has(a.shotId)) continue;
-      const h = threat(a, AI_DUCK_REACT_SEC);
-      if (!h || h.zone === 'legs') continue;
+      const h = threat(a, react);
+      if (!h) {
+        // A person sometimes sits for an arrow that was never going to hit: once per enemy arrow, when it is first seen.
+        if (st && a.seat !== this.aiSeat && !a.stuck && !this.aiSeen.has(a.shotId) && !threat(a, 3)) {
+          this.aiSeen.add(a.shotId);
+          if (Math.random() < st.falseDuck && this.sitSeat(this.aiSeat, true)) return;
+        }
+        continue;
+      }
+      if (h.zone === 'legs') continue;
       this.aiDuckRolled.add(a.shotId);
-      if (Math.random() < AI_DUCK_CHANCE[this.d.difficulty]) {
+      if (Math.random() < chance) {
         this.sitSeat(this.aiSeat, true);
         return;
       }
