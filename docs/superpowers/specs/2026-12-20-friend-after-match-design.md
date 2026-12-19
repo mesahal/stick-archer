@@ -1,6 +1,6 @@
 # Add friend after an online match, with human-like bot friends — design
 
-**Date:** 2026-12-20 · **Status:** draft, awaiting owner review
+**Date:** 2026-12-20 · **Status:** approved by the owner in chat; corrected after reading the code (see §11)
 **Builds on:** `2026-11-28-friends-design.md` (friends, gifts, private duels), the bot roster (`src/economy/bots.ts`,
 `functions/src/botRoster.ts`, `functions/src/botInvite.ts`) and the human-like bots plan (`2026-12-19-human-like-bots.md`).
 
@@ -98,3 +98,14 @@ Players get the client part only with the next Android build, which the owner bu
 1. What the 60 s presence tick calls today (§5).
 2. Exact result-screen position of the button (art check on a phone-sized viewport).
 3. Whether the human-side invite popup already shows a bot as sender without special cases.
+
+## 11. Corrections found while writing the plan (2026-12-20)
+
+These override the text above; the plan (`docs/superpowers/plans/2026-12-20-friend-after-match.md`) uses them.
+
+1. Gift amount is `SOCIAL.giftCoins` (100), not 20. Gift chance is `0.2 + (f - 0.2) * (0.6 / 0.7)`, i.e. 20%–80%.
+2. The result button shows for `r.mode` `'online'` **and** `'bot'` (a bot-fallback match is `'bot'`).
+3. The invitee side of a bot challenge needs no new client work: `MatchmakingScene` already runs a local bot match for any private room starting with `l:`.
+4. The 60 s heartbeat only writes presence. While a request is waiting it now also refreshes `social`, so quick answers appear (§5 is no longer an open item).
+5. `after` is `{ won: boolean, margin: number }` with `margin` = my score minus theirs, clamped to ±5; `rounds` is dropped (the match length is `MATCH.scoreToWin`).
+6. Bot answers move out of `bots.ts` into a new `economy/botFriends.ts`; `social/{uid}` gains optional `botGifts` and `botChallengeDay`.
