@@ -7,6 +7,7 @@ import { HitZones, speedForCharge, velocityFor } from './ballistics';
 import { arrowSprite } from '../ui/gear';
 import { AbilityId, abilityOf, shotWindMul, STEADY } from './abilities';
 import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
+import { DUCK, DuckState, duckedZonesFor } from './duck';
 import { anchorsFor, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
@@ -74,6 +75,8 @@ export class Archer {
   readonly ability: AbilityId;
   /** Armed: the next release uses the ability (Steady Aim also slows the sway while armed). */
   armed = false;
+  /** Duck (prototype, practice only — src/game/duck.ts). */
+  readonly duck = new DuckState();
 
   /** Sway phase (radians); each archer starts at a random phase so they don't sway in sync. */
   private phase = Math.random() * Math.PI * 2;
@@ -242,6 +245,8 @@ export class Archer {
       this.chargeTime = Math.min(this.stats.drawTime, this.chargeTime + dt);
     }
 
+    this.duck.step(dt);
+
     if (this.fireTimer > 0) {
       this.fireTimer -= dt;
       if (this.fireTimer <= 0) this.setPose('idle');
@@ -250,7 +255,7 @@ export class Archer {
     // idle breathing bob
     this.bobT += dt;
     const bob = this.charging ? 0 : Math.sin(this.bobT * 2.4) * 0.012;
-    this.sprite.setScale(SPRITE_SCALE, SPRITE_SCALE * (1 + bob));
+    this.sprite.setScale(SPRITE_SCALE, SPRITE_SCALE * (1 + bob) * this.crouchScale);
 
     if (this.hitFlashT > 0) {
       this.hitFlashT -= dt;
@@ -258,7 +263,23 @@ export class Archer {
       if (this.hitFlashT <= 0) this.applyBaseTint(this.sprite);
     }
     this.layoutBow();
+    this.layoutPins();
+  }
 
+  /** Vertical scale of the figure: 1 standing, DUCK.crouch fully ducked. */
+  private get crouchScale() {
+    return 1 - (1 - DUCK.crouch) * this.duck.lowered01;
+  }
+
+  /** Duck now (cancels a draw in progress). False if not allowed. */
+  pressDuck(): boolean {
+    if (this.dead || !this.duck.press()) return false;
+    if (this.charging) this.cancelCharge();
+    return true;
+  }
+
+  releaseDuck() {
+    this.duck.release();
   }
 
   setPose(pose: Pose) {
@@ -268,7 +289,7 @@ export class Archer {
   }
 
   beginCharge() {
-    if (this.dead || this.charging) return false;
+    if (this.dead || this.charging || !this.duck.canDraw) return false;
     this.charging = true;
     this.chargeTime = 0;
     this.heldAtFull = 0;
@@ -310,7 +331,7 @@ export class Archer {
   }
 
   zones(): HitZones {
-    return zonesFor(this.feet, this.facing);
+    return this.duck.down ? duckedZonesFor(this.feet, this.facing) : zonesFor(this.feet, this.facing);
   }
 
   /** Wind factor of the next arrow (Heavy Arrow ignores wind). */
@@ -329,13 +350,15 @@ export class Archer {
     const img = arrowSprite(this.scene, 0, 0, arrow, len).setDepth(20.6);
     // The art points along +x (tip right): put the origin near the tip so the shaft sticks out behind.
     img.setOrigin(0.82, 0.5).setRotation(Math.atan2(-vel.y, vel.x * viewSign()));
-    this.pins.push({ off: { x: at.x - this.feet.x, y: at.y - this.feet.y }, img });
+    // Stored as the standing offset, so the arrow sinks and rises with a duck.
+    this.pins.push({ off: { x: at.x - this.feet.x, y: (at.y - this.feet.y) / this.crouchScale }, img });
     if (this.pins.length > MAX_PINS) this.pins.shift()!.img.destroy();
     this.layoutPins();
   }
 
   private layoutPins() {
-    for (const p of this.pins) p.img.setPosition(sx(this.feet.x + p.off.x), sy(this.feet.y + p.off.y));
+    const k = this.crouchScale;
+    for (const p of this.pins) p.img.setPosition(sx(this.feet.x + p.off.x), sy(this.feet.y + p.off.y * k));
   }
 
   private clearPins() {
@@ -353,6 +376,7 @@ export class Archer {
   /** Death: the painted ragdoll pose is thrown by the arrow and bounces to rest, arrows and all. */
   die(push: Vec, opts: { head?: boolean; floorAt?: (x: number) => number } = {}) {
     this.dead = true;
+    this.duck.reset();
     this.charging = false;
     this.sprite.setVisible(false);
     this.layoutBow();
@@ -400,6 +424,7 @@ export class Archer {
     this.ragdoll = undefined;
     this.clearPins();
     this.armed = false;
+    this.duck.reset();
     this.hp = this.stats.maxHp;
     this.dead = false;
     this.charging = false;
