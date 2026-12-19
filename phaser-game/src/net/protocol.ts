@@ -11,7 +11,8 @@ import type { AbilityId } from '../game/abilities';
 // sa-2 (2026-11-28): archers 20% bigger (geometry.ts FIGURE_UNITS) — hit zones differ from sa-1.
 // sa-3 (2026-11-30): bows and arrows (ECONOMY.md §4.6) change damage, draw, arrow speed and wind.
 // sa-4 (2026-12-16): archer abilities — fire carries `ability`, hit carries `meters`, new `meter` message.
-export const PROTOCOL_VERSION = 'sa-4';
+// sa-5 (2026-12-19): Sit — new `sit` message, roundStart carries `sit` (the host's game-wide switch).
+export const PROTOCOL_VERSION = 'sa-5';
 
 /** Seconds a dropped player has to come back before forfeiting (C1–C5). */
 export const PLAYER_TTL_MS = 15_000;
@@ -54,8 +55,11 @@ export type Seat = 0 | 1;
 
 export type NetMsg =
   | { t: 'hello'; profile: PeerProfile; proto: string }
-  | { t: 'roundStart'; round: number; seed: number; startAt: number; scores: [number, number] }
+  /** `sit`: whether Sit is on this round (the host's admin switch, so both phones agree). */
+  | { t: 'roundStart'; round: number; seed: number; startAt: number; scores: [number, number]; sit?: boolean }
   | { t: 'charge'; seat: Seat; on: boolean; round: number }
+  /** A player sat down (`down`) or let go. The host checks it against the Sit rules (game/duck.ts). */
+  | { t: 'sit'; seat: Seat; down: boolean; round: number }
   | { t: 'fire'; seat: Seat; shotId: string; origin: Vec; vel: Vec; firedAt: number; round: number; ability?: AbilityId }
   | { t: 'hit'; shotId: string; victim: Seat; zone: ZoneName; dmg: number; hp: [number, number]; killed: boolean; round: number; meters: [number, number] }
   /** Host: an ability was spent (or meters otherwise changed outside a hit). */
@@ -84,6 +88,8 @@ export interface RoomMatchState {
   reason: MatchEndReason | null;
   /** uid per seat — a rejoiner finds its seat by uid. */
   seats: [string, string];
+  /** Sit is on in this match (set by the host each round). */
+  sit?: boolean;
 }
 
 /** Host-side sanity check on a FIRE message (G5). Returns a reason string when rejected. */

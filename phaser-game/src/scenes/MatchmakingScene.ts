@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { featureOn } from '../state/features';
 import { CHARACTERS, CharacterId, Difficulty, GAME_H, GAME_W } from '../config';
 import { ARCHER_IDS, archerOrUnknown, Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import { account } from '../account/account';
@@ -303,6 +304,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     rememberOpponent(p.uid, p.name);
     this.showOpponent(p.name, p.level, archerOrUnknown(p.character));
     const match = new OnlineMatch(this.net, this.me(), this);
+    match.sitFeature = featureOn('sit'); // used only if this phone is the host
     this.match = match;
     void this.opponentLevel(p).then(({ level, gear }) => {
       if (this.match !== match) return;

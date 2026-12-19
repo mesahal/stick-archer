@@ -170,7 +170,7 @@ Online play needs this update: older versions can no longer match with it.
 </en-US>
 ```
 
-Owner-only text (not for the store): builds before 1.2.0 speak online protocol `sa-3`, this one `sa-4`. The two never
+Owner-only text (not for the store): builds before 1.2.0 speak online protocol `sa-3`; 1.2.0 as prepared on 2026-12-16 spoke `sa-4`, and `main` now speaks `sa-5` (Sit, 2026-12-19). If an `sa-4` build already reached testers, ship the next build with a new version number. Builds on different protocols never
 meet in matchmaking, so a player on an old build searches until the bot fallback and sees only bots. Roll the update
 out to testers first and tell them to update before playing each other.
 

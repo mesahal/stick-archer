@@ -4,9 +4,9 @@ import { Env, firstSolid, HitZones, segmentZones, step, ZoneName } from './balli
 import { zonesFor } from './geometry';
 
 /**
- * Duck — PROTOTYPE (DECISIONS "Duck prototype"). Practice against the computer only, behind the
- * "Duck (prototype)" setting; the online referee (net/match.ts) does not know about it, so it must
- * stay out of online and bot matches until it has been play-tested and built for both referees.
+ * Duck — shown to players as "Sit" (DECISIONS "Duck prototype"). On in every match type when the
+ * owner's game-wide switch is on (`config/features`, state/features.ts). The local referee
+ * (GameScene) and the online one (net/match.ts) both apply these rules.
  *
  * Ducking has costs on purpose, or the best play is to stay down until the arrow passes:
  * - no drawing while down or standing back up (ducking cancels a draw in progress);
@@ -34,9 +34,12 @@ export class DuckState {
   /** Seconds until the next duck is allowed (counts down while up). */
   cooldown = 0;
 
-  /** Start ducking. False while not allowed (already down, standing up, cooling down). */
-  press(): boolean {
-    if (this.phase !== 'up' || this.cooldown > 0) return false;
+  /**
+   * Start ducking. False while not allowed (already down, standing up, cooling down). `graceSec`
+   * forgives that much cooldown: the other phone's copy of a remote player runs a little behind.
+   */
+  press(graceSec = 0): boolean {
+    if (this.phase !== 'up' || this.cooldown > graceSec) return false;
     this.phase = 'down';
     this.t = 0;
     return true;
@@ -120,6 +123,9 @@ export function predictHit(pos: Vec, vel: Vec, env: Env, solids: Rect[], zones: 
   }
   return null;
 }
+
+/** Cooldown the host forgives on a remote player's sit: messages arrive with jitter. */
+export const SIT_NET_GRACE_SEC = 0.25;
 
 /** Chance the computer ducks a threatening arrow, by difficulty. */
 export const AI_DUCK_CHANCE: Record<Difficulty, number> = { easy: 0.15, normal: 0.35, hard: 0.6 };

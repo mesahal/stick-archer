@@ -17,7 +17,7 @@ import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
 import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, limbDamage, METER, meterAfterHit, shotsFor, shotWindMul } from '../game/abilities';
 import { windTell, WindTell } from '../game/windTells';
 import { GhostTrails } from '../game/ghostTrail';
-import { AI_DUCK_CHANCE, AI_DUCK_REACT_SEC, duckedZone, predictHit } from '../game/duck';
+import { AI_DUCK_CHANCE, AI_DUCK_REACT_SEC, duckedZone, predictHit, SIT_NET_GRACE_SEC } from '../game/duck';
 import { zonesFor } from '../game/geometry';
 import { TIMING_COLOR, timingLabel, TimingLabel } from '../game/timing';
 import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
@@ -184,6 +184,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** Duck prototype: practice against the computer with the setting on (src/game/duck.ts). */
   private duckOn = false;
   private duckBtn?: Phaser.GameObjects.Container;
+  /** "HOLD LEFT SIDE TO SIT", shown once per match when Sit first turns on. */
+  private sitTip?: Phaser.GameObjects.Text;
   /** The pointer holding the left (sit) half of the screen, if any. */
   private sitPointer: number | null = null;
   private duckDisc?: Phaser.GameObjects.Arc;
@@ -326,9 +328,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.aiSeat = 1;
     }
 
-    // Duck is a prototype the online referee does not know: practice (cpu) only.
-    this.duckOn = this.mode === 'cpu' && featureOn('sit');
     this.buildHud();
+    // Sit: the owner's game-wide switch. Online, the host's copy decides (it arrives with each round).
+    this.setSitOn(this.match ? this.match.sitOn : featureOn('sit'));
     this.bindInput();
     this.cameras.main.fadeIn(300, 10, 14, 28);
     this.worldCam.fadeIn(300, 10, 14, 28);
@@ -406,6 +408,21 @@ export class GameScene extends Phaser.Scene implements MatchView {
   roundStart(info: RoundInfo) {
     if (info.round === 1) this.registerOnline();
     this.setupRound(info);
+    if (this.match) this.setSitOn(this.match.sitOn);
+  }
+
+  private setSitOn(on: boolean) {
+    this.duckOn = on;
+    this.duckBtn?.setVisible(on);
+    if (!on) {
+      this.archers.forEach((a) => a.releaseDuck());
+      return;
+    }
+    const tip = this.sitTip;
+    if (tip && !tip.visible) {
+      tip.setVisible(true);
+      this.tweens.add({ targets: tip, alpha: 0, delay: 5000, duration: 600, onComplete: () => tip.destroy() });
+    }
   }
 
   /** Online: register this match (and each rematch) with the server so its result can pay. */
@@ -519,9 +536,31 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
   private playerDuck(down: boolean) {
     if (!this.duckOn) return;
-    if (!down) return this.me.releaseDuck();
-    if (!this.canAct()) return;
-    if (this.me.pressDuck()) Sfx.vibrate(15);
+    this.sitSeat(this.mySeat, down);
+  }
+
+  /**
+   * A seat this phone controls (the player, or the computer) sits down or stands up; online, the
+   * other phone is told. Returns whether it sat.
+   */
+  private sitSeat(seat: Seat, down: boolean): boolean {
+    const a = this.archers[seat];
+    if (!down) {
+      if (!a.duck.down) return false;
+      a.releaseDuck();
+      if (seat === this.mySeat) this.match?.localSit(false);
+      return false;
+    }
+    if (!this.canAct() || !a.pressDuck()) return false;
+    if (seat === this.mySeat) {
+      Sfx.vibrate(15);
+      // The host refuses only if its referee copy drifted from ours: then stand back up to match it.
+      if (this.match && !this.match.localSit(true)) {
+        a.releaseDuck();
+        return false;
+      }
+    }
+    return true;
   }
 
   private updateDuckHud() {
@@ -542,7 +581,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       a.seat !== this.aiSeat && !a.stuck && Number.isFinite(a.age) ? predictHit(a.pos, a.vel, this.arrowEnv(a), this.layout.solids, standing, horizon) : null;
     if (me.duck.down) {
       // Stand up once nothing is about to arrive (or DUCK.maxSec stands it up anyway).
-      if (!this.arrows.some((a) => threat(a, AI_DUCK_REACT_SEC + 0.25))) me.releaseDuck();
+      if (!this.arrows.some((a) => threat(a, AI_DUCK_REACT_SEC + 0.25))) this.sitSeat(this.aiSeat, false);
       return;
     }
     for (const a of this.arrows) {
@@ -551,7 +590,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       if (!h || h.zone === 'legs') continue;
       this.aiDuckRolled.add(a.shotId);
       if (Math.random() < AI_DUCK_CHANCE[this.d.difficulty]) {
-        me.pressDuck();
+        this.sitSeat(this.aiSeat, true);
         return;
       }
     }
@@ -653,6 +692,12 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const a = this.archers[seat];
     if (on) a.beginCharge();
     else a.cancelCharge();
+  }
+
+  remoteSit(seat: Seat, down: boolean) {
+    const a = this.archers[seat];
+    if (down) a.pressDuck(SIT_NET_GRACE_SEC);
+    else a.releaseDuck();
   }
 
   remoteFire(msg: FireMsg, ageMs: number) {
@@ -1193,8 +1238,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
     // Sit (the duck prototype; players see "Sit"): the whole left half of the screen is the button,
     // the right half draws. This is the marker for the left thumb; it takes no input itself.
-    if (this.duckOn) {
-      this.duckBtn = this.add.container(edge.left + 150, GAME_H - 150).setDepth(depth);
+    // Built in every match and shown while Sit is on (setSitOn): online the host decides each round.
+    {
+      this.duckBtn = this.add.container(edge.left + 150, GAME_H - 150).setDepth(depth).setVisible(false);
       this.duckDisc = this.add.circle(0, 0, 92, COLORS.ink, 0.85).setStrokeStyle(5, COLORS.gold, 0.8);
       const ring = this.add.circle(0, 6, 92, 0x000000, 0.35);
       this.duckBtn.add([ring, this.duckDisc]);
@@ -1207,8 +1253,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
       }
       // Above the disc, where the thumb doesn't cover it.
       this.duckBtn.add(this.add.text(0, -118, 'SIT', gameLabel(28)).setOrigin(0.5));
-      const tip = this.add.text(edge.left + 60, GAME_H - 370, 'HOLD LEFT SIDE TO SIT', gameLabel(24)).setOrigin(0, 0.5).setDepth(depth);
-      this.tweens.add({ targets: tip, alpha: 0, delay: 5000, duration: 600, onComplete: () => tip.destroy() });
+      const tip = this.add.text(edge.left + 60, GAME_H - 370, 'HOLD LEFT SIDE TO SIT', gameLabel(24)).setOrigin(0, 0.5).setDepth(depth).setVisible(false);
+      this.sitTip = tip;
       pinToEdge(this, 'left', this.duckBtn, tip);
       pinToEdge(this, 'bottom', this.duckBtn, tip);
     }

@@ -283,8 +283,8 @@ export class Archer {
   }
 
   /** Duck now (cancels a draw in progress). False if not allowed. */
-  pressDuck(): boolean {
-    if (this.dead || !this.duck.press()) return false;
+  pressDuck(graceSec = 0): boolean {
+    if (this.dead || !this.duck.press(graceSec)) return false;
     if (this.charging) this.cancelCharge();
     return true;
   }
