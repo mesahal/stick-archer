@@ -365,12 +365,14 @@ The win prizes are the owner's ladder (2026-12-15 banner above). Unlock levels 1
   won match pays there (`matchCoins`, the same helper the engine pays with) and its level lock.
   Practice (HOME → Practice → Easy/Normal/Hard) uses the last picked tour's arena.
 - **Matchmaking:** same tour, **Skill within ±5%** (was ±15% on the old Power scale), widening by about 3 points of percentage every
-  3 s. After a random 10–15 s, a disguised bot (owner decision) takes the seat — signed in, one of
+  3 s. After a random wait (`botFallbackMs`, `src/net/protocol.ts`), a disguised bot (owner decision) takes the seat — signed in, one of
   the 60 server bot accounts near your Power, whose own record takes the result
   (ONLINE_AND_ACCOUNTS.md §2.1).
-- **The bot is generated at your Skill ±2%** (was ±5% on the old scale) (rarity + level picked to land there) and plays at
-  a difficulty matched to your recent win rate (aim noise from `AI_TUNING`), so a new player
-  never meets a maxed roster and a maxed player never farms a weak bot.
+- **Which bot you get:** `pickBot` (`src/economy/bots.ts`) takes the 6 non-lapsed bots whose Power (gear included) is nearest yours,
+  skips the last 5 bots you met, and picks one at random. Nothing is matched to your win rate: the bot shoots by its **own** fixed
+  skill (its profile record), through `playStyleFor(skill, uid)` (`src/game/playStyle.ts`). Its Sit chance comes from a tier by the
+  bot's **level** (`AI_DUCK_CHANCE`, level ≥ 10 hard, ≥ 3 normal, else easy; `src/game/duck.ts`). Only the offline fallback (no server
+  bot) builds a made-up opponent: an archer within ±5% of your Power, shooting with the old tiered AI.
 - Tours 5–8 are in `TOURS` (data.ts); the tour picker is a swipe carousel, so eight cards fit. Their arena files are `public/assets/bg/arena_<name>.jpg`; `art.test.ts` fails until they exist.
 
 ---

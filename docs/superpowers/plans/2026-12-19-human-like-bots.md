@@ -52,7 +52,7 @@ Each task's last steps repeat this; do not skip them.
 | Task | What | Needs | Ships via | Status |
 |---|---|---|---|---|
 | 0 | Pin the existing play-style traits (regression test) | – | next Android build | done |
-| 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | todo |
+| 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | in progress |
 | 2 | Human-like (right-skewed) reaction times | 0 | next Android build | todo |
 | 3 | Per-bot misjudgement of the wind | 0 | next Android build | todo |
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | todo |
