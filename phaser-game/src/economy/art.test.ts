@@ -14,7 +14,7 @@ const png = (rel: string) => {
 describe('painted art files', () => {
   it('every archer art has four 360×480 poses', () => {
     for (const art of new Set(Object.values(ARCHERS).map((a) => a.art)))
-      for (const pose of ['idle', 'charge', 'fire', 'ragdoll']) expect(png(`chars/${art}_${pose}.png`), `${art}_${pose}`).toEqual({ w: 360, h: 480 });
+      for (const pose of ['idle', 'charge', 'fire', 'ragdoll', 'duck']) expect(png(`chars/${art}_${pose}.png`), `${art}_${pose}`).toEqual({ w: 360, h: 480 });
   });
   it('every bow-less art has bow anchors (or the Adventurer defaults)', () => {
     for (const art of BOWLESS_ART) expect(art === 'adventurer' || BOW_ANCHORS_BY_ART[art], art).toBeTruthy();

@@ -32,7 +32,7 @@ export class BootScene extends Phaser.Scene {
 
     this.load.setPath('assets/');
     for (const ch of ARCHER_IDS.map((id) => ARCHERS[id].art))
-      for (const pose of ['idle', 'charge', 'fire', 'ragdoll']) this.load.image(`${ch}_${pose}`, `chars/${ch}_${pose}.png`);
+      for (const pose of ['idle', 'charge', 'fire', 'ragdoll', 'duck']) this.load.image(`${ch}_${pose}`, `chars/${ch}_${pose}.png`);
     for (const id of BOW_IDS) this.load.image(`bowart_${id}`, `gear/bow_${id}.png`);
     for (const id of ARROW_IDS) this.load.image(`arrowart_${id}`, `gear/arrow_${id}.png`);
     for (const k of ['arrow', 'bird', 'crate', 'platform_top', 'platform_pillar']) this.load.image(k, `arena/${k}.png`);

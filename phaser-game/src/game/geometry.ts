@@ -199,6 +199,34 @@ export interface PoseAnchor {
   tilt: number;
   scale: number;
 }
+/**
+ * Bow anchors of the crouch pose (`<art>_duck.png`, the duck prototype): the bow stands upright in the
+ * front fist. Measured from the fitted sprites by scripts/measure-duck-grip.py; art not listed holds
+ * the bow at its idle anchor.
+ */
+export const DUCK_ANCHORS: Record<string, PoseAnchor> = {
+  adventurer: { grip: { x: 293, y: 314 }, tilt: 0, scale: 0.8 },
+  assassin: { grip: { x: 300, y: 306 }, tilt: 0, scale: 0.8 },
+  dragoon: { grip: { x: 296, y: 311 }, tilt: 0, scale: 0.8 },
+  duelist: { grip: { x: 294, y: 298 }, tilt: 0, scale: 0.8 },
+  falconer: { grip: { x: 302, y: 299 }, tilt: 0, scale: 0.8 },
+  hunter: { grip: { x: 291, y: 315 }, tilt: 0, scale: 0.8 },
+  knight: { grip: { x: 293, y: 314 }, tilt: 0, scale: 0.8 },
+  mercenary: { grip: { x: 302, y: 303 }, tilt: 0, scale: 0.8 },
+  militia: { grip: { x: 300, y: 305 }, tilt: 0, scale: 0.8 },
+  nomad: { grip: { x: 300, y: 306 }, tilt: 0, scale: 0.8 },
+  phoenix: { grip: { x: 293, y: 314 }, tilt: 0, scale: 0.8 },
+  ranger: { grip: { x: 293, y: 314 }, tilt: 0, scale: 0.8 },
+  sailor: { grip: { x: 290, y: 279 }, tilt: 0, scale: 0.8 },
+  samurai: { grip: { x: 298, y: 308 }, tilt: 0, scale: 0.8 },
+  scout: { grip: { x: 298, y: 306 }, tilt: 0, scale: 0.8 },
+  shadow: { grip: { x: 300, y: 306 }, tilt: 0, scale: 0.8 },
+  soldier: { grip: { x: 299, y: 307 }, tilt: 0, scale: 0.8 },
+  trapper: { grip: { x: 295, y: 311 }, tilt: 0, scale: 0.8 },
+  warlock: { grip: { x: 298, y: 307 }, tilt: 0, scale: 0.8 },
+  woodsman: { grip: { x: 302, y: 303 }, tilt: 0, scale: 0.8 },
+};
+
 export function anchorsFor(art: string) {
   return BOW_ANCHORS_BY_ART[art] ?? BOW_ANCHORS;
 }
