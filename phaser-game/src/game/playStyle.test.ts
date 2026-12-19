@@ -126,3 +126,24 @@ describe('ShotPlanner', () => {
     expect(p.step(1 / 60, { aimDeg: 0, charging: false, chargeTime: 0, drawTime: 1.5, solve: () => full })).toBe('wait');
   });
 });
+
+describe('playStyleFor keeps the original traits (never change a live bot)', () => {
+  // Captured 2026-12-19 before the human-like work. New traits may be appended to PlayStyle, but these
+  // seven values must stay exactly as they are for these inputs, or live bots would play differently.
+  const OLD_KEYS = ['tolerance', 'mistime', 'mistimeDeg', 'reactionCentre', 'reactionSpread', 'habitShort', 'habitMin'] as const;
+  const pick = (s: Record<string, number>) => Object.fromEntries(OLD_KEYS.map((k) => [k, s[k]]));
+  it('is unchanged for three fixed bots', () => {
+    expect(pick(playStyleFor(0.5, 'abc') as never)).toEqual({
+      tolerance: 7.5, mistime: 0.0828, mistimeDeg: 5.204366414807737, reactionCentre: 1.473595874742046,
+      reactionSpread: 0.2680985609302297, habitShort: 0.16964335857192053, habitMin: 0.704119122447446,
+    });
+    expect(pick(playStyleFor(0.42, 'bot-a') as never)).toEqual({
+      tolerance: 7.9, mistime: 0.09, mistimeDeg: 7.369028923101723, reactionCentre: 1.5357748339436947,
+      reactionSpread: 0.38245667100418357, habitShort: 0.529356392507907, habitMin: 0.621129693929106,
+    });
+    expect(pick(playStyleFor(0.62, 'bot-b') as never)).toEqual({
+      tolerance: 6.9, mistime: 0.072, mistimeDeg: 7.867355266585946, reactionCentre: 1.4867769343852997,
+      reactionSpread: 0.3639325832715258, habitShort: 0, habitMin: 0.7744960554642604,
+    });
+  });
+});
