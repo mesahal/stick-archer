@@ -620,7 +620,9 @@ $('btn-signin').addEventListener('click', async () => {
   }
 });
 $('btn-signout').addEventListener('click', () => signOut(auth));
-$('envtag').hidden = !local;
+$('envtag').textContent = local ? 'emulator' : 'live';
+$('envtag').classList.toggle('live', !local);
+$('envtag').hidden = false;
 
 onAuthStateChanged(auth, async (user) => {
   $('app').hidden = true;
