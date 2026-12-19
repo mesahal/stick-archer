@@ -370,8 +370,9 @@ The win prizes are the owner's ladder (2026-12-15 banner above). Unlock levels 1
   (ONLINE_AND_ACCOUNTS.md §2.1).
 - **Which bot you get:** `pickBot` (`src/economy/bots.ts`) takes the 6 non-lapsed bots whose Power (gear included) is nearest yours,
   skips the last 5 bots you met, and picks one at random. Nothing is matched to your win rate: the bot shoots by its **own** fixed
-  skill (its profile record), through `playStyleFor(skill, uid)` (`src/game/playStyle.ts`). Its Sit chance comes from a tier by the
-  bot's **level** (`AI_DUCK_CHANCE`, level ≥ 10 hard, ≥ 3 normal, else easy; `src/game/duck.ts`). Only the offline fallback (no server
+  skill (its profile record), through `playStyleFor(skill, uid)` (`src/game/playStyle.ts`). Its Sit chance, notice time and needless-sit
+  chance come from its own style (`duckChance`, `duckReact`, `falseDuck` in `playStyleFor`); Practice and made-up opponents still use the
+  level tier (`AI_DUCK_CHANCE`, level ≥ 10 hard, ≥ 3 normal, else easy; `src/game/duck.ts`). Only the offline fallback (no server
   bot) builds a made-up opponent: an archer within ±5% of your Power, shooting with the old tiered AI.
 - Tours 5–8 are in `TOURS` (data.ts); the tour picker is a swipe carousel, so eight cards fit. Their arena files are `public/assets/bg/arena_<name>.jpg`; `art.test.ts` fails until they exist.
 

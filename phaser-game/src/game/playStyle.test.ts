@@ -212,3 +212,24 @@ describe('ShotPlanner.noteRound', () => {
     expect(p.form).toBe(1);
   });
 });
+
+describe('Sit traits', () => {
+  it('are fixed per bot and inside sane ranges for every skill', () => {
+    for (const skill of [0.3, 0.42, 0.52, 0.62, 0.75]) {
+      for (let i = 0; i < 30; i++) {
+        const s = playStyleFor(skill, `duck${i}`);
+        expect(playStyleFor(skill, `duck${i}`).duckChance).toBe(s.duckChance);
+        expect(s.duckChance).toBeGreaterThan(0.05);
+        expect(s.duckChance).toBeLessThan(0.55);
+        expect(s.duckReact).toBeGreaterThanOrEqual(0.3);
+        expect(s.duckReact).toBeLessThanOrEqual(0.6);
+        expect(s.falseDuck).toBeGreaterThanOrEqual(0.02);
+        expect(s.falseDuck).toBeLessThanOrEqual(0.08);
+      }
+    }
+  });
+  it('a more skilful bot ducks more often on average', () => {
+    const avg = (skill: number) => Array.from({ length: 200 }, (_, i) => playStyleFor(skill, `d${i}`).duckChance).reduce((a, b) => a + b, 0) / 200;
+    expect(avg(SKILL_MAX)).toBeGreaterThan(avg(SKILL_MIN));
+  });
+});

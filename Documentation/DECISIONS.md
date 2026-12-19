@@ -210,6 +210,14 @@ still cost about 4.5 (40.3 / 48.6 / 57.9); +20% with −0.15 gives 42.8 / 50.5 /
 
 ---
 
+## Bots sit like people, not like a forecast (2026-12-19)
+Owner: bots must feel like people. The computer sat for 15 / 35 / 60% of threatening arrows by a tier from the bot's *level*, with a perfect
+0.45 s forecast, and never for an arrow that would miss. Server-played accounts now use their own style: `duckChance` (0.08–0.52 by skill),
+a per-bot notice time `duckReact` (0.3–0.6 s) and `falseDuck` (2–8% per enemy arrow that will miss). **Effect:** high-level bots are easier
+to hit than before (0.6 → at most 0.52, usually less). Practice and made-up opponents are unchanged.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 

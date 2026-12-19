@@ -22,6 +22,12 @@ export interface PlayStyle {
   habitMin: number;
   /** The bot aims as if the wind were this many times the real wind (1 = reads it right). Fixed per bot. */
   windRead: number;
+  /** Chance it sits for an arrow that is about to hit its head or body. */
+  duckChance: number;
+  /** Seconds before impact at which it notices an arrow (people react late, and differently). */
+  duckReact: number;
+  /** Chance it sits for an arrow that would have missed, rolled once per arrow. */
+  falseDuck: number;
 }
 
 export const SKILL_MIN = 0.42;
@@ -55,6 +61,9 @@ export function playStyleFor(skill: number, uid: string): PlayStyle {
     habitShort: r() < 0.45 ? 0 : 0.15 + r() * 0.45,
     habitMin: 0.55 + r() * 0.3,
     windRead: 1 + (r() * 2 - 1) * lerp(0.3, 0.18, clamp(t, 0, 1)),
+    duckChance: lerp(0.12, 0.4, clamp(t, 0, 1)) * (0.7 + r() * 0.6),
+    duckReact: 0.3 + r() * 0.3,
+    falseDuck: 0.02 + r() * 0.06,
   };
 }
 
