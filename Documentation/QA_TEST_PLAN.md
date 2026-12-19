@@ -431,7 +431,7 @@ give an emulator Google account the claim with `node scripts/grant-admin.mjs <em
 | AD29 | P2 | E | 375 px phone width, every tab | Drawer works, no horizontal page scroll, toasts bottom, dialog fits |
 | AD30 | P2 | E | Players list, a player card, a dialog, sign-in at 1280 and 375 px | Coins and gems show in the game's dark currency pill with its coin and gem icons; buttons are flat blue/green/red plates with a lip and an outlined white Fredoka label; dialog and sign-in use the royal panel (white edge, gold title in a darker band); `/img/coin.png`, `/img/gem.png` and the Fredoka font load with no 404 |
 | AD31 | P2 | E | Sidebar toggle at 1280 px, then 375 px | Toggle sits after "Stick Archer" in the sidebar; collapsed to the icon rail, hovering the logo swaps it for the toggle and clicking expands; no toggle in the top bar on desktop; on a phone (or a touch screen) the top-bar toggle opens the drawer |
-| AD32 | P1 | E | Sidebar bottom, owner then support | Owner: no separate Settings row; the avatar carries a gear badge and the account block opens Settings (gold bar while on it; Enter/Space work). Support: no gear, not clickable, no Settings anywhere |
+| AD32 | P1 | E | Sidebar bottom, owner then support | Owner: no separate Settings row; the avatar shows a gear instead of the letter and the account block opens Settings (gold bar while on it; Enter/Space work). Support: the letter stays, not clickable, no Settings anywhere |
 
 ## 16. Automated coverage map
 
@@ -490,6 +490,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-19 | admin gear replaces the avatar letter (branch `admin-avatar-gear`) | Desktop browser pane, hosting emulator :5002 with another session's auth/functions emulators, owner, 1280 px | AD32 (gear shown, click opens Settings, active bar, rail collapses) | 1 | 0 | Not re-run: support role after this change (code keeps the letter), 375 px drawer, a real phone |
 | 2026-12-19 | admin Settings on the avatar (branch `admin-avatar-settings`) | Desktop browser pane, hosting emulator :5002 with another session's auth/functions emulators, 1280 px | AD32 (owner opens Settings from the avatar; support has no gear) | 1 | 0 | Not run: 375 px drawer and the collapsed icon rail with the badge, keyboard Enter/Space, a real phone |
 | 2026-12-19 | admin sidebar toggle (branch `admin-sidebar-toggle`) | Desktop browser pane, hosting emulator :5002 with another session's auth/functions emulators, owner, 1280 px and 375 px | AD31 | 1 | 0 | Not run: a real touch tablet (the `hover:none` top-bar toggle rule), keyboard focus on the hidden rail toggle, support role |
 | 2026-12-19 | admin game recipes (branch `admin-game-recipes`) | Desktop browser pane, hosting emulator on :5002 against another session's auth/firestore/functions emulators (JDK 21), owner, 1280 px and 375 px | AD30 | 1 | 0 | Viewed: Players list, Ban dialog, error toast, sign-in. Not run: support role, other tabs with the new buttons, a real phone. Supersedes the 'admin game art' row: that pass used legacy PNG buttons the game no longer loads |
