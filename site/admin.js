@@ -544,7 +544,7 @@ async function configTab(v) {
 
 // ── games ─────────────────────────────────────────────────────────────────────
 async function gamesTab(v) {
-  const mode = h('select', { 'aria-label': 'Mode' }, [['', 'All modes'], ['online', 'Online'], ['friend', 'Friend duels']].map(([k, l]) => h('option', { value: k }, l)));
+  const mode = h('select', { 'aria-label': 'Mode' }, [['', 'All modes'], ['online', 'Online'], ['friend', 'Friend duels'], ['bot', 'Bot matches']].map(([k, l]) => h('option', { value: k }, l)));
   const reason = h('select', { 'aria-label': 'End reason' }, [['', 'Any ending'], ['score', 'Score'], ['abandon', 'Abandon'], ['forfeit', 'Forfeit']].map(([k, l]) => h('option', { value: k }, l)));
   const body = h('div');
   let next = null;
@@ -552,7 +552,8 @@ async function gamesTab(v) {
     if (reset) { body.replaceChildren(); next = null; }
     try {
       const r = await call('matches.list', { limit: 50, ...(mode.value ? { mode: mode.value } : {}), ...(reason.value ? { reason: reason.value } : {}), ...(next ? { before: next } : {}) });
-      const nm = (u) => uidLink(u, r.names[u]);
+      const isBot = new Set(r.bots ?? []);
+      const nm = (u) => (isBot.has(u) ? h('span', null, uidLink(u, r.names[u]), ' ', botTag()) : uidLink(u, r.names[u]));
       const rows = r.rows.map((m) => [fmt(m.when), h('code', null, short(m.id)), m.mode || '—', h('span', null, nm(m.players[0]), ' vs ', nm(m.players[1])), matchResult(m, r.names), Object.entries(m.payouts).map(([u, o]) => `${r.names[u] || short(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`).join(' | ') || '—']);
       const t = body.querySelector('table');
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
@@ -563,7 +564,7 @@ async function gamesTab(v) {
   };
   mode.addEventListener('change', () => load(true));
   reason.addEventListener('change', () => load(true));
-  v.append(h('p', { class: 'muted' }, 'Online and friend duels, newest first (practice and bot matches leave no record). Older records without a start time are only in a player\'s own list.'), h('div', { class: 'toolbar' }, mode, reason), body);
+  v.append(h('p', { class: 'muted' }, 'Online, friend and bot matches, newest first (practice leaves no record). A bot looks like a player here, with a BOT tag. Older records without a start time are only in a player\'s own list.'), h('div', { class: 'toolbar' }, mode, reason), body);
   load(true);
 }
 

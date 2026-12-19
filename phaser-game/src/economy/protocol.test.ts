@@ -3,7 +3,7 @@ import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
 import { weekIndex } from './league';
 import { MATCH_TTL_MS, MatchDoc, MIN_MATCH_MS, PENDING_TIMEOUT_MS } from './anticheat';
-import { ArgError, matchIdsNeeded, matchKeyOf, RANDOM_ACTIONS, runAction, transferredState } from './protocol';
+import { ArgError, botRecordId, isBotRecordId, matchIdsNeeded, matchKeyOf, RANDOM_ACTIONS, runAction, transferredState } from './protocol';
 import { Bot, makeBot } from './bots';
 import { freshSnapshot } from './snapshot';
 
@@ -201,6 +201,58 @@ describe('runAction (server economy)', () => {
     const cid = (c.result as { matchId: string }).matchId;
     const cpu = runAction(c.state, 'uid-1', { action: 'reportMatch', args: { mode: 'cpu', won: true, matchId: cid, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
     expect(cpu.finished).toEqual([]);
+  });
+
+  it('a settled bot match leaves a record for the admin Games tab, with the bot as the opponent', () => {
+    const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
+    const s = run(null, 'load').state;
+    const t = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, { bots });
+    const { matchId, bot } = t.result as { matchId: string; bot: { name: string } };
+    const botId = bots.find((b) => b.doc.name === bot.name)!.id;
+    const ev = { mode: 'bot', won: true, matchId, scores: [5, 2], headshots: 1, birds: 0 };
+    const out = runAction(t.state, 'uid-1', { action: 'reportMatch', args: ev }, T + MIN_MATCH_MS, rng(), false, { bots });
+    const rec = out.matchWrites[botRecordId(matchId)]!;
+    expect(rec).toMatchObject({ players: ['uid-1', botId], mode: 'bot', createdAt: T, endedAt: T + MIN_MATCH_MS, winner: 'uid-1', reason: 'score', expireAt: T + MIN_MATCH_MS + MATCH_TTL_MS });
+    expect(rec.payouts!['uid-1']).toMatchObject({ verdict: 'payWin', at: T + MIN_MATCH_MS });
+    expect(rec.payouts!['uid-1']!.coins).toBeGreaterThan(0);
+    expect(rec.reports['uid-1']).toMatchObject({ won: true, scores: [5, 2] });
+    expect(Object.keys(out.matchWrites)).toEqual([botRecordId(matchId)]);
+
+    // Leaving the match: the bot is the winner and the reason is abandon.
+    const t2 = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, { bots });
+    const id2 = (t2.result as { matchId: string }).matchId;
+    const left = runAction(t2.state, 'uid-1', { action: 'reportMatch', args: { mode: 'bot', won: false, matchId: id2, scores: [1, 3], headshots: 0, birds: 0, abandon: true } }, T + MIN_MATCH_MS, rng(), false, { bots });
+    expect(left.matchWrites[botRecordId(id2)]).toMatchObject({ winner: left.matchWrites[botRecordId(id2)]!.players[1], reason: 'abandon' });
+    expect(left.matchWrites[botRecordId(id2)]!.payouts!['uid-1']).toMatchObject({ verdict: 'stats', coins: 0 });
+
+    // The same report again finds no ticket: no second record.
+    const again = runAction(out.state, 'uid-1', { action: 'reportMatch', args: ev }, T + MIN_MATCH_MS + 1000, rng(), false, { bots });
+    expect(again.matchWrites).toEqual({});
+  });
+
+  it('practice (cpu) matches leave no record, and a friend duel against a server friend records as a friend duel', () => {
+    const s = run(null, 'load').state;
+    const c = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'cpu' } }, T, rng(), false);
+    const cid = (c.result as { matchId: string }).matchId;
+    const cpu = runAction(c.state, 'uid-1', { action: 'reportMatch', args: { mode: 'cpu', won: true, matchId: cid, scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false);
+    expect(cpu.matchWrites).toEqual({});
+    const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
+    const friendId = bots[0]!.id;
+    const st = runAction(s, 'uid-1', { action: 'startMatch', args: { mode: 'bot', friendBot: friendId } }, T, rng(), false, { bots, friendBotIds: [friendId] });
+    const id = (st.result as { matchId: string }).matchId;
+    const out = runAction(st.state, 'uid-1', { action: 'reportMatch', args: { mode: 'bot', won: true, matchId: id, scores: [5, 1], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false, { bots, friendBotIds: [friendId] });
+    expect(out.matchWrites[botRecordId(id)]).toMatchObject({ mode: 'friend', players: ['uid-1', friendId] });
+  });
+
+  it('a client cannot reach a bot record: its ids are never loaded or written for an online report or start', () => {
+    expect(isBotRecordId('b-abc')).toBe(true);
+    expect(isBotRecordId('room-abc')).toBe(false);
+    const bad = { 'b-t1': { players: ['uid-1', 'bot-1'], joined: { 'uid-1': T, 'bot-1': T }, reports: {}, mode: 'bot', createdAt: T } as MatchDoc };
+    const rep = runAction(null, 'uid-1', { action: 'reportMatch', args: { mode: 'online', won: true, matchId: 'b-t1', scores: [5, 0], headshots: 0, birds: 0 } }, T + MIN_MATCH_MS, rng(), false, { matches: bad });
+    expect(rep.matchWrites).toEqual({});
+    expect((rep.result as { coins?: number }).coins ?? 0).toBe(0);
+    const start = runAction(null, 'uid-1', { action: 'startMatch', args: { mode: 'online', matchId: 'b-t1', opponentUid: 'bot-1' } }, T, rng(), false, { matches: bad });
+    expect(start.matchWrites).toEqual({});
   });
 
   it('a friend bot match needs a friend, pays XP only, and never touches the board or pair counts', () => {

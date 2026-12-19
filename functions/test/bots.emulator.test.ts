@@ -76,6 +76,11 @@ describe('bot players (emulator)', () => {
     const botDoc = (await aDb.collection('bots').where('name', '==', bot.name).get()).docs[0]!.data() as BotDoc;
     expect(botDoc.recent[0]).toMatchObject({ won: true, scores: [0, 0] });
     expect(botDoc.recent[0]!.opponent).toBe('Archer'); // the presence doc of a plain guest has no name yet
+    // The admin panel's Games tab reads a record of the match: the player against that bot, written by the server, with a TTL timestamp.
+    const rec = (await aDb.doc(`matches/b-${matchId}`).get()).data()!;
+    expect(rec).toMatchObject({ mode: 'bot', winner: rec.players[1], reason: 'abandon', players: [a.uid, rec.players[1]] });
+    expect(rec.expireAt).toBeInstanceOf(Timestamp);
+    expect(rec.payouts[a.uid]).toMatchObject({ verdict: 'stats', coins: 0 });
   });
 
   it('the hourly tick pairs bots: records and histories move, wins equal losses', async () => {

@@ -31,12 +31,17 @@ const idOf = (v: unknown, what: string): string | undefined => {
   return v;
 };
 
-/** uid → display name, one batched read (a deleted account or a bot has none). */
+/** uid → display name, one batched read (a deleted account has none). A server bot's id gives its own name (bots/{id}). */
 export async function namesOf(db: Firestore, uids: string[]): Promise<Record<string, string>> {
   const ids = [...new Set(uids.filter((u) => u && u !== 'deleted'))].slice(0, 300);
   if (!ids.length) return {};
-  const docs = await db.getAll(...ids.map((u) => db.doc(`profiles/${u}`)));
-  return Object.fromEntries(docs.filter((d) => d.exists && d.get('displayName')).map((d) => [d.id, String(d.get('displayName'))]));
+  const bots = ids.filter((u) => BOT_IDS.includes(u));
+  const people = ids.filter((u) => !BOT_IDS.includes(u));
+  const [docs, botDocs] = await Promise.all([people.length ? db.getAll(...people.map((u) => db.doc(`profiles/${u}`))) : [], bots.length ? db.getAll(...bots.map((u) => db.doc(`bots/${u}`))) : []]);
+  const out: Record<string, string> = {};
+  for (const d of docs) if (d.exists && d.get('displayName')) out[d.id] = String(d.get('displayName'));
+  for (const d of botDocs) if (d.exists && d.get('name')) out[d.id] = String(d.get('name'));
+  return out;
 }
 
 export const PLAYER_SORTS = { recent: 'updatedAt', coins: 'coins', gems: 'gems', level: 'level', wins: 'wins', flagged: 'flag.until' } as const;
@@ -111,7 +116,7 @@ export function gameRow(id: string, m: Stored) {
 
 export async function matchesList(c: ViewCtx) {
   const n = limitOf(c.data.limit, 50, 100);
-  const mode = c.data.mode === 'online' || c.data.mode === 'friend' ? c.data.mode : undefined;
+  const mode = c.data.mode === 'online' || c.data.mode === 'friend' || c.data.mode === 'bot' ? c.data.mode : undefined;
   const reason = c.data.reason === 'score' || c.data.reason === 'forfeit' || c.data.reason === 'abandon' ? c.data.reason : undefined;
   let before = typeof c.data.before === 'number' && Number.isFinite(c.data.before) ? c.data.before : undefined;
   // `reason` is filtered after the read (a query on it would need another index per combination): scan up to 4 pages for a full one.
@@ -132,7 +137,9 @@ export async function matchesList(c: ViewCtx) {
   }
   const page = rows.slice(0, n);
   const names = await namesOf(c.db, page.flatMap((r) => r.players));
-  return { ok: true, rows: page, names, next: more && page.length ? page[page.length - 1]!.when : null };
+  // Which of the players are server bots (the panel tags them BOT; a record against a bot is shown like any duel).
+  const bots = [...new Set(page.flatMap((r) => r.players).filter((p) => BOT_IDS.includes(p)))];
+  return { ok: true, rows: page, names, bots, next: more && page.length ? page[page.length - 1]!.when : null };
 }
 
 export async function purchasesList(c: ViewCtx) {

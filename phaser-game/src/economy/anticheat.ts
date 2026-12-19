@@ -38,7 +38,8 @@ export interface MatchDoc {
   joined: Record<string, number>;
   reports: Record<string, MatchReport>;
   // Logging only (admin panel): never read by the referee, absent on matches registered before they were added.
-  mode?: 'online' | 'friend';
+  /** 'bot' = a match against a server bot (written by the server at settlement; the referee never reads it). */
+  mode?: 'online' | 'friend' | 'bot';
   createdAt?: number;
   endedAt?: number;
   /** The player who won; null = disputed or unverified; absent = not decided yet. */

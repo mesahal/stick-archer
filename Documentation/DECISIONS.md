@@ -13,6 +13,13 @@
 
 ---
 
+## Bot matches leave a match record, so the admin shows them like human duels
+
+**Date:** 2026-12-19. Owner: "i want bots as similar to human in admin panel also" (after a bot match paid coins on the leaderboard but the Games tab stayed empty).
+- Until now only two-human duels wrote `matches/{id}`; a bot match was a ticket only. Now settling a ticketed bot match also writes `matches/b-<ticket id>` in the same transaction (the player vs the bot, winner, reason, payout). Friend challenges to a server-played friend record as `friend`. Practice still writes nothing.
+- **Why a `b-` id and a guard:** a client names the `matchId` of an online report, so a settled bot record with a human-looking shape could be replayed as an online duel whose opponent never reports (a held win that pays on timeout). `runAction` therefore never loads or writes a `b-` id on behalf of a client; only the bot branch writes them. **How to apply:** do not give another feature a doc id that starts `b-` in `matches`.
+- **Cost:** one extra small write per bot match, deleted by the 90-day TTL. `stats.matches.total` now includes bot records; `online`/`friend` (shown on the Dashboard) are unaffected except that friend counts friend duels against a server friend. The admin tags bots BOT because the panel is the one place allowed to say which opponent is a bot.
+
 ## Feature switches: Sit per match type, and four game parts, with different defaults
 
 **Date:** 2026-12-19. Owner: "different toggles for different features": split Sit, and add Spin & Win, Target Smash, Challenges, Online + Friends.
