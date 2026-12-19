@@ -1,6 +1,6 @@
 import { MATCH } from '../config';
 import { ARCHER_IDS, ArcherId, CHEST_SLOTS, DEALS, isArrowId, isBowId, TOURS, WILD_RARITIES } from './data';
-import { issueTicket, judgeOnline, MatchDoc, PendingWin, recordOutcome, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
+import { issueTicket, judgeOnline, MATCH_TTL_MS, MatchDoc, PendingWin, recordOutcome, registerOnline, settlePending, takeTicket, Ticket, TICKET_TTL_MS } from './anticheat';
 import { activeFlag, AntiCheatConfig, countPair, DEFAULT_ANTICHEAT, detectCheat, Flag, FLAG_MS, IntegrityResult, Limit, logBotMatch, pairCapped, pairsToday } from './guard';
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
@@ -10,6 +10,10 @@ import { isAdPlacement } from './ads';
 import { isProductId, PurchaseDoc } from './purchases';
 import { powerOf } from './stats';
 import { defaultTunables, Tunables } from './tunables';
+
+/** Bot match records are stored as `b-<ticket id>` so they can never collide with a Photon room id. */
+export const botRecordId = (ticketId: string) => `b-${ticketId}`;
+export const isBotRecordId = (id: string) => id.startsWith('b-');
 
 export type EcoAction =
   | 'load' | 'selectArcher' | 'selectTour' | 'unlock' | 'upgrade' | 'claimTimedChest' | 'startChest'
@@ -219,13 +223,35 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
   };
   let device = prev?.device;
   const { base, prof, eco } = engineFor(prev, uid, now, rng, ctx.tunables);
-  const matches: Record<string, MatchDoc | null> = { ...(ctx.matches ?? {}) };
+  // Records of matches against server bots live under `b-<ticket id>` and are written only here, after the match is
+  // settled. A client can name that id in an online report, so such ids are never loaded or written on its behalf:
+  // otherwise a settled bot match could be replayed as an online duel whose "opponent" never reports.
+  const matches: Record<string, MatchDoc | null> = Object.fromEntries(Object.entries(ctx.matches ?? {}).filter(([id]) => !isBotRecordId(id)));
   const matchWrites: Record<string, MatchDoc> = {};
   const purchaseWrites: Record<string, PurchaseDoc> = {};
   let adEarnedConsumed: string | undefined;
   const putMatch = (id: string, d: MatchDoc) => {
+    if (isBotRecordId(id)) return;
     matches[id] = d;
     matchWrites[id] = d;
+  };
+  /** The server's own write of a bot match record (admin panel: Games). Never read back by the referee. */
+  const putBotRecord = (ticket: Ticket, ev: MatchEvent, paid: MatchReward, pays: boolean) => {
+    const bot = ticket.botId!;
+    const id = botRecordId(ticket.id);
+    const startedAt = ticket.issuedAt;
+    matchWrites[id] = {
+      players: [uid, bot],
+      joined: { [uid]: startedAt, [bot]: startedAt },
+      reports: { [uid]: { won: ev.won, scores: ev.scores, headshots: ev.headshots ?? 0, birds: ev.birds ?? 0, at: now, ...(ev.abandon ? { conceded: true as const } : {}) } },
+      mode: ticket.friendly ? 'friend' : 'bot',
+      createdAt: startedAt,
+      endedAt: now,
+      winner: ev.won && !ev.abandon ? uid : bot,
+      reason: ev.abandon ? 'abandon' : 'score',
+      payouts: { [uid]: { verdict: pays ? (ev.won ? 'payWin' : 'payLoss') : 'stats', coins: paid.coins, xp: paid.xp, at: now } },
+      expireAt: now + MATCH_TTL_MS,
+    };
   };
   let tickets: Ticket[] = base.tickets ?? [];
   let pendingWins: PendingWin[] = base.pendingWins ?? [];
@@ -291,6 +317,11 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       const t = takeTicket(tickets, id, ev.mode, now);
       tickets = t.tickets;
       const pays = t.verdict === 'pay' && !ev.abandon;
+      // Every settled match against a server bot also leaves a record (admin panel: Games), whatever it paid.
+      const done = (paid: MatchReward): MatchReward => {
+        if (ticket && botId && ev.mode === 'bot') putBotRecord(ticket, ev, paid, pays);
+        return paid;
+      };
       // A server bot's record takes every real result, a player leaving included (the bot won).
       if (botId && (pays || ev.abandon)) {
         botResults.push({ botId, botWon: !ev.won, scores: ev.scores });
@@ -298,8 +329,8 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       }
       // A challenge to a friend the server plays: XP only, like a duel with a human friend; nothing else counts.
       if (ticket?.friendly) {
-        if (!pays) return eco.recordResult(id, ev.won);
-        return eco.reportMatch({ ...ev, mode: 'friend' });
+        if (!pays) return done(eco.recordResult(id, ev.won));
+        return done(eco.reportMatch({ ...ev, mode: 'friend' }));
       }
       let botRanked = false;
       if (botId && pays && ev.won && boardBot.n < BOT_BOARD_DAILY_CAP) {
@@ -308,7 +339,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
         boardBot = { day: today, n: boardBot.n + 1 };
       }
       // Leaving a bot match: a loss, never paid (C4/C6), but the ticket is used up.
-      if (!pays) return eco.recordResult(id, ev.won);
+      if (!pays) return done(eco.recordResult(id, ev.won));
       if (ev.mode !== 'bot') return eco.reportMatch(ev); // practice: the engine pays nothing
       botLog = logBotMatch(botLog, { at: now, won: ev.won, scores: ev.scores, ms: now - (ticket?.issuedAt ?? now), headshots: ev.headshots });
       const why = detectCheat(botLog, now);
@@ -320,7 +351,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
       if (!lim && botId) pairs = countPair(pairs, botId);
       const paid = eco.reportMatch(ev, lim ? { xpOnly: lim } : {});
       if (botRanked) rankedCoins += paid.coins;
-      return paid;
+      return done(paid);
     }
     const j = judgeOnline(matches[id] ?? null, uid, { won: ev.won, scores: ev.scores, headshots: ev.headshots, birds: ev.birds, at: now, ...(ev.abandon ? { conceded: true as const } : {}) }, now);
     if (j.doc && j.doc !== matches[id]) putMatch(id, j.doc);

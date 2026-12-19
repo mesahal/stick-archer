@@ -6,7 +6,7 @@ import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
 import { dayKey, rollupDay } from '../src/stats';
-import { BOT_IDS } from '../../phaser-game/src/economy/bots';
+import { BOT_IDS, makeBot } from '../../phaser-game/src/economy/bots';
 import { defaultTunables } from '../../phaser-game/src/economy/tunables';
 import { ARCHER_IDS, BOW_IDS, DEALS, MATCH_REWARDS } from '../../phaser-game/src/economy/data';
 import { weekKey } from '../../phaser-game/src/economy/league';
@@ -183,6 +183,30 @@ describe('admin panel callable (emulator)', () => {
     expect((await owner.admin('matches.list', { before: p1.next, limit: 2 })).rows.map((r: any) => r.id)).toEqual(['gl-2', 'gl-1']);
     expect(p1.names['gl-a']).toBe('GamesA');
     await Promise.all(['gl-1', 'gl-2', 'gl-3', 'gl-4'].map((id) => aDb.doc(`matches/${id}`).delete()));
+  });
+
+  it('matches.list shows a bot match like any duel: the Bot filter, the bot named, and flagged as a bot', async () => {
+    const t = 1_600_000_000_000;
+    const n = BOT_IDS.length - 1;
+    const botId = BOT_IDS[n]!;
+    const botRef = aDb.doc(`bots/${botId}`);
+    // The bot docs belong to the bots tests running in parallel: add a complete one only when there is none, and expect whatever is there.
+    const created = !(await botRef.get()).exists;
+    if (created) await botRef.set(JSON.parse(JSON.stringify(makeBot(n, Date.now()).doc)));
+    const botName = (await botRef.get()).get('name') as string;
+    await aDb.doc('profiles/gl-a').set({ displayName: 'GamesA' });
+    await aDb.doc('matches/glb-1').set({ players: ['gl-a', botId], joined: {}, reports: {}, mode: 'bot', createdAt: t + 500, endedAt: t + 900, winner: 'gl-a', reason: 'score', payouts: { 'gl-a': { verdict: 'payWin', coins: 150, xp: 20, at: t + 900 } } });
+    const bound = t + 10_000;
+    const r = await owner.admin('matches.list', { before: bound, mode: 'bot' });
+    const row = r.rows.find((x: any) => x.id === 'glb-1');
+    expect(row).toMatchObject({ mode: 'bot', winner: 'gl-a', reason: 'score' });
+    expect(r.names[botId]).toBe(botName);
+    expect(r.names['gl-a']).toBe('GamesA');
+    expect(r.bots).toContain(botId);
+    expect(r.bots).not.toContain('gl-a');
+    expect((await owner.admin('matches.list', { before: bound, mode: 'online' })).rows.some((x: any) => x.id === 'glb-1')).toBe(false);
+    await aDb.doc('matches/glb-1').delete();
+    if (created) await botRef.delete();
   });
 
   it('purchases.list, leaderboard.get and catalog.get read what is stored and what the code defines', async () => {
