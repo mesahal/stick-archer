@@ -374,11 +374,31 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
     their play window play **each other**, both records and both rings update. The main archer upgrades by the
     real card costs (`archerLevelFor`) and may switch to a rarer owned archer at levels 4/10/20.
   - **Names are unique** (`fixDuplicateNames`): the first roster had two "NightShot"; `ensureBots` renames the later one.
-  - **Friend request to a bot:** decided on arrival (`botAnswer`: ~70% accept, 15% decline, 15% never), stored
-    on the bot with a due time (next play window plus 1–90 min) and applied lazily on the player's next `social`
-    call with the same `respond` transform a human's answer uses. The same call tops up the presence of the
-    player's bot friends (`presence/{botId}`: online in the play window, otherwise stamped with the real
-    last-seen time). FRIENDS refreshes every 60 s so presence never goes stale on an open screen.
+  - **Friend request to a bot:** `friendRequest { uid, after?: { won, margin } }`; `after` is the match just played
+    (`margin` = my score minus theirs, clamped to ±5 by `parseAfter`; client-supplied, so faking it only moves the
+    odds with one bot). Decided on arrival by `botAnswer` (`functions/src/botFriends.ts`, mirrored in
+    `src/economy/botFriends.ts`): friendliness 0.2–0.9 from the bot id plus a match nudge, about 55–60% accept, the
+    rest 40% decline / 60% never, seeded per (bot, requester, epoch week) so it cannot be re-rolled; the answer
+    time always falls in the bot's play hours (see ECONOMY.md §10). Stored on the bot (`pending`) with a due time
+    and applied lazily on the player's next `social` call with the same `respond` transform a human's answer uses.
+    That call also tops up the presence of the player's bot friends (`presence/{botId}`: online in the play window,
+    otherwise stamped with the real last-seen time). FRIENDS refreshes every 60 s so presence never goes stale.
+    **Quick answers (client):** while a request younger than 10 minutes (`ANSWER_WATCH_MS`) is waiting and the
+    player is not in a match, the 60 s heartbeat also calls `social`; the Result screen updates its button and
+    shows a toast "NAME accepted your request", and menu screens show the same global toast (silent on
+    Result/Game/Matchmaking).
+  - **Bot gifts** (`applyBotGifts`, on any `social` call, no job): at most 2 per player per UTC day, deterministic
+    inbox id `${botId}-${day}`; `social/{uid}.botGifts` (bot id -> day of the last gift) stops a collected gift
+    coming back. Existing caps (10 claims a day, inbox 50) still apply.
+  - **Bot challenges** (`botFriendsPing`, scheduled every 10 min, asia-south1, maxInstances 1): reads `presence`
+    where `state == 'online'` and `at` within 150 s (limit 100; needs the composite index `presence (state, at)`
+    in the repo-root `firestore.indexes.json`). For a player with a bot friend online in its window it creates, at
+    2%–6% per run by friendliness, an `invites/{id}` from the bot with room `l:<id>` and 60 s expiry. At most one a
+    UTC day (`social/{uid}.botChallengeDay`), never while the player has an open invite or an open own challenge,
+    never in a match. The invitee accepts through the existing `l:` handling in `MatchmakingScene` (local friendly
+    duel, XP only). **Known limitation:** a challenge that arrives while the player is on Result, Matchmaking or
+    Game is auto-declined by the client and still uses up that day's challenge (presence stays online there).
+    Deploy order: `firestore:indexes` first (wait until READY), then `functions`.
   - **Challenge to a bot friend:** only inside its play window the invite gets room `l:<id>` and a Cloud Task
     (`botAnswerInvite`, 3–12 s, 85% accept) flips it to accepted; the match is local against the AI with a
     `friendly` bot ticket (`startMatch {mode:'bot', friendBot}`, only for a bot on my friend list): XP only,

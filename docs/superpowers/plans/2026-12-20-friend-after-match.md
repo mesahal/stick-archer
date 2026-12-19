@@ -30,6 +30,9 @@
 4. **Invitee side of a bot challenge needs no new client work:** `MatchmakingScene` already starts a local bot match for any private room starting with `l:` (`startFriendBot`), and `installInvitePopup` already routes accept to it.
 5. **Quick answers:** the 60 s heartbeat (`SocialClient.beat`) only writes presence and never calls `social`, so a lazily applied answer would never appear on its own. Task 2 makes the heartbeat refresh while a request is waiting.
 6. **`after` shape:** `{ won: boolean, margin: number }` with `margin = my score − opponent score` (signed, clamped to ±`MATCH.scoreToWin`). `rounds` is dropped: the match length is the constant `MATCH.scoreToWin` (5).
+7. **Bot gifts are capped** at 2 per player per UTC day (`BOT_GIFTS_PER_DAY`) and never come on the day the bot became a friend.
+8. **Heartbeat poll is limited** to requests younger than 10 minutes (`ANSWER_WATCH_MS`) and not during a match.
+9. **The answer seed uses an epoch week** (weeks start Thursday), not an ISO week.
 
 ## File Structure
 
@@ -68,14 +71,14 @@
   - `acceptChance(botId: string, after: AfterMatch | null): number`
   - `botAnswer(botId: string, requester: string, d: BotDoc, now: number, after?: AfterMatch | null): PendingAnswer`
 
-- [ ] **Step 1: Branch**
+- [x] **Step 1: Branch**
 
 ```bash
 cd /Users/bs01100/projects/my/stick-archer
 git checkout friend-after-match-spec && git checkout -b friend-after-match
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 Create `phaser-game/src/economy/botFriends.test.ts`:
 
@@ -194,12 +197,12 @@ describe('botAnswer', () => {
 
 Note: `T` is a Thursday-aligned epoch day (20 000 days), and `T + 2 * DAY_MS` must fall in the same `Math.floor(now / WEEK_MS)` bucket. If it does not (the week boundary is every 7th epoch day), use `T + DAY_MS` and `T - DAY_MS` instead and keep whichever pair shares a bucket; assert the bucket equality in the test with `expect(Math.floor((T + 2 * DAY_MS) / (7 * DAY_MS))).toBe(Math.floor(T / (7 * DAY_MS)))` so a wrong choice fails loudly.
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [x] **Step 3: Run the tests to verify they fail**
 
 Run: `cd phaser-game && npx vitest run src/economy/botFriends.test.ts`
 Expected: FAIL with "Cannot find module './botFriends'".
 
-- [ ] **Step 4: Write the implementation**
+- [x] **Step 4: Write the implementation**
 
 Create `phaser-game/src/economy/botFriends.ts`:
 
@@ -312,12 +315,12 @@ import { BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/
 import { botAnswer } from '../../phaser-game/src/economy/botFriends';
 ```
 
-- [ ] **Step 5: Run the tests and typecheck**
+- [x] **Step 5: Run the tests and typecheck**
 
 Run: `cd phaser-game && npx vitest run src/economy/botFriends.test.ts src/economy/bots.test.ts && npm run typecheck && cd ../functions && npx tsc --noEmit`
 Expected: all PASS, no type errors. If the accept-rate bounds fail by a hair, print the measured rate first; do not widen the bounds by more than 0.02 without checking the formula (mean friendliness is 0.55; the unnudged rate should sit near it).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add phaser-game/src/economy/botFriends.ts phaser-game/src/economy/botFriends.test.ts phaser-game/src/economy/bots.ts phaser-game/src/economy/bots.test.ts functions/src/index.ts functions/test/bots.emulator.test.ts
@@ -340,7 +343,7 @@ git commit -m "$(printf 'Bots answer friend requests by their own friendliness, 
 - Consumes: `AfterMatch` shape from Task 1 (plain object `{ won, margin }`); `social.view`, `social.respond`, `social.request` from `SocialClient`.
 - Produces: `friendOffer(me: SocialDoc, themUid: string): 'add' | 'sent' | 'accept' | 'friends'`; `SocialDoc.botGifts?: Record<string, number>` and `SocialDoc.botChallengeDay?: number` (used by Tasks 3 and 4); `SocialClient.onNewFriend(fn: (uid: string) => void): () => void`; `SocialClient.request(target, after?)`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `phaser-game/src/economy/social.test.ts` (add `friendOffer` to the import list from `./social`):
 
@@ -423,12 +426,12 @@ In `phaser-game/src/social/client.test.ts` add `vi` to the vitest import, `HEART
 
 First change the harness in the same file so it records the arguments: in `setup`, add `const callArgs: unknown[] = [];`, change `call: async (action) => {` to `call: async (action, args) => {` with `callArgs.push(args);` as its first line, and add `callArgs` to the object `setup` returns (`return { client, calls, callArgs, signIn: …`).
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd phaser-game && npx vitest run src/economy/social.test.ts src/social/client.test.ts`
 Expected: FAIL (`friendOffer` is not exported; `onNewFriend` is not a function).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `phaser-game/src/economy/social.ts`, extend `SocialDoc` (after `openInvite`) and add `friendOffer`:
 
@@ -538,16 +541,16 @@ In `phaser-game/src/ui/invite.ts` add `import { profile } from '../state/save';`
   });
 ```
 
-- [ ] **Step 4: Run tests, typecheck**
+- [x] **Step 4: Run tests, typecheck**
 
 Run: `cd phaser-game && npx vitest run src/economy/social.test.ts src/social/client.test.ts && npm run typecheck`
 Expected: PASS, no type errors. (If `Button` has no `setLabel` typing issue, it is the same API `adBtn.setLabel` already uses in this file.)
 
-- [ ] **Step 5: Look at it in the browser**
+- [x] **Step 5: Look at it in the browser**
 
 Start the emulators and dev server as in the memory note `phaser_browser_testing` (JDK 21: `firebase emulators:start --only auth,firestore,functions --project demo-stick-archer`, then `npm run dev:emulator -- --port 5174`; sign in with the `signInWithCredential` trick, `?profile=<name>`, pump `__game.loop.step`, `window.SharedWorker = undefined` so the bot fallback runs). Play one bot-fallback match to the end. Expected: ADD FRIEND sits under REMATCH, not overlapping CONTINUE; pressing it changes the label to REQUEST SENT; the Friends tab shows nothing wrong. Take a screenshot at the 1920×1080 safe area; if the button collides with the "Rematch" note or CONTINUE, move `FRIEND_Y` and re-check. Then clear the pending bot answer by hand (see Task 5 verification) and confirm the toast.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add phaser-game/src
@@ -568,7 +571,7 @@ git commit -m "$(printf 'Result screen: add the opponent as a friend; quick bot 
 - Consumes: `friendliness`, `SocialDoc.botGifts` (Task 2), `SOCIAL.giftCoins`, `SOCIAL.giftExpiryMs`, `SOCIAL.inboxMax`, `Gift` from `social.ts`.
 - Produces: `giftChance(f: number): number`; `botGiftDue(d: BotDoc, botId: string, uid: string, now: number, giftedYesterday: boolean): boolean`; `applyBotGifts(me: SocialDoc, uid: string, bots: Record<string, BotDoc>, now: number): SocialDoc` (returns the same object when nothing changed).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to the imports of `botFriends.test.ts`: `applyBotGifts, botGiftDue, giftChance` from `./botFriends`, and `freshSocial, SOCIAL` from `./social`. Append:
 
@@ -621,12 +624,12 @@ describe('bot gifts', () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd phaser-game && npx vitest run src/economy/botFriends.test.ts`
 Expected: FAIL (`giftChance` is not exported).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Add the imports `import { Gift, SOCIAL, SocialDoc } from './social';` to `botFriends.ts` (merge with the existing `./social` import if one exists) and append:
 
@@ -675,12 +678,12 @@ In `functions/src/index.ts`, import `applyBotGifts` alongside `botAnswer, parseA
     }
 ```
 
-- [ ] **Step 4: Run tests and typecheck**
+- [x] **Step 4: Run tests and typecheck**
 
 Run: `cd phaser-game && npx vitest run src/economy/botFriends.test.ts && npm run typecheck && cd ../functions && npx tsc --noEmit`
 Expected: PASS.
 
-- [ ] **Step 5: Emulator test of the wiring**
+- [x] **Step 5: Emulator test of the wiring**
 
 Create `functions/test/botFriends.emulator.test.ts` (Task 4 appends to it):
 
@@ -726,7 +729,7 @@ describe('bot gifts', () => {
 Run: `cd /Users/bs01100/projects/my/stick-archer && firebase emulators:exec --only auth,firestore,functions --project demo-stick-archer "npm --prefix functions test -- botFriends"` (JDK 21 on `PATH`).
 Expected: PASS. (`npm run build` in `functions/` first if the functions bundle is stale.)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add phaser-game/src/economy functions
@@ -749,7 +752,7 @@ git commit -m "$(printf 'Bot friends send the daily gift, lazily, at most once a
 - Consumes: `friendliness` (Task 1), `SocialDoc.botChallengeDay` (Task 2), `botPresence`, `upgradeBotDoc`, `BOT_IDS`, `SOCIAL.inviteMs`, `Invite`.
 - Produces: `challengeChance(f: number): number`; `runBotFriendsPing(db: Firestore, now: number, rng: () => number): Promise<number>` (number of invites created); scheduled export `botFriendsPing`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add `challengeChance` to the imports of `botFriends.test.ts` and append:
 
@@ -816,12 +819,12 @@ describe('botFriendsPing', () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd phaser-game && npx vitest run src/economy/botFriends.test.ts`
 Expected: FAIL (`challengeChance` not exported). The emulator test fails to import `../src/botFriends`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Append to `phaser-game/src/economy/botFriends.ts`:
 
@@ -918,17 +921,17 @@ In `phaser-game/firestore.indexes.json` add to the `indexes` array (verify first
     }
 ```
 
-- [ ] **Step 4: Run tests and typecheck**
+- [x] **Step 4: Run tests and typecheck**
 
 Run: `cd phaser-game && npx vitest run src/economy/botFriends.test.ts && npm run typecheck && cd ../functions && npx tsc --noEmit`
 then `cd .. && firebase emulators:exec --only auth,firestore,functions --project demo-stick-archer "npm --prefix functions test"`
 Expected: PASS (all `functions/` emulator tests, including the existing ones).
 
-- [ ] **Step 5: Confirm the invitee side by playing it**
+- [x] **Step 5: Confirm the invitee side by playing it**
 
 With the emulators and dev server running (as in Task 2 Step 5): write a bot friend into the test player's `social` doc and a presence doc, call `runBotFriendsPing` once through a one-off script (`npx tsx` with `FIRESTORE_EMULATOR_HOST` set), then on the Home screen confirm the CHALLENGE! popup shows the bot's name, ACCEPT starts "FRIENDLY DUEL" and a local match, and DECLINE closes it. Note in the QA log what you saw.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add phaser-game/src/economy phaser-game/firestore.indexes.json functions
@@ -942,13 +945,13 @@ git commit -m "$(printf 'A bot friend can challenge an online player (botFriends
 **Files:**
 - Modify: `phaser-game/docs/ECONOMY.md` (§10), `phaser-game/docs/ONLINE_AND_ACCOUNTS.md`, `Documentation/QA_BOT_PLAYERS_PHONE.md`, `Documentation/QA_TEST_PLAN.md` (§18 log), `Documentation/DECISIONS.md`, `Documentation/PROJECT_DOCUMENTATION.md` (§3), `docs/superpowers/specs/2026-12-20-friend-after-match-design.md` (apply the six deviations), this plan (tick boxes).
 
-- [ ] **Step 1: ECONOMY.md §10** — under "Adding friends" add: the result screen offers ADD FRIEND after an online or bot-fallback match; add a bullet "Bot friends" stating: the answer follows the bot's friendliness (0.2–0.9) nudged by the match, 40% of non-accepts decline and 60% stay silent, answers arrive within 20 s–2.5 min (12%), 3 min–3 h (68%) or about a day later (20%), always inside the bot's play hours; bots send the daily gift with a chance from 20% to 80%; an online bot friend may challenge an online player (at most one a day). State the numbers from `src/economy/botFriends.ts` and say they are not shown to players.
+- [x] **Step 1: ECONOMY.md §10** — under "Adding friends" add: the result screen offers ADD FRIEND after an online or bot-fallback match; add a bullet "Bot friends" stating: the answer follows the bot's friendliness (0.2–0.9) nudged by the match, 40% of non-accepts decline and 60% stay silent, answers arrive within 20 s–2.5 min (12%), 3 min–3 h (68%) or about a day later (20%), always inside the bot's play hours; bots send the daily gift with a chance from 20% to 80%; an online bot friend may challenge an online player (at most one a day). State the numbers from `src/economy/botFriends.ts` and say they are not shown to players.
 
-- [ ] **Step 2: ONLINE_AND_ACCOUNTS.md** — document `friendRequest` accepting `after: { won, margin }`, `social/{uid}.botGifts` and `botChallengeDay`, the `botFriendsPing` schedule (every 10 min, 100 players per run, composite index `presence (state, at)`), and that bot invites use room `l:<id>`.
+- [x] **Step 2: ONLINE_AND_ACCOUNTS.md** — document `friendRequest` accepting `after: { won, margin }`, `social/{uid}.botGifts` and `botChallengeDay`, the `botFriendsPing` schedule (every 10 min, 100 players per run, composite index `presence (state, at)`), and that bot invites use room `l:<id>`.
 
-- [ ] **Step 3: DECISIONS.md** — new entry before "## Bot players: their own profile builder": "Friend after a match: bots answer by style plus the match" with the why (the flat 70/15/15 gave every bot the same personality and ignored the game just played), the lazy-gift choice (no scheduled job needed), the one scheduled job (only challenges need a player who is online), and that stored bots are never changed (everything is derived from the id).
+- [x] **Step 3: DECISIONS.md** — new entry before "## Bot players: their own profile builder": "Friend after a match: bots answer by style plus the match" with the why (the flat 70/15/15 gave every bot the same personality and ignored the game just played), the lazy-gift choice (no scheduled job needed), the one scheduled job (only challenges need a player who is online), and that stored bots are never changed (everything is derived from the id).
 
-- [ ] **Step 4: QA rows** — add section "## 8. Friends after a match" to `Documentation/QA_BOT_PLAYERS_PHONE.md` with rows BP31–BP38:
+- [x] **Step 4: QA rows** — add section "## 8. Friends after a match" to `Documentation/QA_BOT_PLAYERS_PHONE.md` with rows BP31–BP38:
   - BP31 ADD FRIEND appears after an online match and after a bot-fallback match, identical for both; hidden after Practice/Smash/friendly duels.
   - BP32 States: ADD FRIEND → REQUEST SENT; already friends → FRIENDS; opponent already asked me → ACCEPT FRIEND.
   - BP33 A request to a friendly bot after a close loss for the bot is accepted more often than after a blow-out (check the dev measurement, not by feel).

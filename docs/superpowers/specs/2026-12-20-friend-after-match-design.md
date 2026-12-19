@@ -35,10 +35,9 @@ Out: bots removing friends, bot messages, anything for Practice, Smash or friend
 Nothing new is stored on the 60 bots; every value below is derived from the bot id, so stored fields never change.
 
 - **Friendliness** `f = 0.2 + 0.7 * hash(botId)` in [0.2, 0.9], the base accept chance.
-- **Match nudge** (from `after`): bot lost to the player +0.12; close game (margin ≤ 1 round) +0.06; player won by a wide
-  margin (margin ≥ half the match length) −0.12. Final chance clamped to [0.05, 0.95]. About 55–60% accept across bots.
+- **Match nudge** (from `after`): bot lost to the player +0.12; close game (|margin| ≤ 1) +0.06; player won by 3 or more points −0.12 (corrected in §11). Final chance clamped to [0.05, 0.95]. About 55–60% accept across bots.
 - Of the rest: 40% decline, 60% silence (`ignore`: the request just sits). A lapsed bot always ignores.
-- **Seeded** per (bot, requester, ISO week), so asking again the next day cannot re-roll, and repeat calls agree.
+- **Seeded** per (bot, requester, epoch week; see §11), so asking again the next day cannot re-roll, and repeat calls agree.
 - **Timing**, always inside the bot's own play hours:
   - ~12%: 20 s – 2.5 min, only if the bot is active now;
   - ~68%: 3 min – 3 h from now, or from the next window start;
@@ -109,3 +108,4 @@ These override the text above; the plan (`docs/superpowers/plans/2026-12-20-frie
 4. The 60 s heartbeat only writes presence. While a request is waiting it now also refreshes `social`, so quick answers appear (§5 is no longer an open item).
 5. `after` is `{ won: boolean, margin: number }` with `margin` = my score minus theirs, clamped to ±5; `rounds` is dropped (the match length is `MATCH.scoreToWin`).
 6. Bot answers move out of `bots.ts` into a new `economy/botFriends.ts`; `social/{uid}` gains optional `botGifts` and `botChallengeDay`.
+7. Final behaviour after review: bot gifts are capped at 2 per player per UTC day and never come on the day the bot became a friend (uncapped, about 20 bot friends would fill the 10-a-day claim cap, about 1,000 coins a day against about 500 a day of tour-1 income). The quick-answer heartbeat calls `social` only for requests younger than 10 minutes (`ANSWER_WATCH_MS`) and not during a match. The week in the answer seed is an epoch week (weeks start Thursday), not an ISO week.

@@ -231,6 +231,17 @@ Owner: the wait before a bot takes the seat was uniform 10–15 s. It is now 8�
 
 ---
 
+## Friend after a match: bots answer by style plus the match
+
+**Date:** 2026-12-20. Owner: add a friend request after an online match, and bots must answer and behave as friends the way people do (spec `docs/superpowers/specs/2026-12-20-friend-after-match-design.md`, §11 overrides its body).
+- **Why not the flat 70/15/15.** Every bot had the same personality and the answer ignored the game just played. Now each bot has a friendliness (0.2–0.9 from a hash of its id) and the result nudges it (the bot lost, a close game, the player won big), so a bot you just beat narrowly is likelier to accept than one you crushed. Timing is human too: always inside the bot's play hours, mostly minutes to hours, sometimes a day later, and some requests are never answered. Seeded per (bot, requester, epoch week) so asking again cannot re-roll; it is an epoch week (weeks start Thursday), not an ISO week. `after` is client-supplied; faking it only moves the odds with one bot, which we accept.
+- **Gifts are lazy, with a cap of 2 a day.** A bot gift is rolled on any social call, so no scheduled job is needed and nothing runs for players who are away. Capped at 2 bot gifts per player per UTC day (`BOT_GIFTS_PER_DAY`) because uncapped, about 20 bot friends would fill the 10-a-day claim cap every day: roughly 1,000 free coins a day against roughly 500 a day of income for a tour-1 player. None on the day a bot became a friend.
+- **One scheduled job, for challenges only.** A challenge popup is only worth sending to a player who is online right now, so `botFriendsPing` (every 10 min) reads recent `presence`. At most one a UTC day, never during a match. Known limitation: one that lands while the player is on Result/Matchmaking/Game is auto-declined by the client and still uses up the day.
+- **Quick answers poll only recent requests.** The 60 s heartbeat calls `social` only while a request younger than 10 minutes is waiting and the player is not in a match; without the limit a human who never answers would cost one social call a minute forever.
+- **Stored bots never change.** Friendliness, answers, gifts and challenge odds are all derived from the bot id and the date; no field was added to `bots/{id}` and no `config/*` switch was added.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 
