@@ -51,7 +51,7 @@ Each task's last steps repeat this; do not skip them.
 
 | Task | What | Needs | Ships via | Status |
 |---|---|---|---|---|
-| 0 | Pin the existing play-style traits (regression test) | – | next Android build | todo |
+| 0 | Pin the existing play-style traits (regression test) | – | next Android build | done |
 | 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | todo |
 | 2 | Human-like (right-skewed) reaction times | 0 | next Android build | todo |
 | 3 | Per-bot misjudgement of the wind | 0 | next Android build | todo |
@@ -119,7 +119,7 @@ git add src/game/playStyle.test.ts
 git commit -m "test: pin the original bot play-style traits"
 ```
 
-- [ ] **Step 4: Ship** — this is a test-only change: gate (`npm run typecheck && npm test`), merge to `main`, push. Nothing to deploy. Set the board status for Task 0 to `done`.
+- [x] **Step 4: Ship** — this is a test-only change: gate (`npm run typecheck && npm test`), merge to `main`, push. Nothing to deploy. Set the board status for Task 0 to `done`.
 
 ---
 
