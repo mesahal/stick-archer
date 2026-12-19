@@ -17,9 +17,9 @@
   --shadow:0 2px 0 rgba(6,14,36,.55), 0 8px 24px rgba(4,10,28,.35);
   --ring:0 0 0 3px rgba(255,217,51,.35);
   --r:14px; --sw:248px; --sw-c:68px;
-  --display:'Lilita One','Trebuchet MS',system-ui,sans-serif;
+  --display:'Fredoka','Arial Rounded MT Bold',system-ui,sans-serif;
 }
-@font-face { font-family:'Lilita One'; src:url('/fonts/LilitaOne-Regular.ttf') format('truetype'); font-display:swap; }
+@font-face { font-family:'Fredoka'; src:url('/fonts/Fredoka-Variable.ttf') format('truetype'); font-weight:300 700; font-display:swap; }
 *, *::before, *::after { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
 body { margin:0; min-height:100vh; min-height:100dvh; overflow-x:hidden; background:var(--bg); color:var(--text); font:14px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
@@ -223,7 +223,7 @@ img, svg { max-width:100%; }
 /* ===== game theme: shell ===== */
 body { background:radial-gradient(1100px 520px at 72% -8%, #2456b8 0%, rgba(36,86,184,0) 62%), linear-gradient(180deg,#10265a 0%,#0a1636 100%) fixed; }
 .side { background:var(--nav); border-right:1px solid var(--border); }
-.brand span { font-family:var(--display); font-size:19px; font-weight:400; letter-spacing:.02em; background:linear-gradient(180deg,#fff3a0,#ffd933 55%,#c9990a); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 0 rgba(14,20,40,.7)); }
+.brand span { font-family:var(--display); font-size:19px; font-weight:700; letter-spacing:.02em; background:linear-gradient(180deg,#fff3a0,#ffd933 55%,#c9990a); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 0 rgba(14,20,40,.7)); }
 .brand img { box-shadow:0 0 0 2px rgba(255,255,255,.85), 0 4px 12px rgba(0,0,0,.4); }
 .nav button { color:var(--muted); }
 .nav button:hover { background:rgba(111,176,255,.12); color:#fff; border-color:transparent; }
@@ -236,7 +236,7 @@ body { background:radial-gradient(1100px 520px at 72% -8%, #2456b8 0%, rgba(36,8
 #envtag { background:rgba(111,176,255,.18); color:var(--text); }
 #envtag.live { background:var(--warn-soft); color:var(--warn); box-shadow:inset 0 0 0 1px var(--warn); text-transform:uppercase; letter-spacing:.08em; }
 #signin { background:linear-gradient(180deg,#2a63c4,#1d4aa0); border:3px solid var(--border-strong); border-radius:26px; box-shadow:0 0 0 1px rgba(14,20,40,.6), 0 18px 48px rgba(4,10,28,.55), inset 0 2px 0 rgba(111,176,255,.7); }
-#signin h1 { font-family:var(--display); font-weight:400; font-size:30px; margin:6px 0 4px; background:linear-gradient(180deg,#fff3a0,#ffd933 55%,#c9990a); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 0 rgba(14,20,40,.7)); }
+#signin h1 { font-family:var(--display); font-weight:700; font-size:30px; margin:6px 0 4px; background:linear-gradient(180deg,#fff3a0,#ffd933 55%,#c9990a); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 0 rgba(14,20,40,.7)); }
 #signin .muted { color:rgba(255,255,255,.85); }
 #signin .brand img { width:64px; height:64px; border-radius:18px; }
 
@@ -319,7 +319,7 @@ p.warn { background:var(--warn-soft); }
 /* confirm dialog */
 .modal-scrim { position:fixed; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(4,10,28,.66); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
 .modal { width:min(420px, 100%); padding:22px 22px 18px; border-radius:24px; background:linear-gradient(180deg,#2a63c4,#1d4aa0); border:3px solid var(--border-strong); box-shadow:0 0 0 1px rgba(14,20,40,.6), 0 24px 60px rgba(4,10,28,.6), inset 0 2px 0 rgba(111,176,255,.7); animation:toast-in .15s ease-out; }
-.modal h2 { font-family:var(--display); font-weight:400; font-size:24px; margin:0 0 8px; color:#fff3a0; text-shadow:0 2px 0 rgba(14,20,40,.7); }
+.modal h2 { font-family:var(--display); font-weight:700; font-size:24px; margin:0 0 8px; color:#fff3a0; text-shadow:0 2px 0 rgba(14,20,40,.7); }
 .modal p { color:rgba(255,255,255,.9); margin:0 0 18px; }
 .modal-actions { display:flex; justify-content:flex-end; gap:10px; }
 
@@ -327,22 +327,38 @@ p.warn { background:var(--warn-soft); }
 #signin .err { color:#ffd0d0; }
 .nav button:focus-visible { box-shadow:inset 0 0 0 2px var(--gold); }
 
-/* ===== game art: the same coin, gem, button and panel sprites the game uses (copied from phaser-game/public/assets) ===== */
-.cur::before { width:18px; height:18px; border-radius:0; box-shadow:none; transform:none; background:url(/img/coin.png) center/contain no-repeat; }
+/* ===== game recipes: the painted components of phaser-game/src/ui (widgets.ts, paint.ts, theme.ts), redrawn in CSS ===== */
+/* currency pill: dark navy plate, faint white edge, the game's coin / gem icons (public/assets/icons) */
+.cur { gap:6px; padding:2px 12px 2px 4px; border-radius:999px; background:rgba(14,26,61,.92); box-shadow:inset 0 0 0 2px rgba(255,255,255,.18); font-family:var(--display); font-weight:700; color:#fff; }
+.cur::before { width:22px; height:22px; border-radius:0; box-shadow:none; transform:none; background:url(/img/coin.png) center/contain no-repeat; }
 .cur.gem::before { background:url(/img/gem.png) center/contain no-repeat; border-radius:0; box-shadow:none; transform:none; }
 
+/* buttons: flat body, darker lip, dark outline, white rounded label with an outline in the button's own dark colour (makeButton / buttonTexture) */
+button { --body:#2f80e6; --lip:#1b52a8; --line:#0f3270; }
+button.primary { --body:#f5ad1f; --lip:#c2760c; --line:#7a4a06; }
+button.danger { --body:#e6432f; --lip:#a82a1b; --line:#6a160c; }
+button:disabled { --body:#a6acb7; --lip:#757c89; --line:#4a505b; }
 button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) {
-  border:10px solid transparent; border-image:url(/img/btn_primary.png) 56 64 fill / 10px 14px stretch; border-radius:0;
-  background:none; box-shadow:none; padding:0 4px; min-height:40px; line-height:1.1;
-  color:#fff; text-shadow:0 1px 0 rgba(0,24,70,.65);
+  background:var(--body); border:3px solid var(--line); border-radius:14px; min-height:40px; padding:4px 14px 6px; margin-bottom:4px;
+  box-shadow:0 4px 0 var(--lip), 0 4px 0 3px var(--line); color:#fff; font-family:var(--display); font-weight:700; line-height:1.1;
+  -webkit-text-stroke:2.5px var(--line); paint-order:stroke fill; text-shadow:0 2px 0 var(--line); filter:none;
 }
-button.primary:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) { border-image-source:url(/img/btn_gold.png); color:var(--gold-ink); text-shadow:0 1px 0 rgba(255,255,255,.4); }
-button.danger:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) { border-image-source:url(/img/btn_danger.png); color:#fff; text-shadow:0 1px 0 rgba(90,0,0,.6); }
-button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):hover { filter:brightness(1.1); background:none; }
-button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):active { transform:translateY(2px); }
-button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):focus-visible { outline:2px solid var(--gold); outline-offset:1px; box-shadow:none; }
-button:disabled { filter:grayscale(.7) brightness(.8); }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):hover { background:var(--body); filter:brightness(1.08); }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):active { transform:translateY(3px); box-shadow:0 1px 0 var(--lip), 0 1px 0 3px var(--line); }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):focus-visible { outline:2px solid var(--gold); outline-offset:4px; }
+button:disabled { filter:none; cursor:not-allowed; }
+button.danger.solid { --body:#e6432f; }
 
-#signin, .modal { border:30px solid transparent; border-image:url(/img/panel_modal.png) 36 fill / 30px stretch; border-radius:0; background:none; box-shadow:none; }
-#signin { padding:6px 8px; }
-.modal { padding:0 4px; }
+/* panels: royal plate, 5 px white edge, top highlight; modal title in the darker band (makeModal, PANEL) */
+#signin, .modal { border:5px solid rgba(255,255,255,.9); border-image:none; border-radius:36px; background:linear-gradient(180deg,#2a63c4,#1d4aa0); box-shadow:inset 0 3px 0 #6fb0ff, 0 0 0 1px rgba(14,20,40,.6), 0 24px 60px rgba(4,10,28,.6); }
+#signin { padding:30px 24px; }
+.modal { padding:0 0 18px; overflow:hidden; }
+.modal h2 { margin:0 0 14px; padding:16px 20px; background:linear-gradient(180deg,#1b3f8f,#16306b); text-align:center; color:#fff3a0; -webkit-text-stroke:3px #0e1428; paint-order:stroke fill; text-shadow:0 3px 0 #0e1428; }
+.modal p { padding:0 22px; }
+.modal-actions { padding:0 22px; }
+.modal-scrim { background:rgba(0,0,0,.7); }
+
+/* toast: the game's dark pill (toast in widgets.ts) */
+.toast { background:rgba(14,20,40,.88); border:3px solid rgba(255,255,255,.22); border-radius:24px; }
+.toast.err { background:rgba(60,18,24,.92); }
+.brand span, .topbar h1, #signin h1, .stat .val, .modal h2 { font-weight:700; }
