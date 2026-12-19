@@ -186,7 +186,7 @@ In `admin.css` change the 480px rule `#envtag { display:none; }` to `#envtag:not
 
 Reload at 1280 and 375 px. Expected: navy gradient page, dark nav with gold active bar, gold display title, sign-in as a raised royal panel (sign out first to see it), `emulator` pill (and, by temporarily running `document.getElementById('envtag').classList.add('live')`, the orange LIVE look). No console errors.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add site/admin.css site/admin.html site/admin.js
@@ -535,14 +535,14 @@ git push origin main
 git branch -d admin-game-theme
 ```
 
-- [ ] **Step 6: Deploy hosting only**
+- [x] **Step 6: Deploy hosting only**
 
 ```bash
 firebase deploy --project prod --only hosting
 ```
 Never `--project default`. Then open the live `/admin` **signed out** only and confirm: the sign-in panel renders, `/admin.css` and `/fonts/LilitaOne-Regular.ttf` return 200 (`read_network_requests`), no console errors. Do not sign in, grant, ban or write anything on prod. If the deploy errors or the page is broken: stop, do not retry blindly, report what is broken (previous release can be restored from the Hosting console).
 
-- [ ] **Step 7: Record the deploy.** In `PROJECT_DOCUMENTATION.md` §3 note the date, "hosting: admin game theme", and what was **not** exercised live (signed-in screens, support role on prod). Add the run to QA §18 (date, branch, environment: emulator + browser pane, cases ADn–ADn+4 pass/fail counts, what was not run). Commit and push:
+- [x] **Step 7: Record the deploy.** In `PROJECT_DOCUMENTATION.md` §3 note the date, "hosting: admin game theme", and what was **not** exercised live (signed-in screens, support role on prod). Add the run to QA §18 (date, branch, environment: emulator + browser pane, cases ADn–ADn+4 pass/fail counts, what was not run). Commit and push:
 
 ```bash
 git add Documentation && git commit -m "Docs: record the admin game-theme deploy
@@ -550,7 +550,7 @@ git add Documentation && git commit -m "Docs: record the admin game-theme deploy
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>" && git push origin main
 ```
 
-- [ ] **Step 8: Report** what was merged, pushed and deployed, what was not (signed-in prod UI, real phone), and any conflict handled with the other admin branches.
+- [x] **Step 8: Report** what was merged, pushed and deployed, what was not (signed-in prod UI, real phone), and any conflict handled with the other admin branches.
 
 ## Self-Review (done)
 
