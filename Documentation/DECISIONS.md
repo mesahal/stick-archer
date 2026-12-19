@@ -19,6 +19,7 @@
 - `/admin` now uses the game's royal-blue and gold look (enamel buttons, raised panels, coin/gem chips, toasts, a styled confirm dialog). **Single dark theme:** the old light/dark pair was dropped because the game has no light mode.
 - **Tokens mirror `phaser-game/src/ui/theme.ts`** and live at the top of `site/admin.css`; change both together. **How to apply:** new admin UI uses those tokens; do not add brand hex values elsewhere.
 - **Lilita One is for titles only** (brand, `h1`, stat values, modal titles) so tables and forms stay readable; the font is self-hosted in `site/fonts/`.
+- **Same art as the game (same day, follow-up):** coin and gem chips, the blue/gold/red buttons and the modal and sign-in panel use the game's own sprites, copied from `phaser-game/public/assets` into `site/img/` (`coin`, `gem`, `btn_primary`, `btn_gold`, `btn_danger`, `panel_modal`; the panel is shrunk to 400 px). Buttons and panels are CSS `border-image` slices, so they stretch to any size. If the game art changes, re-copy these files. Nav, pager and icon buttons stay plain on purpose.
 - Styles moved out of `admin.html` into `site/admin.css`. Behaviour is unchanged: `say()` shows toasts instead of the message bar, and `ask()` replaces `window.confirm` (the typed GO LIVE box stays).
 
 ## Chest card rarity is rolled per pack, as Cricket League shows it

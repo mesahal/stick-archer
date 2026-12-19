@@ -348,7 +348,7 @@ function playerCard(p, reload) {
       ])),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Economy'),
       e ? table([
-        ['coins / gems', `${e.coins} / ${e.gems}`],
+        ['coins / gems', h('span', null, coin(e.coins), ' ', gem(e.gems))],
         ['level / xp', `${e.level} / ${e.xp}`],
         ['wins / losses', `${e.wins} / ${e.losses}`],
         ['archer', e.character],
