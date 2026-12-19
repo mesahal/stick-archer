@@ -17,13 +17,13 @@ export const PROTOCOL_VERSION = 'sa-5';
 /** Seconds a dropped player has to come back before forfeiting (C1–C5). */
 export const PLAYER_TTL_MS = 15_000;
 /**
- * Searching alone this long starts the (disguised) bot match (M1). Drawn fresh for every search
- * between the two bounds, so the wait never gives the bot away by always being the same.
+ * Searching alone this long starts the (disguised) bot match (M1). Drawn fresh for every search, skewed toward the
+ * short end with a tail of longer searches, like a real queue: it must never be the same wait twice.
  */
-export const BOT_FALLBACK_MIN_MS = 10_000;
-export const BOT_FALLBACK_MAX_MS = 15_000;
+export const BOT_FALLBACK_MIN_MS = 8_000;
+export const BOT_FALLBACK_MAX_MS = 28_000;
 export function botFallbackMs(rand: () => number = Math.random) {
-  return Math.round(BOT_FALLBACK_MIN_MS + rand() * (BOT_FALLBACK_MAX_MS - BOT_FALLBACK_MIN_MS));
+  return Math.round(BOT_FALLBACK_MIN_MS + (BOT_FALLBACK_MAX_MS - BOT_FALLBACK_MIN_MS) * rand() ** 2.5);
 }
 /** Lead time between ROUND_START and the round going live, so both phones start together. */
 export const ROUND_LEAD_MS = 1_600;

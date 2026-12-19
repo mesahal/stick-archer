@@ -55,7 +55,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   private reelTravel = 0;
   private spinner!: Phaser.GameObjects.Graphics;
   private ui: Phaser.GameObjects.GameObject[] = [];
-  /** This search's wait before the bot takes the seat: 10–15 s, never the same twice in a row. */
+  /** This search's wait before the bot takes the seat: about 8–28 s (usually 10–14), never the same twice in a row. */
   private botAfterMs = 0;
 
   constructor() {

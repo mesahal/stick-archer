@@ -134,10 +134,17 @@ describe('hub connection loss', () => {
 });
 
 describe('bot fallback wait', () => {
-  it('is drawn between 10 and 15 s', () => {
+  it('is drawn between 8 and 28 s, skewed toward the short end', () => {
     expect(botFallbackMs(() => 0)).toBe(BOT_FALLBACK_MIN_MS);
     expect(botFallbackMs(() => 0.999999)).toBeLessThanOrEqual(BOT_FALLBACK_MAX_MS);
-    expect(botFallbackMs(() => 0.5)).toBe(12_500);
-    expect([BOT_FALLBACK_MIN_MS, BOT_FALLBACK_MAX_MS]).toEqual([10_000, 15_000]);
+    const mid = botFallbackMs(() => 0.5);
+    expect(mid).toBeGreaterThan(10_500);
+    expect(mid).toBeLessThan(12_500);
+    // Skewed: mostly short, sometimes long.
+    const draws = Array.from({ length: 5000 }, (_, i) => botFallbackMs(() => (i + 0.5) / 5000));
+    const longShare = draws.filter((x) => x > 18_000).length / draws.length;
+    expect(longShare).toBeGreaterThan(0.18);
+    expect(longShare).toBeLessThan(0.3);
+    expect([BOT_FALLBACK_MIN_MS, BOT_FALLBACK_MAX_MS]).toEqual([8_000, 28_000]);
   });
 });

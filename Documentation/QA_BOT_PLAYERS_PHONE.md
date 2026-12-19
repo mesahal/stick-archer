@@ -22,7 +22,7 @@ Admin lookups below use `/admin` on the live site, signed in as the owner.
 
 | ID | Steps | Expected |
 |---|---|---|
-| BP1 | Play PLAY → Forest until the opponent is found (10–15 s). Finish or leave the match. On the Result screen tap the opponent's portrait | A profile opens: name, country, level, Power, wins/losses, win rate, member since, 10 recent matches, collection. Back returns to the Result screen |
+| BP1 | Play PLAY → Forest until the opponent is found (8–28 s, usually 10–14 s). Finish or leave the match. On the Result screen tap the opponent's portrait | A profile opens: name, country, level, Power, wins/losses, win rate, member since, 10 recent matches, collection. Back returns to the Result screen |
 | BP2 | Play a real match against the second account (humans). Open that opponent's profile the same way | Same screen, same layout and wording as BP1. **Nothing** anywhere says or hints at "bot" |
 | BP3 | RANK tab → LEADERBOARD: tap a row that is not yours | That player's profile opens; back returns to RANK |
 | BP4 | FRIENDS → RECENT OPPONENTS | Both the bot and the human you played appear, each with ADD. Tapping the name opens the profile |
@@ -80,6 +80,7 @@ Result → Continue, and the RANK board.
 | BP25 | With Sit on, shoot 15 arrows at a bot that would hit it | It sits for some, not all and not none; two different bots sit at different rates; it never sits twice for one arrow |
 | BP26 | Watch it over several matches | Now and then it sits for an arrow that was going to miss anyway |
 | BP27 | Practice vs computer with Sit on | The computer's Sit is as before (tier by Easy/Normal/Hard) |
+| BP30 | Press PLAY 6 times when no human is searching, timing each wait | Waits differ (roughly 8–28 s, mostly 10–14 s); no two in a row identical |
 
 ## What to record
 

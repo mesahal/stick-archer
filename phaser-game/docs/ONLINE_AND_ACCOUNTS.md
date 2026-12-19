@@ -4,7 +4,7 @@ Status: **built 2026-11-27; Photon adapter + Photon login check built 2026-11-28
 live Photon run: `Documentation/PROJECT_DOCUMENTATION.md` §3). Live Firebase project
 **`stick-archer-ea654`** (asia-south1) deployed 2026-11-28. Owner choices:
 Firebase (accounts + cloud save) + Photon (matches); guest + Google sign-in; disguised bot after
-a random 10–15 s with no opponent.
+a random 8–28 s (usually 10–14 s) with no opponent.
 
 | Part | Code | Tests |
 |---|---|---|
@@ -322,7 +322,7 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
 **Matchmaking**
 - Join a random open room with the same protocol version, or create one (2 players).
 - One fixed Photon region at launch, so a small player base isn't split across regions.
-- After a **random 10–15 s** with no opponent (`botFallbackMs`, drawn fresh per search so the wait
+- After a **random 8–28 s (usually 10–14 s)** with no opponent (`botFallbackMs`, drawn fresh per search so the wait
   never gives the bot away) → the room is **closed first**, then a disguised bot match starts,
   played by the existing AI. Signed in, the opponent is one of the **server bot accounts**
   (§2.1); without accounts the device makes up a plausible name, level and character. If Photon
@@ -406,7 +406,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
 ### Matchmaking
 | # | Situation | Behaviour |
 |---|---|---|
-| M1 | No opponent in 10–15 s (random per search) | Close the room, then start the disguised bot match (a server bot account when signed in, §2.1) |
+| M1 | No opponent in 8–28 s (random per search, skewed short) | Close the room, then start the disguised bot match (a server bot account when signed in, §2.1) |
 | M10 | Connection lost during a bot match | Same as a duel: reconnect banner, the bot waits, back within 15 s continues, otherwise lost by leaving |
 | M2 | A human joins at the same instant the bot timer fires | Room closing decides: if the human got in first, cancel the bot and play the human |
 | M3 | Player taps Cancel while searching | Leave the room; back to menu; no penalty |
