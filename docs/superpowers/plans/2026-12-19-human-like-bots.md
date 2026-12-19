@@ -54,7 +54,7 @@ Each task's last steps repeat this; do not skip them.
 | 0 | Pin the existing play-style traits (regression test) | – | next Android build | done |
 | 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | done |
 | 2 | Human-like (right-skewed) reaction times | 0 | next Android build | done |
-| 3 | Per-bot misjudgement of the wind | 0 | next Android build | in progress |
+| 3 | Per-bot misjudgement of the wind | 0 | next Android build | done |
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | todo |
 | 5 | Sit behaviour from the bot's own style (reaction jitter, needless ducks) | 0 | next Android build | todo |
 | 6 | Wider skill spread: 12 extra bots from 0.30 to 0.75 — **GATED** (owner decision) | 0, 2, 3, 4 | functions deploy + next Android build | todo |
