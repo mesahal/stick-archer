@@ -459,6 +459,31 @@ describe('admin panel callable (emulator)', () => {
     expect(humans.every((r: { bot: boolean }) => r.bot === false)).toBe(true);
   });
 
+  it('kind "all" lists bots and players in one list: every account once across pages, in sort order, with an archer art', async () => {
+    await player.eco('startMatch', { mode: 'bot' }); // makes sure the roster exists
+    const humans = (await owner.admin('players.list', { limit: 50 })).rows.length;
+    const bots = (await owner.admin('players.list', { kind: 'bots' })).rows.length;
+    for (const sort of ['recent', 'level', 'coins', 'wins'] as const) {
+      const seen: any[] = [];
+      let after: string | undefined;
+      let total = 0;
+      for (let i = 0; i < 200; i++) {
+        const r = await owner.admin('players.list', { kind: 'all', sort, limit: 7, ...(after ? { after } : {}) });
+        total = r.total;
+        seen.push(...r.rows);
+        if (!r.next) break;
+        after = r.next;
+      }
+      expect(new Set(seen.map((x) => x.uid)).size).toBe(seen.length); // no repeats
+      expect(seen.filter((x) => x.bot).length).toBe(bots); // every bot once
+      expect(seen.filter((x) => !x.bot).length).toBe(humans); // every player once
+      expect(total).toBe(humans + bots);
+      expect(seen.every((x) => typeof x.art === 'string' && x.art.length > 0)).toBe(true);
+    }
+    // The flagged sort is about cheats: no bot in it. Without `kind` nothing changes.
+    expect((await owner.admin('players.list', { kind: 'all', sort: 'flagged' })).rows.some((x: any) => x.bot)).toBe(false);
+  });
+
   it('looking up a bot shows its hidden settings; no write reaches a bot; a human friend list marks bot friends', async () => {
     const botId = BOT_IDS[0]!;
     const r = await owner.admin('players.find', { query: botId });

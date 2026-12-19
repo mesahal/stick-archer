@@ -380,3 +380,10 @@ button.danger.solid { --body:#e6432f; }
 .who-wrap.is-link:hover { background:rgba(111,176,255,.12); }
 .who-wrap.on { background:linear-gradient(180deg,rgba(77,163,255,.30),rgba(31,115,217,.18)); box-shadow:inset 4px 0 0 var(--gold); }
 .who-wrap:focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
+
+/* Players list: profile tile, archer icon, left-aligned currencies */
+.pcell { display:inline-flex; align-items:center; gap:10px; }
+.ptile { width:32px; height:32px; flex-shrink:0; border-radius:10px; object-fit:cover; background:#0e1a3d; box-shadow:0 0 0 2px #fff, 0 2px 0 2px rgba(14,20,40,.6); }
+.archer { display:inline-flex; align-items:center; gap:8px; text-transform:capitalize; }
+.aicon { width:28px; height:28px; flex-shrink:0; border-radius:50%; object-fit:cover; object-position:center top; box-shadow:0 0 0 2px #f7c948; background:#0e1a3d; }
+td .left { display:flex; justify-content:flex-start; }
