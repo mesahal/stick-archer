@@ -335,16 +335,16 @@ p.warn { background:var(--warn-soft); }
 
 /* buttons: flat body, darker lip, dark outline, white rounded label with an outline in the button's own dark colour (makeButton / buttonTexture) */
 button { --body:#2f80e6; --lip:#1b52a8; --line:#0f3270; }
-button.primary { --body:#f5ad1f; --lip:#c2760c; --line:#7a4a06; }
+button.primary { --body:#6cc02f; --lip:#3f8a1c; --line:#25560f; } /* the game's default skin is lime (makeButton skin ?? 'lime') */
 button.danger { --body:#e6432f; --lip:#a82a1b; --line:#6a160c; }
 button:disabled { --body:#a6acb7; --lip:#757c89; --line:#4a505b; }
 button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button) {
-  background:var(--body); border:3px solid var(--line); border-radius:14px; min-height:40px; padding:4px 14px 6px; margin-bottom:4px;
-  box-shadow:0 4px 0 var(--lip), 0 4px 0 3px var(--line); color:#fff; font-family:var(--display); font-weight:700; line-height:1.1;
-  -webkit-text-stroke:2.5px var(--line); paint-order:stroke fill; text-shadow:0 2px 0 var(--line); filter:none;
+  background:var(--body); border:2px solid var(--line); border-radius:10px; min-height:38px; padding:4px 18px 6px; margin-bottom:3px;
+  box-shadow:0 3px 0 var(--lip), 0 3px 0 2px var(--line); color:#fff; font-family:var(--display); font-weight:700; font-size:15px; line-height:1.1;
+  -webkit-text-stroke:1.6px var(--line); paint-order:stroke fill; text-shadow:0 1px 0 var(--line); filter:none;
 }
 button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):hover { background:var(--body); filter:brightness(1.08); }
-button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):active { transform:translateY(3px); box-shadow:0 1px 0 var(--lip), 0 1px 0 3px var(--line); }
+button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):active { transform:translateY(2px); box-shadow:0 1px 0 var(--lip), 0 1px 0 2px var(--line); }
 button:not(.iconbtn):not(.toast-x):not(.nav button):not(.pager button):focus-visible { outline:2px solid var(--gold); outline-offset:4px; }
 button:disabled { filter:none; cursor:not-allowed; }
 button.danger.solid { --body:#e6432f; }
