@@ -174,6 +174,14 @@ CL charges an entry fee and pays 2x it to the winner. We still stake nothing (§
 
 ---
 
+## Bot reaction times are log-normal (2026-12-19)
+Owner: bots must feel like people. The uniform `centre ± spread` reaction gave a flat band with no slow tail; people are right-skewed.
+`reactionSeconds` keeps the mean at `reactionCentre` so the calibration (win rate vs the Normal AI) is unchanged; only the shape differs. Floor 0.35 s, ceiling 4 s.
+The log-normal's width is `0.58 × spread / centre` (0.58 = the std of the old uniform draw per unit of spread), so the variability matches the old draw;
+the plan's first version (`spread / centre`) was wider than the old draw and was shrunk to this.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 
