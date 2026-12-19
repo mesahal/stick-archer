@@ -54,7 +54,7 @@ Each task's last steps repeat this; do not skip them.
 | 0 | Pin the existing play-style traits (regression test) | – | next Android build | done |
 | 1 | Fix `ECONOMY.md` §5 to match the code | – | docs only | done |
 | 2 | Human-like (right-skewed) reaction times | 0 | next Android build | done |
-| 3 | Per-bot misjudgement of the wind | 0 | next Android build | todo |
+| 3 | Per-bot misjudgement of the wind | 0 | next Android build | done |
 | 4 | Warm-up and tilt/confidence from the score | 0 | next Android build | todo |
 | 5 | Sit behaviour from the bot's own style (reaction jitter, needless ducks) | 0 | next Android build | todo |
 | 6 | Wider skill spread: 12 extra bots from 0.30 to 0.75 — **GATED** (owner decision) | 0, 2, 3, 4 | functions deploy + next Android build | todo |
@@ -296,7 +296,7 @@ Ship per "How every task ends" 5 (client-only, no deploy). Board: Task 2 `done`.
 
 Idea: a bot aims as if the wind were `windRead ×` the real wind, but its arrow flies in the real wind. It misses *with the wind* (more in strong wind, not at all in calm air), which is the way people misjudge.
 
-- [ ] **Step 1: Write the failing test** — append to `src/game/playStyle.test.ts`:
+- [x] **Step 1: Write the failing test** — append to `src/game/playStyle.test.ts`:
 
 ```ts
 describe('windRead', () => {
@@ -311,12 +311,12 @@ describe('windRead', () => {
 });
 ```
 
-- [ ] **Step 2: Run and see it fail**
+- [x] **Step 2: Run and see it fail**
 
 Run: `npx vitest run src/game/playStyle.test.ts -t windRead`
 Expected: FAIL (`windRead` does not exist on `PlayStyle`; TypeScript/undefined).
 
-- [ ] **Step 3: Implement the trait** — in `playStyle.ts`:
+- [x] **Step 3: Implement the trait** — in `playStyle.ts`:
 
 add to `interface PlayStyle`:
 
@@ -333,7 +333,7 @@ and in `playStyleFor`, as the **last** property of the returned object (after `h
 
 and change the planner's constructor parameter `private readonly style: PlayStyle` to `readonly style: PlayStyle`.
 
-- [ ] **Step 4: Use it in the game** — in `src/game/ai.ts`, in `updateHuman`, replace
+- [x] **Step 4: Use it in the game** — in `src/game/ai.ts`, in `updateHuman`, replace
 
 ```ts
     const env = envForArrow(this.getEnv(), this.me.shotWindMul);
@@ -349,7 +349,7 @@ with
 
 (the rest of `updateHuman` keeps using `env` for `solve`; nothing else in the method reads `env`.)
 
-- [ ] **Step 5: Use it in the simulator** — in `src/game/duelSim.ts`, function `round`, inside `for (const me of [0, 1] as const) {` right after `const zones = ...`, add:
+- [x] **Step 5: Use it in the simulator** — in `src/game/duelSim.ts`, function `round`, inside `for (const me of [0, 1] as const) {` right after `const zones = ...`, add:
 
 ```ts
     const sh = shooters[me];
@@ -360,21 +360,25 @@ with
 and inside `solveSway` change the two solver calls to pass `believed` instead of `env`:
 `solveShot(origin, facing, target, zones, believed, L.solids, 1, [SWAY.minDeg, SWAY.maxDeg])` and `solveAt(origin, facing, target, zones, believed, L.solids, charge, 1, [SWAY.minDeg, SWAY.maxDeg])`. Leave `solveFree` (the Normal AI) and the `shotError(...)` hit test on the real `env`.
 
-- [ ] **Step 6: Run tests and calibrate**
+- [x] **Step 6: Run tests and calibrate**
+
+Deviation: no shrinking needed. Default run 45.8 / 56.8 / 65.1 vs the Task 2 state 45.4 / 56.4 / 65.0 (within 0.4); 4× sample 44.7 / 53.2 / 62.7 vs 44.6 / 53.4 / 62.6. The default run's distance from the 42 / 52 / 62 targets (3.8 / 4.8 / 3.1) is the 800-match noise already seen in Task 2, not this change.
 
 Run: `npx vitest run src/game/playStyle.test.ts src/game/duelSim.test.ts src/game/aiController.test.ts`
 Expected: PASS (Task 0's pin test proves the old traits did not move).
 Run: `npm run calibrate:ai`
 Expected: the Global Constraints acceptance. Misreading the wind costs accuracy, so every rate falls a little. If one falls more than allowed, **shrink the size knob**: change `lerp(0.3, 0.18, clamp(t, 0, 1))` in `windRead` to `lerp(0.2, 0.12, clamp(t, 0, 1))` (and in the `windRead` test change the bounds `0.7`/`1.3` to `0.8`/`1.2`), re-run. Do not touch `CALIBRATION`.
 
-- [ ] **Step 7: Typecheck and full tests**
+- [x] **Step 7: Typecheck and full tests**
 
 Run: `npm run typecheck && npm test`
 Expected: PASS.
 
-- [ ] **Step 8: Browser/emulator check** — in a bot match on a windy arena (wind arrow in the HUD) watch 5+ bot shots: with strong wind the bot's miss direction should correlate with the wind more than in calm air; in calm air it should shoot as before. Record what you saw (honestly, "looked the same" is a valid result if so).
+- [x] **Step 8: Browser/emulator check**
 
-- [ ] **Step 9: Docs, QA rows, commit**
+Deviation: no bot shots were watched. In a live server-bot match the solver gave identical angles for the real and the believed wind (windRead 0.892) even with the wind scaled 20×: at full draw and short range many angles hit, so `solveShot` returns the same one. The trait is in place and pinned, but its effect is only visible on narrow-window shots. — in a bot match on a windy arena (wind arrow in the HUD) watch 5+ bot shots: with strong wind the bot's miss direction should correlate with the wind more than in calm air; in calm air it should shoot as before. Record what you saw (honestly, "looked the same" is a valid result if so).
+
+- [x] **Step 9: Docs, QA rows, commit**
 
 `DECISIONS.md` entry:
 

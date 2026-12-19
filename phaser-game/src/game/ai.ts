@@ -84,7 +84,9 @@ export class AIController {
     const origin = this.me.bowPoint();
     const target = this.foe.center();
     const zones = this.foe.zones();
-    const env = envForArrow(this.getEnv(), this.me.shotWindMul);
+    const trueEnv = envForArrow(this.getEnv(), this.me.shotWindMul);
+    // It aims for the wind it *thinks* there is; the arrow still flies in the real one.
+    const env = { ...trueEnv, wind: trueEnv.wind * this.planner!.style.windRead };
     const solids = this.getSolids();
     const speed = this.me.stats.speedMul;
     const solve: ShotCtx['solve'] = (charge) =>

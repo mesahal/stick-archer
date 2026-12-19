@@ -20,6 +20,8 @@ export interface PlayStyle {
   /** Chance it draws less than full when full power would do, and the shortest such draw (0..1). */
   habitShort: number;
   habitMin: number;
+  /** The bot aims as if the wind were this many times the real wind (1 = reads it right). Fixed per bot. */
+  windRead: number;
 }
 
 export const SKILL_MIN = 0.42;
@@ -52,6 +54,7 @@ export function playStyleFor(skill: number, uid: string): PlayStyle {
     reactionSpread: 0.25 + r() * 0.3,
     habitShort: r() < 0.45 ? 0 : 0.15 + r() * 0.45,
     habitMin: 0.55 + r() * 0.3,
+    windRead: 1 + (r() * 2 - 1) * lerp(0.3, 0.18, clamp(t, 0, 1)),
   };
 }
 
@@ -99,7 +102,7 @@ export class ShotPlanner {
   private lastAim: number | null = null;
 
   constructor(
-    private readonly style: PlayStyle,
+    readonly style: PlayStyle,
     private readonly rng: () => number,
   ) {
     this.wait = this.reaction() + 0.8;

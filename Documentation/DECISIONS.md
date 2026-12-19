@@ -183,6 +183,16 @@ the plan's first version (`spread / centre`) was wider than the old draw and was
 
 ---
 
+## Bots misread the wind a little, each in their own way (2026-12-19)
+Owner: bots must feel like people. A bot solved the exact angle for the true wind, so its misses were symmetric noise. Now each bot
+has a fixed `windRead` (about 1 ± 0.2–0.3, from its uid): it aims for `windRead ×` the real wind while the arrow flies in the real
+one, so it misses with the wind, as people do. Calibration (`npm run calibrate:ai`) was re-checked; the existing traits are pinned by a test.
+**Limit seen in practice:** the solver returns an angle inside a wide window of hitting angles (full draw, short range), so in the arena
+checked the believed and the true angle were identical (to 0.5°) even with the wind scaled 20×; the effect only shows on shots where the
+window is narrow (long range, strong wind). The calibration did not move.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 

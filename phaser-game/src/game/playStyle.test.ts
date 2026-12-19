@@ -167,3 +167,14 @@ describe('reactionSeconds', () => {
     expect(xs[xs.length - 1]!).toBeLessThanOrEqual(4);
   });
 });
+
+describe('windRead', () => {
+  it('is fixed per bot, stays within about ±30% of 1, and differs between bots', () => {
+    const a = playStyleFor(0.5, 'abc');
+    expect(playStyleFor(0.5, 'abc').windRead).toBe(a.windRead);
+    expect(a.windRead).toBeGreaterThan(0.7);
+    expect(a.windRead).toBeLessThan(1.3);
+    const buckets = new Set(Array.from({ length: 50 }, (_, i) => Math.round(playStyleFor(0.5, `b${i}`).windRead * 20)));
+    expect(buckets.size).toBeGreaterThan(5);
+  });
+});
