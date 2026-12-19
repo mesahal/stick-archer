@@ -31,6 +31,11 @@ function h(tag, attrs, ...kids) {
 }
 const fmt = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }).replace(/ /g, '\u00a0') : '—');
 const short = (s) => (typeof s === 'string' && s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s ?? '—');
+const cur = (kind, n) => h('span', { class: `cur ${kind}` }, Number(n ?? 0).toLocaleString());
+const coin = (n) => cur('coin', n);
+const gem = (n) => cur('gem', n);
+/** Gold, silver and bronze discs for the top three; plain number after that. */
+const medal = (rank) => (rank >= 1 && rank <= 3 ? h('span', { class: `rank r${rank}` }, rank) : rank);
 
 /** Objects and lists as small key/value chips instead of raw JSON; text and numbers pass through. */
 function pretty(v) {
@@ -41,9 +46,39 @@ function pretty(v) {
   return h('span', { class: 'chips' }, entries.map(([k, x]) => h('span', { class: 'chip' }, k != null ? h('i', null, k) : null, x != null && typeof x === 'object' ? pretty(x) : String(x))));
 }
 
+/** Toasts: successes fade after 5 s, errors stay until dismissed. say('') clears them all. */
 function say(text, kind = 'ok') {
-  const m = $('msg');
-  m.replaceChildren(text ? h('p', { class: kind }, text) : '');
+  const box = $('toasts');
+  if (!text) { box.replaceChildren(); return; }
+  const t = h('div', { class: `toast ${kind}`, role: kind === 'err' ? 'alert' : 'status' },
+    h('span', null, text),
+    h('button', { class: 'iconbtn toast-x', 'aria-label': 'Dismiss', onclick: () => t.remove() }, '×'));
+  box.append(t);
+  if (kind !== 'err') setTimeout(() => t.remove(), 5000);
+  while (box.children.length > 4) box.firstChild.remove();
+}
+
+/** A styled replacement for window.confirm: resolves true on the confirm button, false on Cancel, Esc or a click outside. */
+function ask(title, body, okLabel = 'Confirm', danger = false) {
+  return new Promise((resolve) => {
+    const prev = document.activeElement;
+    const done = (v) => { document.removeEventListener('keydown', key, true); dlg.remove(); prev?.focus?.(); resolve(v); };
+    const no = h('button', { onclick: () => done(false) }, 'Cancel');
+    const ok = h('button', { class: danger ? 'danger solid' : 'primary', onclick: () => done(true) }, okLabel);
+    const dlg = h('div', { class: 'modal-scrim', onclick: (e) => e.target === dlg && done(false) },
+      h('div', { class: 'modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'modal-title', 'aria-describedby': 'modal-body' },
+        h('h2', { id: 'modal-title' }, title),
+        h('p', { id: 'modal-body' }, body),
+        h('div', { class: 'modal-actions' }, no, ok)));
+    // Focus stays inside the two buttons; Esc must not also close the mobile drawer.
+    const key = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); done(false); }
+      else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === no ? ok : no).focus(); }
+    };
+    document.addEventListener('keydown', key, true);
+    document.body.append(dlg);
+    (danger ? no : ok).focus();
+  });
 }
 
 /** Calls the admin function; a stale sign-in is renewed once with a Google popup, then retried. */
@@ -147,11 +182,12 @@ function openPlayer(uid) {
 const uidLink = (uid, name) => (uid && uid !== 'deleted' ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPlayer(uid); } }, name || short(uid)) : name || uid || '—');
 /** A scrollable table from a header list and rows of cells (strings, numbers or nodes). */
 const grid = (heads, rows) => {
-  const numCol = (i) => rows.length > 0 && typeof rows[0][i] === 'number';
+  const isNum = (c) => typeof c === 'number' || !!c?.classList?.contains('cur');
+  const numCol = (i) => rows.length > 0 && isNum(rows[0][i]);
   const cell = (c) => (c == null ? '—' : typeof c === 'number' ? c.toLocaleString() : c);
   return h('div', { class: 'tablewrap' }, h('table', null,
     h('thead', null, h('tr', null, heads.map((t, i) => h('th', numCol(i) ? { class: 'num' } : null, t)))),
-    h('tbody', null, rows.map((r) => h('tr', null, r.map((c) => h('td', typeof c === 'number' ? { class: 'num' } : null, cell(c))))))));
+    h('tbody', null, rows.map((r) => h('tr', null, r.map((c) => h('td', isNum(c) ? { class: 'num' } : null, cell(c))))))));
 };
 // ── pagination ────────────────────────────────────────────────────────────────
 // Every data table in the view gets a pager. Rows already loaded are paged on the client;
@@ -231,7 +267,7 @@ function playerList(v) {
       const r = await call('players.list', { sort: sort.value, limit: 25, ...(kind.value === 'bots' ? { kind: 'bots' } : {}), ...(next ? { after: next } : {}) });
       if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : `${r.total} players with a save`));
       const t = body.querySelector('table');
-      const rows = r.rows.map((p) => [uidLink(p.uid, p.name), tags(p), p.level, p.coins, p.gems, `${p.wins} / ${p.losses}`, p.character, p.archersOwned, fmt(p.updatedAt)]);
+      const rows = r.rows.map((p) => [uidLink(p.uid, p.name), tags(p), p.level, coin(p.coins), gem(p.gems), `${p.wins} / ${p.losses}`, p.character, p.archersOwned, fmt(p.updatedAt)]);
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(grid(['Player', '', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
       next = r.next;
@@ -334,12 +370,12 @@ function playerCard(p, reload) {
         h('button', { onclick: () => run('players.clearFlag', {}, 'Flag cleared') }, 'Clear flag')),
       h('h3', null, 'Account'),
       !owner() ? null : h('div', { class: 'row' },
-        h('button', { disabled: !e?.device && !p.device, onclick: () => confirm('Release the device lock? The next device to open the game takes the account; nobody is signed out now.') && run('players.resetDevice', {}, 'Device lock released') }, 'Reset device lock'),
+        h('button', { disabled: !e?.device && !p.device, onclick: async () => (await ask('Release the device lock?', 'The next device to open the game takes the account; nobody is signed out now.', 'Release lock')) && run('players.resetDevice', {}, 'Device lock released') }, 'Reset device lock'),
         h('span', { class: 'muted' }, 'For a player stuck on "playing on another device".')),
       h('div', { class: 'row' },
         !owner() ? null : p.ban
           ? h('button', { onclick: () => run('players.unban', {}, 'Unbanned') }, 'Unban')
-          : h('button', { class: 'danger', onclick: () => confirm('Ban this account? They cannot use the economy or join online matches.') && run('players.ban', {}, 'Banned') }, 'Ban'),
+          : h('button', { class: 'danger', onclick: async () => (await ask('Ban this account?', 'They cannot use the economy or join online matches.', 'Ban', true)) && run('players.ban', {}, 'Banned') }, 'Ban'),
         h('button', { onclick: reload }, 'Refresh'))),
     p.friends?.length ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Friends'),
       grid(['Player', '', 'Since'], p.friends.map((f) => [uidLink(f.uid, short(f.uid)), f.bot ? botTag() : null, fmt(f.since)]))) : null,
@@ -462,7 +498,7 @@ async function configTab(v) {
       h('div', { class: 'row' }, ecoReason),
       h('div', { class: 'row' },
         h('button', { class: 'primary', onclick: () => act(() => call('config.set', { doc: 'economy', value: ecoValue(), reason: ecoReason.value }), 'Saved').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Save economy numbers'),
-        h('button', { onclick: () => confirm('Put every economy number back to the built-in default?') && act(() => call('config.set', { doc: 'economy', value: { v: 1 }, reason: ecoReason.value }), 'Back to the defaults').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Reset all to defaults'))) : null,
+        h('button', { onclick: async () => (await ask('Reset all economy numbers?', 'Every number goes back to the built-in default.', 'Reset all', true)) && act(() => call('config.set', { doc: 'economy', value: { v: 1 }, reason: ecoReason.value }), 'Back to the defaults').then((r) => r?.ok && configTab(v.replaceChildren() || v)) }, 'Reset all to defaults'))) : null,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Billing (read only)'), pretty(c.raw.billing)));
 }
 
@@ -545,7 +581,7 @@ async function boardTab(v, week) {
     const pick = h('select', { 'aria-label': 'Week', onchange: (e) => { v.replaceChildren(); boardTab(v, e.target.value); } }, (r.weeks.includes(r.week) ? r.weeks : [r.week, ...r.weeks]).map((w) => h('option', { value: w, ...(w === r.week ? { selected: true } : {}) }, w === r.current ? `${w} (this week)` : w)));
     v.replaceChildren(
       h('div', { class: 'toolbar' }, h('label', null, 'Week ', pick), h('span', { class: 'muted' }, 'Ranked by coins paid by counted wins; bots (grey tag) are rows from server bot accounts.')),
-      r.rows.length ? grid(['#', 'Player', 'Coins', 'Wins', 'Level', 'Archer', 'Last win'], r.rows.map((x) => [x.rank, x.bot ? h('span', null, uidLink(x.id, x.name), ' ', botTag()) : uidLink(x.id, x.name), x.coins, x.wins, x.level, x.archer, fmt(x.at)])) : h('p', { class: 'muted' }, 'No rows this week.'));
+      r.rows.length ? grid(['#', 'Player', 'Coins', 'Wins', 'Level', 'Archer', 'Last win'], r.rows.map((x) => [medal(x.rank), x.bot ? h('span', null, uidLink(x.id, x.name), ' ', botTag()) : uidLink(x.id, x.name), coin(x.coins), x.wins, x.level, x.archer, fmt(x.at)])) : h('p', { class: 'muted' }, 'No rows this week.'));
   } catch (e) { fail(v, e); }
 }
 
