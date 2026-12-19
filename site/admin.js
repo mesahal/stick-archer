@@ -144,14 +144,15 @@ const saved = localStorage.getItem(COLLAPSE_KEY);
 // No saved choice yet: start as an icon rail on tablet widths, expanded on desktop.
 shell().classList.toggle('collapsed', saved === null ? window.matchMedia('(max-width:1024px)').matches : saved === '1');
 const setDrawer = (open) => { document.body.classList.toggle('mopen', open); syncMenu(); };
-const syncMenu = () => $('btn-menu').setAttribute('aria-expanded', String(mobile() ? document.body.classList.contains('mopen') : !shell().classList.contains('collapsed')));
-// One toggle at the top: a drawer on a phone, the icon rail on larger screens.
-$('btn-menu').addEventListener('click', () => {
+const menuBtns = document.querySelectorAll('.menu-btn');
+const syncMenu = () => menuBtns.forEach((b) => b.setAttribute('aria-expanded', String(mobile() ? document.body.classList.contains('mopen') : !shell().classList.contains('collapsed'))));
+// The toggle sits after the brand in the sidebar (in the icon rail it replaces the logo on hover); a second one in the top bar serves phones and touch screens. A drawer on a phone, the icon rail on larger screens.
+menuBtns.forEach((b) => b.addEventListener('click', () => {
   if (mobile()) { setDrawer(!document.body.classList.contains('mopen')); return; }
   const c = shell().classList.toggle('collapsed');
   localStorage.setItem(COLLAPSE_KEY, c ? '1' : '0');
   syncMenu();
-});
+}));
 syncMenu();
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
 window.matchMedia('(max-width:760px)').addEventListener('change', (e) => { if (!e.matches) setDrawer(false); });
