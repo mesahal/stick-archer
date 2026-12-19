@@ -1,17 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshSocial, SocialDoc } from '../economy/social';
-import { LiveInvite, SocialClient, SocialDeps } from './client';
+import { HEARTBEAT_MS, LiveInvite, SocialClient, SocialDeps } from './client';
 
 const T = 1_000_000_000;
 
 function setup(answers: Record<string, unknown> = {}) {
   const calls: string[] = [];
+  const callArgs: unknown[] = [];
   let signIn: (s: { uid: string | null }) => void = () => {};
   let invites: (list: LiveInvite[]) => void = () => {};
   let socialDoc: (d: SocialDoc | null) => void = () => {};
   const presenceWrites: string[] = [];
   const deps: SocialDeps = {
-    call: async (action) => {
+    call: async (action, args) => {
+      callArgs.push(args);
       calls.push(action);
       return action in answers ? answers[action] : null;
     },
@@ -37,7 +39,7 @@ function setup(answers: Record<string, unknown> = {}) {
   };
   const client = new SocialClient(deps);
   client.start();
-  return { client, calls, signIn: (uid: string | null) => signIn({ uid }), invites: (l: LiveInvite[]) => invites(l), pushSocial: (d: SocialDoc | null) => socialDoc(d), presenceWrites };
+  return { client, calls, callArgs, signIn: (uid: string | null) => signIn({ uid }), invites: (l: LiveInvite[]) => invites(l), pushSocial: (d: SocialDoc | null) => socialDoc(d), presenceWrites };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -100,5 +102,89 @@ describe('social client', () => {
     expect(s.client.pendingCount()).toBe(1);
     expect(s.client.presence.newbie?.name).toBe('newbie');
     expect(changes).toBeGreaterThan(0);
+  });
+
+  it('tells listeners when someone I asked becomes my friend', async () => {
+    const s = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: 0 } } }) } });
+    const seen: string[] = [];
+    s.client.onNewFriend((u) => seen.push(u));
+    s.signIn('me');
+    await tick();
+    await tick();
+    s.pushSocial(doc({ friends: { bot1: { since: T } } }));
+    expect(seen).toEqual(['bot1']);
+    s.pushSocial(doc({ friends: { bot1: { since: T } } }));
+    expect(seen).toEqual(['bot1']); // announced once
+  });
+
+  it('does not announce friends I accepted myself', async () => {
+    const s = setup({ social: { ok: true, social: doc({ requestsIn: { p1: { at: 0 } } }) } });
+    const seen: string[] = [];
+    s.client.onNewFriend((u) => seen.push(u));
+    s.signIn('me');
+    await tick();
+    await tick();
+    s.pushSocial(doc({ friends: { p1: { since: T } } }));
+    expect(seen).toEqual([]);
+  });
+
+  it('while a request is waiting, each heartbeat looks for the answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: T - 1000 } } }) } });
+      s.signIn('me');
+      await vi.advanceTimersByTimeAsync(10);
+      const before = s.calls.filter((c) => c === 'social').length;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + 10);
+      expect(s.calls.filter((c) => c === 'social').length).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a request older than ten minutes is no longer watched, and nothing is watched during a match', async () => {
+    vi.useFakeTimers();
+    try {
+      const old = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: T - 11 * 60_000 } } }) } });
+      old.signIn('me');
+      await vi.advanceTimersByTimeAsync(10);
+      const b1 = old.calls.filter((c) => c === 'social').length;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+      expect(old.calls.filter((c) => c === 'social').length).toBe(b1);
+
+      const m = setup({ social: { ok: true, social: doc({ requestsOut: { bot1: { at: T - 1000 } } }) } });
+      m.signIn('me');
+      await vi.advanceTimersByTimeAsync(10);
+      m.client.setPresence('match');
+      await vi.advanceTimersByTimeAsync(10);
+      const b2 = m.calls.filter((c) => c === 'social').length;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+      expect(m.calls.filter((c) => c === 'social').length).toBe(b2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('with nothing waiting, the heartbeat does not call the server', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup({ social: { ok: true, social: doc({}) } });
+      s.signIn('me');
+      await vi.advanceTimersByTimeAsync(10);
+      const before = s.calls.filter((c) => c === 'social').length;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+      expect(s.calls.filter((c) => c === 'social').length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a request can carry the match it follows', async () => {
+    const s = setup({ friendRequest: { ok: true, friends: false } });
+    const r = await s.client.request({ uid: 'bot1' }, { won: true, margin: 2 });
+    expect(r.ok).toBe(true);
+    expect(s.callArgs.at(-1)).toEqual({ uid: 'bot1', after: { won: true, margin: 2 } });
+    await s.client.request({ uid: 'bot2' });
+    expect(s.callArgs.at(-1)).toEqual({ uid: 'bot2' }); // no `after` key when none is given
   });
 });

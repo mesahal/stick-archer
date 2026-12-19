@@ -7,8 +7,10 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import * as authV1 from 'firebase-functions/v1';
-import { BOT_IDS, BotDoc, botAnswer, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BOT_IDS, BotDoc, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { applyBotGifts, botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
+import { runBotFriendsPing } from './botFriends';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
 import { profileOfBot, profileOfPlayer } from '../../phaser-game/src/economy/profileBuild';
@@ -117,6 +119,11 @@ async function socialCall(uid: string, req: EcoRequest) {
         socialWrites[id] = r.me;
       }
     }
+    // Gifts my bot friends have sent today.
+    if (mineNow) {
+      const withGifts = applyBotGifts(mineNow, uid, botDocs, botNow);
+      if (withGifts !== mineNow) mineNow = withGifts;
+    }
     const out = runSocial(ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null, uid, req, Date.now(), rng, {
       mine: mineNow,
       other: otherUid && botSocial[otherUid] ? botSocial[otherUid]! : otherSnap?.exists ? (otherSnap.data() as SocialDoc) : null,
@@ -131,7 +138,10 @@ async function socialCall(uid: string, req: EcoRequest) {
     const res = out.result as { ok?: boolean; friends?: boolean };
     if (req.action === 'friendRequest' && otherUid && botDocs[otherUid] && res.ok && !res.friends) {
       const d = botWrites[otherUid] ?? botDocs[otherUid]!;
-      botWrites[otherUid] = { ...d, pending: { ...d.pending, [uid]: botAnswer(otherUid, uid, botDocs[otherUid]!, botNow) } };
+      botWrites[otherUid] = {
+        ...d,
+        pending: { ...d.pending, [uid]: botAnswer(otherUid, uid, botDocs[otherUid]!, botNow, parseAfter((req.args as { after?: unknown } | undefined)?.after)) },
+      };
     }
     tx.set(db.doc(`economy/${uid}`), { ...out.state, updatedAt: FieldValue.serverTimestamp() });
     for (const [id, d] of Object.entries(out.social)) tx.set(db.doc(`social/${id}`), d);
@@ -436,6 +446,11 @@ export const botAnswerInvite = onTaskDispatched({ region: 'asia-south1', retryCo
 
 export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
   await runBotsTick(db, Date.now(), rng);
+});
+
+/** Every 10 minutes: an online bot friend may challenge an online player (botFriends.ts). Capped at 100 players a run. */
+export const botFriendsPing = onSchedule({ schedule: 'every 10 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
+  await runBotFriendsPing(db, Date.now(), rng);
 });
 
 /**

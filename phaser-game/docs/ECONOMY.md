@@ -682,7 +682,10 @@ text such as "?" / "random" / "mystery" (`src/economy/storeRules.ts`).
 ## 10. Friends and private duels
 
 - **Adding friends:** a short friend code (8 characters, shown on the Account screen), or "Add" on
-  a recent opponent (last 20). Requests must be accepted. Up to 100 friends.
+  a recent opponent (last 20), or **ADD FRIEND on the Result screen** after an online or bot-fallback match
+  (`r.mode` `'online'` or `'bot'`; signed in, opponent known, not a friendly duel; labels Add friend / Request sent /
+  Accept friend / Friends). The button is identical for a human and a bot opponent and sends the match
+  context `after: { won, margin }`. Requests must be accepted. Up to 100 friends.
 - **Friends list:** name, level, Power of their favourite archer, and online / in a match /
   offline.
 - **Private duel:** "Challenge" sends an invite that lasts 60 s; accepting opens a private room
@@ -690,6 +693,26 @@ text such as "?" / "random" / "mystery" (`src/economy/storeRules.ts`).
   Both players can rematch.
 - **Gifts:** send 20 coins to each friend once a day (free — the coins come from the game, not
   your wallet). Received gifts wait in an inbox for 7 days; you can collect at most 10 a day.
+- **Bot friends** (numbers in `src/economy/botFriends.ts` and `functions/src/botFriends.ts`; never shown to
+  players, and nothing new is stored on a bot, everything derives from its id):
+  - *Answer.* Friendliness 0.2–0.9 from a hash of the bot id is the base chance to accept. The match nudges it:
+    the bot lost to the player +0.12, a close game (|margin| <= 1) +0.06, the player won by 3 or more -0.12;
+    clamped to 5–95%. About 55–60% accept overall. Of the rest 40% decline and 60% stay silent (the request just
+    sits pending); a lapsed bot never answers. Seeded per (bot, requester, **epoch week**; weeks start on a
+    Thursday), so asking again cannot re-roll.
+  - *Timing,* always inside the bot's play hours: an awake bot answers ~12% in 20 s–2.5 min (only when more than
+    2.5 min of its window is left), ~68% in 3 min–3 h (never past the window end), ~20% 20–30 h later; a sleeping
+    bot answers after its next window opens. The answer is applied on the player's next social call; see the
+    quick-answer refresh in ONLINE_AND_ACCOUNTS.md.
+  - *Gifts.* Sent lazily on any social call, no scheduled job: chance 20%–80% by friendliness (+20 points if the
+    player gifted that bot yesterday), seeded per (bot, player, UTC day), only after the bot's window opened that
+    day, never from a lapsed bot, never on the day the bot became a friend. Amount `SOCIAL.giftCoins` (100).
+    **At most 2 bot gifts per player per UTC day** (`BOT_GIFTS_PER_DAY`); the 10-claims-a-day and inbox-50 caps
+    still apply. Why the cap: uncapped, ~20 bot friends would fill the 10-a-day claim cap every day, about 1,000
+    free coins a day against about 500 a day of income for a tour-1 player.
+  - *Challenges.* An online player with a bot friend that is in its window may get a friendly-duel invite from it
+    (chance 2%–6% per 10-minute run by friendliness, at most one a UTC day, never while the player has an open
+    invite or challenge, never in a match). Accepting runs a local friendly duel (XP only, 40/day cap).
 - **Abuse limits:** private duels never pay coins, chests or normal challenge progress; gifts are
   capped on both ends; friend requests are rate-limited (20/day).
 

@@ -82,6 +82,21 @@ Result → Continue, and the RANK board.
 | BP27 | Practice vs computer with Sit on | The computer's Sit is as before (tier by Easy/Normal/Hard) |
 | BP30 | Press PLAY 6 times when no human is searching, timing each wait | Waits differ (roughly 8–28 s, mostly 10–14 s); no two in a row identical |
 
+## 8. Friends after a match
+
+Needs the build that has the result-screen button (the server side works for older builds, the button does not).
+
+| ID | Steps | Expected |
+|---|---|---|
+| BP31 | Finish an online match and a bot-fallback match; then a Practice, a Smash and a friendly duel | ADD FRIEND appears after the online and the bot-fallback match and looks identical for both; it is hidden after Practice, Smash and a friendly duel |
+| BP32 | Press ADD FRIEND; later reopen a Result with an existing friend; and with an opponent who already asked you | Label goes Add friend -> Request sent; an existing friend shows Friends; an opponent who already asked you shows Accept friend (instant friendship) |
+| BP33 | Send requests to a friendly bot after a close loss for the bot and after beating it by 3+ (use the dev measurement, not feel) | The close or lost-by-bot case is accepted more often than the blow-out; about 55-60% accept overall across bots |
+| BP34 | Send a request and stay on the Result screen, then try again from a menu screen | A quick answer (within 2.5 min) updates the button and shows the toast "NAME accepted your request"; on menu screens the same toast shows; no toast on Result/Game/Matchmaking mid-match |
+| BP35 | Request a bot while it is outside its play hours; request a silent one | A bot never answers outside its play hours (a sleeping bot answers after its window opens); a silent bot's request just stays pending |
+| BP36 | Collect bot friends over several days; open GIFTS each day | A bot gift (100 coins) appears at most once a day per bot and **at most 2 bot gifts a day in total**, only after that bot's window opened, never on the day it became a friend, and does not return after COLLECT ALL |
+| BP37 | Stay online on a menu screen with a bot friend in its window for a few hours | A bot challenge pops up at most once a day, ACCEPT starts a local friendly duel (XP only, counts toward the 40/day cap), DECLINE or ignoring it expires after 60 s. Known limitation: one that arrives while you are on Result, Matchmaking or Game is auto-declined and still uses up that day's challenge |
+| BP38 | Ask the same bot again the next day (same week) | Its answer does not change |
+
 ## What to record
 
 - Pass / fail per case, with the phone and build.

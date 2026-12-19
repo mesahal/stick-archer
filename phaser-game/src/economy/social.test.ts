@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { DAY_MS } from './economy';
 import {
-  answerInvite, cancelInvite, claimableGifts, claimGifts, CODE_ALPHABET, formatCode, freshSocial, gift, newCode,
+  answerInvite, cancelInvite, claimableGifts, claimGifts, CODE_ALPHABET, formatCode, freshSocial, friendOffer, gift, newCode,
   normalizeCode, openInvite, request, respond, SOCIAL, SocialDoc, unfriend,
 } from './social';
 
@@ -108,5 +108,15 @@ describe('private duel invites', () => {
     expect(ok(answerInvite(o.invite, 'B', true, T)).invite.status).toBe('accepted');
     expect(cancelInvite(o.invite, 'B').ok).toBe(false);
     expect(ok(cancelInvite(o.invite, 'A')).invite.status).toBe('cancelled');
+  });
+});
+
+describe('friendOffer', () => {
+  it('says what the result-screen button should offer', () => {
+    const me = freshSocial('AAAAAAAA');
+    expect(friendOffer(me, 'x')).toBe('add');
+    expect(friendOffer({ ...me, requestsOut: { x: { at: 1 } } }, 'x')).toBe('sent');
+    expect(friendOffer({ ...me, requestsIn: { x: { at: 1 } } }, 'x')).toBe('accept');
+    expect(friendOffer({ ...me, friends: { x: { since: 1 } } }, 'x')).toBe('friends');
   });
 });
