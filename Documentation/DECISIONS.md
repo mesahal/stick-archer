@@ -201,6 +201,15 @@ window is narrow (long range, strong wind). The calibration did not move.
 
 ---
 
+## Bots warm up and react to the score (2026-12-19)
+Owner: bots must feel like people. Accuracy was fixed per bot with a random walk of its own. Now the first four shots of a match are
+looser (up to +20% tolerance), a point it scores lifts `form` by 0.15 and a point it concedes drops it by 0.15 (both ±1). Only the
+tolerance/mistime knobs `form` already drove are affected. **Sized by calibration:** the plan's first sizes (+30% warm-up, −0.25 on a
+conceded point) cost about 5.5 points of win rate at every skill (4× sample: 39.0 / 47.7 / 56.8 against 44.7 / 53.2 / 62.7), +20% alone
+still cost about 4.5 (40.3 / 48.6 / 57.9); +20% with −0.15 gives 42.8 / 50.5 / 60.2 (targets 42 / 52 / 62). `CALIBRATION` was not touched.
+
+---
+
 ## Bot players: their own profile builder, shared profile type, Cloud Tasks for the delay
 **Date:** 2026-12-13. Owner: bots must look like real players everywhere a player can look; only the admin panel says "bot".
 

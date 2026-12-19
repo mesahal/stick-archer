@@ -94,8 +94,16 @@ export function reactionSeconds(centre: number, spread: number, rng: () => numbe
   return clamp(median * Math.exp(sigma * gaussian(rng)), 0.35, 4);
 }
 
+/** How far off the solved angle a shot may be aimed: widened for the first shots of a match, narrowed when in form. */
+export function shotTolerance(base: number, form: number, shotsTaken: number): number {
+  const warm = 1 + 0.2 * Math.max(0, 1 - shotsTaken / 4);
+  return base * (1 - 0.25 * form) * warm;
+}
+
 export class ShotPlanner {
   form = 0;
+  /** Shots started this match (a planner is made per match; `reset()` between rounds must not clear it). */
+  private shots = 0;
   private wait: number;
   private plan: { target: number; charge: number; off: number } | null = null;
   private holding = 0;
@@ -116,6 +124,11 @@ export class ShotPlanner {
     this.plan = null;
     this.holding = 0;
     this.wait = this.reaction() + 0.6;
+  }
+
+  /** The scene says how a round ended for this bot: a point builds confidence, a conceded one tilts it. */
+  noteRound(botScored: boolean) {
+    this.form = clamp(this.form + (botScored ? 0.15 : -0.15), -1, 1);
   }
 
   step(dt: number, ctx: ShotCtx): PlannerAction {
@@ -170,7 +183,7 @@ export class ShotPlanner {
     }
     // A mistimed release: it lets go a few degrees early or late.
     const mistime = clamp(s.mistime * (1 - 0.5 * this.form), 0, 1);
-    const tolerance = s.tolerance * (1 - 0.25 * this.form);
+    const tolerance = shotTolerance(s.tolerance, this.form, this.shots++);
     let off = (this.rng() * 2 - 1) * tolerance; // where inside its normal spread this shot is aimed
     if (this.rng() < mistime) off += (this.rng() < 0.5 ? -1 : 1) * (tolerance + this.rng() * s.mistimeDeg);
     return { target: clamp(angle + off, SWAY.minDeg, SWAY.maxDeg), charge, off };

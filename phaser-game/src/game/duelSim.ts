@@ -116,6 +116,10 @@ export function simulateDuel(a: SimShooter, b: SimShooter, seed: number): 0 | 1 
   for (let r = 0; score[0] < 5 && score[1] < 5 && r < 60; r++) {
     const w = round(seed * 1000 + r + 1, shooters, planners, rng);
     if (w !== null) score[w]++;
+    if (w !== null) {
+      planners[0]?.noteRound(w === 0);
+      planners[1]?.noteRound(w === 1);
+    }
   }
   return score[0] === score[1] ? (rng() < 0.5 ? 0 : 1) : score[0] > score[1] ? 0 : 1;
 }
