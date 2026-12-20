@@ -1,65 +1,96 @@
-// src/game/rigData.ts
 import type { Pt, RigDef } from './rig';
 
+/**
+ * Per-archer rig data. The parts are cropped pieces of a Flow "puppet parts sheet" (public/assets/rig/<art>/<part>.png, made by
+ * scripts/extract-parts.py). Coordinates below are written in SHEET px (the 896x1200 sheet, public/assets/rig_src/<art>/parts_sheet.png)
+ * so they can be read straight off the sheet; `build` turns them into crop px for the images and into sprite-canvas px
+ * (360x480, feet at x=187, y=450) for the rig. "front" is the bow arm, "back" the string arm.
+ */
 export type PartName = 'legs' | 'torso' | 'head' | 'backUpper' | 'backFore' | 'frontUpper' | 'frontFore';
 export interface PartDef {
   name: PartName;
-  /** Pivot in canvas px: the joint this part turns about (rest pose). */
-  joint: Pt;
+  /** Pivot inside the cropped image, px. */
+  pivot: Pt;
+  /** Canvas px per image px. */
+  scale: number;
   /** Draw order, low first. */
   z: number;
+  /** Fixed canvas position of the pivot (legs, torso); arms and head are placed by the rig. */
+  joint?: Pt;
 }
 export interface RigData {
   def: RigDef;
-  joints: { frontElbow: Pt; frontWrist: Pt; backElbow: Pt; backWrist: Pt; hip: Pt };
   parts: PartDef[];
 }
 
-const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+interface SheetPart {
+  crop: Pt;
+  pivot: Pt;
+  scale: number;
+  z: number;
+  joint?: Pt;
+}
 
-function build(j: { waist: Pt; neck: Pt; frontShoulder: Pt; frontElbow: Pt; frontWrist: Pt; frontFist: Pt; backShoulder: Pt; backElbow: Pt; backWrist: Pt; backHand: Pt; hip: Pt }): RigData {
+interface SheetRig {
+  parts: Record<PartName, SheetPart>;
+  /** Bone lengths on the sheet, px: shoulder to elbow, elbow to the middle of the fist. */
+  arms: { front: { upper: number; fore: number }; back: { upper: number; fore: number } };
+  /** Points on the torso piece, in sheet px (the shoulder sockets where the arms hang from). */
+  torso: { frontShoulder: Pt; backShoulder: Pt };
+  /** Head pivot (neck) in the canvas, and the string hand's rest relative to it. */
+  neck: Pt;
+  cheek: Pt;
+}
+
+function build(s: SheetRig): RigData {
+  const T = s.parts.torso;
+  const waistC = T.joint!;
+  const parts = (Object.keys(s.parts) as PartName[]).map((name) => {
+    const p = s.parts[name];
+    return { name, pivot: { x: p.pivot.x - p.crop.x, y: p.pivot.y - p.crop.y }, scale: p.scale, z: p.z, joint: p.joint };
+  });
+  // Torso points in sheet px -> canvas px around the waist pivot.
+  const tc = (p: Pt): Pt => ({ x: waistC.x + (p.x - T.pivot.x) * T.scale, y: waistC.y + (p.y - T.pivot.y) * T.scale });
+  const fa = s.arms.front;
+  const ba = s.arms.back;
   return {
     def: {
-      waist: j.waist,
-      neck: j.neck,
-      frontShoulder: j.frontShoulder,
-      backShoulder: j.backShoulder,
-      cheek: { x: j.backWrist.x - j.neck.x, y: j.backWrist.y - j.neck.y },
-      restArmDeg: (Math.atan2(-(j.frontWrist.y - j.frontShoulder.y), j.frontWrist.x - j.frontShoulder.x) * 180) / Math.PI,
-      frontUpperLen: dist(j.frontShoulder, j.frontElbow),
-      frontForeLen: dist(j.frontElbow, j.frontWrist),
-      backUpperLen: dist(j.backShoulder, j.backElbow),
-      backForeLen: dist(j.backElbow, j.backWrist),
-      frontHandLen: dist(j.frontWrist, j.frontFist),
-      backHandLen: dist(j.backWrist, j.backHand),
+      waist: waistC,
+      neck: s.neck,
+      frontShoulder: tc(s.torso.frontShoulder),
+      backShoulder: tc(s.torso.backShoulder),
+      cheek: s.cheek,
+      restArmDeg: 0,
+      frontUpperLen: fa.upper * s.parts.frontUpper.scale,
+      frontForeLen: fa.fore * s.parts.frontFore.scale,
+      backUpperLen: ba.upper * s.parts.backUpper.scale,
+      backForeLen: ba.fore * s.parts.backFore.scale,
+      frontHandLen: 0,
+      backHandLen: 0,
     },
-    joints: { frontElbow: j.frontElbow, frontWrist: j.frontWrist, backElbow: j.backElbow, backWrist: j.backWrist, hip: j.hip },
-    parts: [
-      { name: 'legs', joint: j.hip, z: 0 },
-      { name: 'torso', joint: j.waist, z: 1 },
-      { name: 'head', joint: j.neck, z: 2 },
-      { name: 'backUpper', joint: j.backShoulder, z: 3 },
-      { name: 'frontUpper', joint: j.frontShoulder, z: 4 },
-      { name: 'frontFore', joint: j.frontElbow, z: 5 },
-      { name: 'backFore', joint: j.backElbow, z: 6 },
-    ],
+    parts,
   };
 }
 
-/** Archers that have body parts (public/assets/rig/<art>/<part>.png); others keep the single sprite. */
+/** Archers that have body parts; others keep the single sprite. */
 export const RIGS: Record<string, RigData> = {
   adventurer: build({
-    waist: { x: 200, y: 236 },
-    neck: { x: 192, y: 138 },
-    frontShoulder: { x: 207, y: 152 },
-    frontElbow: { x: 251, y: 151 },
-    frontWrist: { x: 297, y: 150 },
-    frontFist: { x: 314, y: 151 },
-    backShoulder: { x: 182, y: 162 },
-    backElbow: { x: 92, y: 152 },
-    backWrist: { x: 148, y: 136 },
-    backHand: { x: 165, y: 132 },
-    hip: { x: 200, y: 318 },
+    parts: {
+      head: { crop: { x: 82, y: 47 }, pivot: { x: 178, y: 300 }, scale: 0.37, z: 4 },
+      torso: { crop: { x: 16, y: 320 }, pivot: { x: 215, y: 680 }, scale: 0.36, z: 3, joint: { x: 196, y: 236 } },
+      legs: { crop: { x: 344, y: 628 }, pivot: { x: 457, y: 640 }, scale: 0.29, z: 0, joint: { x: 190, y: 305 } },
+      backUpper: { crop: { x: 456, y: 87 }, pivot: { x: 510, y: 142 }, scale: 0.2, z: 5 },
+      backFore: { crop: { x: 603, y: 248 }, pivot: { x: 654, y: 299 }, scale: 0.28, z: 6 },
+      frontUpper: { crop: { x: 458, y: 411 }, pivot: { x: 513, y: 468 }, scale: 0.3, z: 1 },
+      frontFore: { crop: { x: 612, y: 575 }, pivot: { x: 665, y: 631 }, scale: 0.31, z: 2 },
+    },
+    arms: {
+      front: { upper: 262, fore: 150 },
+      back: { upper: 265, fore: 136 },
+    },
+    torso: { frontShoulder: { x: 230, y: 500 }, backShoulder: { x: 170, y: 515 } },
+    neck: { x: 198, y: 126 },
+    cheek: { x: 10, y: -10 },
   }),
 };
 

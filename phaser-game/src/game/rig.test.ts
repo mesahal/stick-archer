@@ -77,13 +77,13 @@ describe('rig data', () => {
   });
 });
 
-describe('Adventurer rig reproduces the sprite at rest', () => {
-  it('at the middle aim and full draw the joints land near where the art has them', () => {
+describe('Adventurer rig', () => {
+  it('draws the string hand to the cheek at full draw and keeps both arms whole', () => {
     const r = rigFor('adventurer')!;
     const p = solveRig(r.def, { aimDeg: AIM_MID, pose: 'charge', charge01: 1 });
-    expect(dist(p.grip, r.joints.frontWrist)).toBeLessThan(8);
-    expect(dist(p.draw, r.joints.backWrist)).toBeLessThan(4);
-    expect(dist(p.backElbow, r.joints.backElbow)).toBeLessThan(8);
-    expect(dist(p.frontElbow, r.joints.frontElbow)).toBeLessThan(8);
+    const cheek = { x: p.neck.x + r.def.cheek.x, y: p.neck.y + r.def.cheek.y };
+    expect(dist(p.draw, cheek)).toBeLessThan(25);
+    expect(dist(p.backShoulder, p.backElbow)).toBeCloseTo(r.def.backUpperLen, 3);
+    expect(dist(p.frontShoulder, p.frontElbow)).toBeCloseTo(r.def.frontUpperLen, 3);
   });
 });
