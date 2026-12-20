@@ -1,9 +1,5 @@
 import Phaser from 'phaser';
-import { ARENA, ARROW, CharacterId, DAMAGE, Difficulty, ENV, GAME_H, GAME_W, MATCH, PPU } from '../config';
-
-/** The wind bar over a head: length in world units and the tilt at the strongest wind. */
-const WIND_BAR_LEN = 1.0;
-const WIND_BAR_MAX_DEG = 32;
+import { ARENA, ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
 import { economy } from '../economy';
 import { social } from '../social';
 import { ARCHERS, Gear, STARTER_GEAR, TOURS } from '../economy/data';
@@ -22,7 +18,7 @@ import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, limbDamage, METER, meterAfterHi
 import { windTell, WindTell } from '../game/windTells';
 import { GhostTrails } from '../game/ghostTrail';
 import { AI_DUCK_CHANCE, AI_DUCK_REACT_SEC, duckedZone, predictHit, SIT_NET_GRACE_SEC } from '../game/duck';
-import { FIGURE_UNITS, zonesFor } from '../game/geometry';
+import { zonesFor } from '../game/geometry';
 import { TIMING_COLOR, timingLabel, TimingLabel } from '../game/timing';
 import type { FireMsg, HitMsg, MatchResultInfo, MatchView, OnlineMatch } from '../net/match';
 import { DRAW_WINDOW_MS, MatchEndReason, PLAYER_TTL_MS, Seat } from '../net/protocol';
@@ -34,7 +30,7 @@ import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
 import { coverBackground, pinToEdge, screenEdges, viewRect } from '../ui/view';
 import { bowArrowTexture } from '../ui/paint';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
-import { rand, segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
+import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
 
 /**
  * - cpu:    practice vs the computer (labelled CPU)
@@ -175,13 +171,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** performance.now() until which the picture is frozen (hit-stop). Visual only. */
   private tell!: WindTell;
   private flagG!: Phaser.GameObjects.Graphics;
-  /** The white wind bars over the archers' heads. */
-  private windBarG!: Phaser.GameObjects.Graphics;
-  private leafG!: Phaser.GameObjects.Graphics;
   private ghostG!: Phaser.GameObjects.Graphics;
   private ghosts = new GhostTrails();
-  private leaves: { x: number; y: number; phase: number; size: number }[] = [];
-  private leafDebt = 0;
   private flagT = 0;
   private abilityMeters: [number, number] = [0, 0];
   /** The seat the computer plays (practice/bot: 1; ?autoplay online: mine); null = none. */
@@ -233,8 +224,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.abilityMeters = [0, 0];
     this.aiSeat = null;
     this.ghosts = new GhostTrails();
-    this.leaves = [];
-    this.leafDebt = 0;
     this.hitStopUntil = 0;
     this.killCam = null;
     this.birdSprites = new Map();
@@ -305,8 +294,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.preview = this.add.graphics().setDepth(24);
     this.ghostG = this.add.graphics().setDepth(23);
     this.flagG = this.add.graphics().setDepth(12);
-    this.windBarG = this.add.graphics().setDepth(30);
-    this.leafG = this.add.graphics().setDepth(17);
     const chars: [CharacterId, CharacterId] = this.mySeat === 0 ? [this.d.character, this.opponent.character] : [this.opponent.character, this.d.character];
     const levels: [number, number] = this.mySeat === 0 ? [this.myLevel, this.opponent.archerLevel] : [this.opponent.archerLevel, this.myLevel];
     // My gear: what the online match told the opponent, else what's equipped now (before
@@ -472,7 +459,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.env = envFor(this.layout);
     this.tell = windTell(this.layout.wind);
     this.ghosts.clear();
-    this.leaves = [];
     this.bg.setTexture(this.layout.background);
     coverBackground(this, this.bg, 1.02);
     this.buildArena();
@@ -827,8 +813,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     // Hit-stop freezes the arrows on screen; the simulation keeps running and they catch up.
     if (fx > 0) this.renderArrows(dt);
     this.drawFlag(dt);
-    this.drawWindBars();
-    this.updateLeaves(dt);
     this.drawGhosts();
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
@@ -1046,33 +1030,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     });
   }
 
-  /**
-   * A short white bar over each head that tilts with the wind: flat in calm air, the end the wind blows toward rising more the
-   * stronger it is (the Crazy Games reference does the same). No number. Owner request 2026-12-21, reversing the "no wind
-   * icon" rule only for this bar (DECISIONS "Wind bars over the archers"). Off with Settings → Wind cues.
-   */
-  private drawWindBars() {
-    const g = this.windBarG;
-    g.clear();
-    if (!settings.windCues) return;
-    const tilt = Phaser.Math.DegToRad(Phaser.Math.Clamp(this.layout.wind / ENV.maxWind, -1, 1) * WIND_BAR_MAX_DEG);
-    const half = 0.5 * WIND_BAR_LEN * PPU;
-    const thick = 0.1 * PPU;
-    for (const a of this.archers) {
-      if (a.dead) continue;
-      const cx = sx(a.feet.x);
-      const cy = sy(a.feet.y + (FIGURE_UNITS + 0.45) * (a.duck.down ? 0.7 : 1));
-      // World angle: the +x end rises for a wind toward +x. On screen (y down, possibly mirrored) that is a negative rotation.
-      const rot = -tilt * viewSign();
-      const c = Math.cos(rot);
-      const sn = Math.sin(rot);
-      const p = (x: number, y: number) => ({ x: cx + x * c - y * sn, y: cy + x * sn + y * c });
-      const pts = [p(-half, -thick), p(half, -thick), p(half, thick), p(-half, thick)];
-      g.fillStyle(0xffffff, 0.95).fillPoints(pts, true);
-      g.lineStyle(2, 0x0f1421, 0.9).strokePoints(pts, true);
-    }
-  }
-
   /** A pennant on top of the pillar: hangs in calm air, streams out and flutters in strong wind. */
   private drawFlag(dt: number) {
     const g = this.flagG;
@@ -1093,29 +1050,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     const tipY = topY + Math.cos(lift) * len;
     const wave = Math.sin(this.flagT * 1.7) * 8 * t.strength;
     g.fillStyle(0xd23b2b, 1).fillTriangle(baseX, topY, baseX, topY + 0.36 * PPU, tipX, tipY + wave);
-  }
-
-  /** Leaves drifting with the wind; in calm air a few float about slowly. */
-  private updateLeaves(dt: number) {
-    const g = this.leafG;
-    g.clear();
-    if (!settings.windCues) return;
-    const t = this.tell;
-    const EDGE = 11.5;
-    this.leafDebt += t.leavesPerSec * dt;
-    while (this.leafDebt >= 1) {
-      this.leafDebt -= 1;
-      const from = t.dir === 0 ? rand(-EDGE, EDGE) : -t.dir * EDGE;
-      this.leaves.push({ x: from, y: rand(-3.5, 5), phase: rand(0, 6.28), size: rand(4, 8) });
-    }
-    for (const l of this.leaves) {
-      l.phase += dt * 3;
-      l.x += (t.leafDrift + Math.sin(l.phase) * 0.25) * dt;
-      l.y += (Math.cos(l.phase * 0.7) * 0.3 - 0.15) * dt;
-      g.fillStyle(0x7a9a3a, 0.85).fillEllipse(sx(l.x), sy(l.y), l.size * 1.6, l.size);
-    }
-    this.leaves = this.leaves.filter((l) => Math.abs(l.x) <= EDGE + 0.5 && l.y > -5);
-    if (this.leaves.length > 40) this.leaves.splice(0, this.leaves.length - 40);
   }
 
   /** The y of whatever an archer's corpse lands on at x: its platform top, else the ground. */

@@ -2078,6 +2078,8 @@ Hit-stop and the kill cam slow tweens, the corpse and the camera — never `simu
 
 ## Wind tells (pennant, leaves) and ghost trails
 
+> **2026-12-21:** the leaves were removed (owner); the pennant and the ghost trails stay. See "Wind bars and a swinging bow".
+
 **Date:** 2026-12-16. Hook plan 2 of 3. Owner decision: Wind cues default **on** (answered in chat, 2026-12-16).
 
 The 2026-11-28 decision removed the wind *readout* so players learn the wind from their arrows. Play-testing thought: with only the arrows to go on, every round's first shot is a guess, which feels unfair rather than skilful. The tells keep the spirit — no number, no arrow icon, only approximate cues a player learns to read — and a setting turns them off. Birds do not drift with the wind on purpose: `birdPos` is shared with hit detection and Target Smash. **How to apply:** never add a wind value or icon to the HUD; new tells go through `windTell()` (`src/game/windTells.ts`).
@@ -2142,7 +2144,7 @@ The risk is a standoff: arrows take time to fly, so if ducking were free the bes
 
 **Date:** 2026-12-21. Owner: a beginner (their wife) lost three matches in a row to the hardest bot, could not hit in the middle of a match while the bot did not hit either, and could not see or feel the wind and the aim. The owner built the game from Crazy Games' "Stick Archers Battle", where the bow visibly rises and falls with the aim and a white bar over each head tilts with the wind.
 
-- **Wind bars over the archers (owner decision, reverses "no wind icon" for this bar only):** a short white bar over each head, flat in calm air, tilting up to 32 degrees with the end the wind blows toward rising (`GameScene.drawWindBars`, `WIND_BAR_MAX_DEG`). No number. Off with Settings → Wind cues. DECISIONS "Wind tells" (2026-12-16) said never to add a wind value or icon to the HUD; this bar is in the arena over the archers and carries direction and rough strength only, as the pennant does. **Interpretation to confirm by playing:** in the reference both bars tilt the same way, so I read them as the wind, not the aim.
+- **Wind bars over the archers: removed the same day (owner).** The white bar over each head is gone, and so are the drifting leaves from DECISIONS "Wind tells" (2026-12-16). The pennant on the pillar is now the only wind tell; Settings → Wind cues switches it. No wind number or icon was ever added to the HUD.
 - **The bow follows the aim:** the drawn bow turns with the sway through `AIM_SWING` (0.6) of the aim angle (`Archer.layoutBow`), so a player can see the aim rise and fall as in the reference. The hand and arm in the sprite stay fixed (one image per pose), so the bow pivots in the hand. The opponent's bow swings too; for a human opponent online their true aim is not known, so that swing is only a local animation.
 - **An earlier try, removed:** archers leaning into the wind (a misreading of the request). Spec `docs/superpowers/specs/2026-12-21-wind-lean-design.md` describes it and is superseded.
 - **Skill cap for new players:** `skillCapFor(wins, losses)` limits the bot matchmaking hands out: below 6 matches 0.40, below 15 0.55, below 30 0.70, none after that; none for a player with 12+ matches and a 70 % win rate. The cap beats the play-window preference (a beginner is not shown a strong bot just because it is online); if fewer than 6 bots are weak enough, the 6 weakest serve. Server code: **it needs a `functions` deploy to take effect.** Friend duels and rematches are not capped (the player picked that bot).
