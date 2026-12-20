@@ -1448,3 +1448,7 @@ Nano Banana 2.1, 3:4, x1, one new image per generation, 0 credits. Nothing edite
    (front-most opaque column between chest and knee, 16 px in) into `DUCK_ANCHORS`; checked on a contact sheet with the grip marked.
    Sources (JPG 80) in `designs/generated_duck/` with `contact_duck_src.jpg`.
 
+
+## Aim poses and body parts (2026-12-21) — Flow, shelved
+
+Four painted aim frames for the Adventurer were generated and installed, then **removed** (cross-fading frames read as pictures changing, not one body moving). Then a rig from parts: (1) cut from the flat sprite (`scripts/cut-parts.py`, removed) left holes; (2) a Flow "puppet parts sheet" (`public/assets/rig_src/adventurer/parts_sheet.png`, split by `scripts/extract-parts.py` into `public/assets/rig/adventurer/*.png`) worked but was flatter than the stills because the references were the low-resolution 360x480 sprites. Handoffs: `docs/superpowers/plans/2026-12-21-aim-body-swing-flow-handoff.md`, `…-archer-body-rig-parts-flow-handoff.md`, `…-handoff-v2.md` (uses the 896x1200 originals in `designs/generated_bowless/adventurer/`; not run). The shipped look is the premium stills tipping with their platform (DECISIONS "The archer and platform tip with the aim").

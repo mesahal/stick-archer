@@ -74,7 +74,7 @@ export function openSettings(scene: Phaser.Scene, onClosed?: () => void) {
 
   L.section('Controls');
   toggle(L.row('Aim assist (trajectory preview)'), () => settings.aimAssist, (v) => (settings.aimAssist = v));
-  toggle(L.row('Wind cues (flag and leaves)'), () => settings.windCues, (v) => (settings.windCues = v));
+  toggle(L.row('Wind cues (flag and bars)'), () => settings.windCues, (v) => (settings.windCues = v));
 
   L.section('Sound');
   const volumeRows: Phaser.GameObjects.Container[] = [];

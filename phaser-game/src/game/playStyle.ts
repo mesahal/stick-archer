@@ -136,6 +136,8 @@ export function shotTolerance(base: number, form: number, shotsTaken: number): n
 
 export class ShotPlanner {
   form = 0;
+  /** Arrows in a row that missed (reset by a hit): a bot that keeps missing the head settles for the body. */
+  private misses = 0;
   /** Shots started this match (a planner is made per match; `reset()` between rounds must not clear it). */
   private shots = 0;
   private wait: number;
@@ -158,6 +160,11 @@ export class ShotPlanner {
     this.plan = null;
     this.holding = 0;
     this.wait = this.reaction() + 0.6;
+  }
+
+  /** The scene says how one of this bot's arrows ended: it hit the opponent or not. */
+  noteShot(hit: boolean) {
+    this.misses = hit ? 0 : this.misses + 1;
   }
 
   /** The scene says how a round ended for this bot: a point builds confidence, a conceded one tilts it. */
@@ -206,7 +213,8 @@ export class ShotPlanner {
   private decide(ctx: ShotCtx): { target: number; charge: number; off: number; head: boolean } {
     const s = this.style;
     // Going for the head when the sway can reach it; otherwise the middle of whatever it can hit, as before.
-    let head = this.rng() < s.headAim;
+    // After two misses in a row it stops going for the small target and aims at the body until something lands.
+    let head = this.rng() < s.headAim * (this.misses >= 2 ? 0.25 : 1);
     let first = head ? ctx.solve(undefined, true) : ctx.solve();
     if (head && first.err > 0) {
       head = false;

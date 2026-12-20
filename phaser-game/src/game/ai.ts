@@ -40,6 +40,11 @@ export class AIController {
     this.planner?.noteRound(botScored);
   }
 
+  /** One of this bot's arrows ended: it hit the opponent (true) or missed. No effect for the old tiered AI. */
+  noteShot(hit: boolean) {
+    this.planner?.noteShot(hit);
+  }
+
   reset() {
     this.planner?.reset();
     this.plan = null;

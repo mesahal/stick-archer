@@ -8,6 +8,9 @@ import { arrowSprite } from '../ui/gear';
 import { AbilityId, abilityOf, shotWindMul, STEADY } from './abilities';
 import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
 import { DUCK, DuckState, duckedZonesFor } from './duck';
+import { solveRig } from './rig';
+import { rigFor, rigOn } from './rigData';
+import { ArcherRig } from './archerRig';
 import { anchorsFor, DUCK_ANCHORS, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
@@ -18,6 +21,10 @@ import { anchorsFor, DUCK_ANCHORS, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART,
 const CANVAS_H = 480;
 const FIGURE_PX = 410;
 const SPRITE_SCALE = (FIGURE_UNITS / FIGURE_PX) * PPU; // px per canvas px
+/** How much of the aim angle the drawn bow turns through (1 = the full angle of the shot). */
+export const AIM_SWING = 0.6;
+/** Degrees the whole archer (and the platform under them) tips per degree of aim above the middle: back when aiming up, forward when down (about +-3 degrees at the ends of the sway). */
+export const AIM_LEAN = 0.07;
 const ORIGIN_X = 0.52;
 const ORIGIN_Y = 450 / CANVAS_H;
 
@@ -97,7 +104,7 @@ export class Archer {
   private ragdoll?: RagdollBody;
   private floorAt: (x: number) => number = () => -Infinity;
   /** Arrows stuck in the living archer: offset from the feet (world units) and the image. */
-  private pins: { off: Vec; img: Phaser.GameObjects.Image }[] = [];
+  private pins: { off: Vec; img: Phaser.GameObjects.Image; rot: number }[] = [];
   /** Set by the scene every frame: 0 during hit-stop, <1 in the kill cam. Visual only. */
   fxScale = 1;
   /** Bow layer (only for bow-less art): the bow image behind the hand, the string above. */
@@ -108,6 +115,11 @@ export class Archer {
   private nock: number = BOW_ANCHORS.bulge;
   private stringG?: Phaser.GameObjects.Graphics;
   private pose: Pose = 'idle';
+  /** Lean about the feet, radians on screen, and in the world frame (degrees, positive = head toward +x). Visual only. */
+  private leanRad = 0;
+  leanDeg = 0;
+  /** Cut-out body parts moved by the rig (archers that have them); the single sprite shows otherwise. */
+  private rig?: ArcherRig;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -128,6 +140,7 @@ export class Archer {
       .setFlipX(this.screenFacing === -1)
       .setDepth(20);
     this.applyBaseTint(this.sprite);
+    if (rigOn() && rigFor(ARCHERS[character].art)) this.rig = new ArcherRig(scene, ARCHERS[character].art, 20);
     if (BOWLESS_ART.includes(ARCHERS[character].art)) {
       const art = BOW_ART[gear.bow] ?? BOW_ART.training;
       if (scene.textures.exists(art.key)) {
@@ -146,7 +159,12 @@ export class Archer {
   /** Canvas px (relative to the sprite's frame) → screen px. */
   private canvasToScreen(cx: number, cy: number): Vec {
     const sf = this.screenFacing;
-    return { x: this.sprite.x + (cx - ORIGIN_X * 360) * SPRITE_SCALE * sf, y: this.sprite.y + (cy - 450) * this.sprite.scaleY };
+    const dx = (cx - ORIGIN_X * 360) * SPRITE_SCALE * sf;
+    const dy = (cy - 450) * this.sprite.scaleY;
+    // The figure leans about its feet (the sprite's position), so every point on it turns with it.
+    const c = Math.cos(this.leanRad);
+    const s = Math.sin(this.leanRad);
+    return { x: this.sprite.x + dx * c - dy * s, y: this.sprite.y + dx * s + dy * c };
   }
 
   /** Place the bow at this pose's grip and redraw the string (bent toward the draw hand while charging). */
@@ -156,10 +174,36 @@ export class Archer {
     const pose = this.pose;
     const art = ARCHERS[this.character].art;
     const A = pose === 'duck' ? (DUCK_ANCHORS[art] ?? anchorsFor(art).idle) : anchorsFor(art)[pose];
-    const grip = this.canvasToScreen(A.grip.x, A.grip.y);
-    const k = A.scale * SPRITE_SCALE;
+    let gripPx = A.grip;
+    let tiltDeg = A.tilt;
+    let bowA = A;
+    let rigHand: Vec | null = null;
+    const rd = rigFor(art);
+    if (this.rig && rd && !this.dead && (pose === 'idle' || pose === 'charge' || pose === 'fire')) {
+      const rp = solveRig(rd.def, { aimDeg: this.aimDeg, pose, charge01: pose === 'charge' ? this.charge01 : 0 });
+      this.sprite.setVisible(false);
+      this.rig.setVisible(true);
+      this.rig.update({ pose: rp, place: (p) => this.canvasToScreen(p.x, p.y), sf, scale: { x: SPRITE_SCALE, y: this.sprite.scaleY } });
+      gripPx = rp.fist;
+      // The rig holds the bow as in the drawn pose in every pose, so it uses the drawn pose's bow size and tilt.
+      bowA = anchorsFor(art).charge;
+      tiltDeg = bowA.tilt + rp.bowTiltDeg;
+      if (pose === 'charge') rigHand = this.canvasToScreen(rp.hand.x, rp.hand.y);
+    } else {
+      this.rig?.setVisible(false);
+      if (this.rig && !this.dead) this.sprite.setVisible(true);
+      if (pose !== 'duck') {
+        // The bow follows the aim: it rises and falls with the sway like a real bow in the hand (not while ducked).
+        tiltDeg = A.tilt - AIM_SWING * (this.aimDeg - (SWAY.minDeg + SWAY.maxDeg) / 2);
+      }
+    }
+    const grip = this.canvasToScreen(gripPx.x, gripPx.y);
+    const k = bowA.scale * SPRITE_SCALE;
     const ki = k * this.bowUnit;
-    const tilt = Phaser.Math.DegToRad(A.tilt) * sf;
+    const tilt = Phaser.Math.DegToRad(tiltDeg) * sf + this.leanRad;
+    // Standing, the bow hangs across the body: draw it in front of the figure like its string, so the two match. While aiming or
+    // sitting the front fist wraps the grip, so the bow stays behind the sprite.
+    this.bowImg.setDepth(pose === 'idle' ? 20.4 : 19.5);
     this.bowImg.setPosition(grip.x, grip.y).setScale(ki * sf, ki).setRotation(tilt);
     this.bowImg.setVisible(!this.dead);
     this.stringG.clear();
@@ -171,15 +215,30 @@ export class Archer {
     const bot = this.tipPoint(grip, L, -B, k, tilt, sf);
     let hand: Vec | null = null;
     if (pose === 'charge') {
-      const d = anchorsFor(ARCHERS[this.character].art).draw;
       const rest = this.tipPoint(grip, 0, -B, k, tilt, sf);
-      const full = this.canvasToScreen(d.x, d.y);
-      const t = this.charge01;
-      hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
+      if (rigHand) hand = rigHand;
+      else {
+        const d = anchorsFor(art).draw;
+        const full = this.canvasToScreen(d.x, d.y);
+        const t = this.charge01;
+        hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
+      }
     }
-    this.stringG.lineStyle(3, 0xf5f0dc, 0.95).beginPath().moveTo(top.x, top.y);
-    if (hand) this.stringG.lineTo(hand.x, hand.y);
-    this.stringG.lineTo(bot.x, bot.y).strokePath();
+    // A fine waxed string: a thin warm line over a darker under-line (so it reads on light and dark backgrounds, like the bow art's
+    // outline), with small knots where it is tied to the limb tips.
+    const pts = hand ? [top, hand, bot] : [top, bot];
+    const path = () => {
+      this.stringG!.beginPath().moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) this.stringG!.lineTo(pts[i].x, pts[i].y);
+    };
+    this.stringG.lineStyle(3.2, 0x2a1a0e, 0.55);
+    path();
+    this.stringG.strokePath();
+    this.stringG.lineStyle(1.5, 0xe9dcb2, 1);
+    path();
+    this.stringG.strokePath();
+    this.stringG.fillStyle(0x2a1a0e, 0.9);
+    this.stringG.fillCircle(top.x, top.y, 2.2).fillCircle(bot.x, bot.y, 2.2);
   }
 
   /** A point at bow-local (along, behind) → screen, honouring tilt and mirroring. */
@@ -195,6 +254,13 @@ export class Archer {
   /** Facing on screen (flips when the view is mirrored). */
   get screenFacing(): 1 | -1 {
     return (this.facing * viewSign()) as 1 | -1;
+  }
+
+  /** Tip the whole figure about its feet, degrees in the world frame (positive = head toward +x); 0 for a dead archer. */
+  setLean(worldDeg: number) {
+    this.leanDeg = this.dead ? 0 : worldDeg;
+    this.leanRad = Phaser.Math.DegToRad(this.leanDeg * viewSign());
+    this.sprite.setRotation(this.leanRad);
   }
 
   placeAt(feet: Vec) {
@@ -269,6 +335,11 @@ export class Archer {
       this.sprite.setTint(0xff7070);
       if (this.hitFlashT <= 0) this.applyBaseTint(this.sprite);
     }
+    this.rig?.setTint(this.sprite.isTinted ? this.sprite.tintTopLeft : null);
+    // The whole figure tips with the aim (back when aiming up, forward when down), and the scene tips the platform with it.
+    // Not while sitting; the parts rig does its own body motion.
+    const lean = this.rig || this.pose === 'duck' ? 0 : -this.facing * AIM_LEAN * (this.aimDeg - (SWAY.minDeg + SWAY.maxDeg) / 2);
+    this.setLean(lean * this.fxScale);
     this.layoutBow();
     this.layoutPins();
   }
@@ -362,14 +433,23 @@ export class Archer {
     // The art points along +x (tip right): put the origin near the tip so the shaft sticks out behind.
     img.setOrigin(0.82, 0.5).setRotation(Math.atan2(-vel.y, vel.x * viewSign()));
     // Stored as the standing offset, so the arrow sinks and rises with a duck.
-    this.pins.push({ off: { x: at.x - this.feet.x, y: (at.y - this.feet.y) / this.crouchScale }, img });
+    this.pins.push({ off: { x: at.x - this.feet.x, y: (at.y - this.feet.y) / this.crouchScale }, img, rot: img.rotation - this.leanRad });
     if (this.pins.length > MAX_PINS) this.pins.shift()!.img.destroy();
     this.layoutPins();
   }
 
   private layoutPins() {
     const k = this.crouchScale;
-    for (const p of this.pins) p.img.setPosition(sx(this.feet.x + p.off.x), sy(this.feet.y + p.off.y * k));
+    const c = Math.cos(this.leanRad);
+    const sn = Math.sin(this.leanRad);
+    const bx = sx(this.feet.x);
+    const by = sy(this.feet.y);
+    for (const p of this.pins) {
+      // Where it sits on the standing figure, turned about the feet with the lean.
+      const dx = sx(this.feet.x + p.off.x) - bx;
+      const dy = sy(this.feet.y + p.off.y * k) - by;
+      p.img.setPosition(bx + dx * c - dy * sn, by + dx * sn + dy * c).setRotation(p.rot + this.leanRad);
+    }
   }
 
   private clearPins() {
@@ -390,6 +470,7 @@ export class Archer {
     this.duck.reset();
     this.charging = false;
     this.sprite.setVisible(false);
+    this.rig?.setVisible(false);
     this.layoutBow();
     this.dropBow(push);
     const center = { x: this.feet.x, y: this.feet.y + CORPSE_LIFT };
@@ -445,11 +526,13 @@ export class Archer {
     this.sprite.setVisible(true).setAlpha(0);
     this.applyBaseTint(this.sprite);
     this.layoutBow();
-    this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 250 });
+    this.rig?.setAlpha(0);
+    this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 250, onUpdate: () => this.rig?.setAlpha(this.sprite.alpha) });
   }
 
   destroy() {
     this.sprite.destroy();
+    this.rig?.destroy();
     this.bowImg?.destroy();
     this.stringG?.destroy();
     this.corpse?.destroy();

@@ -85,7 +85,8 @@ src/
     arena.ts           seeded arena + per-round wind/gravity
     ballistics.ts      one arrow integrator for real arrows, the preview and the AI
     geometry.ts        character hit zones / bow point (pure — testable without Phaser)
-    archer.ts          sprite, sway, charge, poses, damage, death
+    archer.ts          sprite, sway, charge, poses, damage, death; tips the figure with the aim (AIM_LEAN)
+    rig.ts, rigData.ts, archerRig.ts   shelved body-parts rig (pure maths + data + renderer), on with ?rig=1, Adventurer only
     ai.ts              computer opponent + solveShot()
     timing.ts          EARLY / GOOD / PERFECT / LATE release label (feedback only)
   scenes/              Boot · Menu (HOME) · Tours (tour picker) · Challenges · Spin (Spin & Win) · Smash (Daily Target Smash) · Archers (+ Bows / Arrows tabs) · Shop · Goals = RANK tab (leaderboard, achievements) · Friends · Matchmaking · Game · Result · Profile (another player's card) · Kicked (account opened on another device)

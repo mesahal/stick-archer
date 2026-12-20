@@ -30,7 +30,7 @@ import { bodyText, COLORS, CSS, gameLabel, hpColor } from '../ui/theme';
 import { coverBackground, pinToEdge, screenEdges, viewRect } from '../ui/view';
 import { bowArrowTexture } from '../ui/paint';
 import { makeButton, makeIconButton, makeModal } from '../ui/widgets';
-import { rand, segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
+import { segmentCircle, sx, sy, Vec, view, viewSign } from '../util/math';
 
 /**
  * - cpu:    practice vs the computer (labelled CPU)
@@ -143,6 +143,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private layout!: ArenaLayout;
   private env!: Env;
   private arenaLayer!: Phaser.GameObjects.Container;
+  /** One container per platform, origin at the archer's feet, tipped with the archer's lean. */
+  private platformTilt: Phaser.GameObjects.Container[] = [];
   private bg!: Phaser.GameObjects.Image;
   private worldCam!: Phaser.Cameras.Scene2D.Camera;
   private unsorted: Phaser.GameObjects.GameObject[] = [];
@@ -171,11 +173,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   /** performance.now() until which the picture is frozen (hit-stop). Visual only. */
   private tell!: WindTell;
   private flagG!: Phaser.GameObjects.Graphics;
-  private leafG!: Phaser.GameObjects.Graphics;
   private ghostG!: Phaser.GameObjects.Graphics;
   private ghosts = new GhostTrails();
-  private leaves: { x: number; y: number; phase: number; size: number }[] = [];
-  private leafDebt = 0;
   private flagT = 0;
   private abilityMeters: [number, number] = [0, 0];
   /** The seat the computer plays (practice/bot: 1; ?autoplay online: mine); null = none. */
@@ -227,8 +226,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.abilityMeters = [0, 0];
     this.aiSeat = null;
     this.ghosts = new GhostTrails();
-    this.leaves = [];
-    this.leafDebt = 0;
     this.hitStopUntil = 0;
     this.killCam = null;
     this.birdSprites = new Map();
@@ -299,7 +296,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.preview = this.add.graphics().setDepth(24);
     this.ghostG = this.add.graphics().setDepth(23);
     this.flagG = this.add.graphics().setDepth(12);
-    this.leafG = this.add.graphics().setDepth(17);
     const chars: [CharacterId, CharacterId] = this.mySeat === 0 ? [this.d.character, this.opponent.character] : [this.opponent.character, this.d.character];
     const levels: [number, number] = this.mySeat === 0 ? [this.myLevel, this.opponent.archerLevel] : [this.opponent.archerLevel, this.myLevel];
     // My gear: what the online match told the opponent, else what's equipped now (before
@@ -465,7 +461,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     this.env = envFor(this.layout);
     this.tell = windTell(this.layout.wind);
     this.ghosts.clear();
-    this.leaves = [];
     this.bg.setTexture(this.layout.background);
     coverBackground(this, this.bg, 1.02);
     this.buildArena();
@@ -495,15 +490,23 @@ export class GameScene extends Phaser.Scene implements MatchView {
     // Art only: the column runs a little below the ground line so its foot is past the bottom
     // crop (WORLD_BOTTOM) and the pillar rises out of the frame. Collisions keep the logical rect.
     this.arenaLayer.add(rectImage('platform_pillar', { ...L.pillar, y: L.pillar.y - PILLAR_SINK / 2, h: L.pillar.h + PILLAR_SINK }));
-    L.platforms.forEach((p) => {
+    this.platformTilt = [];
+    L.platforms.forEach((p, i) => {
       // platform_top.png paints a top face (rows 2–41 of 110) above its front edge. Lift the art so
       // the middle of that face sits on the platform's top line, where the archers' boots are —
       // otherwise they stand on the back rim and look like they float. Art only: collisions and
       // hit zones keep the logical rect.
       const artH = p.h * 1.08;
       const lift = p.h / 2 - (artH / 2 - artH * (21.5 / 110));
-      this.arenaLayer.add(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2 + lift) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25));
-      this.arenaLayer.add(rectImage('platform_top', { ...p, y: p.y + lift, h: artH }));
+      // The platform art sits in a container whose origin is the archer's feet, so tipping the container tips the platform about them.
+      const feetX = sx(p.x);
+      const feetY = sy(this.layout.surfaces[i]);
+      const tilt = this.add.container(feetX, feetY);
+      const local = (img: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse) => img.setPosition(img.x - feetX, img.y - feetY);
+      tilt.add(local(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2 + lift) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25)));
+      tilt.add(local(rectImage('platform_top', { ...p, y: p.y + lift, h: artH })));
+      this.arenaLayer.add(tilt);
+      this.platformTilt.push(tilt);
     });
     L.crates.forEach((cr) => this.arenaLayer.add(rectImage('crate', cr)));
   }
@@ -820,7 +823,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     // Hit-stop freezes the arrows on screen; the simulation keeps running and they catch up.
     if (fx > 0) this.renderArrows(dt);
     this.drawFlag(dt);
-    this.updateLeaves(dt);
     this.drawGhosts();
     this.updateBirds((this.nowMs() - this.roundStartAt) / 1000);
     this.updateChargeHud();
@@ -850,6 +852,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.roundLive = true;
     }
     this.archers.forEach((a) => a.update(dt));
+    this.archers.forEach((a, i) => this.platformTilt[i]?.setRotation(Phaser.Math.DegToRad(a.leanDeg * viewSign())));
     if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.liveOpponent) && !this.netBlocked) this.ai.update(dt);
     // The computer arms its ability as soon as it can — Heavy and Split only (DECISIONS "Archer abilities").
     if (this.aiSeat !== null && this.roundLive && !this.ending) {
@@ -904,6 +907,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       }
       if (resolve) (resolve as () => void)();
       else if (a.age > ARROW.lifetime || Math.abs(a.pos.x) > 14 || a.pos.y < -9) {
+        this.noteAiShot(a, false);
         this.ghosts.end(a.shotId);
         a.age = Infinity;
       }
@@ -939,7 +943,13 @@ export class GameScene extends Phaser.Scene implements MatchView {
     a.trail.destroy();
   }
 
+  /** Tells the computer how its arrow ended (a server-played bot gives up the head after misses). */
+  private noteAiShot(a: ArrowState, hit: boolean) {
+    if (this.aiSeat !== null && a.seat === this.aiSeat) this.ai?.noteShot(hit);
+  }
+
   private stick(a: ArrowState, at: Vec) {
+    this.noteAiShot(a, false);
     this.ghosts.end(a.shotId, at);
     a.stuck = true;
     a.pos = at;
@@ -951,6 +961,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
   private onArcherHit(a: ArrowState, victimSeat: Seat, zone: ZoneName, prev: Vec) {
     a.age = Infinity; // the arrow is consumed either way
+    this.noteAiShot(a, victimSeat !== a.seat);
     const at = { x: (prev.x + a.pos.x) / 2, y: (prev.y + a.pos.y) / 2 };
     this.ghosts.end(a.shotId, at);
     // Visual on every phone: the arrow stays in the archer it hit (online too, before HIT arrives).
@@ -1052,29 +1063,6 @@ export class GameScene extends Phaser.Scene implements MatchView {
     g.fillStyle(0xd23b2b, 1).fillTriangle(baseX, topY, baseX, topY + 0.36 * PPU, tipX, tipY + wave);
   }
 
-  /** Leaves drifting with the wind; in calm air a few float about slowly. */
-  private updateLeaves(dt: number) {
-    const g = this.leafG;
-    g.clear();
-    if (!settings.windCues) return;
-    const t = this.tell;
-    const EDGE = 11.5;
-    this.leafDebt += t.leavesPerSec * dt;
-    while (this.leafDebt >= 1) {
-      this.leafDebt -= 1;
-      const from = t.dir === 0 ? rand(-EDGE, EDGE) : -t.dir * EDGE;
-      this.leaves.push({ x: from, y: rand(-3.5, 5), phase: rand(0, 6.28), size: rand(4, 8) });
-    }
-    for (const l of this.leaves) {
-      l.phase += dt * 3;
-      l.x += (t.leafDrift + Math.sin(l.phase) * 0.25) * dt;
-      l.y += (Math.cos(l.phase * 0.7) * 0.3 - 0.15) * dt;
-      g.fillStyle(0x7a9a3a, 0.85).fillEllipse(sx(l.x), sy(l.y), l.size * 1.6, l.size);
-    }
-    this.leaves = this.leaves.filter((l) => Math.abs(l.x) <= EDGE + 0.5 && l.y > -5);
-    if (this.leaves.length > 40) this.leaves.splice(0, this.leaves.length - 40);
-  }
-
   /** The y of whatever an archer's corpse lands on at x: its platform top, else the ground. */
   private floorAt = (x: number) => {
     for (let i = 0; i < 2; i++) {
@@ -1114,6 +1102,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   private onBirdHit(a: ArrowState, b: BirdSpec, p: Vec) {
+    this.noteAiShot(a, false);
     this.ghosts.end(a.shotId, p);
     a.age = Infinity;
     if (a.seat === this.mySeat) this.stats.birds++;
