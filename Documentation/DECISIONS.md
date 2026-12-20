@@ -5,11 +5,21 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-19 (admin panel game theme).
+**Last updated:** 2026-12-21 (admin shop and catalog editing).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
+
+---
+
+## Shop, tour, unlock and duel-stat numbers are editable from the admin panel, by dotted path (2026-12-21)
+**Date:** 2026-12-21. Owner: "the things that i want to configurable like shop, catalog needs to be editable from admin panel", then all of shop prices, archer/bow/arrow stats and tours/chests. Design: `docs/superpowers/specs/2026-12-21-admin-views-and-editing-design.md`.
+- **Reverses** the 2026-12-13 decision to hold the shop prices back (economy-overrides design, "Why it is not built yet": the screens would show one price and charge another). What changed: the plumbing it asked for already existed (`liveTunables`, sent on `load`), so the rest is reading it where the screens and `statsFor` read `data.ts` today.
+- **One registry, dotted paths (`config/economy.n`).** Instead of a nested schema per section, `tunables.ts` flattens `Tunables` and derives every field's range from its default (`tunableFields()`); the server's strict parser, the device's lenient check and the admin form all use it, so a new editable number is one line in `defaultTunables()` plus one range rule. The original `match` and `chests` shapes stay as they were so a stored doc keeps working.
+- **The price shown can lag the price charged.** The server applies a change at once; a device learns it on its next `load`, and an app build from before this change never learns it. Accepted (the original design's open question asked for no grace window); the panel says so beside the forms.
+- **Duel stats are shared state without a handshake.** Both referees read stats through `statsFor`, which now reads the device's live numbers. Two peers with different copies (loaded before and after an edit, or an old build) draw different max HP for the same archer; the host referee's numbers decide hits. Not fixed with a version handshake because online duels are rare edits away from each other and the ranges are narrow (0.5x to 2x base stats, 0.75x to 1.25x gear multipliers). **How to apply:** edit duel stats at a quiet hour and rarely; if mismatches show up, add the stats hash to the match hello.
+- **Not editable on purpose:** odds, the level/XP curve, per-level steps, the real-money packs (Play owns them), anti-cheat limits.
 
 ---
 

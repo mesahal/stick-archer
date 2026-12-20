@@ -393,12 +393,14 @@ export class Economy {
     const def = ARCHERS[id];
     if (a.owned) return { ok: false, reason: 'Already unlocked' };
     if (route === 'coins') {
-      if (this.prof.coins < def.unlockCoins) return { ok: false, reason: 'Not enough coins' };
-      this.prof.coins -= def.unlockCoins;
+      const price = this.tun().archers[id]?.unlockCoins ?? def.unlockCoins;
+      if (this.prof.coins < price) return { ok: false, reason: 'Not enough coins' };
+      this.prof.coins -= price;
     } else if (route === 'gems') {
-      if (def.unlockGems === null) return { ok: false, reason: "Can't be bought with gems" };
-      if (this.prof.gems < def.unlockGems) return { ok: false, reason: 'Not enough gems' };
-      this.prof.gems -= def.unlockGems;
+      const price = def.unlockGems === null ? null : this.tun().archers[id]?.unlockGems ?? def.unlockGems;
+      if (price === null) return { ok: false, reason: "Can't be bought with gems" };
+      if (this.prof.gems < price) return { ok: false, reason: 'Not enough gems' };
+      this.prof.gems -= price;
     } else {
       return { ok: false, reason: 'Bad route' };
     }
@@ -492,7 +494,7 @@ export class Economy {
 
   // ── tours ───────────────────────────────────────────────────────────────
   unlockedTours(level = this.prof.level) {
-    return TOURS.filter((t) => level >= t.level).length;
+    return this.tun().tours.filter((t) => level >= t.level).length;
   }
 
   selectTour(i: number): Result {
@@ -519,7 +521,7 @@ export class Economy {
   }
 
   get tour() {
-    return TOURS[this.tourIndex];
+    return { ...TOURS[this.tourIndex]!, ...this.tun().tours[this.tourIndex] };
   }
 
   // ── matches ─────────────────────────────────────────────────────────────
@@ -704,7 +706,7 @@ export class Economy {
 
   /** A started chest keeps the unlock time it began with; a waiting one will take today's. */
   private chestTotalMs(c: ChestSlot): number {
-    if (!c.startedAt) return CHESTS[c.tier].minutes * 60_000;
+    if (!c.startedAt) return this.tun().chestMinutes[c.tier] * 60_000;
     return c.ms ?? LEGACY_CHEST_MINUTES[c.tier] * 60_000;
   }
 
@@ -722,7 +724,7 @@ export class Economy {
     if (c.startedAt) return { ok: false, reason: 'Already started' };
     if (this.e.chests.some((o, j) => j !== i && o && o.startedAt && this.chestRemainingMs(j) > 0)) return { ok: false, reason: 'Another chest is unlocking' };
     c.startedAt = this.now();
-    c.ms = CHESTS[c.tier].minutes * 60_000;
+    c.ms = this.tun().chestMinutes[c.tier] * 60_000;
     this.commit();
     return { ok: true };
   }
@@ -957,7 +959,7 @@ export class Economy {
     this.ensureDaily();
     const g = this.e.deals.gear;
     const rarity = (g.kind === 'bow' ? BOWS[g.id].rarity : ARROWS[g.id].rarity) as Rarity;
-    const [uses, coins] = DEALS.gear[rarity] ?? DEALS.gear.common;
+    const [uses, coins] = this.tun().shop.gear[rarity] ?? this.tun().shop.gear.common;
     return { ...g, uses, coins };
   }
 
@@ -979,7 +981,7 @@ export class Economy {
     if (slot < 0) return { ok: false, reason: 'Unknown wild card' };
     if (ARCHERS[id].rarity !== rarity) return { ok: false, reason: `Pick a ${rarity} archer` };
     if (this.e.deals.wild[slot]) return { ok: false, reason: 'Sold out today' };
-    const { cards, gems } = DEALS.wildCards[rarity];
+    const { cards, gems } = this.tun().shop.wildCards[rarity];
     if (this.prof.gems < gems) return { ok: false, reason: 'Not enough gems' };
     this.prof.gems -= gems;
     this.addCards(id, cards);
@@ -990,7 +992,7 @@ export class Economy {
 
   /** Shop coin pack i: fixed coins for gems; unlimited. */
   buyCoinPack(i: number): Result<{ coins: number }> {
-    const p = DEALS.coinPacks[i];
+    const p = this.tun().shop.coinPacks[i];
     if (!p) return { ok: false, reason: 'Unknown pack' };
     if (this.prof.gems < p.gems) return { ok: false, reason: 'Not enough gems' };
     this.prof.gems -= p.gems;
@@ -999,10 +1001,10 @@ export class Economy {
     return { ok: true, coins: p.coins };
   }
 
-  /** Shop gear pack: a stack (0 to 2) of a chosen bow or arrow for gems (DEALS.gearPacks); unlimited, never Starter gear. */
+  /** Shop gear pack: a stack (0 to 2) of a chosen bow or arrow for gems (this.tun().shop.gearPacks); unlimited, never Starter gear. */
   buyGearPack(kind: 'bow' | 'arrow', id: BowId | ArrowId, pack = 0): Result<{ uses: number }> {
     const rarity = kind === 'bow' ? BOWS[id as BowId]?.rarity : ARROWS[id as ArrowId]?.rarity;
-    const offer = rarity && rarity !== 'starter' ? DEALS.gearPacks[kind][rarity as Rarity]?.[pack] : undefined;
+    const offer = rarity && rarity !== 'starter' ? this.tun().shop.gearPacks[kind][rarity as Rarity]?.[pack] : undefined;
     if (!offer) return { ok: false, reason: 'Not for sale' };
     const [uses, gems] = offer;
     if (this.prof.gems < gems) return { ok: false, reason: 'Not enough gems' };
@@ -1180,9 +1182,9 @@ export class Economy {
   buyCoinBundle(): Result {
     this.ensureDaily();
     if (this.e.deals.sold[0]) return { ok: false, reason: 'Sold out today' };
-    if (this.prof.gems < DEALS.coinBundle.gems) return { ok: false, reason: 'Not enough gems' };
-    this.prof.gems -= DEALS.coinBundle.gems;
-    this.prof.coins += DEALS.coinBundle.coins;
+    if (this.prof.gems < this.tun().shop.coinBundle.gems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= this.tun().shop.coinBundle.gems;
+    this.prof.coins += this.tun().shop.coinBundle.coins;
     this.e.deals.sold[0] = true;
     this.commit();
     return { ok: true };
@@ -1192,7 +1194,7 @@ export class Economy {
   buyPickCards(id: ArcherId): Result<{ cards: number }> {
     this.ensureDaily();
     if (this.e.deals.sold[1]) return { ok: false, reason: 'Sold out today' };
-    const [n, price] = DEALS.pickCards[ARCHERS[id].rarity];
+    const [n, price] = this.tun().shop.pickCards[ARCHERS[id].rarity];
     if (this.prof.coins < price) return { ok: false, reason: 'Not enough coins' };
     this.prof.coins -= price;
     this.addCards(id, n);
@@ -1205,7 +1207,7 @@ export class Economy {
   gemDeal() {
     this.ensureDaily();
     const id = this.e.deals.gemArcher;
-    const [n, perCard] = DEALS.gemCards[ARCHERS[id].rarity];
+    const [n, perCard] = this.tun().shop.gemCards[ARCHERS[id].rarity];
     return { id, cards: n, gems: n * perCard };
   }
 
@@ -1223,8 +1225,8 @@ export class Economy {
   refreshDeals(): Result {
     this.ensureDaily();
     if (this.e.deals.refreshes >= 1) return { ok: false, reason: 'Already refreshed today' };
-    if (this.prof.gems < DEALS.refreshGems) return { ok: false, reason: 'Not enough gems' };
-    this.prof.gems -= DEALS.refreshGems;
+    if (this.prof.gems < this.tun().shop.refreshGems) return { ok: false, reason: 'Not enough gems' };
+    this.prof.gems -= this.tun().shop.refreshGems;
     const n = this.e.deals.refreshes + 1;
     this.e.deals = { sold: [false, false, false, false], refreshes: n, gemArcher: this.rollGemArcher(this.e.day, n, this.e.deals.gemArcher), gear: this.rollGearDeal(this.e.day, n), wild: this.e.deals.wild };
     this.commit();

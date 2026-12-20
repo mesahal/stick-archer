@@ -94,3 +94,125 @@ describe('tunables override', () => {
     expect(runAction(null, 'u', { action: 'load' }, T, rng(), false).result).toEqual({ ok: true });
   });
 });
+
+// ── shop, tours, archers, stats and chest timers (the generic `n` fields) ───────────────────
+import { afterEach } from 'vitest';
+import { ARCHERS, ARROWS, BOWS, DEALS, RARITY_BASE } from './data';
+import { Economy, defaultEco, EcoProfile } from './economy';
+import { resetLiveTunables, setLiveTunables, tunableFields, flatten, liveTours } from './tunables';
+import { statsFor } from './stats';
+
+const eng = (n: Record<string, number>, gems = 100_000, coins = 1_000_000, level = 1) => {
+  const tun = readTunables({ v: 1, n });
+  const prof: EcoProfile = { coins, gems, level, xp: 0, totalXp: 0, wins: 0, losses: 0, character: 'adventurer', rewardedMatchIds: [], activeMatchId: null, localUid: 'u', eco: defaultEco(), lastHourlyClaim: 0, last12hClaim: 0 };
+  return { prof, eco: new Economy(() => prof, () => {}, () => T, makeRng(5), () => false, () => tun) };
+};
+
+describe('tunables: the new sections', () => {
+  afterEach(() => resetLiveTunables());
+
+  it('defaults are exactly the numbers in data.ts', () => {
+    const d = defaultTunables();
+    expect(d.shop.coinPacks).toEqual(DEALS.coinPacks);
+    expect(d.shop.coinBundle).toEqual(DEALS.coinBundle);
+    expect(d.shop.refreshGems).toBe(DEALS.refreshGems);
+    expect(d.shop.gearPacks).toEqual(DEALS.gearPacks);
+    expect(d.shop.pickCards).toEqual(DEALS.pickCards);
+    expect(d.tours.map((t) => [t.level, t.mult, t.matchMult])).toEqual(TOURS.map((t) => [t.level, t.mult, t.matchMult]));
+    expect(d.archers.shadow).toEqual({ unlockCoins: ARCHERS.shadow.unlockCoins, unlockGems: ARCHERS.shadow.unlockGems });
+    expect(d.archers.knight).toEqual({ unlockCoins: ARCHERS.knight.unlockCoins }); // no gem price to edit
+    expect(d.stats.rarity.rare).toEqual({ hp: RARITY_BASE.rare.hp, body: RARITY_BASE.rare.body, speed: RARITY_BASE.rare.speed });
+    expect(d.stats.bows.falcon).toEqual({ hp: BOWS.falcon.hp, speed: BOWS.falcon.speed });
+    expect(d.stats.arrows.steel).toEqual({ dmg: ARROWS.steel.dmg, wind: ARROWS.steel.wind });
+    for (const t of CHEST_TIERS) expect(d.chestMinutes[t]).toBe(CHESTS[t].minutes);
+  });
+
+  it('every editable number has a range that contains its default', () => {
+    const fields = tunableFields();
+    expect(fields.length).toBeGreaterThan(150);
+    for (const f of fields) {
+      if (f.path === 'tours.0.level') expect([f.lo, f.hi]).toEqual([1, 1]);
+      expect(f.lo, f.path).toBeLessThanOrEqual(f.def);
+      expect(f.hi, f.path).toBeGreaterThanOrEqual(f.def);
+    }
+    // The default, applied as an override of every field, changes nothing.
+    const n = Object.fromEntries(fields.map((f) => [f.path, f.def]));
+    expect(readTunables({ v: 1, n })).toEqual(defaultTunables());
+  });
+
+  it('the strict parser takes in-range numbers by path and names the bad one', () => {
+    expect(parseOverride({ v: 1, n: { 'shop.refreshGems': 30, 'tours.2.level': 6, 'stats.arrows.steel.dmg': 1.1 } }).ok).toBe(true);
+    for (const [path, v] of [
+      ['shop.refreshGems', 81], // above 4 x 20
+      ['shop.refreshGems', 4], // below 20 / 4
+      ['shop.refreshGems', 30.5], // not whole
+      ['stats.arrows.steel.dmg', 1.5], // above 1.25 x 1.08
+      ['stats.arrows.steel.dmg', 1.1234], // too many decimals
+      ['stats.rarity.common.hp', 40], // below half of 100
+      ['tours.0.level', 2], // the first tour stays at level 1
+      ['archers.knight.unlockGems', 5], // knight has no gem price
+      ['shop.gearOdds.common', 0.9], // odds are not editable
+      ['nope.x', 1],
+    ] as const) expect(parseOverride({ v: 1, n: { [path]: v } }), path).toEqual({ ok: false, field: `n.${path}` });
+    expect(parseOverride({ v: 1, n: { 'shop.refreshGems': '30' } })).toEqual({ ok: false, field: 'n.shop.refreshGems' });
+    expect(parseOverride({ v: 1, n: 5 })).toEqual({ ok: false, field: 'n' });
+  });
+
+  it('tour levels must keep rising', () => {
+    expect(parseOverride({ v: 1, n: { 'tours.2.level': 2 } })).toEqual({ ok: false, field: 'tours' }); // tour 2 opens at 3; tour 3 at 2 would come first
+    expect(parseOverride({ v: 1, n: { 'tours.1.level': 4, 'tours.2.level': 6 } }).ok).toBe(true);
+    expect(readTunables({ v: 1, n: { 'tours.2.level': 2 } })).toEqual(defaultTunables()); // the server ignores a bad doc whole
+  });
+
+  it('a device accepts the new sections from the server, and an older server that omits them', () => {
+    const t = readTunables({ v: 1, n: { 'shop.refreshGems': 30, 'stats.bows.falcon.hp': 8, 'chestMinutes.gold': 200 } });
+    expect(coerceTunables(JSON.parse(JSON.stringify(t)))).toEqual(t);
+    const old = { match: t.match, chests: t.chests }; // no new sections
+    expect(coerceTunables(old)).toEqual({ ...defaultTunables(), match: t.match, chests: t.chests });
+    const bad = JSON.parse(JSON.stringify(t));
+    bad.shop.refreshGems = 9999;
+    expect(coerceTunables(bad)).toEqual(defaultTunables());
+    const swapped = JSON.parse(JSON.stringify(t));
+    swapped.tours[2].level = 1; // out of order
+    expect(coerceTunables(swapped)).toEqual(defaultTunables());
+  });
+
+  it('the engine charges what the override says: coin pack, refresh, unlock, chest time, tour levels', () => {
+    const a = eng({ 'shop.coinPacks.0.gems': 60, 'shop.refreshGems': 40, 'archers.soldier.unlockCoins': 2500, 'chestMinutes.basic': 60, 'tours.1.level': 2 });
+    const before = a.prof.gems;
+    expect(a.eco.buyCoinPack(0)).toMatchObject({ ok: true });
+    expect(before - a.prof.gems).toBe(60); // 100 by default
+    const c0 = a.prof.coins;
+    expect(a.eco.unlock('soldier', 'coins').ok).toBe(true);
+    expect(c0 - a.prof.coins).toBe(2500); // 5,000 by default
+    const g0 = a.prof.gems;
+    expect(a.eco.refreshDeals().ok).toBe(true);
+    expect(g0 - a.prof.gems).toBe(40);
+    expect(a.eco.unlockedTours()).toBe(1);
+    a.prof.level = 2;
+    expect(a.eco.unlockedTours()).toBe(2); // Canyon opens at level 2 now, 3 by default
+    // A default engine is untouched by all of this.
+    const b = eng({});
+    const gb = b.prof.gems;
+    b.eco.buyCoinPack(0);
+    expect(gb - b.prof.gems).toBe(DEALS.coinPacks[0]!.gems);
+  });
+
+  it('a chest takes the minutes it is told', () => {
+    const a = eng({ 'chestMinutes.basic': 60 });
+    a.prof.eco.chests[0] = { tier: 'basic', startedAt: 0, mult: 1 };
+    expect(a.eco.chestRemainingMs(0)).toBe(60 * 60_000);
+  });
+
+  it('stats read the live numbers: both referees go through statsFor', () => {
+    const d = statsFor('ranger', 1, { bow: 'falcon', arrow: 'steel' });
+    setLiveTunables(readTunables({ v: 1, n: { 'stats.rarity.rare.hp': 120, 'stats.bows.falcon.hp': 8, 'stats.arrows.steel.dmg': 1.1 } }));
+    const s = statsFor('ranger', 1, { bow: 'falcon', arrow: 'steel' });
+    expect(s.maxHp).toBe(d.maxHp + 10 + 2); // rare base 110 -> 120, falcon bow +6 -> +8
+    expect(s.dmg).toBeGreaterThan(d.dmg);
+    resetLiveTunables();
+    expect(statsFor('ranger', 1, { bow: 'falcon', arrow: 'steel' })).toEqual(d);
+    expect(liveTours().map((t) => t.level)).toEqual(TOURS.map((t) => t.level));
+    expect(flatten(defaultTunables()).get('shop.coinPacks.1.coins')).toBe(25_000);
+  });
+});

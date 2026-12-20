@@ -22,7 +22,7 @@ import { boardPhoto, LeaderRow, weekKey } from '../../phaser-game/src/economy/le
 import { LoadoutClaim, signLoadout } from '../../phaser-game/src/economy/loadout';
 import { ArgError, botsNeeded, EcoRequest, FinishedMatch, isStaleDevice, matchIdsNeeded, matchKeyOf, OTHER_DEVICE, runAction, transferredState } from '../../phaser-game/src/economy/protocol';
 import { readConfig } from '../../phaser-game/src/economy/guard';
-import { readTunables } from '../../phaser-game/src/economy/tunables';
+import { readTunables, setLiveTunables } from '../../phaser-game/src/economy/tunables';
 import { checkIntegrity } from './integrity';
 import { freshSocial, Invite, newCode, respond, SocialDoc } from '../../phaser-game/src/economy/social';
 import { runSocial, SOCIAL_ACTIONS, socialTarget } from '../../phaser-game/src/economy/socialServer';
@@ -291,6 +291,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
     const cfg = readConfig(acSnap!.data());
     // The owner-editable numbers (admin panel); missing or invalid means the defaults the game ships with.
     const tunables = readTunables(ecoCfgSnap!.data());
+    setLiveTunables(tunables); // statsFor (matchmaking Power) reads the same numbers the players are shown
     const integrityArg = (req.args ?? {}) as { integrity?: string };
     const integrity = req.action === 'startMatch' && cfg.integrity !== 'off'
       ? await checkIntegrity(integrityArg.integrity, uid, matchKeyOf(req), Date.now())

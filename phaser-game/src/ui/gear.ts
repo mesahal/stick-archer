@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DAMAGE } from '../config';
 import { ARROWS, ArrowId, BOWS, BowId, GearRarity, RARITY_STYLE } from '../economy/data';
+import { liveTunables } from '../economy/tunables';
 import { addPanel } from './paint';
 import { COLORS, CSS, gameLabel, plainLabel, RARITY_FRAME, RARITY_GRADIENT } from './theme';
 
@@ -24,13 +25,13 @@ export const gearRarityLabel = (r: GearRarity) => (r === 'starter' ? 'STARTER' :
  */
 export function gearEffects(g: GearItem): { label: string; value: string; better: boolean; help: string }[] {
   if (g.kind === 'bow') {
-    const b = BOWS[g.id];
+    const b = { ...BOWS[g.id], ...liveTunables().stats.bows[g.id] }; // the owner's numbers, once the server has sent them
     return [
       { label: 'EXTRA HEALTH', value: b.hp === 0 ? '—' : `+${b.hp} HP`, better: b.hp > 0, help: 'adds to your health for the whole match' },
       { label: 'ARROW SPEED', value: b.speed === 1 ? '—' : `+${Math.round((b.speed - 1) * 100)}`, better: b.speed > 1, help: 'your arrows fly faster and flatter' },
     ];
   }
-  const a = ARROWS[g.id];
+  const a = { ...ARROWS[g.id], ...liveTunables().stats.arrows[g.id] };
   const resist = Math.round((1 - a.wind) * 100);
   return [
     { label: 'DAMAGE', value: a.dmg === 1 ? '—' : `+${Math.round(DAMAGE.body * a.dmg + 1e-9) - DAMAGE.body} HP`, better: a.dmg > 1, help: 'more health lost on a body hit' },

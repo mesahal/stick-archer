@@ -658,30 +658,96 @@ async function gamesTab(v) {
   load(true);
 }
 
+// ── editing (owner only): number inputs on the cards, one save bar ─────────────────────────
+/** The economy numbers as the server reports them: effective, default, and each field's range. Set by the Shop and Catalog tabs. */
+let ECO = null;
+const edits = new Map();
+const flat = (o, prefix = '', out = new Map()) => {
+  if (typeof o === 'number') out.set(prefix, o);
+  else if (Array.isArray(o)) o.forEach((x, i) => flat(x, prefix ? `${prefix}.${i}` : String(i), out));
+  else if (o && typeof o === 'object') for (const [k, x] of Object.entries(o)) flat(x, prefix ? `${prefix}.${k}` : k, out);
+  return out;
+};
+function useEco(e) {
+  edits.clear();
+  ECO = { eff: flat(e.effective), def: flat(e.defaults), fields: new Map(e.fields.map((f) => [f.path, f])), raw: e.raw, effective: e.effective };
+}
+const eff = (path) => ECO.eff.get(path);
+const saveBar = h('div', { class: 'savebar', hidden: true });
+function drawSaveBar(reload) {
+  if (!owner()) return;
+  const n = edits.size;
+  saveBar.hidden = n === 0;
+  if (!n) return;
+  const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
+  saveBar.replaceChildren(
+    h('b', null, `${n} change${n === 1 ? '' : 's'}`),
+    reason,
+    h('button', { class: 'primary', onclick: async () => {
+      // Keep what is already stored (the match and chest numbers set in Settings) and merge the edited paths into `n`.
+      const prevN = ECO.raw?.n ?? {};
+      const n2 = { ...prevN };
+      for (const [path, val] of edits) { if (val === ECO.def.get(path)) delete n2[path]; else n2[path] = val; }
+      const value = { ...(ECO.raw ?? {}), v: 1 };
+      if (Object.keys(n2).length) value.n = n2; else delete value.n;
+      const r = await act(() => call('config.set', { doc: 'economy', value, reason: reason.value }), 'Saved: players see it the next time the app loads');
+      if (r?.ok) reload();
+    } }, 'Save changes'),
+    h('button', { onclick: () => { edits.clear(); reload(); } }, 'Discard'));
+}
+/** An editable number (owner) or its value (support). `kind` picks the plain number, a coin pill or a gem pill. */
+function num(path, kind, reload) {
+  const val = eff(path);
+  const shown = (x) => (kind === 'coin' ? coin(x) : kind === 'gem' ? gem(x) : String(x));
+  const f = ECO.fields.get(path);
+  if (!owner() || !f || f.lo === f.hi) return shown(val);
+  const inp = h('input', { class: 'numin', type: 'number', value: val, min: f.lo, max: f.hi, step: f.dp ? String(10 ** -f.dp) : '1', inputmode: f.dp ? 'decimal' : 'numeric', title: `default ${ECO.def.get(path)}, allowed ${f.lo} to ${f.hi}`, 'aria-label': path });
+  const mark = () => inp.classList.toggle('dirty', edits.has(path));
+  inp.addEventListener('input', () => {
+    const x = inp.value === '' ? NaN : Number(inp.value);
+    if (!Number.isFinite(x) || x === val) edits.delete(path); else edits.set(path, x);
+    inp.classList.toggle('bad', Number.isFinite(x) && (x < f.lo || x > f.hi));
+    mark();
+    drawSaveBar(reload);
+  });
+  const changed = ECO.def.get(path) !== val;
+  return h('span', { class: `nin ${kind ?? ''}` }, inp, changed ? h('small', { class: 'was', title: 'shipped default' }, `was ${ECO.def.get(path)}`) : null);
+}
+/** A labelled row of inputs inside a card. */
+const fld = (label, node) => h('label', { class: 'fld' }, h('span', null, label), node);
+
 // ── shop ──────────────────────────────────────────────────────────────────────
 async function shopTab(v) {
   loading(v);
   try {
     const [cat, buys] = await Promise.all([call('catalog.get', {}), call('purchases.list', { limit: 50 })]);
-    const d = cat.deals;
-    const rows = (o) => Object.entries(o).map(([k, val]) => [k, JSON.stringify(val)]);
+    useEco(cat.economy);
+    const E = ECO.effective.shop;
     const body = h('div');
     let next = buys.next;
     const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), playerCell({ uid: x.uid, name: names[x.uid] }), x.productId, pretty(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
     body.append(buys.rows.length ? grid(['When', 'Player', 'Product', 'Grant', 'Archer', 'Status'], buyRows(buys.rows, buys.names)) : h('p', { class: 'muted' }, 'No real-money purchases yet.'));
     const moreBuys = async () => { try { const r = await call('purchases.list', { limit: 50, before: next }); body.querySelector('table')?.tBodies[0].append(...grid([], buyRows(r.rows, r.names)).querySelectorAll('tbody tr')); next = r.next; } catch (e) { say(e.message, 'err'); } };
     const RAR = ['common', 'rare', 'epic', 'legendary'];
+    const ed = (rows) => h('div', { class: 'edrows' }, rows.map(([l, node]) => fld(l, node)));
     const pk = (title, kind, rarity, sub, price) => prod({ tile: itemTile(kind, { rarity }), title, sub, price });
-    const grp = (title, tiles, note) => h('div', { class: 'card' }, h('h2', null, title), note ? h('p', { class: 'muted sec-note' }, note) : null, cardGrid(tiles));
+    const grp = (title, tiles, note) => h('div', { class: 'card' }, h('h2', null, title), note ?? null, cardGrid(tiles));
     const n = (x) => Number(x).toLocaleString();
+    const P = (path, kind) => num(path, kind, show);
+    drawSaveBar(show);
     v.replaceChildren(
-      h('p', { class: 'muted' }, 'What the shop sells today. These are the numbers in the deployed code; editing them from here arrives in a later step.'),
-      grp('Coin packs (gems → coins)', [...d.coinPacks.map((p) => pk(`${n(p.coins)} coins`, 'pack', 'rare', null, gem(p.gems))), pk('Coin bundle', 'pack', 'epic', `${n(d.coinBundle.coins)} coins`, gem(d.coinBundle.gems))], `Refreshing the deals costs ${d.refreshGems} gems.`),
-      grp('Wild cards (once a day per rarity)', Object.entries(d.wildCards).map(([r, w]) => pk(`${w.cards} wild cards`, 'card', r, `${RARITY[r] ?? r} archer of your pick`, gem(w.gems)))),
-      grp('Card deals for coins', RAR.filter((r) => d.pickCards[r]).map((r) => pk(`${d.pickCards[r][0]} ${RARITY[r]} cards`, 'card', r, 'pick the archer', coin(d.pickCards[r][1])))),
-      grp('Card deals for gems', RAR.filter((r) => d.gemCards[r]).map((r) => pk(`${d.gemCards[r][0]} ${RARITY[r]} card`, 'card', r, null, gem(d.gemCards[r][1])))),
-      h('div', { class: 'card' }, h('h2', null, 'Gear deal (slot 4)'), table([['uses, coins', pretty(d.gear)], ['odds', pretty(d.gearOdds)]])),
-      grp('Real-money products', cat.gemPacks.map((p) => pk(`${n(p.gems)} gems`, 'pack', 'legendary', h('code', null, p.id), p.coins ? h('span', { class: 'chips' }, coin(p.coins), p.cards ? h('span', { class: 'chip' }, `${p.cards} cards`) : null) : null)), 'Prices are set in the Play Console, not here.'),
+      saveBar,
+      h('p', { class: 'muted' }, owner() ? 'Prices and deal sizes. Change a number and save: the server charges the new price at once, and the app shows it after its next load (an older app build keeps showing the shipped price). Each box says its default and range when you hover it.' : 'What the shop sells today (read only for the support role).'),
+      grp('Coin packs (gems → coins)', [
+        ...E.coinPacks.map((p, i) => pk(`${n(p.coins)} coins`, 'pack', 'rare', null, ed([['Coins', P(`shop.coinPacks.${i}.coins`, 'coin')], ['Gems', P(`shop.coinPacks.${i}.gems`, 'gem')]]))),
+        pk('Coin bundle (daily)', 'pack', 'epic', `${n(E.coinBundle.coins)} coins`, ed([['Coins', P('shop.coinBundle.coins', 'coin')], ['Gems', P('shop.coinBundle.gems', 'gem')]])),
+        pk('Refresh the deals', 'pack', 'common', 'once a day', ed([['Gems', P('shop.refreshGems', 'gem')]]))]),
+      grp('Wild cards (once a day per rarity)', Object.keys(E.wildCards).map((r) => pk(`${E.wildCards[r].cards} wild cards`, 'card', r, `${RARITY[r] ?? r} archer of your pick`, ed([['Cards', P(`shop.wildCards.${r}.cards`)], ['Gems', P(`shop.wildCards.${r}.gems`, 'gem')]])))),
+      grp('Card deals for coins', RAR.filter((r) => E.pickCards[r]).map((r) => pk(`${E.pickCards[r][0]} ${RARITY[r]} cards`, 'card', r, 'pick the archer', ed([['Cards', P(`shop.pickCards.${r}.0`)], ['Coins', P(`shop.pickCards.${r}.1`, 'coin')]])))),
+      grp('Card deals for gems', RAR.filter((r) => E.gemCards[r]).map((r) => pk(`${E.gemCards[r][0]} ${RARITY[r]} card`, 'card', r, 'price is per card', ed([['Cards', P(`shop.gemCards.${r}.0`)], ['Gems per card', P(`shop.gemCards.${r}.1`, 'gem')]])))),
+      grp('Gear deal (slot 4, coins)', RAR.filter((r) => E.gear[r]).map((r) => pk(`${RARITY[r]} bow or arrow`, 'bow', r, 'the day\'s roll', ed([['Uses', P(`shop.gear.${r}.0`)], ['Coins', P(`shop.gear.${r}.1`, 'coin')]]))), h('p', { class: 'muted sec-note' }, 'Which rarity is rolled stays fixed: ', pretty(cat.deals.gearOdds))),
+      grp('Gear packs (gems)', ['bow', 'arrow'].flatMap((kind) => RAR.map((r) => pk(`${RARITY[r]} ${kind}s`, kind, r, 'three stacks', ed([0, 1, 2].flatMap((i) => [[`Stack ${i + 1} uses`, P(`shop.gearPacks.${kind}.${r}.${i}.0`)], ['Gems', P(`shop.gearPacks.${kind}.${r}.${i}.1`, 'gem')]])))))),
+      grp('Real-money products', cat.gemPacks.map((p) => pk(`${n(p.gems)} gems`, 'pack', 'legendary', h('code', null, p.id), p.coins ? h('span', { class: 'chips' }, coin(p.coins), p.cards ? h('span', { class: 'chip' }, `${p.cards} cards`) : null) : null)), h('p', { class: 'muted sec-note' }, 'Prices are set in the Play Console, not here.')),
       h('div', { class: 'card' }, h('h2', null, 'Purchases (newest first)'), body));
     attachPager(body.querySelector('table'), { more: moreBuys, hasMore: () => !!next });
   } catch (e) { fail(v, e); }
@@ -692,29 +758,38 @@ async function catalogTab(v) {
   loading(v);
   try {
     const c = await call('catalog.get', {});
+    useEco(c.economy);
+    const E = ECO.effective;
+    const P = (path, kind) => num(path, kind, show);
+    const ed = (rows) => h('div', { class: 'edrows' }, rows.map(([l, node]) => fld(l, node)));
     const n = c.counts;
     const own = (kind, id) => { const x = n?.[kind]?.[id]; return x ? x : { owned: 0, selected: 0, maxed: 0, equipped: 0 }; };
     const ck = (o) => `${o.owned} / ${o.selected} / ${o.maxed}`;
     const eq = (kind, id) => `${own(kind, id).owned} / ${own(kind, id).equipped}`;
-    const archerCard = (a) => itemCard({ tile: itemTile('archer', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [
-      ['Stats', pretty({ HP: a.base.hp, Body: a.base.body, Speed: a.base.speed })],
-      ['Unlock', h('span', { class: 'chips' }, coin(a.unlockCoins), a.unlockGems ? gem(a.unlockGems) : null)],
+    const archerCard = (a) => { const r = E.stats.rarity[a.rarity]; return itemCard({ tile: itemTile('archer', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [
+      ['Stats', pretty({ HP: r.hp, Body: r.body, Speed: r.speed })],
+      ['Unlock', ed([['Coins', P(`archers.${a.id}.unlockCoins`, 'coin')], ...(E.archers[a.id].unlockGems != null ? [['Gems', P(`archers.${a.id}.unlockGems`, 'gem')]] : [])])],
       ['Cards, tour', `${a.unlockCards} cards, tour ${a.unlockTour ?? '—'}`],
-      ['Own / sel / max', ck(own('archers', a.id))]] });
-    const bowCard = (b) => itemCard({ tile: itemTile('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Stats', pretty({ 'Extra HP': b.hp, 'Speed ×': b.speed })], ['Own / equipped', eq('bows', b.id)]] });
-    const arrowCard = (a) => itemCard({ tile: itemTile('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', pretty({ 'Damage ×': a.dmg, 'Wind ×': a.wind })], ['Own / equipped', eq('arrows', a.id)]] });
+      ['Own / sel / max', ck(own('archers', a.id))]] }); };
+    const rarityCard = (r) => itemCard({ tile: itemTile('card', { rarity: r }), title: `${RARITY[r]} base stats`, tags: [rarityTag(r)], rows: [['Level 1', ed([['HP', P(`stats.rarity.${r}.hp`)], ['Body damage', P(`stats.rarity.${r}.body`)], ['Arrow speed', P(`stats.rarity.${r}.speed`)]])]] });
+    const bowCard = (b) => itemCard({ tile: itemTile('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Stats', ed([['Extra HP', P(`stats.bows.${b.id}.hp`)], ['Speed ×', P(`stats.bows.${b.id}.speed`)]])], ['Own / equipped', eq('bows', b.id)]] });
+    const arrowCard = (a) => itemCard({ tile: itemTile('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', ed([['Damage ×', P(`stats.arrows.${a.id}.dmg`)], ['Wind ×', P(`stats.arrows.${a.id}.wind`)]])], ['Own / equipped', eq('arrows', a.id)]] });
     const CHEST_RARITY = { basic: 'common', silver: 'rare', gold: 'epic', epic: 'legendary' };
-    const chestCard = (x) => itemCard({ tile: itemTile('chest', { rarity: CHEST_RARITY[x.tier] }), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', `${x.minutes} min`], ['Holds', h('span', { class: 'chips' }, coin(x.coins), gem(x.gems), h('span', { class: 'chip' }, `${x.cards} cards`))]] });
-    const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Unlocks at', `level ${t.level}`], ['Multipliers', pretty({ 'Chest / ad': `×${t.mult}`, Match: `×${t.matchMult}` })]] });
+    const chestCard = (x) => itemCard({ tile: itemTile('chest', { rarity: CHEST_RARITY[x.tier] }), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', ed([['Minutes', P(`chestMinutes.${x.tier}`)]])], ['Holds', h('span', { class: 'chips' }, coin(x.coins), gem(x.gems), h('span', { class: 'chip' }, `${x.cards} cards`))]] });
+    const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Numbers', ed([['Unlocks at level', P(`tours.${i}.level`)], ['Chest / ad ×', P(`tours.${i}.mult`)], ['Match coins ×', P(`tours.${i}.matchMult`)]])]] });
     const section = (title, cards, note) => h('div', { class: 'card' }, h('h2', null, title), note ?? null, cardGrid(cards));
     const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
+    drawSaveBar(show);
     v.replaceChildren(
+      saveBar,
+      h('p', { class: 'muted' }, owner() ? 'Unlock costs, duel stats, chest timers and tour numbers are editable. Duel stats change how a duel plays, so their range is narrow; a change reaches a player the next time their app loads (an older app build keeps the shipped numbers). Hover a box for its default and range.' : 'Read only for the support role.'),
       h('p', { class: 'muted' }, n ? `Ownership counts from ${n.scanned} saves at ${fmt(n.at)}${n.truncated ? ' (stopped at the scan limit, partial)' : ''}.` : 'No ownership counts yet: the nightly job writes them' + (owner() ? ', or press Recount.' : '.')),
       owner() ? h('div', { class: 'toolbar' }, reason, h('button', { onclick: async () => { const r = await act(() => call('catalog.rescan', { reason: reason.value }), 'Counted'); if (r?.ok) show(); } }, 'Recount ownership')) : null,
+      section('Base stats by rarity', ['common', 'rare', 'epic', 'legendary'].map(rarityCard), h('p', { class: 'muted sec-note' }, 'Level 1 of each rarity; each level adds the same step as before.')),
       section(`Archers (${c.archers.length})`, c.archers.map(archerCard)),
       section(`Bows (${c.bows.length})`, c.bows.map(bowCard)),
       section(`Arrows (${c.arrows.length})`, c.arrows.map(arrowCard)),
-      section('Chests', c.chests.map(chestCard)),
+      section('Chests', c.chests.map(chestCard), h('p', { class: 'muted sec-note' }, 'What a chest holds is edited in Settings (match and chest numbers).')),
       section('Tours', c.tours.map(tourCard), h('p', { class: 'muted sec-note' }, 'Match rewards now: ', pretty(c.matchRewards), JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Settings)' : '')),
       h('div', { class: 'card' }, h('h2', null, 'Rewarded ads'), pretty(c.ads)));
   } catch (e) { fail(v, e); }

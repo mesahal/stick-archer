@@ -1064,8 +1064,7 @@ sixteen numbers can be changed so far (`src/economy/tunables.ts`): **rewarded ma
 `coinsPerWin` (100), `xpPerMatch` (25), `xpPerWin` (75), and for each chest tier (`basic` SILVER, `silver` GOLD,
 `gold` PLATINUM, `epic`) its `coins`, `gems` and `cards`. Each may be set from a quarter to four times its
 default (rounded down / up; a default of 0 may go up to 10), as a whole number; anything else is refused when
-saved. Everything else in this document (odds, level curve, shop and deal prices, upgrade costs, tour
-multipliers, ads, anti-cheat limits) is still a constant in `data.ts`.
+saved. Shop prices, tours, unlock costs, duel stats and chest timers were added on 2026-12-21 (§14.1c). Everything else in this document (odds, level curve, upgrade costs, ads, anti-cheat limits) is still a constant in `data.ts`.
 
 - **How it applies:** `eco` reads the doc on every call and passes the numbers into `runAction` (like
   `config/anticheat`), so a change takes effect on the next call, for everyone signed in. A missing doc, or one
@@ -1079,6 +1078,33 @@ multipliers, ads, anti-cheat limits) is still a constant in `data.ts`.
   numbers. Not covered yet: the Shop deal prices and upgrade costs, and the **bot accounts**, which keep the
   built-in match numbers (their coins and XP are simulated, not paid).
 - **Audit:** `config.set` with `doc: 'economy'` is owner-only and audited with before and after like the other config docs.
+
+### 14.1c More owner-editable numbers by path (built 2026-12-21)
+
+`config/economy` also takes `n`, a map of dotted paths to numbers (`{ "v": 1, "n": { "shop.refreshGems": 30, "tours.2.level": 6 } }`),
+validated by one registry in `tunables.ts` (`tunableFields()`), the same on the server, in the engine and in the app. The paths:
+**shop** `shop.coinBundle.{coins,gems}`, `shop.coinPacks.<i>.{coins,gems}`, `shop.refreshGems`, `shop.wildCards.<rarity>.{cards,gems}`,
+`shop.pickCards.<rarity>.<0 cards|1 coins>`, `shop.gemCards.<rarity>.<0 cards|1 gems per card>`, `shop.gear.<rarity>.<0 uses|1 coins>`,
+`shop.gearPacks.<bow|arrow>.<rarity>.<stack>.<0 uses|1 gems>`; **archers** `archers.<id>.unlockCoins` (and `unlockGems` where gems can buy it);
+**tours** `tours.<i>.{level,mult,matchMult}`; **chest timers** `chestMinutes.<tier>`; **duel stats** `stats.rarity.<rarity>.{hp,body,speed}`
+(level 1; the per-level steps stay in `data.ts`), `stats.bows.<id>.{hp,speed}`, `stats.arrows.<id>.{dmg,wind}`.
+
+- **Ranges:** money, counts, minutes and unlock costs: a quarter to four times the default, whole numbers (as in §14.1b). Tour multipliers: a
+  quarter to four times, three decimals. Tour levels: 2 to 100, strictly rising; tour 1 stays at level 1. **Duel stats are tighter** because they
+  change how a duel plays: rarity base hp, body damage and speed 0.5x to 2x (whole); a bow's extra HP 0 up to twice (at least 6); bow speed and
+  arrow damage and wind multipliers 0.75x to 1.25x (three decimals). A bad value refuses the whole save (`n.<path>` is named); a stored doc
+  that fails as a whole is ignored by the server.
+- **Not editable:** odds (gear deal rarity, chest and wheel odds), the level and XP curve, per-level stat steps, the real-money gem packs (the Play
+  Console owns those), challenge and achievement numbers, anti-cheat limits.
+- **How it applies:** as §14.1b: the server reads the doc on every `eco` call and charges and pays the new numbers at once; `statsFor` (the one place
+  both referees and the Archers screen get a duel's numbers) and the unlock, shop, tour and chest screens read the device's copy of the effective
+  numbers (`liveTunables()`), set from `load`/`claimDevice`. **A device keeps the old numbers until it next loads, and an installed app build
+  from before 2026-12-21 never reads the new sections**, so it shows the shipped prices and stats while the server charges the new ones. A guest or
+  offline device uses the shipped numbers.
+- **Not covered:** the bot accounts and the profile "tour" shown for other players keep the shipped tour levels and stats (their coins and XP are simulated).
+- **Online duels:** each peer derives both archers' stats from its own copy of the numbers. Two peers on different copies (one loaded before an
+  edit, the other after, or an old build) can draw different max HP for the same archer; the referee host's numbers decide hits and deaths. Edit duel
+  stats rarely and expect a short mismatch window (DECISIONS.md).
 
 ### 14.2 Remote Config keys (defaults are the numbers in this document)
 

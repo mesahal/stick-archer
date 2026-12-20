@@ -4,7 +4,8 @@ import { CharacterId, GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import type { MatchResultInfo, MatchView } from '../net/match';
 import { economy, MatchReward } from '../economy';
-import { ARCHERS, ARROWS, BOWS, ChestTier, CHESTS, STARTER_GEAR, TOURS } from '../economy/data';
+import { ARCHERS, ARROWS, BOWS, ChestTier, CHESTS, STARTER_GEAR } from '../economy/data';
+import { liveTours } from '../economy/tunables';
 import { clearActiveMatch, formatNumber, profile, recordAbandon } from '../state/save';
 import { flagEmoji } from '../state/country';
 import { account } from '../account/account';
@@ -192,7 +193,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
 
   /** Round tour emblem with a gold ring and the tour's name on a ribbon (CL's city badge). */
   private tourBadge(x: number, y: number) {
-    const t = TOURS[economy.tourIndex] ?? TOURS[0];
+    const t = liveTours()[economy.tourIndex] ?? liveTours()[0]!;
     const c = this.add.container(x, y);
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.35).fillCircle(0, 8, 104);
@@ -381,7 +382,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
     const chest = chestImage(this, x, REWARD_Y, tier, 190);
     const s = chest.scale;
     chest.setScale(0).setAngle(-12);
-    const tour = TOURS[economy.tourIndex] ?? TOURS[0];
+    const tour = liveTours()[economy.tourIndex] ?? liveTours()[0]!;
     const label = this.add
       .text(GAME_W / 2, REWARD_Y + 118, `${buttonCase(CHESTS[tier].label)} chest – ${buttonCase(tour.name)}`, gameLabel(46))
       .setOrigin(0.5)
@@ -455,7 +456,7 @@ export class ResultScene extends Phaser.Scene implements MatchView {
       this.time.delayedCall(900 + i * 1400, () => toast(this, `Challenge complete: ${c}`, CSS.gold)),
     );
     if (r.newTour !== null) {
-      const t = TOURS[r.newTour];
+      const t = liveTours()[r.newTour]!;
       this.time.delayedCall(2600, () => toast(this, `New tour unlocked: ${t.name}  ×${t.mult.toFixed(2)} coins`, CSS.gold));
     }
   }
