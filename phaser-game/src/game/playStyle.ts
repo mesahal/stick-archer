@@ -26,6 +26,8 @@ export interface PlayStyle {
   duckChance: number;
   /** Seconds before impact at which it notices an arrow (people react late, and differently). */
   duckReact: number;
+  /** Chance it aims for the head (one hit kills) instead of the middle of whatever it can hit. Skilled players go for the head. */
+  headAim: number;
   /** Chance it sits for an arrow that would have missed, rolled once per arrow. */
   falseDuck: number;
 }
@@ -80,6 +82,8 @@ export function playStyleFor(skill: number, uid: string): PlayStyle {
     duckChance: along(skill, [0.04, 0.12, 0.4, 0.6]) * (0.7 + r() * 0.6),
     duckReact: 0.3 + r() * 0.3,
     falseDuck: 0.02 + r() * 0.06,
+    // Not part of the 2026-12-13 calibration (the duel simulator counts any hit): in the real game a head hit kills (DAMAGE.head 100, body 30, legs 15).
+    headAim: along(skill, [0, 0.05, 0.2, 0.85]),
   };
 }
 
@@ -95,7 +99,8 @@ export interface ShotCtx {
   chargeTime: number;
   drawTime: number;
   /** The noise-free solution: with no argument the best shot; with a charge, the best angle for that charge. */
-  solve: (charge?: number) => { angle: number; charge: number; err: number };
+  /** `head`: aim at the head only (err > 0 when the sway cannot reach it). */
+  solve: (charge?: number, head?: boolean) => { angle: number; charge: number; err: number };
 }
 export type PlannerAction = 'wait' | 'begin' | 'release';
 
@@ -130,7 +135,7 @@ export class ShotPlanner {
   /** Shots started this match (a planner is made per match; `reset()` between rounds must not clear it). */
   private shots = 0;
   private wait: number;
-  private plan: { target: number; charge: number; off: number } | null = null;
+  private plan: { target: number; charge: number; off: number; head: boolean } | null = null;
   private holding = 0;
   private lastAim: number | null = null;
 
@@ -176,8 +181,8 @@ export class ShotPlanner {
     const cur = Math.min(1, ctx.chargeTime / ctx.drawTime);
     if (this.plan.charge < 1 && cur > this.plan.charge + 0.04) {
       const c = Math.min(1, Math.round(cur * 20) / 20);
-      const alt = ctx.solve(c);
-      this.plan = { charge: c, target: clamp(alt.angle + this.plan.off, SWAY.minDeg, SWAY.maxDeg), off: this.plan.off };
+      const alt = ctx.solve(c, this.plan.head);
+      this.plan = { charge: c, target: clamp(alt.angle + this.plan.off, SWAY.minDeg, SWAY.maxDeg), off: this.plan.off, head: this.plan.head };
     }
     this.holding += dt;
     // It lets go as the sway passes its goal (a person times the swing; the sweep never "enters a band" and stops).
@@ -194,13 +199,20 @@ export class ShotPlanner {
     return 'wait';
   }
 
-  private decide(ctx: ShotCtx): { target: number; charge: number; off: number } {
+  private decide(ctx: ShotCtx): { target: number; charge: number; off: number; head: boolean } {
     const s = this.style;
-    let { angle, charge } = ctx.solve();
+    // Going for the head when the sway can reach it; otherwise the middle of whatever it can hit, as before.
+    let head = this.rng() < s.headAim;
+    let first = head ? ctx.solve(undefined, true) : ctx.solve();
+    if (head && first.err > 0) {
+      head = false;
+      first = ctx.solve();
+    }
+    let { angle, charge } = first;
     // A habit of not always drawing all the way: re-solve for that draw, keep it only if it still lands.
     if (charge >= 1 && this.rng() < s.habitShort) {
       const c = Math.round(lerp(s.habitMin, 0.95, this.rng()) * 20) / 20;
-      const alt = ctx.solve(c);
+      const alt = ctx.solve(c, head);
       if (alt.err <= 0.6) {
         charge = c;
         angle = alt.angle;
@@ -211,6 +223,6 @@ export class ShotPlanner {
     const tolerance = shotTolerance(s.tolerance, this.form, this.shots++);
     let off = (this.rng() * 2 - 1) * tolerance; // where inside its normal spread this shot is aimed
     if (this.rng() < mistime) off += (this.rng() < 0.5 ? -1 : 1) * (tolerance + this.rng() * s.mistimeDeg);
-    return { target: clamp(angle + off, SWAY.minDeg, SWAY.maxDeg), charge, off };
+    return { target: clamp(angle + off, SWAY.minDeg, SWAY.maxDeg), charge, off, head };
   }
 }

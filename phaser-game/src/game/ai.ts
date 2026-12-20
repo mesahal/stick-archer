@@ -94,10 +94,15 @@ export class AIController {
     const env = { ...trueEnv, wind: trueEnv.wind * this.planner!.style.windRead };
     const solids = this.getSolids();
     const speed = this.me.stats.speedMul;
-    const solve: ShotCtx['solve'] = (charge) =>
-      charge === undefined
-        ? solveShot(origin, this.me.facing, target, zones, env, solids, speed, range)
-        : { ...solveAt(origin, this.me.facing, target, zones, env, solids, charge, speed, range), charge };
+    // Only the head counts when it is aimed for: the body and legs are moved out of the way (a zero-size box far off).
+    const away = { x: 1e6, y: 1e6, w: 0, h: 0 };
+    const headOnly = { head: zones.head, body: away, legs: away };
+    const solve: ShotCtx['solve'] = (charge, head) => {
+      const z = head ? headOnly : zones;
+      return charge === undefined
+        ? solveShot(origin, this.me.facing, target, z, env, solids, speed, range)
+        : { ...solveAt(origin, this.me.facing, target, z, env, solids, charge, speed, range), charge };
+    };
     const act = this.planner!.step(dt, { aimDeg: this.me.aimDeg, charging: this.me.charging, chargeTime: this.me.chargeTime, drawTime: this.me.drawTime, solve });
     if (act === 'begin') this.me.beginCharge();
     else if (act === 'release') this.fire?.();

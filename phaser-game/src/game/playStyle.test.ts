@@ -166,6 +166,45 @@ describe('playStyleFor keeps the original traits (never change a live bot)', () 
   });
 });
 
+describe('aiming for the head', () => {
+  it('the chance grows with skill: none for beginners, most of the time for the very best', () => {
+    const h = (skill: number) => playStyleFor(skill, 'h').headAim;
+    expect(h(SKILL_FLOOR)).toBe(0);
+    expect(h(SKILL_FLOOR + 0.1)).toBeLessThan(h(SKILL_MIN));
+    expect(h(SKILL_MIN)).toBeLessThan(h(SKILL_MAX));
+    expect(h(SKILL_MAX)).toBeLessThan(h(SKILL_CEIL));
+    expect(h(SKILL_CEIL)).toBeGreaterThan(0.7);
+    expect(h(SKILL_CEIL)).toBeLessThanOrEqual(1);
+  });
+
+  const centre = { angle: 20, charge: 1, err: 0 };
+  const headShot = { angle: 40, charge: 1, err: 0 };
+  const aimOf = (style: ReturnType<typeof playStyleFor>, solve: ShotCtx['solve'], seed: number) => playOne(new ShotPlanner({ ...style, mistime: 0, habitShort: 0, tolerance: 0.2 }, makeRng(seed)), solve, seed).aimDeg;
+
+  it('with headAim 1 it goes for the head when the sway can reach it', () => {
+    const style = { ...playStyleFor(0.9, 'k'), headAim: 1 };
+    const solve: ShotCtx['solve'] = (_c, head) => (head ? headShot : centre);
+    for (let seed = 1; seed <= 10; seed++) expect(Math.abs(aimOf(style, solve, seed) - 40)).toBeLessThan(3);
+  });
+
+  it('falls back to the middle of the target when the head is out of reach', () => {
+    const style = { ...playStyleFor(0.9, 'k'), headAim: 1 };
+    const solve: ShotCtx['solve'] = (_c, head) => (head ? { angle: 40, charge: 1, err: 4 } : centre);
+    for (let seed = 1; seed <= 10; seed++) expect(Math.abs(aimOf(style, solve, seed) - 20)).toBeLessThan(3);
+  });
+
+  it('with headAim 0 it never asks for the head (the old behaviour)', () => {
+    const style = { ...playStyleFor(0.3, 'k'), headAim: 0 };
+    let asked = 0;
+    const solve: ShotCtx['solve'] = (_c, head) => {
+      if (head) asked++;
+      return centre;
+    };
+    for (let seed = 1; seed <= 10; seed++) aimOf(style, solve, seed);
+    expect(asked).toBe(0);
+  });
+});
+
 describe('reactionSeconds', () => {
   const draw = (centre: number, spread: number, n = 20000) => {
     const r = makeRng(7);
