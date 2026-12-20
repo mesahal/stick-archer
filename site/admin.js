@@ -817,7 +817,24 @@ async function catalogTab(v) {
     const arrowCard = (a) => itemCard({ art: artBanner('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', ed([['Damage ×', P(`stats.arrows.${a.id}.dmg`)], ['Wind ×', P(`stats.arrows.${a.id}.wind`)]])], ['Own / equipped', eq('arrows', a.id)]] });
     const CHEST_RARITY = { basic: 'common', silver: 'rare', gold: 'epic', epic: 'legendary' };
     const chestCard = (x) => itemCard({ art: artBanner('chest', x), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', ed([['Minutes', P(`chestMinutes.${x.tier}`)]])], ['Holds', h('span', { class: 'chips' }, coin(x.coins), gem(x.gems), h('span', { class: 'chip' }, `${x.cards} cards`))]] });
-    const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Numbers', ed([['Unlocks at level', P(`tours.${i}.level`)], ['Chest / ad ×', P(`tours.${i}.mult`)], ['Match coins ×', P(`tours.${i}.matchMult`)]])]] });
+    // The game's Tours card (phaser-game/src/scenes/ToursScene.ts): a panel in the tour's colour, the arena painting with the name over it,
+    // a TOUR n band, the win reward and the coin multiplier. Colours and arena order mirror TOUR_COLORS and TOURS; change them together.
+    const TOUR_LOOK = [
+      ['arena_forest', '#3fae5a', '#1f7a3c', '#0f4a22'], ['arena_canyon', '#f0913a', '#c25a1c', '#7a3110'], ['arena_fortress', '#5b7fc4', '#33508f', '#1c2f5c'], ['arena_duel', '#a05ad6', '#6a2f9e', '#3c1660'],
+      ['arena_frozen', '#6ec6e8', '#2f7fa8', '#143f5c'], ['arena_ruins', '#e3b95c', '#a8782a', '#5c3d10'], ['arena_volcano', '#e5533a', '#9c2a1c', '#4f130c'], ['arena_sky', '#7f9bff', '#4a5fc4', '#1f2a6b'],
+    ];
+    const tourCard = (t, i) => {
+      const [bg, top, bot, inset] = TOUR_LOOK[i] ?? TOUR_LOOK[0];
+      const m = E.match;
+      const win = Math.round((m.coinsPerMatch + m.coinsPerWin) * E.tours[i].matchMult);
+      return h('div', { class: 'tcard', style: `--ttop:${top};--tbot:${bot};--tinset:${inset}` },
+        h('div', { class: 'tart', style: `background-image:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.55)),url(/img/arenas/${bg}.jpg)` }, h('b', null, t.name)),
+        h('div', { class: 'tband' }, `TOUR ${i + 1}`),
+        h('div', { class: 'tbox' }, h('small', null, 'WIN REWARD'), coin(win)),
+        h('div', { class: 'trow' }, h('span', null, 'Coins ×'), P(`tours.${i}.mult`)),
+        h('div', { class: 'trow' }, h('span', null, 'Match coins ×'), P(`tours.${i}.matchMult`)),
+        h('div', { class: 'tlevel' }, h('span', null, 'Opens at level'), P(`tours.${i}.level`)));
+    };
     const section = (title, cards, note) => h('div', { class: 'card' }, h('h2', null, title), note ?? null, cardGrid(cards));
     const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
     drawSaveBar(show);
