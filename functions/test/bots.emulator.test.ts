@@ -5,7 +5,8 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore';
 import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getFirestore as adminDb, Timestamp } from 'firebase-admin/firestore';
-import { BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { LEGACY_BOT_IDS as BOT_IDS } from '../../phaser-game/src/economy/botIds';
 import { botAnswer } from '../../phaser-game/src/economy/botFriends';
 import { normalizeCode } from '../../phaser-game/src/economy/social';
 import { runBotsTick } from '../src/botRoster';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
 import { MIN_MATCH_MS } from './anticheat';
-import { BOT_BOARD_DAILY_CAP, BOT_COUNT, BOT_IDS, Bot, botActive, botBoardRow, botPower, isBotId, makeBot, pickBot, recordBotMatch, tickRoster } from './bots';
+import { BOT_BOARD_DAILY_CAP, BOT_COUNT, Bot, botActive, botBoardRow, botPower, makeBot, pickBot, traitOf, recordBotMatch, tickRoster } from './bots';
 import { DAY_MS, xpToAdvance } from './economy';
 import { weekKey } from './league';
 import { runAction } from './protocol';
@@ -9,6 +9,9 @@ import { freshSnapshot } from './snapshot';
 import { powerOf } from './stats';
 
 const T = DAY_MS * 20_000 + 3_600_000;
+import { LEGACY_BOT_IDS as BOT_IDS } from './botIds';
+import { friendliness } from './botFriends';
+const isBotId = (id: string) => BOT_IDS.includes(id);
 const roster = (now = T): Bot[] => Array.from({ length: BOT_COUNT }, (_, n) => makeBot(n, now));
 
 describe('server bot roster', () => {
@@ -348,5 +351,28 @@ describe('bot names are unique', () => {
     expect(fixed.map((b) => b.id)).toEqual([bots[40]!.id]);
     expect(fixed[0]!.doc.name).not.toBe(bots[3]!.doc.name);
     expect(fixDuplicateNames(dup.map((b) => fixed.find((f) => f.id === b.id) ?? b))).toEqual([]);
+  });
+});
+
+describe('traitSeed (the re-key keeps every bot behaving the same)', () => {
+  const v1 = (n: number) => { const { doc } = makeBot(n, T); const { joinedAt, recent, headshots, flawless, lapsed, pending, traitSeed, ...old } = doc; return old as BotDocV1; };
+  it('a new id with the old id as traitSeed gives the same past, lapse and friend behaviour', () => {
+    for (const n of [0, 5, 11, 30, 59]) {
+      const oldId = BOT_IDS[n]!;
+      const before = upgradeBotDoc(oldId, v1(n), T);
+      const after = upgradeBotDoc('ZZZZnewrandomid0000000000000', { ...v1(n), traitSeed: oldId } as unknown as BotDocV1, T);
+      expect({ ...after, traitSeed: undefined }).toEqual({ ...before, traitSeed: undefined });
+      expect(friendliness(traitOf('ZZZZnewrandomid0000000000000', { traitSeed: oldId }))).toBe(friendliness(oldId));
+    }
+  });
+  it('traitOf falls back to the bot\'s own id', () => {
+    expect(traitOf('abc', {})).toBe('abc');
+    expect(traitOf('abc', { traitSeed: 'old' })).toBe('old');
+  });
+  it('duplicate names are resolved in roster order, not id order', () => {
+    const a = makeBot(1, T, 'id-late'); const b = makeBot(2, T, 'id-early');
+    a.doc.name = b.doc.name = 'Same';
+    const fixed = fixDuplicateNames([a, b], ['id-early', 'id-late']);
+    expect(fixed.map((f) => f.id)).toEqual(['id-late']);
   });
 });

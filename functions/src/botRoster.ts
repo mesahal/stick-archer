@@ -1,5 +1,6 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
-import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, fixDuplicateNames, makeBot, tickRoster, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { Bot, BOT_COUNT, BotDoc, botBoardRow, fixDuplicateNames, makeBot, tickRoster, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { loadRoster } from './roster';
 import { weekKey } from '../../phaser-game/src/economy/league';
 import { freshSocial, newCode } from '../../phaser-game/src/economy/social';
 
@@ -9,14 +10,15 @@ import { freshSocial, newCode } from '../../phaser-game/src/economy/social';
  * Ids and starting records are fixed, so this is safe to repeat.
  */
 export async function ensureBots(db: Firestore, now: number) {
-  const refs = BOT_IDS.map((id) => db.doc(`bots/${id}`));
+  const roster = await loadRoster(db, now);
+  const refs = roster.ids.map((id) => db.doc(`bots/${id}`));
   const snaps = await db.getAll(...refs);
   const batch = db.batch();
   let writes = 0;
   const have: Bot[] = [];
   snaps.forEach((s, n) => {
     if (!s.exists) {
-      const bot = makeBot(n, now);
+      const bot = makeBot(n, now, roster.ids[n]);
       batch.set(refs[n]!, bot.doc);
       have.push(bot);
       writes++;
@@ -32,7 +34,7 @@ export async function ensureBots(db: Firestore, now: number) {
     }
   });
   // Two bots must never share a name (the first roster had two "NightShot").
-  for (const fixed of fixDuplicateNames(have)) {
+  for (const fixed of fixDuplicateNames(have, roster.ids)) {
     batch.set(db.doc(`bots/${fixed.id}`), fixed.doc);
     writes++;
   }
@@ -45,7 +47,7 @@ export async function ensureBots(db: Firestore, now: number) {
  * match (it reads 60 social docs). An existing social doc (a friendship already made) keeps everything but the code.
  */
 export async function ensureBotCodes(db: Firestore, rng: () => number) {
-  for (const id of BOT_IDS) {
+  for (const id of (await loadRoster(db)).ids) {
     await db.runTransaction(async (tx) => {
       const ref = db.doc(`social/${id}`);
       const snap = await tx.get(ref);
@@ -65,7 +67,7 @@ export async function ensureBotCodes(db: Firestore, rng: () => number) {
 
 export async function loadBots(db: Firestore, tx: Transaction): Promise<Bot[]> {
   const now = Date.now();
-  const snaps = await tx.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
+  const snaps = await tx.getAll(...(await loadRoster(db)).ids.map((id) => db.doc(`bots/${id}`)));
   return snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
 }
 
@@ -73,7 +75,7 @@ export async function loadBots(db: Firestore, tx: Transaction): Promise<Bot[]> {
 export async function runBotsTick(db: Firestore, now: number, rng: () => number) {
   await ensureBots(db, now);
   await ensureBotCodes(db, rng);
-  const snaps = await db.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
+  const snaps = await db.getAll(...(await loadRoster(db, now)).ids.map((id) => db.doc(`bots/${id}`)));
   const bots = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
   const changed = tickRoster(bots, now, rng);
   const batch = db.batch();

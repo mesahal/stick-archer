@@ -13,6 +13,14 @@
 
 ---
 
+## Which accounts are bots is data (`bots/_roster`), and the app can't reach the bot module (2026-12-20)
+Owner: bots must be indistinguishable from players. A bundle audit found the bot-id formula and its seed in the shipped web/Android bundle (`playStyle.ts` imported `hashStr` from `economy/bots.ts`, which pulled the module, and its top-level id list, into the app), so anyone could list all 60 bot ids.
+- `hashStr` / `mulberry32` moved to `economy/hash.ts`; the id formula moved to `economy/botIds.ts` (server and migration only). `bundleLeak.test.ts` walks the import graph from `main.ts` and fails if `bots.ts`, `botIds.ts` or `botFriends.ts` become reachable. **How to apply:** the app imports seeded randomness from `hash.ts`, never from `bots.ts`.
+- The server reads the roster from `bots/_roster` (`functions/src/roster.ts`, cached 60 s). An empty database is seeded with the original 60 ids, so this release changes nothing for players. `BotDoc.traitSeed` (absent = own id) pins the derived behaviour (friendliness, friend answers, gifts, made-up past, lapse) to the old id so a re-key cannot change how a bot acts.
+- **Not yet done:** the re-key itself (new random ids, rewriting every reference); see `docs/superpowers/specs/2026-12-20-bot-rekey-design.md`. Until it runs, the 60 ids in the data are still the leaked ones; an old app build still contains the formula.
+
+---
+
 ## Bot matches leave a match record, so the admin shows them like human duels
 
 **Date:** 2026-12-19. Owner: "i want bots as similar to human in admin panel also" (after a bot match paid coins on the leaderboard but the Games tab stayed empty).

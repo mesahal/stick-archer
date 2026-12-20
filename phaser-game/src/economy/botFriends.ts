@@ -1,5 +1,5 @@
 import { MATCH } from '../config';
-import { botActive, BotDoc, hashStr, mulberry32, PendingAnswer } from './bots';
+import { botActive, BotDoc, hashStr, mulberry32, PendingAnswer, traitOf } from './bots';
 import { DAY_MS } from './economy';
 import { Gift, SOCIAL, SocialDoc } from './social';
 
@@ -114,8 +114,8 @@ export function applyBotGifts(me: SocialDoc, uid: string, bots: Record<string, B
     const d = bots[id];
     if (!d || (botGifts[id] ?? -1) >= day || me.friends[id]!.since >= day * DAY_MS) continue;
     const giftedYesterday = me.giftDay === day - 1 && me.giftedToday.includes(id);
-    if (!botGiftDue(d, id, uid, now, giftedYesterday)) continue;
-    due.push({ id, order: mulberry32(hashStr(`${id}|${uid}|order|${day}`))() });
+    if (!botGiftDue(d, traitOf(id, d), uid, now, giftedYesterday)) continue;
+    due.push({ id, order: mulberry32(hashStr(`${traitOf(id, d)}|${uid}|order|${day}`))() });
   }
   if (!due.length) return me;
   const fresh: Gift[] = due

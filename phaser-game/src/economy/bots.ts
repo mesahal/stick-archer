@@ -14,8 +14,12 @@ import { LeaderRow, weekKey } from './league';
 import { earnedAchievements, MatchEntry, ProfileCollection, ProfilePresence, pushRecent, RECENT_MAX } from './profile';
 import { powerOf } from './stats';
 import { NAME_ADJ, NAME_NOUN } from '../state/names';
+import { hashStr, mulberry32 } from './hash';
+import { LEGACY_BOT_IDS, legacyBotId } from './botIds';
 
 export const BOT_COUNT = 60;
+/** Seeds the starting stats of the original roster (name, level, skill, ...). Not an id secret; changing it would change every new bot. */
+const STATS_SEED = 0x5a17ac;
 /** A player's wins against bots that count on the weekly board, per UTC day (anti-farming). */
 export const BOT_BOARD_DAILY_CAP = 10;
 /** How many recently met bots a player won't be handed again. */
@@ -58,9 +62,18 @@ export interface BotDoc {
   flawless: number;
   /** Stopped playing: never active, never handed out, "last seen days ago". */
   lapsed: boolean;
+  /**
+   * What this bot's derived behaviour (friendliness, friend answers, gifts, a made-up past) is seeded from. Absent = its
+   * own id. The re-key (docs/superpowers/specs/2026-12-20-bot-rekey-design.md) gives a bot a new id and sets this to the
+   * old one, so nothing about how it behaves changes.
+   */
+  traitSeed?: string;
   /** Friend requests waiting for this bot's answer, by requester uid. */
   pending: Record<string, PendingAnswer>;
 }
+
+/** The string a bot's derived behaviour is seeded from (see `BotDoc.traitSeed`). */
+export const traitOf = (id: string, d: Pick<BotDoc, 'traitSeed'>): string => d.traitSeed ?? id;
 
 export type PendingAnswer = { at: number; answer: 'accept' | 'decline' | 'ignore' };
 
@@ -81,41 +94,8 @@ export interface BotOpponent {
   country: string;
 }
 
-/** Small seeded PRNG so the roster is the same on every run (bot ids must stay stable). */
-export function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { hashStr, mulberry32 };
 
-const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-const ROSTER_SEED = 0x5a17ac;
-
-/** Bot n's document id: 28 letters and digits, the same shape as a Firebase uid. */
-export function botId(n: number): string {
-  const r = mulberry32(ROSTER_SEED + n * 7919);
-  let s = '';
-  for (let i = 0; i < 28; i++) s += ID_CHARS[Math.floor(r() * ID_CHARS.length)];
-  return s;
-}
-
-export const BOT_IDS: readonly string[] = Array.from({ length: BOT_COUNT }, (_, n) => botId(n));
-export const isBotId = (id: string) => BOT_IDS.includes(id);
-
-/** FNV-1a: a stable seed from a string. */
-export function hashStr(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
 /** One seed per bot, from fields that never change. */
 const seedOf = (d: Pick<BotDoc, 'name' | 'country'>) => hashStr(`${d.name}|${d.country}`);
 
@@ -135,13 +115,13 @@ function archerFor(level: number, r: () => number): ArcherId {
 }
 
 /** Bot n as first created: a plausible history for its play style. */
-export function makeBot(n: number, now: number): Bot {
-  const v1 = makeBotV1(n, now);
+export function makeBot(n: number, now: number, id: string = legacyBotId(n)): Bot {
+  const v1 = makeBotV1(n, now, id);
   return { id: v1.id, doc: upgradeBotDoc(v1.id, v1.doc, now) };
 }
 
-function makeBotV1(n: number, now: number): { id: string; doc: BotDocV1 } {
-  const r = mulberry32(ROSTER_SEED ^ (n * 104729 + 17));
+function makeBotV1(n: number, now: number, id: string): { id: string; doc: BotDocV1 } {
+  const r = mulberry32(STATS_SEED ^ (n * 104729 + 17));
   const style: BotStyle = n % 15 < 2 ? 'grinder' : n % 15 < 9 ? 'regular' : 'casual';
   const [lo, hi] = style === 'grinder' ? [12, 30] : style === 'regular' ? [5, 18] : [1, 9];
   const level = lo + Math.floor(r() * (hi - lo + 1));
@@ -152,7 +132,7 @@ function makeBotV1(n: number, now: number): { id: string; doc: BotDocV1 } {
     ? `${NAME_ADJ[Math.floor(r() * NAME_ADJ.length)]}${NAME_NOUN[Math.floor(r() * NAME_NOUN.length)]}${10 + Math.floor(r() * 890)}`
     : HANDLES[n]!;
   return {
-    id: BOT_IDS[n]!,
+    id,
     doc: {
       name,
       country: COUNTRIES[Math.floor(r() * COUNTRIES.length)]!,
@@ -181,15 +161,16 @@ function opponentNameFor(r: () => number): string {
 }
 
 /** Two bots must never share a name. Returns only the bots that had to be renamed (a later duplicate gets a generated name). */
-export function fixDuplicateNames(bots: Bot[]): Bot[] {
+export function fixDuplicateNames(bots: Bot[], order: readonly string[] = LEGACY_BOT_IDS): Bot[] {
+  const at = (id: string) => (order.includes(id) ? order.indexOf(id) : Infinity);
   const taken = new Set<string>();
   const out: Bot[] = [];
-  for (const b of [...bots].sort((x, y) => BOT_IDS.indexOf(x.id) - BOT_IDS.indexOf(y.id))) {
+  for (const b of [...bots].sort((x, y) => at(x.id) - at(y.id))) {
     if (!taken.has(b.doc.name)) {
       taken.add(b.doc.name);
       continue;
     }
-    const r = mulberry32(hashStr(b.id) ^ 0x2545f491);
+    const r = mulberry32(hashStr(traitOf(b.id, b.doc)) ^ 0x2545f491);
     let name = b.doc.name;
     while (taken.has(name)) name = `${NAME_ADJ[Math.floor(r() * NAME_ADJ.length)]}${NAME_NOUN[Math.floor(r() * NAME_NOUN.length)]}${10 + Math.floor(r() * 890)}`;
     taken.add(name);
@@ -230,10 +211,11 @@ function synthRecent(id: string, d: BotDocV1): MatchEntry[] {
 export function upgradeBotDoc(id: string, d: BotDocV1 | BotDoc, now: number): BotDoc {
   if ('joinedAt' in d && typeof d.joinedAt === 'number') return d;
   const v1 = d as BotDocV1;
-  const r = mulberry32(hashStr(id) ^ 0x51ed27);
-  const lapsed = hashStr(id) % 10 === 0;
+  const seedId = traitOf(id, d as BotDoc);
+  const r = mulberry32(hashStr(seedId) ^ 0x51ed27);
+  const lapsed = hashStr(seedId) % 10 === 0;
   const seen = lapsed ? now - (4 + Math.floor(r() * 6)) * DAY_MS : v1.lastSeen;
-  const recent = synthRecent(id, { ...v1, lastSeen: seen });
+  const recent = synthRecent(seedId, { ...v1, lastSeen: seen });
   const perDay = v1.style === 'grinder' ? 8 : v1.style === 'regular' ? 3 : 1.2;
   const days = Math.min(160, Math.max(3, Math.round((v1.wins + v1.losses) / perDay)));
   const oldest = recent.length ? recent[recent.length - 1]!.at : seen;

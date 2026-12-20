@@ -2,7 +2,8 @@ import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
-import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { loadRoster } from './roster';
 import { FEATURE_KEYS, readFeatures } from '../../phaser-game/src/economy/featureFlags';
 import { profileOfBot } from '../../phaser-game/src/economy/profileBuild';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
@@ -191,6 +192,7 @@ const trunc = (t: unknown) => (typeof t === 'string' ? `${t.slice(0, 8)}…` : '
 
 async function playerView(c: Ctx, uid: string) {
   const { db } = c;
+  const roster = await loadRoster(db);
   const [user, eco, prof, flag, integ, ban, dev, bought, matches, social] = await Promise.all([
     c.auth.getUser(uid).catch(() => null),
     db.doc(`economy/${uid}`).get(),
@@ -208,7 +210,7 @@ async function playerView(c: Ctx, uid: string) {
     uid,
     bot: false,
     friendCode: (social.get('code') as string | undefined) ?? null,
-    friends: Object.entries((social.get('friends') ?? {}) as Record<string, { since: number }>).map(([friend, f]) => ({ uid: friend, since: f.since, bot: BOT_IDS.includes(friend) })),
+    friends: Object.entries((social.get('friends') ?? {}) as Record<string, { since: number }>).map(([friend, f]) => ({ uid: friend, since: f.since, bot: roster.has(friend) })),
     auth: user && {
       email: user.email ?? null,
       displayName: user.displayName ?? null,
@@ -293,7 +295,7 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
       const q = typeof c.data.query === 'string' ? c.data.query.trim() : '';
       if (!q || q.length > 128) return bad('Type an email, uid or exact display name');
       // A server-played account, looked up by id or exact name: read-only, with the settings players never see.
-      const botSnap = BOT_IDS.includes(q) ? await c.db.doc(`bots/${q}`).get() : (await c.db.collection('bots').where('name', '==', q).limit(1).get()).docs[0];
+      const botSnap = (await loadRoster(c.db)).has(q) ? await c.db.doc(`bots/${q}`).get() : (await c.db.collection('bots').where('name', '==', q).limit(1).get()).docs[0];
       if (botSnap?.exists) {
         const social = await c.db.doc(`social/${botSnap.id}`).get();
         const d = upgradeBotDoc(botSnap.id, botSnap.data() as BotDoc, c.now);
@@ -557,7 +559,7 @@ export async function adminCall(request: { auth?: AdminAuth; data?: unknown }, d
   const admin = assertAdmin(request.auth, action.write, now, action.owner ? 'owner' : 'support');
   const ctx: Ctx = { db, auth, admin, role: admin.role, now, data: obj(data.args) };
   // Server-played accounts have nothing to change from here (no economy, no ban, no device).
-  if (action.write && typeof ctx.data.uid === 'string' && BOT_IDS.includes(ctx.data.uid)) {
+  if (action.write && typeof ctx.data.uid === 'string' && (await loadRoster(db)).has(ctx.data.uid)) {
     throw new HttpsError('failed-precondition', 'Bots have no account to change');
   }
   const out = await action.run(ctx);

@@ -173,7 +173,7 @@ describe('admin write alerts', () => {
   const batch = () => ({ set() {}, delete() {}, commit: async () => undefined });
   const fakeDb = (banned: boolean) =>
     ({
-      doc: () => ({ get: async () => ({ exists: banned, data: () => ({ reason: 'r', at: 1, by: 'x' }) }) }),
+      doc: () => ({ get: async () => ({ exists: banned, data: () => ({ reason: 'r', at: 1, by: 'x' }), get: () => undefined }), create: async () => undefined }),
       collection: () => ({ doc: () => ({}) }),
       batch,
     }) as never;
