@@ -436,3 +436,23 @@ td .left { display:flex; justify-content:flex-start; }
 .prod:has(.edrows) { align-items:flex-start; flex-wrap:wrap; }
 .prod:has(.edrows) .pprice { align-items:flex-start; flex-basis:100%; }
 .icard .edrows { margin:2px 0; }
+
+/* the game's own bow, arrow and chest art */
+.atile { width:64px; height:64px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border-radius:12px; background:rgba(8,18,48,.55); box-shadow:0 0 0 2px rgba(255,255,255,.35); overflow:hidden; }
+.atile .aimg { max-width:58px; max-height:58px; object-fit:contain; filter:drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+.atile .aimg.bow { height:58px; width:auto; transform:rotate(35deg) scale(.95); }
+.atile .aimg.arrow { width:60px; height:auto; transform:rotate(-28deg); }
+.atile.starter { background:linear-gradient(180deg,#7d93c2,#3f5487); }
+.atile.common { background:linear-gradient(180deg,#a9b8d6,#5f6f93); }
+.atile.rare { background:linear-gradient(180deg,#5aa6ff,#2462c9); }
+.atile.epic { background:linear-gradient(180deg,#b878ff,#6a2fc4); }
+.atile.legendary { background:linear-gradient(180deg,#ffc04a,#e0701a); }
+.iart { height:136px; border-radius:10px; margin:-2px 0 10px; display:flex; align-items:center; justify-content:center; box-shadow:inset 0 0 0 2px rgba(255,255,255,.3); overflow:hidden; background:linear-gradient(180deg,#7d93c2,#3f5487); }
+.iart.common { background:linear-gradient(180deg,#a9b8d6,#5f6f93); }
+.iart.rare { background:linear-gradient(180deg,#5aa6ff,#2462c9); }
+.iart.epic { background:linear-gradient(180deg,#b878ff,#6a2fc4); }
+.iart.legendary { background:linear-gradient(180deg,#ffc04a,#e0701a); }
+.iart.chestplate { background:radial-gradient(circle at 50% 40%,#2a4a98,#13265a); }
+.iart .aimg.bow { height:124px; width:auto; filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+.iart .aimg.arrow { width:78%; max-width:240px; height:auto; transform:rotate(-12deg); filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+.iart .aimg.chest { height:116px; width:auto; filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
