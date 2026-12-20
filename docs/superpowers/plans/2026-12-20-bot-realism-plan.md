@@ -8,7 +8,7 @@
 
 | # | Gap | Evidence |
 |---|---|---|
-| G1 | Bots have no profile photo | `profileBuild.ts` sets `photo: null` for every bot |
+| G1 | Bots have no profile photo (minor: guests also show the archer portrait; see T1.1) | `profileBuild.ts` sets `photo: null` for every bot |
 | G2 | Presence is only online/offline, never `match` | `botPresence` in `bots.ts` |
 | G3 | Matchmaking ignores a bot's play window: a bot you just played can show "offline" on its profile | `pickBot` filters on `!lapsed` only, not `botActive` |
 | G4 | Bots show no coins or gems in the admin (a dash) | no wallet by design |
@@ -43,7 +43,7 @@
 
 ## Phase 1: cheap and most visible (no protocol change)
 
-- **T1.1 Profile photos (G1).** Real players split: Google-linked have a photo, guests don't. Give about 40% of bots a photo derived from `hash(id)`, the rest keep the initial tile. Photos are served from our hosting (`site/img/avatars/NN.jpg`), `https` only so `boardPhoto` accepts them. **Owner decision:** photo source. Options: generated avatars (not faces), stylised illustrations, or licensed stock; real people's photos are not an option. Show the photo in the admin too (already supported). Add to the contract test.
+- **T1.1 Profile photos (G1): downgraded, probably skip.** Checked in code: a player without Google sign-in shows their **archer's portrait** in the game (header tile, leaderboard rows), and an initial tile only in the admin panel. A bot (`photo: null`) already looks exactly like that guest. Other players' photos appear in the game only on the weekly leaderboard rows, and `boardPhoto` (`economy/league.ts`) accepts only `googleusercontent.com` URLs on purpose, so our own hosted avatars would be rejected. Giving bots photos would mean loosening that allowlist for little gain. Decision: leave bots photo-less (they read as guests); revisit only if the board shows many Google users with photos next to bots with none.
 - **T1.2 Matchmaking respects the play window (G3).** `pickBot` prefers bots where `botActive` and `!lapsed`; falls back to any non-lapsed bot only if none is in its window (rare hours). Test: a seeded search never hands out an out-of-window bot while one in-window exists. Also keeps `lastSeen` honest.
 - **T1.3 Admin shows what a bot earned (G4, G15).** Add `coinsEarned` (lifetime, from `botWinCoins` per win) to `BotDoc`, filled once by `upgradeBotDoc` from `wins` and level history, then incremented in `recordBotMatch`. The Players list shows it in the Coins column with a muted "earned" label and a tooltip; gems stay a dash. No fake wallet. **Reason:** a made-up balance would have to be kept consistent forever; earned winnings already exist implicitly.
 - **T1.4 Score shape and abandons (G8).** Replace `Math.floor(rng()*5)` with a draw from the T0.3 histogram (including long games and the share of abandon/forfeit). Record `reason` for background matches like human records. Change `synthRecent` opponent names to other roster bots plus handles, so a bot's history names accounts that exist. Existing recent history is left alone.
@@ -82,7 +82,7 @@
 
 ## Owner decisions needed
 
-1. Photo source for T1.1 (generated avatars, illustrations, stock) and the 40% share.
+1. ~~Photo source~~ Answered: a guest shows the archer portrait, so T1.1 is skipped.
 2. Roster size cap and growth pace for T3.2 (150, one per 3–5 days proposed).
 3. Whether bots may send friend requests (T3.1) at all.
 4. Whether to re-key the existing 60 bots (T4.1) if the bundle audit finds the seed.
