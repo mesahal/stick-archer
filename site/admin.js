@@ -807,12 +807,42 @@ async function catalogTab(v) {
     const own = (kind, id) => { const x = n?.[kind]?.[id]; return x ? x : { owned: 0, selected: 0, maxed: 0, equipped: 0 }; };
     const ck = (o) => `${o.owned} / ${o.selected} / ${o.maxed}`;
     const eq = (kind, id) => `${own(kind, id).owned} / ${own(kind, id).equipped}`;
-    const archerCard = (a) => { const r = E.stats.rarity[a.rarity]; return itemCard({ tile: itemTile('archer', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [
-      ['Stats', pretty({ HP: r.hp, Body: r.body, Speed: r.speed })],
-      ['Unlock', ed([['Coins', P(`archers.${a.id}.unlockCoins`, 'coin')], ...(E.archers[a.id].unlockGems != null ? [['Gems', P(`archers.${a.id}.unlockGems`, 'gem')]] : [])])],
-      ['Cards, tour', `${a.unlockCards} cards, tour ${a.unlockTour ?? '—'}`],
-      ['Own / sel / max', ck(own('archers', a.id))]] }); };
-    const rarityCard = (r) => itemCard({ tile: itemTile('card', { rarity: r }), title: `${RARITY[r]} base stats`, tags: [rarityTag(r)], rows: [['Level 1', ed([['HP', P(`stats.rarity.${r}.hp`)], ['Body damage', P(`stats.rarity.${r}.body`)], ['Arrow speed', P(`stats.rarity.${r}.speed`)]])]] });
+    // Every archer carries its own level table, stats and costs (config/economy `archers.<id>.*`), starting from its rarity's numbers.
+    const LEVEL_KEYS = ['upgradeCards', 'upgradeCoins'];
+    const lvTable = (id) => h('table', { class: 'lvtbl' }, h('thead', null, h('tr', null, ['Upgrade', 'Cards', 'Coins'].map((t) => h('th', null, t)))),
+      h('tbody', null, Array.from({ length: 9 }, (_, i) => h('tr', null, h('td', null, `Lv ${i + 1} → ${i + 2}`), h('td', null, P(`archers.${id}.upgradeCards.${i}`)), h('td', null, P(`archers.${id}.upgradeCoins.${i}`, 'coin'))))));
+    /** Copies this archer's level settings (everything but the unlock price) into the boxes of the other archers of its rarity; save to apply. */
+    const copyToRarity = (a) => {
+      const keys = [...[0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => LEVEL_KEYS.map((k) => `${k}.${i}`)), 'hp', 'body', 'speed', 'hpStep', 'bodyStep', 'speedStep', 'overflowCoins', 'upgradePoints'];
+      let n = 0;
+      for (const o of c.archers) {
+        if (o.id === a.id || o.rarity !== a.rarity) continue;
+        for (const k of keys) {
+          const from = `archers.${a.id}.${k}`;
+          const box = document.querySelector(`input[aria-label="archers.${o.id}.${k}"]`);
+          if (!box) continue;
+          box.value = String(edits.has(from) ? edits.get(from) : eff(from));
+          box.dispatchEvent(new Event('input'));
+        }
+        n++;
+      }
+      say(n ? `Copied into ${n} other ${RARITY[a.rarity]} archers: check the highlighted boxes, then Save changes` : 'No other archers of this rarity', n ? 'ok' : 'err');
+    };
+    const archerCard = (a) => {
+      const m = E.archers[a.id];
+      return itemCard({ tile: itemTile('archer', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [
+        ['Stats', pretty({ HP: m.hp, Body: m.body, Speed: m.speed })],
+        ['Unlock', ed([['Coins', P(`archers.${a.id}.unlockCoins`, 'coin')], ...(m.unlockGems != null ? [['Gems', P(`archers.${a.id}.unlockGems`, 'gem')]] : [])])],
+        ['Found in', `tour ${a.unlockTour ?? '—'}`],
+        ['Own / sel / max', ck(own('archers', a.id))]],
+      foot: h('details', { class: 'lv' }, h('summary', null, 'Levels, stats and rewards'),
+        lvTable(a.id),
+        h('h3', { class: 'lvh' }, 'Stats at level 1, and per level'),
+        ed([['HP', P(`archers.${a.id}.hp`)], ['HP / level', P(`archers.${a.id}.hpStep`)], ['Damage', P(`archers.${a.id}.body`)], ['Damage / level', P(`archers.${a.id}.bodyStep`)], ['Speed', P(`archers.${a.id}.speed`)], ['Speed / level', P(`archers.${a.id}.speedStep`)]]),
+        h('h3', { class: 'lvh' }, 'Rewards'),
+        ed([['Spare card at max level (coins)', P(`archers.${a.id}.overflowCoins`, 'coin')], ['Points per upgrade', P(`archers.${a.id}.upgradePoints`)]]),
+        owner() ? h('button', { class: 'lvcopy', onclick: () => copyToRarity(a) }, `Copy to other ${RARITY[a.rarity]} archers`) : null) });
+    };
     const bowCard = (b) => itemCard({ art: artBanner('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Stats', ed([['Extra HP', P(`stats.bows.${b.id}.hp`)], ['Speed ×', P(`stats.bows.${b.id}.speed`)]])], ['Own / equipped', eq('bows', b.id)]] });
     const arrowCard = (a) => itemCard({ art: artBanner('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', ed([['Damage ×', P(`stats.arrows.${a.id}.dmg`)], ['Wind ×', P(`stats.arrows.${a.id}.wind`)]])], ['Own / equipped', eq('arrows', a.id)]] });
     const CHEST_RARITY = { basic: 'common', silver: 'rare', gold: 'epic', epic: 'legendary' };
@@ -843,7 +873,6 @@ async function catalogTab(v) {
       h('p', { class: 'muted' }, owner() ? 'Unlock costs, duel stats, chest timers and tour numbers are editable. Duel stats change how a duel plays, so their range is narrow; a change reaches a player the next time their app loads (an older app build keeps the shipped numbers). Hover a box for its default and range.' : 'Read only for the support role.'),
       h('p', { class: 'muted' }, n ? `Ownership counts from ${n.scanned} saves at ${fmt(n.at)}${n.truncated ? ' (stopped at the scan limit, partial)' : ''}.` : 'No ownership counts yet: the nightly job writes them' + (owner() ? ', or press Recount.' : '.')),
       owner() ? h('div', { class: 'toolbar' }, reason, h('button', { onclick: async () => { const r = await act(() => call('catalog.rescan', { reason: reason.value }), 'Counted'); if (r?.ok) show(); } }, 'Recount ownership')) : null,
-      section('Base stats by rarity', ['common', 'rare', 'epic', 'legendary'].map(rarityCard), h('p', { class: 'muted sec-note' }, 'Level 1 of each rarity; each level adds the same step as before.')),
       section(`Archers (${c.archers.length})`, c.archers.map(archerCard)),
       section(`Bows (${c.bows.length})`, c.bows.map(bowCard)),
       section(`Arrows (${c.arrows.length})`, c.arrows.map(arrowCard)),

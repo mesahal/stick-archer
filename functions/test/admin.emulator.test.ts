@@ -445,15 +445,20 @@ describe('admin panel callable (emulator)', () => {
     await bad({ 'tours.0.level': 3 }); // the first tour always opens at level 1
     await bad({ 'tours.2.level': 2 }); // tour levels must rise
     await bad({ 'shop.gearOdds.common': 1 }); // odds are not editable
+    await bad({ 'archers.ranger.upgradeCards.9': 5 }); // an archer has nine upgrade steps
+    await bad({ 'archers.ranger.upgradeCards.0': 0 }); // an upgrade needs at least one card
     await rejects(support.admin('config.set', { doc: 'economy', value: { v: 1, n: { 'shop.refreshGems': 30 } }, reason: 'no' }), 'permission-denied');
     expect((await aDb.doc('config/economy').get()).exists).toBe(false);
 
-    const value = { v: 1, n: { 'shop.coinPacks.0.gems': 60, 'chestMinutes.epic': 600, 'stats.bows.oak.hp': 5 } };
+    const value = { v: 1, n: { 'shop.coinPacks.0.gems': 60, 'chestMinutes.epic': 600, 'stats.bows.oak.hp': 5, 'archers.ranger.upgradeCoins.0': 40_000, 'archers.ranger.hpStep': 8 } };
     expect((await owner.admin('config.set', { doc: 'economy', value, reason: 'cheaper small coin pack' })).ok).toBe(true);
     const load = await player.eco('load');
     expect(load.result.tunables.shop.coinPacks[0].gems).toBe(60); // the device is told
     expect(load.result.tunables.chestMinutes.epic).toBe(600);
     expect(load.result.tunables.stats.bows.oak.hp).toBe(5);
+    expect(load.result.tunables.archers.ranger.upgradeCoins[0]).toBe(40_000); // one archer's own level table
+    expect(load.result.tunables.archers.ranger.hpStep).toBe(8);
+    expect(load.result.tunables.archers.hunter.upgradeCoins[0]).toBe(50_000); // another rare archer keeps the shipped numbers
     expect(load.result.tunables.shop.coinPacks[1]).toEqual(DEALS.coinPacks[1]); // the rest stays default
 
     // The server charges the new price, not the shipped one.

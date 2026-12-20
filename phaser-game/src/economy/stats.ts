@@ -18,8 +18,8 @@ export interface ArcherStats {
 export function statsFor(id: ArcherId, level: number, gear: Gear = STARTER_GEAR): ArcherStats {
   // The owner's numbers (config/economy) override the base and the gear factors; the per-level steps stay in data.ts.
   const live = liveTunables().stats;
-  const rarity = ARCHERS[id].rarity;
-  const b = { ...RARITY_BASE[rarity], ...live.rarity[rarity] };
+  const mine = liveTunables().archers[id];
+  const b = { ...RARITY_BASE[ARCHERS[id].rarity], ...(mine && { hp: mine.hp, body: mine.body, speed: mine.speed, hpStep: mine.hpStep, bodyStep: mine.bodyStep, speedStep: mine.speedStep }) };
   const k = Math.max(0, Math.min(MAX_ARCHER_LEVEL, level) - 1);
   const bow = { ...(BOWS[gear.bow] ?? BOWS.training), ...live.bows[gear.bow] };
   const arrow = { ...(ARROWS[gear.arrow] ?? ARROWS.wooden), ...live.arrows[gear.arrow] };
