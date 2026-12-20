@@ -4,6 +4,7 @@ import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ABILITIES, abilityOf } from '../game/abilities';
 import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UPGRADE_POINTS } from '../economy/data';
+import { liveArcherCost } from '../economy/tunables';
 import { archerPoints, formatPower, skillOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
 import { buildShell, NAV_H } from '../ui/shell';
@@ -284,11 +285,12 @@ export class ArchersScene extends Phaser.Scene {
       sel.setEnabled(!inUse);
       c.add(sel);
     } else {
-      const routes: [string, 'coins' | 'gems', string][] = [[`${formatNumber(def.unlockCoins)}`, 'coins', 'coin']];
-      if (def.unlockGems !== null) routes.push([`${formatNumber(def.unlockGems)}`, 'gems', 'gem']);
+      const cost = liveArcherCost(id);
+      const routes: [string, 'coins' | 'gems', string][] = [[`${formatNumber(cost.coins)}`, 'coins', 'coin']];
+      if (cost.gems !== null) routes.push([`${formatNumber(cost.gems)}`, 'gems', 'gem']);
       routes.forEach(([label, route, icon], k) => {
         const afford =
-          route === 'coins' ? profile.coins >= def.unlockCoins : profile.gems >= (def.unlockGems ?? Infinity);
+          route === 'coins' ? profile.coins >= cost.coins : profile.gems >= (cost.gems ?? Infinity);
         const bt = makeButton(this, cx, 70 + k * 100, cw, 84, 'UNLOCK', () => {
           const r = economy.unlock(id, route);
           if (!r.ok) return toast(this, r.reason, CSS.danger);

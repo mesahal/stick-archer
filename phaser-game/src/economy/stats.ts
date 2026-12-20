@@ -1,4 +1,5 @@
 import { DAMAGE } from '../config';
+import { liveTunables } from './tunables';
 import { ARCHER_IDS, ARCHERS, ArcherId, ARROWS, BASE_DRAW_TIME, BOWS, Gear, MAX_ARCHER_LEVEL, RARITY_BASE, Rarity, STARTER_GEAR } from './data';
 
 export interface ArcherStats {
@@ -15,10 +16,13 @@ export interface ArcherStats {
 
 /** ECONOMY.md §4.2: whole-number steps per level, then the gear's factors (§4.6). */
 export function statsFor(id: ArcherId, level: number, gear: Gear = STARTER_GEAR): ArcherStats {
-  const b = RARITY_BASE[ARCHERS[id].rarity];
+  // The owner's numbers (config/economy) override the base and the gear factors; the per-level steps stay in data.ts.
+  const live = liveTunables().stats;
+  const rarity = ARCHERS[id].rarity;
+  const b = { ...RARITY_BASE[rarity], ...live.rarity[rarity] };
   const k = Math.max(0, Math.min(MAX_ARCHER_LEVEL, level) - 1);
-  const bow = BOWS[gear.bow] ?? BOWS.training;
-  const arrow = ARROWS[gear.arrow] ?? ARROWS.wooden;
+  const bow = { ...(BOWS[gear.bow] ?? BOWS.training), ...live.bows[gear.bow] };
+  const arrow = { ...(ARROWS[gear.arrow] ?? ARROWS.wooden), ...live.arrows[gear.arrow] };
   return {
     maxHp: b.hp + b.hpStep * k + bow.hp,
     // The archer's body-hit damage as a multiplier of the base 30, so Math.round(30 × dmg) is the whole number shown.
@@ -36,7 +40,7 @@ export function archerPoints(id: ArcherId, level: number) {
 }
 
 /** Wind resistance is worth a little Skill: a quarter of the share of wind it removes. */
-const windValue = (gear: Gear) => 1 + 0.25 * (1 - (ARROWS[gear.arrow] ?? ARROWS.wooden).wind);
+const windValue = (gear: Gear) => 1 + 0.25 * (1 - (liveTunables().stats.arrows[gear.arrow]?.wind ?? (ARROWS[gear.arrow] ?? ARROWS.wooden).wind));
 
 /**
  * ECONOMY.md §4.3 — "Skill": the geometric mean of Health, Damage and Arrow speed (each as a

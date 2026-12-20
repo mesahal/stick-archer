@@ -13,7 +13,7 @@ import { ADS } from '../../phaser-game/src/economy/ads';
 import { weekKey } from '../../phaser-game/src/economy/league';
 import { GEM_PACKS, STARTER } from '../../phaser-game/src/economy/purchases';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
-import { readTunables } from '../../phaser-game/src/economy/tunables';
+import { defaultTunables, readTunables, tunableFields } from '../../phaser-game/src/economy/tunables';
 
 /**
  * Read-only lists for the admin panel (players, games, purchases, leaderboard, catalog). Called from
@@ -243,6 +243,8 @@ export async function catalogGet(c: ViewCtx) {
     tours: TOURS.map(({ bg: _bg, ...t }) => t),
     matchRewards: { ...MATCH_REWARDS, ...tun.match },
     matchRewardDefaults: MATCH_REWARDS,
+    /** What the server uses now, the shipped numbers, and every editable number's range (for the admin forms). */
+    economy: { effective: tun, defaults: defaultTunables(), fields: tunableFields(), override: clean((ecoCfg.data() as { n?: unknown } | undefined)?.n ?? {}) },
     deals: DEALS,
     gemPacks: [...GEM_PACKS, STARTER],
     ads: ADS,

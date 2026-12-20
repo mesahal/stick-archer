@@ -150,7 +150,7 @@ function chestInfo(scene: Phaser.Scene, i: number, refresh: () => void) {
       Sfx.click();
       m.close();
     }, { skin: 'lime', size: 40 }));
-    note.setText(`Unlocking takes: ${unlockTime(def.minutes)}`);
+    note.setText(`Unlocking takes: ${unlockTime(liveTunables().chestMinutes[slot.tier])}`);
   } else {
     // No gem skip (halal rule 2). The one free skip a day comes from a rewarded ad (ECONOMY.md §11.3).
     const offer = state === 'unlocking' ? economy.adOffer('skip', String(i)) : null;
@@ -341,7 +341,7 @@ export function drawChestSlot(scene: Phaser.Scene, x: number, y: number, i: numb
         timer.setText(formatCountdown(economy.chestRemainingMs(i))).setColor(CSS.white);
         action.setText('Unlocking…');
       } else {
-        timer.setText(unlockTime(CHESTS[slot.tier].minutes)).setColor(CSS.white);
+        timer.setText(unlockTime(liveTunables().chestMinutes[slot.tier])).setColor(CSS.white);
         action.setText(others ? 'Waiting…' : 'Unlock');
       }
       const showClock = st !== 'ready';

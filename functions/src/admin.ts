@@ -10,7 +10,7 @@ import { FEATURE_KEYS, readFeatures } from '../../phaser-game/src/economy/featur
 import { profileOfBot } from '../../phaser-game/src/economy/profileBuild';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
-import { boundsOf, CHEST_FIELDS, defaultTunables, MATCH_FIELDS, parseOverride, readTunables } from '../../phaser-game/src/economy/tunables';
+import { boundsOf, CHEST_FIELDS, defaultTunables, MATCH_FIELDS, parseOverride, readTunables, tunableFields } from '../../phaser-game/src/economy/tunables';
 import { isDayKey, rollupDay, scanCatalog, type DayStats } from './stats';
 import { botTells, bansList, catalogGet, leaderboardGet, matchesList, playersList, purchasesList } from './adminViews';
 
@@ -180,6 +180,7 @@ export function economyBounds(): Record<string, [number, number]> {
   const out: Record<string, [number, number]> = {};
   for (const k of MATCH_FIELDS) out[`match.${k}`] = boundsOf(d.match[k]);
   for (const [tier, row] of Object.entries(d.chests)) for (const k of CHEST_FIELDS) out[`chests.${tier}.${k}`] = boundsOf(row[k]);
+  for (const f of tunableFields()) out[f.path] = [f.lo, f.hi];
   return out;
 }
 

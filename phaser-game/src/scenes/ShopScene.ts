@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
-import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, DEALS, RARITY_STYLE, Rarity, WILD_RARITIES, WildRarity } from '../economy/data';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, BOW_IDS, BOWS, RARITY_STYLE, Rarity, WILD_RARITIES, WildRarity } from '../economy/data';
+import { liveShop } from '../economy/tunables';
 import { formatNumber, nowMs, profile } from '../state/save';
 import { buildShell, NAV_H, untilUtcMidnight } from '../ui/shell';
 import { pinToEdge, screenEdges } from '../ui/view';
@@ -182,9 +183,9 @@ export class ShopScene extends Phaser.Scene {
 
     this.put(storeTile(this, X4[0], cy, W, H, {
       title: 'COIN BUNDLE',
-      contents: `${formatNumber(DEALS.coinBundle.coins)} coins`,
+      contents: `${formatNumber(liveShop().coinBundle.coins)} coins`,
       art: (c) => c.add(this.add.image(0, -20, 'coin').fitSize(230)),
-      price: `${DEALS.coinBundle.gems}`,
+      price: `${liveShop().coinBundle.gems}`,
       priceIcon: 'gem',
       onBuy: this.buy(() => economy.buyCoinBundle(), 'Purchased!'),
       sold: sold[0],
@@ -237,7 +238,7 @@ export class ShopScene extends Phaser.Scene {
     }));
 
     const by = cy + H / 2 + 56;
-    const refresh = makeButton(this, GAME_W / 2 - 230, by, 400, 76, `REFRESH  ${DEALS.refreshGems}`, () => {
+    const refresh = makeButton(this, GAME_W / 2 - 230, by, 400, 76, `REFRESH  ${liveShop().refreshGems}`, () => {
       const r = economy.refreshDeals();
       if (!r.ok) return toast(this, r.reason, CSS.danger);
       Sfx.click();
@@ -254,7 +255,7 @@ export class ShopScene extends Phaser.Scene {
     const H = 440;
     const cy = y + 20 + H / 2;
     WILD_RARITIES.forEach((rarity, i) => {
-      const { cards, gems } = DEALS.wildCards[rarity];
+      const { cards, gems } = liveShop().wildCards[rarity];
       const rs = RARITY_STYLE[rarity];
       this.put(storeTile(this, X3[i], cy, 480, H, {
         title: `${rs.label} WILD CARD`,
@@ -283,7 +284,7 @@ export class ShopScene extends Phaser.Scene {
     const H = 540;
     items.forEach((item, i) => {
       const def = gearDef(item);
-      const stacks = DEALS.gearPacks[item.kind][def.rarity as Rarity];
+      const stacks = liveShop().gearPacks[item.kind][def.rarity as Rarity];
       const [uses, gems] = stacks[0];
       const cy = y + 20 + H / 2 + Math.floor(i / 4) * (H + 30);
       this.put(storeTile(this, X4[i % 4], cy, 420, H, {
@@ -333,7 +334,7 @@ export class ShopScene extends Phaser.Scene {
   private coins(y: number): number {
     const H = 410;
     y = this.band(y, 'COINS');
-    DEALS.coinPacks.forEach((p, i) => {
+    liveShop().coinPacks.forEach((p, i) => {
       this.put(storeTile(this, X3[i], y + 20 + H / 2, 480, H, {
         title: ['BAG OF COINS', 'VAULT OF COINS', 'TON OF COINS'][i],
         contents: `${formatNumber(p.coins)} coins`,
@@ -366,7 +367,7 @@ export class ShopScene extends Phaser.Scene {
     ARCHER_IDS.forEach((id, i) => {
       const def = ARCHERS[id];
       const rs = RARITY_STYLE[def.rarity];
-      const [n, price] = DEALS.pickCards[def.rarity];
+      const [n, price] = liveShop().pickCards[def.rarity];
       const x = 960 - 540 + (i % 4) * 360;
       const y = 390 + Math.floor(i / 4) * 290;
       const c = list.content;
@@ -389,7 +390,7 @@ export class ShopScene extends Phaser.Scene {
   /** Gear: pick one of the three stacks, then it is paid for in gems. */
   private pickGearStack(item: GearItem) {
     const def = gearDef(item);
-    const stacks = DEALS.gearPacks[item.kind][def.rarity as Rarity];
+    const stacks = liveShop().gearPacks[item.kind][def.rarity as Rarity];
     const m = makeModal(this, 1300, 520, def.name);
     stacks.forEach(([uses, gems], i) => {
       const x = (i - 1) * 400;
@@ -408,7 +409,7 @@ export class ShopScene extends Phaser.Scene {
 
   /** Wild card: pick which archer of that rarity gets the cards, then it is paid for. */
   private pickWildArcher(rarity: WildRarity) {
-    const { cards, gems } = DEALS.wildCards[rarity];
+    const { cards, gems } = liveShop().wildCards[rarity];
     const ids = ARCHER_IDS.filter((id) => ARCHERS[id].rarity === rarity);
     this.archerChoice(`CHOOSE A ${RARITY_STYLE[rarity].label} ARCHER`, ids, (id) => `${ARCHERS[id].name}  +${cards}`, { label: () => `${gems}`, icon: 'gem', size: 28 }, (id, close) => {
       const r = economy.buyWildCard(rarity, id);

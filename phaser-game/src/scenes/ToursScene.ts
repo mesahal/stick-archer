@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
-import { TOURS, TourDef } from '../economy/data';
-import { liveMatchCoins } from '../economy/tunables';
+import { TourDef } from '../economy/data';
+import { liveMatchCoins, liveTours } from '../economy/tunables';
 import { profile } from '../state/save';
 import { goTo } from '../ui/shell';
 import { bodyText, CSS, gameLabel } from '../ui/theme';
@@ -69,7 +69,7 @@ export class ToursScene extends Phaser.Scene {
     pinToEdge(this, 'bottom', back);
 
     const unlocked = economy.unlockedTours();
-    TOURS.forEach((t, i) => this.cards.push(this.buildCard(t, i, i < unlocked)));
+    liveTours().forEach((t, i) => this.cards.push(this.buildCard(t, i, i < unlocked)));
 
     const arrow = (dir: -1 | 1) => {
       const a = this.add
@@ -84,7 +84,7 @@ export class ToursScene extends Phaser.Scene {
     const right = arrow(1);
     const showArrows = () => {
       left.setVisible(Math.round(this.pos) > 0);
-      right.setVisible(Math.round(this.pos) < TOURS.length - 1);
+      right.setVisible(Math.round(this.pos) < liveTours().length - 1);
     };
     this.events.on(Phaser.Scenes.Events.UPDATE, showArrows);
 
@@ -99,7 +99,7 @@ export class ToursScene extends Phaser.Scene {
       if (!this.dragging) return;
       const dx = p.worldX - this.dragStartX;
       if (Math.abs(dx) > DRAG_SLOP) this.dragged = true;
-      if (this.dragged) this.setPos(Phaser.Math.Clamp(this.dragStartPos - dx / SPACING, -0.35, TOURS.length - 0.65));
+      if (this.dragged) this.setPos(Phaser.Math.Clamp(this.dragStartPos - dx / SPACING, -0.35, liveTours().length - 0.65));
     });
     this.input.on('pointerup', () => {
       if (!this.dragging) return;
@@ -191,7 +191,7 @@ export class ToursScene extends Phaser.Scene {
   }
 
   private snapTo(i: number) {
-    const to = Phaser.Math.Clamp(i, 0, TOURS.length - 1);
+    const to = Phaser.Math.Clamp(i, 0, liveTours().length - 1);
     if (to !== Math.round(this.pos)) Sfx.click();
     this.snapTween?.stop();
     const proxy = { p: this.pos };
