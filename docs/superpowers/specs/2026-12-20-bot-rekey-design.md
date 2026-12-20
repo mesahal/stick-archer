@@ -67,3 +67,18 @@ This is a data migration, so it is called out before deploying: it rewrites live
 
 ## 7. Left as is, on purpose
 `adminLog` rows keep old ids as `target` (admin-only history, not readable by clients); the admin panel resolves a bot by name or new id. Old `matches` outside the 90-day window are already deleted by TTL.
+
+## 8. Runbook (built 2026-12-20; the live apply has NOT been run)
+
+Code: `functions/src/rekey.ts` (logic), `functions/scripts/rekey-bots.ts` (CLI), `functions/test/rekey.emulator.test.ts` (8 cases), pause flag `config/bots.paused` honoured by `botsTick`, `botFriendsPing`, `botAnswerInvite`. Run from `functions/`:
+
+1. **Before anything:** enable point-in-time recovery for the Firestore database (or take an export; this needs `gcloud`, which is usually not signed in here), and make sure the deployed functions include the release with `bots/_roster` and the pause flag. Pick a quiet hour (check the Dashboard's active players by hour).
+2. **Dry run on live** (read-only, writes a local backup file of what would change; needs `gcloud auth application-default login`):
+   `npx vite-node scripts/rekey-bots.ts -- --project stick-archer-ea654`
+   Read the counts. `unexpected` must be empty; if a collection other than bots, social, economy, matches, invites, codes, leaderboards holds an old id, the apply refuses to run until it is understood.
+3. **Apply** (asks you to type the project id): `... --apply`. It pauses the bot jobs, rewrites, flips the roster, waits 75 s for function instances to drop the old roster, runs a second pass, verifies, and resumes the jobs. It takes a minute or two. A crash is finished by running it again (the old-to-new map is saved in `bots/_rekey` first).
+4. **Check:** Admin -> Players (bots listed, names intact), a human's Friends card (the bot friend is still there), Games, Leaderboard; `firebase functions:log --project prod` has no new errors; next hourly `botsTick` plays bots again.
+5. **Finalize** after a day: `... --finalize` deletes the old `bots/{old}` and `social/{old}` documents. The backup file from step 3 keeps their content; **keep it outside the repo** (`rekey-backup/` is git-ignored; it holds player data).
+6. **Rollback before finalize:** put the old ids back in `bots/_roster.ids` (the old docs still exist) and restore the changed documents from the backup file. After finalize, restore from PITR or the export.
+
+What the emulator test proves: a dry run changes nothing; after the apply no document anywhere mentions an old id (the new bot docs keep it only in `traitSeed`); friend lists, codes, gifts, recent bots, tickets, match records, invites and board rows follow the bots; a bot's record and derived behaviour are identical; a second apply writes nothing; an old id in an unexpected collection stops the run; finalize removes the rest. What it does not prove: behaviour under real traffic during the minute of the run, and the production data shape (the dry run is how that is checked).
