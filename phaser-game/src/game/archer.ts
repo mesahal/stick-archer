@@ -224,9 +224,21 @@ export class Archer {
         hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
       }
     }
-    this.stringG.lineStyle(2, 0xf5f0dc, 0.95).beginPath().moveTo(top.x, top.y);
-    if (hand) this.stringG.lineTo(hand.x, hand.y);
-    this.stringG.lineTo(bot.x, bot.y).strokePath();
+    // A fine waxed string: a thin warm line over a darker under-line (so it reads on light and dark backgrounds, like the bow art's
+    // outline), with small knots where it is tied to the limb tips.
+    const pts = hand ? [top, hand, bot] : [top, bot];
+    const path = () => {
+      this.stringG!.beginPath().moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) this.stringG!.lineTo(pts[i].x, pts[i].y);
+    };
+    this.stringG.lineStyle(3.2, 0x2a1a0e, 0.55);
+    path();
+    this.stringG.strokePath();
+    this.stringG.lineStyle(1.5, 0xe9dcb2, 1);
+    path();
+    this.stringG.strokePath();
+    this.stringG.fillStyle(0x2a1a0e, 0.9);
+    this.stringG.fillCircle(top.x, top.y, 2.2).fillCircle(bot.x, bot.y, 2.2);
   }
 
   /** A point at bow-local (along, behind) → screen, honouring tilt and mirroring. */
