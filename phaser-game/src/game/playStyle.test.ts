@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { SWAY } from '../config';
 import { makeRng } from '../util/math';
-import { MAX_HOLD_S, nextForm, playStyleFor, reactionSeconds, ShotPlanner, shotTolerance, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
+import { MAX_HOLD_S, nextForm, playStyleFor, reactionSeconds, ShotPlanner, shotTolerance, SKILL_CEIL, SKILL_FLOOR, SKILL_MAX, SKILL_MIN, type ShotCtx } from './playStyle';
 
 describe('playStyleFor', () => {
   it('is the same for the same bot and different for different bots', () => {
     expect(playStyleFor(0.5, 'abc')).toEqual(playStyleFor(0.5, 'abc'));
     expect(playStyleFor(0.5, 'abc')).not.toEqual(playStyleFor(0.5, 'abd'));
+  });
+
+  it('the whole range is monotone: beginners are the loosest and the slowest, the best are the tightest and the quickest', () => {
+    const at = (skill: number) => playStyleFor(skill, 'mono');
+    const ladder = [SKILL_FLOOR, 0.25, SKILL_MIN, 0.52, SKILL_MAX, 0.77, SKILL_CEIL];
+    for (const k of ['tolerance', 'mistime'] as const) for (let i = 1; i < ladder.length; i++) expect(at(ladder[i]!)[k]).toBeLessThan(at(ladder[i - 1]!)[k]);
+    for (let i = 1; i < ladder.length; i++) expect(at(ladder[i]!).reactionCentre).toBeLessThan(at(ladder[i - 1]!).reactionCentre * 1.2);
+    expect(at(0).tolerance).toBeCloseTo(at(SKILL_FLOOR).tolerance, 9); // flat beyond the ends
+    expect(at(1).tolerance).toBeCloseTo(at(SKILL_CEIL).tolerance, 9);
   });
 
   it('a more skilful bot is tighter, steadier and quicker (on average over many bots)', () => {
@@ -25,9 +34,9 @@ describe('playStyleFor', () => {
     for (const skill of [0, 0.3, 0.42, 0.52, 0.62, 0.9, 1]) {
       const s = playStyleFor(skill, 'x');
       expect(s.tolerance).toBeGreaterThan(1);
-      expect(s.tolerance).toBeLessThan(15);
+      expect(s.tolerance).toBeLessThanOrEqual(30);
       expect(s.mistime).toBeGreaterThanOrEqual(0);
-      expect(s.mistime).toBeLessThan(0.5);
+      expect(s.mistime).toBeLessThan(0.6);
       expect(s.reactionCentre).toBeGreaterThan(0.5);
       expect(s.habitMin).toBeGreaterThan(0.4);
       expect(s.habitMin).toBeLessThanOrEqual(0.95);
@@ -138,20 +147,22 @@ describe('playStyleFor keeps the original traits (never change a live bot)', () 
   // Captured 2026-12-19 before the human-like work. New traits may be appended to PlayStyle, but these
   // seven values must stay exactly as they are for these inputs, or live bots would play differently.
   const OLD_KEYS = ['tolerance', 'mistime', 'mistimeDeg', 'reactionCentre', 'reactionSpread', 'habitShort', 'habitMin'] as const;
-  const pick = (s: Record<string, number>) => Object.fromEntries(OLD_KEYS.map((k) => [k, s[k]]));
+  // Rounded to 9 places: the knots are floats now, and 7.899999999999999 is the same bot as 7.9.
+  const r9 = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 1e9) / 1e9]));
+  const pick = (s: Record<string, number>) => r9(Object.fromEntries(OLD_KEYS.map((k) => [k, s[k]!])));
   it('is unchanged for three fixed bots', () => {
-    expect(pick(playStyleFor(0.5, 'abc') as never)).toEqual({
+    expect(pick(playStyleFor(0.5, 'abc') as never)).toEqual(r9({
       tolerance: 7.5, mistime: 0.0828, mistimeDeg: 5.204366414807737, reactionCentre: 1.473595874742046,
       reactionSpread: 0.2680985609302297, habitShort: 0.16964335857192053, habitMin: 0.704119122447446,
-    });
-    expect(pick(playStyleFor(0.42, 'bot-a') as never)).toEqual({
+    }));
+    expect(pick(playStyleFor(0.42, 'bot-a') as never)).toEqual(r9({
       tolerance: 7.9, mistime: 0.09, mistimeDeg: 7.369028923101723, reactionCentre: 1.5357748339436947,
       reactionSpread: 0.38245667100418357, habitShort: 0.529356392507907, habitMin: 0.621129693929106,
-    });
-    expect(pick(playStyleFor(0.62, 'bot-b') as never)).toEqual({
+    }));
+    expect(pick(playStyleFor(0.62, 'bot-b') as never)).toEqual(r9({
       tolerance: 6.9, mistime: 0.072, mistimeDeg: 7.867355266585946, reactionCentre: 1.4867769343852997,
       reactionSpread: 0.3639325832715258, habitShort: 0, habitMin: 0.7744960554642604,
-    });
+    }));
   });
 });
 
@@ -219,8 +230,8 @@ describe('Sit traits', () => {
       for (let i = 0; i < 30; i++) {
         const s = playStyleFor(skill, `duck${i}`);
         expect(playStyleFor(skill, `duck${i}`).duckChance).toBe(s.duckChance);
-        expect(s.duckChance).toBeGreaterThan(0.05);
-        expect(s.duckChance).toBeLessThan(0.55);
+        expect(s.duckChance).toBeGreaterThan(0.02);
+        expect(s.duckChance).toBeLessThan(0.85);
         expect(s.duckReact).toBeGreaterThanOrEqual(0.3);
         expect(s.duckReact).toBeLessThanOrEqual(0.6);
         expect(s.falseDuck).toBeGreaterThanOrEqual(0.02);

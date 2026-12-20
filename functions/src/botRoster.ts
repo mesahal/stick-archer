@@ -1,5 +1,5 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
-import { Bot, BotDoc, botBoardRow, fixDuplicateNames, makeBot, resolvePlan, tickRoster, upgradeBotDoc, weeklyArcherChange } from '../../phaser-game/src/economy/bots';
+import { Bot, BotDoc, botBoardRow, fixDuplicateNames, makeBot, rebalanceSkill, resolvePlan, tickRoster, upgradeBotDoc, weeklyArcherChange } from '../../phaser-game/src/economy/bots';
 import { HOUR_MS, planHour } from '../../phaser-game/src/economy/botLife';
 import { joinHour, joinsOnDay, lapsesNow, makeGrownBot, newBotName, renamesNow, ROSTER_CAP } from '../../phaser-game/src/economy/botGrowth';
 import { hashStr, mulberry32 } from '../../phaser-game/src/economy/hash';
@@ -94,6 +94,12 @@ export async function runBotsTick(db: Firestore, now: number, rng: () => number)
   const docs = new Map(bots.map((b) => [b.id, b.doc]));
   const changed = new Set<string>();
   const apply = (list: Bot[]) => list.forEach((b) => (docs.set(b.id, b.doc), changed.add(b.id)));
+  // Once per bot: its place on the whole skill scale, with a record that agrees (bots.ts rebalanceSkill).
+  for (const [id, doc] of docs) {
+    const next = rebalanceSkill(doc);
+    if (next !== doc) apply([{ id, doc: next }]);
+  }
+  bots = [...docs].map(([id, doc]) => ({ id, doc }));
   const hour = Math.floor(now / HOUR_MS) * HOUR_MS;
 
   let plan: PlanDoc | null = null;

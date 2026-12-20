@@ -3,7 +3,7 @@
  * a few stop playing for good, a very few rename once. Pure: the dice are hashes of (bot, day), so a re-run of an hour
  * decides the same thing. The functions that store the results are in functions/src/botGrowth.ts.
  */
-import { BotDoc, BotStyle } from './bots';
+import { BotDoc, BotStyle, rebalanceSkill } from './bots';
 import { lifeSeed } from './botLife';
 import { DAY_MS } from './economy';
 import { hashStr, mulberry32 } from './hash';
@@ -63,7 +63,7 @@ export function makeGrownBot(now: number, r: () => number, taken: ReadonlySet<st
     recent.push({ opponent: opponents.length ? opponents[Math.floor(r() * opponents.length)]! : 'Archer', scores: won ? [5, lose] : [lose, 5], won, at });
     at -= Math.floor((6 + r() * 25) * 60_000);
   }
-  return {
+  const doc: BotDoc = {
     name: newBotName(r, taken),
     country: COUNTRIES[Math.floor(r() * COUNTRIES.length)]!,
     level,
@@ -89,6 +89,8 @@ export function makeGrownBot(now: number, r: () => number, taken: ReadonlySet<st
     pending: {},
     coinsEarned: 0,
   };
+  // A new account is anywhere on the scale too: some start out strong, some weak.
+  return rebalanceSkill(doc);
 }
 
 const ageDays = (d: BotDoc, now: number) => (now - d.joinedAt) / DAY_MS;

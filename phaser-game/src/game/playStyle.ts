@@ -30,38 +30,54 @@ export interface PlayStyle {
   falseDuck: number;
 }
 
+/** The calibrated middle of the range (2026-12-13): skills 0.42..0.62 map to the values in `CALIBRATION`. */
 export const SKILL_MIN = 0.42;
 export const SKILL_MAX = 0.62;
+/** The ends of the whole range (2026-12-20): a bot at the floor is a beginner, one at the ceiling is very hard to beat. */
+export const SKILL_FLOOR = 0.1;
+export const SKILL_CEIL = 0.92;
 /** Longest it holds a full draw waiting for the sway to line up before it lets go anyway. */
 export const MAX_HOLD_S = 2.5;
 
 /**
- * The skill → style table: `[value at SKILL_MIN, value at SKILL_MAX]`, linear between. Calibrated by
- * `scripts/calibrate-ai.ts` so a bot of skill s wins about s of simulated duels against the Normal AI.
+ * The skill → style table: `[value at SKILL_FLOOR, at SKILL_MIN, at SKILL_MAX, at SKILL_CEIL]`, linear between each pair of
+ * neighbours and flat beyond the ends. The two middle values were calibrated by `scripts/calibrate-ai.ts` so a bot of
+ * skill s wins about s of simulated duels against the Normal AI; the outer two stretch that line out to beginners and to
+ * bots that win most duels (calibrated with `scripts/calibrate-ai.ts` too, see the note on each).
  */
 export const CALIBRATION = {
-  // Measured 2026-12-13 with `CAL="7.9 6.9 0.09 0.072 1.45 1.4 40 10" npm run calibrate:ai` (400 duels per skill):
+  // Outer knots, measured 2026-12-20 with `scripts/_probe`-style runs (400 duels per skill): skill 0.10 won 12.8%, 0.25 won 26.5%,
+  // 0.77 won 77.0%, 0.92 won 88.8% against the Normal AI (the unchanged middle still gives 43 / 52 / 62%).
+  // Middle, measured 2026-12-13 with `CAL="7.9 6.9 0.09 0.072 1.45 1.4 40 10" npm run calibrate:ai` (400 duels per skill):
   // skill 0.42 won 44.3%, 0.52 won 54.0%, 0.62 won 60.0% against the Normal AI.
-  tolerance: [7.9, 6.9] as [number, number],
-  mistime: [0.09, 0.072] as [number, number],
-  reaction: [1.45, 1.4] as [number, number],
+  tolerance: [9.3, 7.9, 6.9, 5.0] as [number, number, number, number],
+  mistime: [0.15, 0.09, 0.072, 0.055] as [number, number, number, number],
+  reaction: [1.62, 1.45, 1.4, 1.28] as [number, number, number, number],
 };
+
+const KNOTS = [SKILL_FLOOR, SKILL_MIN, SKILL_MAX, SKILL_CEIL] as const;
+/** Piecewise-linear through the four knots, flat outside them. */
+function along(skill: number, v: readonly [number, number, number, number]): number {
+  if (skill <= KNOTS[0]) return v[0];
+  for (let i = 1; i < 4; i++) {
+    if (skill <= KNOTS[i]!) return lerp(v[i - 1]!, v[i]!, (skill - KNOTS[i - 1]!) / (KNOTS[i]! - KNOTS[i - 1]!));
+  }
+  return v[3];
+}
 
 /** The bot's style from its skill (0..1; the profile's record) and its uid (fixes its habits for good). */
 export function playStyleFor(skill: number, uid: string): PlayStyle {
-  const t = clamp((skill - SKILL_MIN) / (SKILL_MAX - SKILL_MIN), 0, 1);
   const r = makeRng(hashStr(`play|${uid}`));
-  const at = ([lo, hi]: [number, number]) => lerp(lo, hi, t);
   return {
-    tolerance: at(CALIBRATION.tolerance),
-    mistime: at(CALIBRATION.mistime),
+    tolerance: along(skill, CALIBRATION.tolerance),
+    mistime: along(skill, CALIBRATION.mistime),
     mistimeDeg: 4 + r() * 4,
-    reactionCentre: at(CALIBRATION.reaction) * (0.92 + r() * 0.16),
+    reactionCentre: along(skill, CALIBRATION.reaction) * (0.92 + r() * 0.16),
     reactionSpread: 0.25 + r() * 0.3,
     habitShort: r() < 0.45 ? 0 : 0.15 + r() * 0.45,
     habitMin: 0.55 + r() * 0.3,
-    windRead: 1 + (r() * 2 - 1) * lerp(0.3, 0.18, clamp(t, 0, 1)),
-    duckChance: lerp(0.12, 0.4, clamp(t, 0, 1)) * (0.7 + r() * 0.6),
+    windRead: 1 + (r() * 2 - 1) * along(skill, [0.4, 0.3, 0.18, 0.06]),
+    duckChance: along(skill, [0.04, 0.12, 0.4, 0.6]) * (0.7 + r() * 0.6),
     duckReact: 0.3 + r() * 0.3,
     falseDuck: 0.02 + r() * 0.06,
   };

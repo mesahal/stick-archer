@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { Bot, botCollection, botCoinsEarned, botPresence, makeBot, pickBot, recordBotMatch, resolvePlan, tickRoster, weeklyArcherChange, BotDoc } from './bots';
+import { Bot, SKILL_SPREAD, botCollection, rebalanceSkill, spreadSkill, botCoinsEarned, botPresence, makeBot, pickBot, recordBotMatch, resolvePlan, tickRoster, weeklyArcherChange, BotDoc } from './bots';
 import { botConfig, DEFAULT_BOT_CONFIG, LEGACY_BOT_CONFIG, readBotConfig, setBotConfig } from './botConfig';
 import { botRequestDue } from './botFriends';
 import { joinsOnDay, lapsesNow, makeGrownBot, newBotName, renamesNow } from './botGrowth';
@@ -166,8 +166,8 @@ describe('weeks and form', () => {
       const s = skillOnTheWire(d, T, rng);
       seen.add(s);
       expect(Math.abs(s - effectiveSkill(d, T))).toBeLessThanOrEqual(0.0201);
-      expect(s).toBeGreaterThanOrEqual(0.3);
-      expect(s).toBeLessThanOrEqual(0.8);
+      expect(s).toBeGreaterThanOrEqual(0.06);
+      expect(s).toBeLessThanOrEqual(0.95);
     }
     expect(seen.size).toBeGreaterThan(2);
   });
@@ -460,5 +460,60 @@ describe('the weekly key used by the rhythm', () => {
   it('changes once a week', () => {
     expect(weekKey(T)).toBe(weekKey(T + HOUR_MS));
     expect(weekKey(T)).not.toBe(weekKey(T + 8 * DAY_MS));
+  });
+});
+
+describe('skill across the whole scale (2026-12-20)', () => {
+  const many = () => Array.from({ length: 600 }, (_, i) => {
+    const b = makeBot(i % 60, T + i * 1000, `id${i}`).doc;
+    return { ...b, joinedAt: b.joinedAt - i * 7_919_000, activeFrom: (b.activeFrom + i) % 24, level: 1 + (i % 36) };
+  });
+
+  it('spreads bots from beginners to very hard ones, most in the middle, with a middling average', () => {
+    const skills = many().map(spreadSkill);
+    expect(Math.min(...skills)).toBeLessThan(0.25);
+    expect(Math.max(...skills)).toBeGreaterThan(0.75);
+    expect(Math.min(...skills)).toBeGreaterThanOrEqual(SKILL_SPREAD[0]);
+    expect(Math.max(...skills)).toBeLessThanOrEqual(SKILL_SPREAD[1]);
+    const mean = skills.reduce((a, b) => a + b, 0) / skills.length;
+    expect(mean).toBeGreaterThan(0.45);
+    expect(mean).toBeLessThan(0.58);
+    const share = (lo: number, hi: number) => skills.filter((s) => s >= lo && s < hi).length / skills.length;
+    expect(share(0.1, 0.3)).toBeGreaterThan(0.05); // there are easy ones
+    expect(share(0.7, 0.91)).toBeGreaterThan(0.05); // and hard ones
+    expect(share(0.3, 0.7)).toBeGreaterThan(0.5); // most are in between
+  });
+
+  it('stronger accounts tend to be higher level, but level does not decide it', () => {
+    const d = many();
+    const lo = d.filter((x) => x.level <= 8).map(spreadSkill);
+    const hi = d.filter((x) => x.level >= 28).map(spreadSkill);
+    const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(avg(hi)).toBeGreaterThan(avg(lo) + 0.1);
+    expect(Math.min(...hi)).toBeLessThan(0.5); // some high-level accounts are only average
+    expect(Math.max(...lo)).toBeGreaterThan(0.6); // and some low-level ones are good
+  });
+
+  it('a rebalance gives the record, history and totals that agree with the new skill, keeps matches played, and runs once', () => {
+    for (const d of many().slice(0, 120)) {
+      const r = rebalanceSkill(d);
+      expect(r.skill).toBe(spreadSkill(d));
+      expect(r.skillV).toBe(2);
+      expect(r.wins + r.losses).toBe(d.wins + d.losses);
+      expect(Math.abs(r.wins - r.skill * (r.wins + r.losses))).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(r.recent.map((m) => [m.opponent, m.at])).toEqual(d.recent.map((m) => [m.opponent, m.at]));
+      for (const m of r.recent) expect(m.won ? m.scores[0] === 5 && m.scores[1] < 5 : m.scores[1] === 5 && m.scores[0] < 5).toBe(true);
+      expect(rebalanceSkill(r)).toBe(r);
+      expect(r.level).toBe(d.level);
+      expect(r.style).toBe(d.style);
+    }
+  });
+
+  it('very strong bots have mostly won their recent matches and weak ones mostly lost', () => {
+    const rs = many().map(rebalanceSkill);
+    const strong = rs.filter((r) => r.skill >= 0.75).flatMap((r) => r.recent);
+    const weak = rs.filter((r) => r.skill <= 0.25).flatMap((r) => r.recent);
+    expect(strong.filter((m) => m.won).length / strong.length).toBeGreaterThan(0.65);
+    expect(weak.filter((m) => m.won).length / weak.length).toBeLessThan(0.35);
   });
 });

@@ -70,6 +70,8 @@ export interface BotDoc {
    * old one, so nothing about how it behaves changes.
    */
   traitSeed?: string;
+  /** 2 once `rebalanceSkill` has spread this bot's skill over the whole range (absent on bots made before 2026-12-20). */
+  skillV?: number;
   /** Friend requests waiting for this bot's answer, by requester uid. */
   pending: Record<string, PendingAnswer>;
   /** Lifetime coins this bot's wins paid (the admin shows it; there is no wallet). Absent on older bots: `botCoinsEarned` estimates it. */
@@ -457,4 +459,49 @@ export function tickRoster(bots: Bot[], now: number, rng: () => number): Bot[] {
 export function botBoardRow(d: BotDoc, now: number): LeaderRow | null {
   if (d.week !== weekKey(now) || d.weekWins <= 0) return null;
   return { name: d.name, coins: d.weekCoins ?? 0, wins: d.weekWins, level: d.level, archer: d.character, at: d.lastWinAt };
+}
+
+/** The roster's skill spread (2026-12-20): easy to very hard, like people. Lowest and highest skill a bot is given. */
+export const SKILL_SPREAD: readonly [number, number] = [0.1, 0.9];
+
+/**
+ * A bot's skill on the whole scale, from its fixed life seed and its level: stronger accounts tend to be higher level, but not
+ * always (a casual level-6 account can be very good, a grinder can be poor). Deterministic, so a re-run gives the same value.
+ * The mix (65 % luck, 35 % level) gives a roughly bell-shaped roster: a few beginners, a few very hard ones, most in between.
+ */
+export function spreadSkill(d: Pick<BotDoc, 'joinedAt' | 'activeFrom' | 'activeHours' | 'level'>): number {
+  const luck = (mulberry32(lifeSeed(d) ^ 0x5bd1e995)() + mulberry32(lifeSeed(d) ^ 0x27d4eb2f)()) / 2; // two draws: bell-shaped, not flat
+  const lvl = Math.max(0, Math.min(1, (d.level - 1) / 34));
+  const u = 0.65 * luck + 0.35 * lvl;
+  const [lo, hi] = SKILL_SPREAD;
+  // u has mean ~0.5 and most of its mass in 0.25..0.75; stretch that onto the full range (a little more weight on the strong side).
+  return Math.round(Math.max(lo, Math.min(hi, lo + (hi - lo) * ((u - 0.15) / 0.6))) * 100) / 100;
+}
+
+/**
+ * Gives a bot its place on the wide skill scale and makes its record and recent matches agree with it (a very strong bot
+ * with a 45 % record would be a tell). Matches played stay the same; wins follow the new skill; the last ten results are
+ * redrawn from it with the same opponents and times. Runs once (`skillV`).
+ */
+export function rebalanceSkill(d: BotDoc): BotDoc {
+  if (d.skillV === 2) return d;
+  const skill = spreadSkill(d);
+  const matches = d.wins + d.losses;
+  const wins = Math.round(matches * skill);
+  const r = mulberry32(lifeSeed(d) ^ 0x1b873593);
+  const scale = d.wins > 0 ? wins / d.wins : 1;
+  return {
+    ...d,
+    skill,
+    wins,
+    losses: matches - wins,
+    headshots: Math.round(d.headshots * scale),
+    flawless: Math.round(d.flawless * scale),
+    recent: d.recent.map((m) => {
+      const won = r() < skill;
+      const lose = loserPoints(r);
+      return { ...m, won, scores: (won ? [5, lose] : [lose, 5]) as [number, number] };
+    }),
+    skillV: 2,
+  };
 }

@@ -97,6 +97,7 @@ describe('bot players (emulator)', () => {
     const hour = new Date().getUTCHours();
     for (const id of BOT_IDS.slice(0, 12)) await aDb.doc(`bots/${id}`).update({ activeFrom: hour, activeHours: 6, lapsed: false, style: 'grinder' });
     const read = async () => Object.fromEntries((await aDb.getAll(...BOT_IDS.map((id) => aDb.doc(`bots/${id}`)))).map((s) => [s.id, s.data() as BotDoc]));
+    await runBotsTick(aDb, Date.now(), Math.random); // the first tick gives every bot its place on the skill scale (it moves wins and losses once)
     const before = await read();
     const changed = await runBotsTick(aDb, Date.now(), Math.random);
     expect(changed).toBeGreaterThan(1);

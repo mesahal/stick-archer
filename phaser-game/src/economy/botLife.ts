@@ -107,6 +107,9 @@ export function weekFactor(d: BotDoc, now: number): number {
   return 0.3 + r() * 1.4;
 }
 
+/** Where a bot's win chance can end up after form and drift (the style table in game/playStyle.ts runs from 0.10 to 0.92). */
+export const SKILL_LOW = 0.06;
+export const SKILL_HIGH = 0.95;
 const MAX_DRIFT = 0.04;
 /** A bounded walk, one step a week, replayed from 12 weeks back so any week's value needs no stored state. */
 function driftOf(d: BotDoc, now: number): number {
@@ -134,12 +137,12 @@ export function effectiveSkill(d: BotDoc, now: number): number {
   if (d.levelUpAt && now - d.levelUpAt < 3 * DAY_MS) s += 0.02;
   const streak = lossStreak(d);
   if (streak >= 3) s -= streak >= 5 ? 0.03 : 0.015;
-  return Math.max(0.3, Math.min(0.8, s));
+  return Math.max(SKILL_LOW, Math.min(SKILL_HIGH, s));
 }
 
 /** The skill number put on the wire for a live bot match: the real value, blurred, so it is not the roster's number. */
 export function skillOnTheWire(d: BotDoc, now: number, rng: () => number): number {
-  return Math.round(Math.max(0.3, Math.min(0.8, effectiveSkill(d, now) + (rng() - 0.5) * 0.03)) * 100) / 100;
+  return Math.round(Math.max(SKILL_LOW, Math.min(SKILL_HIGH, effectiveSkill(d, now) + (rng() - 0.5) * 0.03)) * 100) / 100;
 }
 
 // ---------------------------------------------------------------------------------------------------- matches

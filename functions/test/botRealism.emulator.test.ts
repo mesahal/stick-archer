@@ -125,6 +125,21 @@ describe('the hourly job keeps a plan and records it an hour later', () => {
   });
 });
 
+describe('skill across the whole scale', () => {
+  it('the first tick gives every bot its place on the scale once, keeping matches played; a second tick leaves it alone', async () => {
+    const all = Object.values(await readBots());
+    expect(all.every((d) => d.skillV === 2)).toBe(true); // the ticks above already ran it
+    const skills = all.map((d) => d.skill);
+    expect(Math.min(...skills)).toBeLessThan(0.3);
+    expect(Math.max(...skills)).toBeGreaterThan(0.7);
+    const H = await busyHour();
+    const before = await readBots();
+    await runBotsTick(db, H + 300 * HOUR_MS, mulberry32(42));
+    const after = await readBots();
+    for (const id of Object.keys(before)) expect(after[id]!.skill).toBe(before[id]!.skill);
+  });
+});
+
 describe('roster growth (config/bots rosterGrowth)', () => {
   const joinTime = () => {
     for (let d = Math.floor(Date.UTC(2027, 3, 1) / DAY_MS); ; d++) if (joinsOnDay(d)) return d * DAY_MS + joinHour(d) * HOUR_MS + 10 * 60_000;
