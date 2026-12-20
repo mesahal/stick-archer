@@ -398,3 +398,25 @@ td .left { display:flex; justify-content:flex-start; }
 /* multi-line cell: each line stays whole, the table scrolls sideways instead */
 .lines > div { white-space:nowrap; }
 .nw { white-space:nowrap; }
+
+/* item cards: Catalog and Shop */
+.cgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; margin-top:4px; }
+.icard, .prod { background:var(--inset); border:1px solid var(--border); border-radius:12px; padding:12px 14px; min-width:0; }
+.ihead { display:flex; align-items:center; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
+.ihead b { font-family:var(--display); font-weight:600; font-size:16px; margin-right:auto; }
+.ptile.big { width:44px; height:44px; border-radius:12px; }
+.itile { width:44px; height:44px; flex-shrink:0; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#3b6fd6,#1b3f8f); box-shadow:0 0 0 2px #fff, 0 2px 0 2px rgba(14,20,40,.6); }
+.itile svg { width:24px; height:24px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.itile.rare { background:linear-gradient(135deg,#33b859,#1d7a3a); }
+.itile.epic { background:linear-gradient(135deg,#a45be0,#6a2fa8); }
+.itile.legendary { background:linear-gradient(135deg,#ffb020,#d9741a); }
+.tag.rar { background:rgba(111,176,255,.20); color:#cfe2ff; }
+.tag.rar.rare { background:rgba(51,184,89,.22); color:#8be8a6; }
+.tag.rar.epic { background:rgba(164,91,224,.26); color:#d9b6ff; }
+.tag.rar.legendary { background:rgba(255,176,32,.26); color:#ffd27a; }
+.tag.ok { background:var(--ok-soft); color:var(--ok); }
+.prod { display:flex; align-items:center; gap:12px; }
+.prod .pbody { display:flex; flex-direction:column; min-width:0; margin-right:auto; }
+.prod .pbody small { color:var(--muted); }
+.prod .pprice { display:flex; flex-direction:column; gap:4px; align-items:flex-end; flex-shrink:0; }
+.sec-note { margin:0 0 10px; }
