@@ -160,6 +160,8 @@ and enable Cloud Tasks for the challenge delay (ONLINE_AND_ACCOUNTS.md §2.1). O
 
 Paste into the Play Console "Release notes" box (max 500 characters per language).
 
+**1.3.1** (versionCode 10301) — built 2026-12-20 after 1.3.0 (same notes plus bots that range from beginners to very hard; the strength table is in the app, so 1.3.0 does not have it). **Upload 1.3.1, not 1.3.0.** The paragraph below was written for 1.3.0:
+
 **1.3.0** (versionCode 10300) — built 2026-12-20, signed AAB at `phaser-game/android/app/build/outputs/bundle/release/app-release.aab` (35 MB), **not uploaded yet**. Replaces 1.2.0, which was never uploaded; upload 1.3.0 only. Adds everything on `main` since 1.2.0: Sit (duck), add friend after a match, friendlier bot friends, and a friend duel against a server bot that waits like a human friend instead of starting at once. Online protocol `sa-5`.
 
 ```text
