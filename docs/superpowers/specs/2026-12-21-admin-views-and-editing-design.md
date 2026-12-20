@@ -18,14 +18,14 @@ the change is the object order plus `let tab = 'dashboard'` and the `tabs()` fal
 - `rarityTag(r)`: tag coloured by rarity (common/rare/epic/legendary).
 - `statChips(...)`: the existing `.chip` for HP / speed / multipliers; `coin()`/`gem()` pills for every price.
 - `itemCard(...)`: a `.card` with header (tile, name, tags) and a `kv` table, the shape `playerCard` already uses.
-- `cardGrid(items)`: responsive grid of item cards, clicking one opens its detail card (Players list to card pattern).
+- `cardGrid(items)`: responsive grid of item cards. The card shows all the detail inline (no click-through); Stages 2-4 put the edit inputs on the same card.
 
 **Per tab:**
 - **Catalog**: Archers, Bows, Arrows become card grids (tile, rarity tag, stat chips, price pills, "owned by / selected by"
   line). Tours and chests become the same cards. The tables go away. Ownership counts and Recount stay.
 - **Shop**: products as tiles with price pills (coin packs, gem deals, wild cards, gear, real-money packs with the
   Play id as a small code); purchases list uses `playerCell` for the buyer. Chests move to the Catalog.
-- **Games**: rows use `playerCell` (avatar, archer icon, tags) for both players, a result chip (win/abandon/forfeit)
+- **Games**: rows show both players like Players (avatar tile, name link, BOT tag; no archer icon, match records carry none), a result chip (win/abandon/forfeit)
   and coin pills for payouts; filters and paging unchanged.
 
 Nothing else on the server or in the game changes, so Stage 1 needs only `--only hosting`.
