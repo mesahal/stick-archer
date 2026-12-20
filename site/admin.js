@@ -311,13 +311,54 @@ const GLYPHS = {
   pack: '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',
   card: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6"/>',
 };
+// The game's own art. Bows and arrows are the painted gear sprites; chests are the painted chests, recoloured per tier exactly as
+// `tierChestTexture` in phaser-game/src/ui/paint.ts does (silver has its own painting). Change both together.
+const CHEST_ART = { basic: ['chest_silver', null], silver: ['chest_hourly', '#ffc933'], gold: ['chest_mega', '#3fe4f5'], epic: ['chest_mega', '#b35cff'] };
+/** One bow and one arrow per rarity, for tiles that stand for "a bow of this rarity" (gear packs, the gear deal). */
+const REP_GEAR = { bow: { common: 'oak', rare: 'falcon', epic: 'storm', legendary: 'dragonbone' }, arrow: { common: 'iron', rare: 'steel', epic: 'obsidian', legendary: 'starfire' } };
+const gearImg = (kind, id, cls) => h('img', { class: cls, alt: '', loading: 'lazy', src: `/img/gear/${kind}_${/^[a-z]+$/.test(id || '') ? id : kind === 'bow' ? 'training' : 'wooden'}.png` });
+function chestImg(tier, cls) {
+  const [file, color] = CHEST_ART[tier] ?? CHEST_ART.basic;
+  const url = `/img/chests/${file}.png`;
+  const img = h('img', { class: cls, alt: '', loading: 'lazy', src: url });
+  if (color) {
+    const src = new Image();
+    src.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = src.width; c.height = src.height;
+        const x = c.getContext('2d');
+        x.filter = 'grayscale(1) brightness(1.55) contrast(1.2)';
+        x.drawImage(src, 0, 0);
+        x.filter = 'none';
+        x.globalCompositeOperation = 'multiply';
+        x.fillStyle = color;
+        x.fillRect(0, 0, c.width, c.height);
+        x.globalCompositeOperation = 'destination-in';
+        x.drawImage(src, 0, 0);
+        img.src = c.toDataURL(); // a browser without canvas filters keeps the untinted painting
+      } catch { /* keep the plain art */ }
+    };
+    src.src = url;
+  }
+  return img;
+}
+/** The big picture on a Catalog card: the item on the game's rarity plate. */
+function artBanner(kind, item) {
+  const rar = RARITY[item.rarity] ? item.rarity : 'starter';
+  const art = kind === 'chest' ? chestImg(item.tier, 'aimg chest') : gearImg(kind, item.id, `aimg ${kind}`);
+  return h('div', { class: `iart ${kind === 'chest' ? 'chestplate' : rar}` }, art);
+}
 function itemTile(kind, item) {
+  if (kind === 'bow' || kind === 'arrow') return h('span', { class: `atile ${RARITY[item.rarity] ? item.rarity : 'starter'}` }, gearImg(kind, item.id ?? REP_GEAR[kind][item.rarity], `aimg ${kind}`));
+  if (kind === 'chest') return h('span', { class: 'atile' }, chestImg(item.tier, 'aimg chest'));
   if (kind === 'archer') return h('img', { class: 'ptile big', alt: '', loading: 'lazy', width: 44, height: 44, src: ART(item.id) });
   const t = h('span', { class: `itile ${RARITY[item.rarity] ? item.rarity : ''}`, 'aria-hidden': 'true' });
   t.innerHTML = `<svg viewBox="0 0 24 24">${GLYPHS[kind] ?? GLYPHS.pack}</svg>`; // static strings only, never server text
   return t;
 }
-const itemCard = ({ tile: t, title, tags: tg, rows, foot }) => h('div', { class: 'icard' },
+const itemCard = ({ tile: t, art, title, tags: tg, rows, foot }) => h('div', { class: 'icard' },
+  art ?? null,
   h('div', { class: 'ihead' }, t, h('b', null, title), h('span', { class: 'chips' }, tg ?? [])),
   rows?.length ? table(rows) : null, foot ?? null);
 const cardGrid = (cards) => h('div', { class: 'cgrid' }, cards);
@@ -772,10 +813,10 @@ async function catalogTab(v) {
       ['Cards, tour', `${a.unlockCards} cards, tour ${a.unlockTour ?? '—'}`],
       ['Own / sel / max', ck(own('archers', a.id))]] }); };
     const rarityCard = (r) => itemCard({ tile: itemTile('card', { rarity: r }), title: `${RARITY[r]} base stats`, tags: [rarityTag(r)], rows: [['Level 1', ed([['HP', P(`stats.rarity.${r}.hp`)], ['Body damage', P(`stats.rarity.${r}.body`)], ['Arrow speed', P(`stats.rarity.${r}.speed`)]])]] });
-    const bowCard = (b) => itemCard({ tile: itemTile('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Stats', ed([['Extra HP', P(`stats.bows.${b.id}.hp`)], ['Speed ×', P(`stats.bows.${b.id}.speed`)]])], ['Own / equipped', eq('bows', b.id)]] });
-    const arrowCard = (a) => itemCard({ tile: itemTile('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', ed([['Damage ×', P(`stats.arrows.${a.id}.dmg`)], ['Wind ×', P(`stats.arrows.${a.id}.wind`)]])], ['Own / equipped', eq('arrows', a.id)]] });
+    const bowCard = (b) => itemCard({ art: artBanner('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Stats', ed([['Extra HP', P(`stats.bows.${b.id}.hp`)], ['Speed ×', P(`stats.bows.${b.id}.speed`)]])], ['Own / equipped', eq('bows', b.id)]] });
+    const arrowCard = (a) => itemCard({ art: artBanner('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', ed([['Damage ×', P(`stats.arrows.${a.id}.dmg`)], ['Wind ×', P(`stats.arrows.${a.id}.wind`)]])], ['Own / equipped', eq('arrows', a.id)]] });
     const CHEST_RARITY = { basic: 'common', silver: 'rare', gold: 'epic', epic: 'legendary' };
-    const chestCard = (x) => itemCard({ tile: itemTile('chest', { rarity: CHEST_RARITY[x.tier] }), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', ed([['Minutes', P(`chestMinutes.${x.tier}`)]])], ['Holds', h('span', { class: 'chips' }, coin(x.coins), gem(x.gems), h('span', { class: 'chip' }, `${x.cards} cards`))]] });
+    const chestCard = (x) => itemCard({ art: artBanner('chest', x), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', ed([['Minutes', P(`chestMinutes.${x.tier}`)]])], ['Holds', h('span', { class: 'chips' }, coin(x.coins), gem(x.gems), h('span', { class: 'chip' }, `${x.cards} cards`))]] });
     const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Numbers', ed([['Unlocks at level', P(`tours.${i}.level`)], ['Chest / ad ×', P(`tours.${i}.mult`)], ['Match coins ×', P(`tours.${i}.matchMult`)]])]] });
     const section = (title, cards, note) => h('div', { class: 'card' }, h('h2', null, title), note ?? null, cardGrid(cards));
     const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
