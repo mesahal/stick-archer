@@ -6,6 +6,7 @@ import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { getFirestore as adminDb } from 'firebase-admin/firestore';
 import { dayKey, rollupDay } from '../src/stats';
+import { runBotsTick } from '../src/botRoster';
 import { BOT_IDS, makeBot } from '../../phaser-game/src/economy/bots';
 import { defaultTunables } from '../../phaser-game/src/economy/tunables';
 import { ARCHER_IDS, BOW_IDS, DEALS, MATCH_REWARDS } from '../../phaser-game/src/economy/data';
@@ -488,9 +489,11 @@ describe('admin panel callable (emulator)', () => {
 
   it('looking up a bot shows its hidden settings; no write reaches a bot; a human friend list marks bot friends', async () => {
     const botId = BOT_IDS[0]!;
+    await runBotsTick(aDb, Date.now(), Math.random); // makes the roster and gives each bot its code
     const r = await owner.admin('players.find', { query: botId });
     expect(r.ok).toBe(true);
     expect(r.player.bot).toBe(true);
+    expect(r.player.friendCode).toMatch(/^[A-Z0-9]{8}$/); // given by the bots tick
     expect(r.player.settings).toMatchObject({ lapsed: expect.any(Boolean), skill: expect.any(Number), style: expect.any(String) });
     expect((await owner.admin('players.find', { query: r.player.profile.name })).player.uid).toBe(botId); // by exact name too
     await rejects(owner.admin('players.grant', { uid: botId, kind: 'coins', amount: 100, reason: 'test grant' }), 'failed-precondition');

@@ -1,6 +1,7 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { Bot, BOT_COUNT, BOT_IDS, BotDoc, botBoardRow, fixDuplicateNames, makeBot, tickRoster, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { weekKey } from '../../phaser-game/src/economy/league';
+import { freshSocial, newCode } from '../../phaser-game/src/economy/social';
 
 /**
  * Server bot accounts (economy/bots.ts): creates any of the 60 that don't exist yet (first deploy,
@@ -38,6 +39,30 @@ export async function ensureBots(db: Firestore, now: number) {
   if (writes) await batch.commit();
 }
 
+/**
+ * Gives every bot a friend code, like a player's: `social/<bot>.code` and `codes/<code>` -> { uid }. A bot that has one
+ * is left alone, so the codes are stable and a second run writes nothing. Run from the hourly tick, not on every bot
+ * match (it reads 60 social docs). An existing social doc (a friendship already made) keeps everything but the code.
+ */
+export async function ensureBotCodes(db: Firestore, rng: () => number) {
+  for (const id of BOT_IDS) {
+    await db.runTransaction(async (tx) => {
+      const ref = db.doc(`social/${id}`);
+      const snap = await tx.get(ref);
+      if (snap.get('code')) return;
+      let code = '';
+      for (let i = 0; i < 8 && !code; i++) {
+        const c = newCode(rng);
+        if (!(await tx.get(db.doc(`codes/${c}`))).exists) code = c;
+      }
+      if (!code) return; // 8 collisions in 32^8: try again next hour
+      tx.set(db.doc(`codes/${code}`), { uid: id });
+      if (snap.exists) tx.update(ref, { code });
+      else tx.set(ref, freshSocial(code));
+    });
+  }
+}
+
 export async function loadBots(db: Firestore, tx: Transaction): Promise<Bot[]> {
   const now = Date.now();
   const snaps = await tx.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
@@ -47,6 +72,7 @@ export async function loadBots(db: Firestore, tx: Transaction): Promise<Bot[]> {
 /** One hour of the bots' lives (economy/bots.ts tickRoster); returns how many bots changed. */
 export async function runBotsTick(db: Firestore, now: number, rng: () => number) {
   await ensureBots(db, now);
+  await ensureBotCodes(db, rng);
   const snaps = await db.getAll(...BOT_IDS.map((id) => db.doc(`bots/${id}`)));
   const bots = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
   const changed = tickRoster(bots, now, rng);

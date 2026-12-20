@@ -7,6 +7,7 @@ import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getFirestore as adminDb, Timestamp } from 'firebase-admin/firestore';
 import { BOT_IDS, BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { botAnswer } from '../../phaser-game/src/economy/botFriends';
+import { normalizeCode } from '../../phaser-game/src/economy/social';
 import { runBotsTick } from '../src/botRoster';
 import { answerBotInvite } from '../src/botInvite';
 
@@ -95,6 +96,24 @@ describe('bot players (emulator)', () => {
     const gain = (k: 'wins' | 'losses') => BOT_IDS.reduce((s, id) => s + after[id]![k] - before[id]![k], 0);
     expect(gain('wins')).toBe(gain('losses'));
     expect(gain('wins')).toBeGreaterThan(0);
+  });
+
+  it('the hourly tick gives every bot a friend code, once; a typed code finds the bot', async () => {
+    await runBotsTick(aDb, Date.now(), Math.random);
+    const read = async () => (await aDb.getAll(...BOT_IDS.map((id) => aDb.doc(`social/${id}`)))).map((s) => s.get('code') as string | undefined);
+    const codes = await read();
+    expect(codes.every((c) => typeof c === 'string' && normalizeCode(c) === c)).toBe(true);
+    expect(new Set(codes).size).toBe(BOT_IDS.length);
+    for (const [i, c] of codes.entries()) expect((await aDb.doc(`codes/${c}`).get()).get('uid')).toBe(BOT_IDS[i]);
+    await runBotsTick(aDb, Date.now(), Math.random);
+    expect(await read()).toEqual(codes); // stable: a second tick keeps them
+    const c = mk('bots-code'); // its own player, so the later friend tests still find a and b with no requests out
+    await signInAnonymously(c.auth);
+    await c.eco('load');
+    const id = await botWhoAnswers(c.uid, 'accept');
+    expect((await c.eco('friendRequest', { code: codes[BOT_IDS.indexOf(id)] })).result).toMatchObject({ ok: true });
+    expect(((await aDb.doc(`bots/${id}`).get()).data() as BotDoc).pending[c.uid]).toBeDefined();
+    await deleteApp(c.app);
   });
 
   it('profile: a bot and a human come back in the same shape, a bad uid is refused', async () => {

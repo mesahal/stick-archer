@@ -295,11 +295,13 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
       // A server-played account, looked up by id or exact name: read-only, with the settings players never see.
       const botSnap = BOT_IDS.includes(q) ? await c.db.doc(`bots/${q}`).get() : (await c.db.collection('bots').where('name', '==', q).limit(1).get()).docs[0];
       if (botSnap?.exists) {
+        const social = await c.db.doc(`social/${botSnap.id}`).get();
         const d = upgradeBotDoc(botSnap.id, botSnap.data() as BotDoc, c.now);
         return {
           ok: true,
           player: {
             uid: botSnap.id, bot: true,
+            friendCode: (social.get('code') as string | undefined) ?? null,
             settings: { skill: d.skill, style: d.style, activeFrom: d.activeFrom, activeHours: d.activeHours, lapsed: d.lapsed, pending: clean(d.pending), joinedAt: d.joinedAt },
             profile: profileOfBot(botSnap.id, d, { now: c.now, weekRank: null }),
           },

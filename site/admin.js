@@ -355,6 +355,7 @@ function botCard(p) {
       h('h2', { style: 'margin-top:0' }, q.name, ' ', botTag()),
       table([
         ['uid', h('code', null, p.uid)],
+        ['friend code', p.friendCode ? h('code', null, `${p.friendCode.slice(0, 4)}-${p.friendCode.slice(4)}`) : '—'],
         ['country', q.country],
         ['member since', fmt(q.joinedAt)],
         ['level / power', `${q.level} / ${q.power}`],

@@ -410,6 +410,7 @@ players live on the server** and behave like real accounts (`economy/bots.ts`, p
   - **Admin:** the only place a bot is marked. `players.list {kind: 'bots'}` (or `'all'`, bots merged into the player pages; rows carry `art` and the Google `photo` when there is one) and `players.find` of a bot return
     `bot: true` plus the hidden settings (skill, style, play window, lapsed, pending answers), read-only; every
     admin write whose `uid` is a bot is refused; friend lists in a player's card mark bot friends.
+    **Bot friend codes (2026-12-20):** every bot has a code like a player's (`social/{bot}.code`, `codes/{code}` -> `{uid}`), given once by `ensureBotCodes` in the hourly `botsTick` and never changed; the bot card in the admin shows it as XXXX-XXXX. Typing it in Friends sends a normal friend request to that bot (same `botAnswer`).
   - **Known limit:** the app's code and network traffic still show `mode: 'bot'` for matchmaking and the `l:` room
     prefix to anyone who reads them. The aim is players who cannot tell.
   - **Play style (2026-12-13, design `docs/superpowers/specs/2026-12-13-bot-play-style-design.md`):** the bot handed out by
