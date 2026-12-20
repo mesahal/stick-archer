@@ -7,6 +7,7 @@ import { ensureIdentity, settleAbandonedMatch } from '../state/save';
 import { COLORS } from '../ui/theme';
 import { PORTRAIT_IDS } from '../ui/portraits';
 import { ARCHERS, ARCHER_IDS, ARROW_IDS, BOW_IDS, TOURS } from '../economy/data';
+import { AIM_ART } from '../game/geometry';
 
 const ICONS = [
   'avatar_p1', 'avatar_p2', 'back', 'bow', 'check', 'chest_hourly', 'chest_hourly_open', 'chest_mega', 'chest_mega_open', 'chest_silver', 'chest_silver_open', 'close', 'coin', 'exit', 'gear',
@@ -33,6 +34,9 @@ export class BootScene extends Phaser.Scene {
     this.load.setPath('assets/');
     for (const ch of ARCHER_IDS.map((id) => ARCHERS[id].art))
       for (const pose of ['idle', 'charge', 'fire', 'ragdoll', 'duck']) this.load.image(`${ch}_${pose}`, `chars/${ch}_${pose}.png`);
+    for (const ch of AIM_ART)
+      for (const pose of ['idle', 'charge'])
+        for (const band of ['up', 'down']) this.load.image(`${ch}_${pose}_${band}`, `chars/${ch}_${pose}_${band}.png`);
     for (const id of BOW_IDS) this.load.image(`bowart_${id}`, `gear/bow_${id}.png`);
     for (const id of ARROW_IDS) this.load.image(`arrowart_${id}`, `gear/arrow_${id}.png`);
     for (const k of ['arrow', 'bird', 'crate', 'platform_top', 'platform_pillar']) this.load.image(k, `arena/${k}.png`);
