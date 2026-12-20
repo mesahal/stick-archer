@@ -244,7 +244,7 @@ export async function catalogGet(c: ViewCtx) {
     matchRewards: { ...MATCH_REWARDS, ...tun.match },
     matchRewardDefaults: MATCH_REWARDS,
     /** What the server uses now, the shipped numbers, and every editable number's range (for the admin forms). */
-    economy: { effective: tun, defaults: defaultTunables(), fields: tunableFields(), override: clean((ecoCfg.data() as { n?: unknown } | undefined)?.n ?? {}) },
+    economy: { effective: tun, defaults: defaultTunables(), fields: tunableFields(), raw: clean(ecoCfg.data() ?? null) },
     deals: DEALS,
     gemPacks: [...GEM_PACKS, STARTER],
     ads: ADS,

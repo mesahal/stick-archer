@@ -438,6 +438,44 @@ describe('admin panel callable (emulator)', () => {
     expect((await player.eco('load')).result.tunables).toEqual(defaultTunables()); // missing doc = the defaults
   });
 
+  it('economy numbers by path (shop, tours, stats, chest timers): refused out of range, charged at the new price, shown in the catalog, reset by deleting', async () => {
+    const bad = (n: Record<string, unknown>) => rejects(owner.admin('config.set', { doc: 'economy', value: { v: 1, n }, reason: 'try' }), 'invalid-argument');
+    await bad({ 'shop.coinPacks.0.gems': 401 }); // 4 x 100 = 400 is the top
+    await bad({ 'stats.arrows.steel.dmg': 2 }); // duel multipliers stay within 0.75x to 1.25x
+    await bad({ 'tours.0.level': 3 }); // the first tour always opens at level 1
+    await bad({ 'tours.2.level': 2 }); // tour levels must rise
+    await bad({ 'shop.gearOdds.common': 1 }); // odds are not editable
+    await rejects(support.admin('config.set', { doc: 'economy', value: { v: 1, n: { 'shop.refreshGems': 30 } }, reason: 'no' }), 'permission-denied');
+    expect((await aDb.doc('config/economy').get()).exists).toBe(false);
+
+    const value = { v: 1, n: { 'shop.coinPacks.0.gems': 60, 'chestMinutes.epic': 600, 'stats.bows.oak.hp': 5 } };
+    expect((await owner.admin('config.set', { doc: 'economy', value, reason: 'cheaper small coin pack' })).ok).toBe(true);
+    const load = await player.eco('load');
+    expect(load.result.tunables.shop.coinPacks[0].gems).toBe(60); // the device is told
+    expect(load.result.tunables.chestMinutes.epic).toBe(600);
+    expect(load.result.tunables.stats.bows.oak.hp).toBe(5);
+    expect(load.result.tunables.shop.coinPacks[1]).toEqual(DEALS.coinPacks[1]); // the rest stays default
+
+    // The server charges the new price, not the shipped one.
+    const uid = player.auth.currentUser!.uid;
+    await owner.admin('players.grant', { uid, kind: 'gems', amount: 100, reason: 'for the price check' });
+    const g0 = (await player.eco('load')).state.gems as number;
+    expect((await player.eco('buyCoinPack', { i: 0 })).result).toMatchObject({ ok: true, coins: DEALS.coinPacks[0]!.coins });
+    expect((await player.eco('load')).state.gems).toBe(g0 - 60);
+
+    // The panel's form gets the effective numbers, the shipped ones, the ranges and the stored doc.
+    const cat = await support.admin('catalog.get', {});
+    expect(cat.economy.effective.shop.coinPacks[0].gems).toBe(60);
+    expect(cat.economy.defaults.shop.coinPacks[0].gems).toBe(DEALS.coinPacks[0]!.gems);
+    expect(cat.economy.fields.find((f: any) => f.path === 'shop.coinPacks.0.gems')).toMatchObject({ lo: 25, hi: 400, dp: 0 });
+    expect(cat.economy.raw).toEqual(value);
+    const row = (await owner.admin('audit.list', { limit: 10 })).rows.find((x: any) => x.target === 'config/economy');
+    expect(row).toMatchObject({ reason: 'cheaper small coin pack', after: value });
+
+    await aDb.doc('config/economy').delete();
+    expect((await player.eco('load')).result.tunables).toEqual(defaultTunables());
+  });
+
   it('config.set writes the value and an audit row, and config.get shows what the server uses', async () => {
     const value = { integrity: 'log', detect: 'enforce', pairLimit: 3 }; // the defaults the other tests expect
     const r = await owner.admin('config.set', { doc: 'anticheat', value, reason: 'reset to defaults' });
