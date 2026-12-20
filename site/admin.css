@@ -145,6 +145,9 @@ p.warn { background:var(--warn-soft); padding:8px 12px; border-radius:10px; }
 .switchrow { display:inline-flex; align-items:center; gap:10px; color:var(--text); font-weight:550; font-size:14px; cursor:pointer; }
 input.switch { appearance:none; -webkit-appearance:none; width:40px; height:24px; min-height:0; padding:0; border-radius:999px; background:var(--border); border:0; position:relative; cursor:pointer; vertical-align:middle; transition:background .15s; }
 input.switch::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .15s; }
+input.switch { flex:none; margin:0; }
+.switchrow { align-items:flex-start; }
+.switchrow > span { min-width:0; }
 input.switch:checked { background:var(--accent); }
 input.switch:checked::after { transform:translateX(16px); }
 
@@ -205,6 +208,9 @@ img, svg { max-width:100%; }
   .row > input[style*="width"] { flex:1 1 90px; width:auto !important; }
   table { font-size:13px; }
   th, td { padding:9px 10px; }
+  /* wide data tables scroll sideways instead of squeezing long cells into tall slivers */
+  .tablewrap > table:not(.kv) { min-width:640px; }
+  .tablewrap > table:not(.kv) td { min-width:120px; }
 }
 
 /* small phone */
@@ -388,3 +394,7 @@ button.danger.solid { --body:#e6432f; }
 .aicon { width:28px; height:28px; flex-shrink:0; border-radius:50%; object-fit:cover; object-position:center top; box-shadow:0 0 0 2px #f7c948; background:#0e1a3d; }
 td .left { display:flex; justify-content:flex-start; }
 .ptile.init { display:inline-flex; align-items:center; justify-content:center; font:700 15px var(--display); color:#fff; background:linear-gradient(135deg,#3b6fd6,#1b3f8f); }
+
+/* multi-line cell: each line stays whole, the table scrolls sideways instead */
+.lines > div { white-space:nowrap; }
+.nw { white-space:nowrap; }
