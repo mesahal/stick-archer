@@ -1,3 +1,5 @@
+> **Superseded 2026-12-21:** the owner meant the Crazy Games look (a swinging bow and a tilting wind bar over the head), not a lean. The lean was built, shown to be the wrong thing, and removed. See DECISIONS "Wind bars and a swinging bow".
+
 # Archers lean into the wind
 
 **Date:** 2026-12-21. **Owner request:** a beginner (the owner's wife) found shooting hard because the wind is not felt; in Crazy Games' Stick Archer the archers and bow visibly move with the wind. The owner chose "the archer and bow lean and shake with the wind", leaning **into** the wind, up to about 6 degrees.
