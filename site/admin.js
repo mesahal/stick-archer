@@ -484,7 +484,14 @@ function playerCard(p, reload) {
 /** One line per player so a long payout never squeezes into a tall sliver of a column. */
 const paidCell = (payouts, name) => {
   const e = Object.entries(payouts);
-  return e.length ? h('div', { class: 'lines' }, e.map(([u, o]) => h('div', null, `${name(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`))) : '—';
+  return e.length ? h('div', { class: 'lines' }, e.map(([u, o]) => h('div', null, `${name(u)}: ${o.verdict} `, coin(o.coins), ' ', h('span', { class: 'chip' }, `${o.xp} xp`)))) : '—';
+};
+
+/** The Games table's result: a coloured ending tag, then who won. */
+const resultCell = (m, names = {}) => {
+  if (!m.decided) return h('span', { class: 'tag' }, m.endedAt ? 'ended' : 'open / unrecorded');
+  if (!m.winner) return h('span', { class: 'tag bad' }, `disputed (${m.reason || '—'})`);
+  return h('span', { class: 'pcell' }, h('span', { class: `tag ${m.reason === 'score' ? 'ok' : 'bad'}` }, m.reason || '—'), `${names[m.winner] || short(m.winner)} won`);
 };
 
 /** Winner and how the match ended; old records (before match logging) have neither. */
@@ -636,8 +643,8 @@ async function gamesTab(v) {
     try {
       const r = await call('matches.list', { limit: 50, ...(mode.value ? { mode: mode.value } : {}), ...(reason.value ? { reason: reason.value } : {}), ...(next ? { before: next } : {}) });
       const isBot = new Set(r.bots ?? []);
-      const nm = (u) => (isBot.has(u) ? h('span', null, uidLink(u, r.names[u]), ' ', botTag()) : uidLink(u, r.names[u]));
-      const rows = r.rows.map((m) => [fmt(m.when), h('code', null, short(m.id)), m.mode || '—', h('span', { class: 'nw' }, nm(m.players[0]), ' vs ', nm(m.players[1])), matchResult(m, r.names), paidCell(m.payouts, (u) => r.names[u] || short(u))]);
+      const nm = (u) => h('span', { class: 'pcell' }, tile({ uid: u, name: r.names[u] }), uidLink(u, r.names[u]), isBot.has(u) ? botTag() : null);
+      const rows = r.rows.map((m) => [fmt(m.when), h('code', null, short(m.id)), h('span', { class: 'tag' }, m.mode || '—'), h('span', { class: 'pcell nw' }, nm(m.players[0]), ' vs ', nm(m.players[1])), resultCell(m, r.names), paidCell(m.payouts, (u) => r.names[u] || short(u))]);
       const t = body.querySelector('table');
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(rows.length ? grid(['When', 'Match', 'Mode', 'Players', 'Result', 'Paid'], rows) : h('p', { class: 'muted' }, 'No matches recorded.'));
@@ -660,16 +667,22 @@ async function shopTab(v) {
     const rows = (o) => Object.entries(o).map(([k, val]) => [k, JSON.stringify(val)]);
     const body = h('div');
     let next = buys.next;
-    const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), uidLink(x.uid, names[x.uid]), x.productId, pretty(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
+    const buyRows = (r, names) => r.map((x) => [fmt(x.createdAt), playerCell({ uid: x.uid, name: names[x.uid] }), x.productId, pretty(x.grant), x.archerId || '—', x.voidedAt ? `voided ${fmt(x.voidedAt)}` : 'ok']);
     body.append(buys.rows.length ? grid(['When', 'Player', 'Product', 'Grant', 'Archer', 'Status'], buyRows(buys.rows, buys.names)) : h('p', { class: 'muted' }, 'No real-money purchases yet.'));
     const moreBuys = async () => { try { const r = await call('purchases.list', { limit: 50, before: next }); body.querySelector('table')?.tBodies[0].append(...grid([], buyRows(r.rows, r.names)).querySelectorAll('tbody tr')); next = r.next; } catch (e) { say(e.message, 'err'); } };
+    const RAR = ['common', 'rare', 'epic', 'legendary'];
+    const pk = (title, kind, rarity, sub, price) => prod({ tile: itemTile(kind, { rarity }), title, sub, price });
+    const grp = (title, tiles, note) => h('div', { class: 'card' }, h('h2', null, title), note ? h('p', { class: 'muted sec-note' }, note) : null, cardGrid(tiles));
+    const n = (x) => Number(x).toLocaleString();
     v.replaceChildren(
-      h('p', { class: 'muted' }, 'What the shop sells today. These are the numbers in the deployed code; editing them is not possible yet.'),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Coin packs and bundles (gems)'), table([['coin bundle', pretty(d.coinBundle)], ['coin packs', pretty(d.coinPacks)], ['refresh deals', `${d.refreshGems} gems`], ['wild cards', pretty(d.wildCards)]])),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Card deals [cards, price] by rarity'), table([['pick cards (coins)', pretty(d.pickCards)], ['gem cards', pretty(d.gemCards)], ['gear (uses, coins)', pretty(d.gear)], ['gear odds', pretty(d.gearOdds)]])),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Real-money products'), grid(['Id', 'Details'], cat.gemPacks.map((p) => [p.id, pretty(p)]))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Chests'), grid(['Tier', 'Name', 'Minutes', 'Coins', 'Gems', 'Cards'], cat.chests.map((c) => [c.tier, c.label, c.minutes, c.coins, c.gems, c.cards]))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Purchases (newest first)'), body));
+      h('p', { class: 'muted' }, 'What the shop sells today. These are the numbers in the deployed code; editing them from here arrives in a later step.'),
+      grp('Coin packs (gems → coins)', [...d.coinPacks.map((p) => pk(`${n(p.coins)} coins`, 'pack', 'rare', null, gem(p.gems))), pk('Coin bundle', 'pack', 'epic', `${n(d.coinBundle.coins)} coins`, gem(d.coinBundle.gems))], `Refreshing the deals costs ${d.refreshGems} gems.`),
+      grp('Wild cards (once a day per rarity)', Object.entries(d.wildCards).map(([r, w]) => pk(`${w.cards} wild cards`, 'card', r, `${RARITY[r] ?? r} archer of your pick`, gem(w.gems)))),
+      grp('Card deals for coins', RAR.filter((r) => d.pickCards[r]).map((r) => pk(`${d.pickCards[r][0]} ${RARITY[r]} cards`, 'card', r, 'pick the archer', coin(d.pickCards[r][1])))),
+      grp('Card deals for gems', RAR.filter((r) => d.gemCards[r]).map((r) => pk(`${d.gemCards[r][0]} ${RARITY[r]} card`, 'card', r, null, gem(d.gemCards[r][1])))),
+      h('div', { class: 'card' }, h('h2', null, 'Gear deal (slot 4)'), table([['uses, coins', pretty(d.gear)], ['odds', pretty(d.gearOdds)]])),
+      grp('Real-money products', cat.gemPacks.map((p) => pk(`${n(p.gems)} gems`, 'pack', 'legendary', h('code', null, p.id), p.coins ? h('span', { class: 'chips' }, coin(p.coins), p.cards ? h('span', { class: 'chip' }, `${p.cards} cards`) : null) : null)), 'Prices are set in the Play Console, not here.'),
+      h('div', { class: 'card' }, h('h2', null, 'Purchases (newest first)'), body));
     attachPager(body.querySelector('table'), { more: moreBuys, hasMore: () => !!next });
   } catch (e) { fail(v, e); }
 }
@@ -681,19 +694,29 @@ async function catalogTab(v) {
     const c = await call('catalog.get', {});
     const n = c.counts;
     const own = (kind, id) => { const x = n?.[kind]?.[id]; return x ? x : { owned: 0, selected: 0, maxed: 0, equipped: 0 }; };
+    const ck = (o) => `${o.owned} / ${o.selected} / ${o.maxed}`;
+    const eq = (kind, id) => `${own(kind, id).owned} / ${own(kind, id).equipped}`;
+    const archerCard = (a) => itemCard({ tile: itemTile('archer', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [
+      ['HP', a.base.hp], ['Body damage', a.base.body], ['Arrow speed', a.base.speed],
+      ['Unlock', h('span', { class: 'chips' }, coin(a.unlockCoins), a.unlockGems ? gem(a.unlockGems) : null)],
+      ['Unlock cards', a.unlockCards], ['Found in tour', a.unlockTour ?? '—'],
+      ['Owned / selected / maxed', ck(own('archers', a.id))]] });
+    const bowCard = (b) => itemCard({ tile: itemTile('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Extra HP', b.hp], ['Speed ×', b.speed], ['Owned / equipped', eq('bows', b.id)]] });
+    const arrowCard = (a) => itemCard({ tile: itemTile('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Damage ×', a.dmg], ['Wind ×', a.wind], ['Owned / equipped', eq('arrows', a.id)]] });
+    const CHEST_RARITY = { basic: 'common', silver: 'rare', gold: 'epic', epic: 'legendary' };
+    const chestCard = (x) => itemCard({ tile: itemTile('chest', { rarity: CHEST_RARITY[x.tier] }), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', `${x.minutes} min`], ['Coins', coin(x.coins)], ['Gems', gem(x.gems)], ['Cards', x.cards]] });
+    const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Unlocks at level', t.level], ['Chest / ad multiplier', `×${t.mult}`], ['Match coin multiplier', `×${t.matchMult}`]] });
+    const section = (title, cards, note) => h('div', { class: 'card' }, h('h2', null, title), note ?? null, cardGrid(cards));
     const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
     v.replaceChildren(
       h('p', { class: 'muted' }, n ? `Ownership counts from ${n.scanned} saves at ${fmt(n.at)}${n.truncated ? ' (stopped at the scan limit, partial)' : ''}.` : 'No ownership counts yet: the nightly job writes them' + (owner() ? ', or press Recount.' : '.')),
       owner() ? h('div', { class: 'toolbar' }, reason, h('button', { onclick: async () => { const r = await act(() => call('catalog.rescan', { reason: reason.value }), 'Counted'); if (r?.ok) show(); } }, 'Recount ownership')) : null,
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Archers'),
-        grid(['Archer', 'Rarity', 'HP', 'Body dmg', 'Arrow speed', 'Unlock coins', 'Unlock gems', 'Unlock cards', 'Owned by', 'Selected by', 'Maxed by'],
-          c.archers.map((a) => [a.name, a.rarity, a.base.hp, a.base.body, a.base.speed, a.unlockCoins, a.unlockGems ?? '—', a.unlockCards, own('archers', a.id).owned, own('archers', a.id).selected, own('archers', a.id).maxed]))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Bows'), grid(['Bow', 'Rarity', 'Extra HP', 'Speed x', 'Owned by', 'Equipped by'], c.bows.map((b) => [b.name, b.rarity, b.hp, b.speed, own('bows', b.id).owned, own('bows', b.id).equipped]))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Arrows'), grid(['Arrow', 'Rarity', 'Damage x', 'Wind x', 'Owned by', 'Equipped by'], c.arrows.map((a) => [a.name, a.rarity, a.dmg, a.wind, own('arrows', a.id).owned, own('arrows', a.id).equipped]))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Tours and match rewards'),
-        grid(['Tour', 'Unlocks at level', 'Chest/ad multiplier', 'Match coin multiplier'], c.tours.map((t) => [t.name, t.level, t.mult, t.matchMult])),
-        h('p', { class: 'muted' }, h('span', null, 'Match rewards now: ', pretty(c.matchRewards), JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Settings)' : ''))),
-      h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads'), pretty(c.ads)));
+      section(`Archers (${c.archers.length})`, c.archers.map(archerCard)),
+      section(`Bows (${c.bows.length})`, c.bows.map(bowCard)),
+      section(`Arrows (${c.arrows.length})`, c.arrows.map(arrowCard)),
+      section('Chests', c.chests.map(chestCard)),
+      section('Tours', c.tours.map(tourCard), h('p', { class: 'muted sec-note' }, 'Match rewards now: ', pretty(c.matchRewards), JSON.stringify(c.matchRewards) !== JSON.stringify(c.matchRewardDefaults) ? ' (changed from the defaults in Settings)' : '')),
+      h('div', { class: 'card' }, h('h2', null, 'Rewarded ads'), pretty(c.ads)));
   } catch (e) { fail(v, e); }
 }
 
