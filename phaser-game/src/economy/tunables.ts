@@ -1,4 +1,4 @@
-import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, ArrowId, BOW_IDS, BOWS, BowId, CHEST_TIERS, ChestTier, CHESTS, DEALS, MATCH_REWARDS, Rarity, RARITIES, RARITY_BASE, TOURS, TourDef } from './data';
+import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, ARROWS, ArrowId, BOW_IDS, BOWS, BowId, CHEST_TIERS, ChestTier, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, Rarity, RARITY_BASE, TOURS, TourDef, UPGRADE_CARDS, UPGRADE_COINS, UPGRADE_POINTS } from './data';
 
 /**
  * The economy numbers the owner can change from the admin panel (config/economy), as the engine uses them:
@@ -14,14 +14,33 @@ export interface Tunables {
   shop: Pick<typeof DEALS, 'coinBundle' | 'coinPacks' | 'refreshGems' | 'wildCards' | 'pickCards' | 'gemCards' | 'gear' | 'gearPacks'>;
   /** Per tour, in TOURS order: the level that unlocks it and its two multipliers. */
   tours: { level: number; mult: number; matchMult: number }[];
-  /** What an archer costs to unlock; `unlockGems` is absent for archers gems cannot buy. */
-  archers: Record<ArcherId, { unlockCoins: number; unlockGems?: number }>;
-  /** Duel stats: the per-rarity base, and what each bow and arrow adds (ECONOMY.md §4). Both referees read these through `statsFor`. */
+  /** Everything per archer, each starting from its rarity's shipped numbers (ECONOMY.md §4): unlock price, level costs, stats and steps. */
+  archers: Record<ArcherId, ArcherTun>;
+  /** What each bow and arrow adds to a duel (ECONOMY.md §4.6). Both referees read these (and the archers' stats) through `statsFor`. */
   stats: {
-    rarity: Record<Rarity, { hp: number; body: number; speed: number }>;
     bows: Record<BowId, { hp: number; speed: number }>;
     arrows: Record<ArrowId, { dmg: number; wind: number }>;
   };
+}
+
+/** One archer's editable numbers. The two cost lists are indexed by the level being left (index 0 = level 1 to 2). */
+export interface ArcherTun {
+  unlockCoins: number;
+  /** Absent for archers gems cannot buy. */
+  unlockGems?: number;
+  /** Coins a spare card is worth once the archer is at the top level. */
+  overflowCoins: number;
+  /** Upgrade points (the "P" bar) one upgrade adds. */
+  upgradePoints: number;
+  upgradeCards: number[];
+  upgradeCoins: number[];
+  /** Level 1 stats and what each level adds (whole numbers, ECONOMY.md §4.2). */
+  hp: number;
+  body: number;
+  speed: number;
+  hpStep: number;
+  bodyStep: number;
+  speedStep: number;
 }
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -35,9 +54,19 @@ export function defaultTunables(): Tunables {
     chestMinutes: Object.fromEntries(CHEST_TIERS.map((t) => [t, CHESTS[t].minutes])) as Tunables['chestMinutes'],
     shop: clone({ coinBundle: DEALS.coinBundle, coinPacks: DEALS.coinPacks, refreshGems: DEALS.refreshGems, wildCards: DEALS.wildCards, pickCards: DEALS.pickCards, gemCards: DEALS.gemCards, gear: DEALS.gear, gearPacks: DEALS.gearPacks }),
     tours: TOURS.map((t) => ({ level: t.level, mult: t.mult, matchMult: t.matchMult })),
-    archers: Object.fromEntries(ARCHER_IDS.map((id) => [id, ARCHERS[id].unlockGems === null ? { unlockCoins: ARCHERS[id].unlockCoins } : { unlockCoins: ARCHERS[id].unlockCoins, unlockGems: ARCHERS[id].unlockGems }])) as Tunables['archers'],
+    archers: Object.fromEntries(ARCHER_IDS.map((id) => {
+      const r = ARCHERS[id].rarity;
+      const b = RARITY_BASE[r];
+      const t: ArcherTun = {
+        unlockCoins: ARCHERS[id].unlockCoins,
+        ...(ARCHERS[id].unlockGems === null ? {} : { unlockGems: ARCHERS[id].unlockGems }),
+        overflowCoins: OVERFLOW_COINS[r], upgradePoints: UPGRADE_POINTS.perUpgrade[r],
+        upgradeCards: [...UPGRADE_CARDS[r]], upgradeCoins: [...UPGRADE_COINS[r]],
+        hp: b.hp, body: b.body, speed: b.speed, hpStep: b.hpStep, bodyStep: b.bodyStep, speedStep: b.speedStep,
+      };
+      return [id, t];
+    })) as Tunables['archers'],
     stats: {
-      rarity: Object.fromEntries(RARITIES.map((r) => [r, { hp: RARITY_BASE[r].hp, body: RARITY_BASE[r].body, speed: RARITY_BASE[r].speed }])) as Tunables['stats']['rarity'],
       bows: Object.fromEntries(BOW_IDS.map((id) => [id, { hp: BOWS[id].hp, speed: BOWS[id].speed }])) as Tunables['stats']['bows'],
       arrows: Object.fromEntries(ARROW_IDS.map((id) => [id, { dmg: ARROWS[id].dmg, wind: ARROWS[id].wind }])) as Tunables['stats']['arrows'],
     },
@@ -70,6 +99,13 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 /** What one number may be. Money and counts: a quarter to four times (whole). Duel stats are tighter, because they change how a duel plays. */
 export function fieldOf(path: string, def: number): Field {
   const p = path.split('.');
+  if (p[0] === 'archers') {
+    const k = p[2]!;
+    if (k === 'hp' || k === 'body' || k === 'speed') return { path, def, lo: Math.floor(def * 0.5), hi: Math.ceil(def * 2), dp: 0 };
+    if (k === 'hpStep' || k === 'bodyStep' || k === 'speedStep') return { path, def, lo: 0, hi: Math.max(Math.ceil(def * 2), 3), dp: 0 };
+    const [lo, hi] = boundsOf(def);
+    return { path, def, lo: k === 'upgradeCards' ? Math.max(1, lo) : lo, hi, dp: 0 };
+  }
   if (p[0] === 'stats') {
     if (p[1] === 'rarity') return { path, def, lo: Math.floor(def * 0.5), hi: Math.ceil(def * 2), dp: 0 };
     if (p[3] === 'hp') return { path, def, lo: 0, hi: Math.max(Math.ceil(def * 2), 6), dp: 0 };
@@ -89,7 +125,13 @@ export function tunableFields(): Field[] {
   return [...flatten(defaultTunables()).entries()].filter(([path]) => inNewSection(path)).map(([path, def]) => fieldOf(path, def));
 }
 let fieldIndex: Map<string, Field> | null = null;
-const fieldBy = (path: string) => (fieldIndex ??= new Map(tunableFields().map((f) => [f.path, f]))).get(path);
+/** Before 2026-12-21 (later) the rarity base stats were edited per rarity (`stats.rarity.<rarity>.<hp|body|speed>`). A stored doc may still hold them: they are accepted, and applied to every archer of that rarity before the per-archer numbers. */
+const LEGACY = /^stats\.rarity\.(common|rare|epic|legendary)\.(hp|body|speed)$/;
+const fieldBy = (path: string) => {
+  const m = LEGACY.exec(path);
+  if (m) return fieldOf(path, RARITY_BASE[m[1] as Rarity][m[2] as 'hp' | 'body' | 'speed']);
+  return (fieldIndex ??= new Map(tunableFields().map((f) => [f.path, f]))).get(path);
+};
 /** Tour levels must rise, the first staying at 1, or a tour could never be reached. */
 const toursAscend = (t: Tunables) => t.tours.every((x, i) => i === 0 || x.level > t.tours[i - 1]!.level);
 
@@ -165,7 +207,12 @@ export function applyOverride(base: Tunables, o: EconomyOverride): Tunables {
     match: { ...base.match, ...o.match },
     chests: Object.fromEntries(CHEST_TIERS.map((c) => [c, { ...base.chests[c], ...o.chests?.[c] }])) as Tunables['chests'],
   };
-  for (const [path, v] of Object.entries(o.n ?? {})) setPath(t, path, v);
+  const entries = Object.entries(o.n ?? {});
+  for (const [path, v] of entries) {
+    const m = LEGACY.exec(path);
+    if (m) for (const id of ARCHER_IDS) if (ARCHERS[id].rarity === m[1]) setPath(t, `archers.${id}.${m[2]}`, v);
+  }
+  for (const [path, v] of entries) if (!LEGACY.test(path)) setPath(t, path, v);
   return t;
 }
 

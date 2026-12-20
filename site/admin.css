@@ -469,3 +469,14 @@ td .left { display:flex; justify-content:flex-start; }
 .tlevel { background:linear-gradient(180deg,#9be34a,#4fae24); color:#0e2a06; box-shadow:0 3px 0 #2c7414; }
 .tlevel .numin { background:rgba(255,255,255,.9); color:#0e2a06; }
 .tcard .nin .was { color:#fff; }
+
+/* per-archer level settings */
+details.lv { margin-top:8px; border-top:1px solid var(--border); padding-top:8px; }
+details.lv > summary { cursor:pointer; font-weight:600; color:var(--gold); list-style-position:inside; }
+.lvtbl { width:100%; border-collapse:collapse; margin:8px 0; font-size:12px; }
+.lvtbl th, .lvtbl td { padding:2px 4px; text-align:left; white-space:nowrap; }
+.lvtbl .numin { width:84px; }
+.lvh { font-size:12px; margin:10px 0 4px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+.lvcopy { margin-top:10px; }
+
+.cgrid { align-items:start; }

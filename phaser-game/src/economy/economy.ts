@@ -385,7 +385,7 @@ export class Economy {
     const a = this.archer(id);
     const r = ARCHERS[id].rarity;
     if (!a.owned) return null;
-    return a.level >= MAX_ARCHER_LEVEL ? null : upgradeCards(r, a.level);
+    return a.level >= MAX_ARCHER_LEVEL ? null : this.tun().archers[id]?.upgradeCards[a.level - 1] ?? upgradeCards(r, a.level);
   }
 
   unlock(id: ArcherId, route: 'coins' | 'gems'): Result {
@@ -414,7 +414,8 @@ export class Economy {
     const a = this.archer(id);
     if (!a.owned || a.level >= MAX_ARCHER_LEVEL) return null;
     const r = ARCHERS[id].rarity;
-    return { coins: upgradeCoins(r, a.level), cards: upgradeCards(r, a.level) };
+    const mine = this.tun().archers[id];
+    return { coins: mine?.upgradeCoins[a.level - 1] ?? upgradeCoins(r, a.level), cards: mine?.upgradeCards[a.level - 1] ?? upgradeCards(r, a.level) };
   }
 
   canUpgrade(id: ArcherId) {
@@ -461,7 +462,7 @@ export class Economy {
     a.level++;
     if (a.level === MAX_ARCHER_LEVEL) this.convertOverflow(id);
     // Upgrade points: every full bar pays its listed reward; extra points carry into the next bar.
-    const points = UPGRADE_POINTS.perUpgrade[ARCHERS[id].rarity];
+    const points = this.tun().archers[id]?.upgradePoints ?? UPGRADE_POINTS.perUpgrade[ARCHERS[id].rarity];
     const bonus = { coins: 0, gems: 0 };
     const u = this.e.upgrade;
     u.points += points;
@@ -486,7 +487,7 @@ export class Economy {
 
   private convertOverflow(id: ArcherId): number {
     const a = this.archer(id);
-    const coins = a.cards * OVERFLOW_COINS[ARCHERS[id].rarity];
+    const coins = a.cards * (this.tun().archers[id]?.overflowCoins ?? OVERFLOW_COINS[ARCHERS[id].rarity]);
     this.prof.coins += coins;
     a.cards = 0;
     return coins;

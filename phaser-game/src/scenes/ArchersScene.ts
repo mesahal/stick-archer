@@ -4,7 +4,7 @@ import { Sfx } from '../audio/sfx';
 import { economy } from '../economy';
 import { ABILITIES, abilityOf } from '../game/abilities';
 import { ARCHER_IDS, ARCHERS, ArcherId, ARROW_IDS, BOW_IDS, MAX_ARCHER_LEVEL, RARITY_STYLE, UPGRADE_POINTS } from '../economy/data';
-import { liveArcherCost } from '../economy/tunables';
+import { liveArcherCost, liveTunables } from '../economy/tunables';
 import { archerPoints, formatPower, skillOf, statsFor } from '../economy/stats';
 import { formatNumber, profile } from '../state/save';
 import { buildShell, NAV_H } from '../ui/shell';
@@ -273,7 +273,7 @@ export class ArchersScene extends Phaser.Scene {
         }, { skin: 'lime', size: 38, price: { text: formatNumber(cost.coins), icon: 'coin', inline: true } });
         btn.setEnabled(economy.canUpgrade(id));
         c.add(btn);
-        c.add(this.add.text(cx, 150, `+${UPGRADE_POINTS.perUpgrade[def.rarity]} upgrade points`, bodyText(22, CSS.gold, 800)).setOrigin(0.5));
+        c.add(this.add.text(cx, 150, `+${liveTunables().archers[id]?.upgradePoints ?? UPGRADE_POINTS.perUpgrade[def.rarity]} upgrade points`, bodyText(22, CSS.gold, 800)).setOrigin(0.5));
       }
       const inUse = profile.character === id;
       const sel = makeButton(this, cx, cost ? 205 : 90, cw, 84, inUse ? 'IN USE' : 'USE THIS ARCHER', () => {

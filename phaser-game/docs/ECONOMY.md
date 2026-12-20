@@ -1085,23 +1085,22 @@ saved. Shop prices, tours, unlock costs, duel stats and chest timers were added 
 validated by one registry in `tunables.ts` (`tunableFields()`), the same on the server, in the engine and in the app. The paths:
 **shop** `shop.coinBundle.{coins,gems}`, `shop.coinPacks.<i>.{coins,gems}`, `shop.refreshGems`, `shop.wildCards.<rarity>.{cards,gems}`,
 `shop.pickCards.<rarity>.<0 cards|1 coins>`, `shop.gemCards.<rarity>.<0 cards|1 gems per card>`, `shop.gear.<rarity>.<0 uses|1 coins>`,
-`shop.gearPacks.<bow|arrow>.<rarity>.<stack>.<0 uses|1 gems>`; **archers** `archers.<id>.unlockCoins` (and `unlockGems` where gems can buy it);
-**tours** `tours.<i>.{level,mult,matchMult}`; **chest timers** `chestMinutes.<tier>`; **duel stats** `stats.rarity.<rarity>.{hp,body,speed}`
-(level 1; the per-level steps stay in `data.ts`), `stats.bows.<id>.{hp,speed}`, `stats.arrows.<id>.{dmg,wind}`.
+`shop.gearPacks.<bow|arrow>.<rarity>.<stack>.<0 uses|1 gems>`; **archers** (each archer on its own, starting from its rarity's shipped numbers, 2026-12-21 later): `archers.<id>.unlockCoins` (and `unlockGems` where gems can buy it), `overflowCoins` (what a spare card pays at the top level), `upgradePoints` (the points bar), `upgradeCards.<0-8>` and `upgradeCoins.<0-8>` (the cost to leave level 1 to 9), and the stats `hp`, `body`, `speed` at level 1 with their per-level steps `hpStep`, `bodyStep`, `speedStep`;
+**tours** `tours.<i>.{level,mult,matchMult}`; **chest timers** `chestMinutes.<tier>`; **gear stats** `stats.bows.<id>.{hp,speed}`, `stats.arrows.<id>.{dmg,wind}`. The first release of this section had the base stats per rarity (`stats.rarity.<rarity>.<hp|body|speed>`); a stored doc that still holds them is accepted and applied to every archer of that rarity, then the archer's own numbers win.
 
 - **Ranges:** money, counts, minutes and unlock costs: a quarter to four times the default, whole numbers (as in §14.1b). Tour multipliers: a
   quarter to four times, three decimals. Tour levels: 2 to 100, strictly rising; tour 1 stays at level 1. **Duel stats are tighter** because they
-  change how a duel plays: rarity base hp, body damage and speed 0.5x to 2x (whole); a bow's extra HP 0 up to twice (at least 6); bow speed and
+  change how a duel plays: an archer's level 1 hp, damage and speed 0.5x to 2x (whole) and each per-level step 0 up to twice (at least 3); upgrade cards at least 1; a bow's extra HP 0 up to twice (at least 6); bow speed and
   arrow damage and wind multipliers 0.75x to 1.25x (three decimals). A bad value refuses the whole save (`n.<path>` is named); a stored doc
   that fails as a whole is ignored by the server.
 - **Not editable:** odds (gear deal rarity, chest and wheel odds), the level and XP curve, per-level stat steps, the real-money gem packs (the Play
-  Console owns those), challenge and achievement numbers, anti-cheat limits.
+  Console owns those), challenge and achievement numbers, anti-cheat limits. "Cards to unlock" is not a game number: archers unlock for coins or gems (the admin used to show a per-rarity figure that nothing reads).
 - **How it applies:** as §14.1b: the server reads the doc on every `eco` call and charges and pays the new numbers at once; `statsFor` (the one place
   both referees and the Archers screen get a duel's numbers) and the unlock, shop, tour and chest screens read the device's copy of the effective
   numbers (`liveTunables()`), set from `load`/`claimDevice`. **A device keeps the old numbers until it next loads, and an installed app build
   from before 2026-12-21 never reads the new sections**, so it shows the shipped prices and stats while the server charges the new ones. A guest or
   offline device uses the shipped numbers.
-- **Not covered:** the bot accounts and the profile "tour" shown for other players keep the shipped tour levels and stats (their coins and XP are simulated).
+- **Not covered:** the bot accounts (their level and card spending in `bots.ts` read the shipped upgrade-card table) and the profile "tour" shown for other players keep the shipped tour levels and stats (their coins and XP are simulated).
 - **Online duels:** each peer derives both archers' stats from its own copy of the numbers. Two peers on different copies (one loaded before an
   edit, the other after, or an old build) can draw different max HP for the same archer; the referee host's numbers decide hits and deaths. Edit duel
   stats rarely and expect a short mismatch window (DECISIONS.md).

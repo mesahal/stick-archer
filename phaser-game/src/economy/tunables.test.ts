@@ -97,7 +97,7 @@ describe('tunables override', () => {
 
 // ── shop, tours, archers, stats and chest timers (the generic `n` fields) ───────────────────
 import { afterEach } from 'vitest';
-import { ARCHERS, ARROWS, BOWS, DEALS, RARITY_BASE } from './data';
+import { ARCHERS, ARROWS, BOWS, DEALS, OVERFLOW_COINS, RARITY_BASE, UPGRADE_CARDS, UPGRADE_COINS, UPGRADE_POINTS } from './data';
 import { Economy, defaultEco, EcoProfile } from './economy';
 import { resetLiveTunables, setLiveTunables, tunableFields, flatten, liveTours } from './tunables';
 import { statsFor } from './stats';
@@ -119,9 +119,10 @@ describe('tunables: the new sections', () => {
     expect(d.shop.gearPacks).toEqual(DEALS.gearPacks);
     expect(d.shop.pickCards).toEqual(DEALS.pickCards);
     expect(d.tours.map((t) => [t.level, t.mult, t.matchMult])).toEqual(TOURS.map((t) => [t.level, t.mult, t.matchMult]));
-    expect(d.archers.shadow).toEqual({ unlockCoins: ARCHERS.shadow.unlockCoins, unlockGems: ARCHERS.shadow.unlockGems });
-    expect(d.archers.knight).toEqual({ unlockCoins: ARCHERS.knight.unlockCoins }); // no gem price to edit
-    expect(d.stats.rarity.rare).toEqual({ hp: RARITY_BASE.rare.hp, body: RARITY_BASE.rare.body, speed: RARITY_BASE.rare.speed });
+    expect(d.archers.shadow).toMatchObject({ unlockCoins: ARCHERS.shadow.unlockCoins, unlockGems: ARCHERS.shadow.unlockGems });
+    expect(d.archers.knight.unlockCoins).toBe(ARCHERS.knight.unlockCoins);
+    expect('unlockGems' in d.archers.knight).toBe(false); // no gem price to edit
+    expect(d.archers.ranger).toMatchObject({ hp: RARITY_BASE.rare.hp, body: RARITY_BASE.rare.body, speed: RARITY_BASE.rare.speed, hpStep: RARITY_BASE.rare.hpStep, overflowCoins: OVERFLOW_COINS.rare, upgradePoints: UPGRADE_POINTS.perUpgrade.rare, upgradeCards: UPGRADE_CARDS.rare, upgradeCoins: UPGRADE_COINS.rare });
     expect(d.stats.bows.falcon).toEqual({ hp: BOWS.falcon.hp, speed: BOWS.falcon.speed });
     expect(d.stats.arrows.steel).toEqual({ dmg: ARROWS.steel.dmg, wind: ARROWS.steel.wind });
     for (const t of CHEST_TIERS) expect(d.chestMinutes[t]).toBe(CHESTS[t].minutes);
@@ -214,5 +215,52 @@ describe('tunables: the new sections', () => {
     expect(statsFor('ranger', 1, { bow: 'falcon', arrow: 'steel' })).toEqual(d);
     expect(liveTours().map((t) => t.level)).toEqual(TOURS.map((t) => t.level));
     expect(flatten(defaultTunables()).get('shop.coinPacks.1.coins')).toBe(25_000);
+  });
+});
+
+describe('tunables: per-archer level settings', () => {
+  afterEach(() => resetLiveTunables());
+
+  it('every archer starts from its rarity numbers, and each list has nine steps', () => {
+    const d = defaultTunables();
+    for (const [id, a] of Object.entries(d.archers)) {
+      expect(a.upgradeCards, id).toHaveLength(9);
+      expect(a.upgradeCoins, id).toHaveLength(9);
+    }
+    expect(d.archers.adventurer.upgradeCards).toEqual(UPGRADE_CARDS.common);
+    expect(d.archers.phoenix.upgradeCoins).toEqual(UPGRADE_COINS.legendary);
+    expect(d.archers.shadow.overflowCoins).toBe(OVERFLOW_COINS.epic);
+  });
+
+  it('ranges: costs a quarter to four times (cards at least 1), stats half to double, steps 0 up', () => {
+    const by = (p: string) => tunableFields().find((f) => f.path === p)!;
+    expect(by('archers.adventurer.upgradeCards.0')).toMatchObject({ lo: 1, hi: 16 });
+    expect(by('archers.adventurer.upgradeCoins.0')).toMatchObject({ lo: 375, hi: 6000 });
+    expect(by('archers.adventurer.hp')).toMatchObject({ lo: 50, hi: 200 });
+    expect(by('archers.adventurer.hpStep')).toMatchObject({ lo: 0, hi: 10 });
+    expect(by('archers.adventurer.bodyStep')).toMatchObject({ lo: 0, hi: 3 });
+    expect(parseOverride({ v: 1, n: { 'archers.ranger.upgradeCards.8': 0 } })).toEqual({ ok: false, field: 'n.archers.ranger.upgradeCards.8' });
+    expect(parseOverride({ v: 1, n: { 'archers.ranger.upgradeCards.9': 5 } })).toEqual({ ok: false, field: 'n.archers.ranger.upgradeCards.9' }); // only nine steps
+    expect(parseOverride({ v: 1, n: { 'archers.ranger.upgradeCards.8': 50, 'archers.ranger.upgradePoints': 60, 'archers.ranger.speedStep': 2 } }).ok).toBe(true);
+  });
+
+  it('the engine charges one archer\'s own upgrade, and pays its own duplicate and points', () => {
+    const a = eng({ 'archers.ranger.upgradeCards.0': 2, 'archers.ranger.upgradeCoins.0': 40_000, 'archers.ranger.upgradePoints': 60 });
+    a.prof.eco.archers.ranger = { owned: true, level: 1, cards: 2 } as never;
+    a.prof.eco.archers.hunter = { owned: true, level: 1, cards: 2 } as never;
+    expect(a.eco.upgradeCost('ranger')).toEqual({ coins: 40_000, cards: 2 });
+    expect(a.eco.upgradeCost('hunter')).toEqual({ coins: UPGRADE_COINS.rare[0], cards: UPGRADE_CARDS.rare[0] }); // another rare archer is untouched
+    expect(a.eco.nextCardGoal('ranger')).toBe(2);
+  });
+
+  it('stats come from the archer, and a stored per-rarity edit still applies to its archers', () => {
+    const base = statsFor('ranger', 3);
+    setLiveTunables(readTunables({ v: 1, n: { 'archers.ranger.hp': 120, 'archers.ranger.hpStep': 8 } }));
+    expect(statsFor('ranger', 3).maxHp).toBe(120 + 8 * 2); // 110 + 6 x 2 by default
+    expect(statsFor('hunter', 3)).toEqual(base); // another rare archer is untouched
+    setLiveTunables(readTunables({ v: 1, n: { 'stats.rarity.rare.hp': 130, 'archers.hunter.hp': 115 } }));
+    expect(statsFor('ranger', 1).maxHp).toBe(130); // the older per-rarity edit reaches every rare archer...
+    expect(statsFor('hunter', 1).maxHp).toBe(115); // ...and an archer's own number wins
+    expect(parseOverride({ v: 1, n: { 'stats.rarity.rare.hp': 300 } }).ok).toBe(false);
   });
 });
