@@ -1,4 +1,5 @@
 import { BotDoc, botCollection, botPower, botPresence } from './bots';
+import type { Slot } from './botLife';
 import { ARCHER_IDS, archersOf, MAX_ARCHER_LEVEL, TOURS } from './data';
 import { earnedAchievements, PlayerProfile, ProfilePresence } from './profile';
 import type { EcoSnapshot } from './snapshot';
@@ -8,12 +9,12 @@ import { powerOf } from './stats';
  * The two builders of `PlayerProfile` (docs/superpowers/specs/2026-12-13-bot-players-design.md §1). They
  * are pinned together by profileBuild.test.ts: a bot's profile must have exactly a player's fields.
  */
-export function profileOfBot(uid: string, d: BotDoc, x: { now: number; weekRank: number | null }): PlayerProfile {
+export function profileOfBot(uid: string, d: BotDoc, x: { now: number; weekRank: number | null; slot?: Slot | null }): PlayerProfile {
   return {
     uid, name: d.name, photo: null, country: d.country, joinedAt: d.joinedAt,
     level: d.level, power: botPower(d), character: d.character, archerLevel: d.archerLevel,
     wins: d.wins, losses: d.losses, weekRank: x.weekRank,
-    collection: botCollection(d), recent: d.recent.slice(0, 10), presence: botPresence(d, x.now),
+    collection: botCollection(d), recent: d.recent.slice(0, 10), presence: botPresence(d, x.now, x.slot),
   };
 }
 

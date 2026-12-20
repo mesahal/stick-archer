@@ -7,11 +7,13 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import * as authV1 from 'firebase-functions/v1';
-import { BotDoc, traitOf, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, traitOf, botBoardRow, botPower, botPresence, recordBotMatch, slotOf, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { loadPlanSlots } from './botPlan';
 import { applyBotGifts, botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
-import { botsPaused, loadRoster } from './roster';
+import { botsPaused, loadBotConfig, loadRoster } from './roster';
 import { runBotFriendsPing } from './botFriends';
+import { BotFinished, queueBotRequests } from './botRequests';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
 import { profileOfBot, profileOfPlayer } from '../../phaser-game/src/economy/profileBuild';
@@ -65,6 +67,8 @@ async function publishCard(uid: string, s: EcoSnapshot) {
 async function socialCall(uid: string, req: EcoRequest) {
   const t = socialTarget(req);
   const roster = await loadRoster(db);
+  await loadBotConfig(db);
+  const plan = await loadPlanSlots(db);
   return db.runTransaction(async (tx) => {
     const ecoSnap = await tx.get(db.doc(`economy/${uid}`));
     const ecoNow = ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null;
@@ -155,8 +159,8 @@ async function socialCall(uid: string, req: EcoRequest) {
     for (const id of Object.keys(finalMine?.friends ?? {})) {
       const d = botDocs[id];
       if (!d) continue;
-      const p = botPresence(d, botNow);
-      tx.set(db.doc(`presence/${id}`), { name: d.name, state: 'online', at: Timestamp.fromMillis(p.lastSeen), level: d.level, archer: d.character, power: botPower(d) });
+      const p = botPresence(d, botNow, slotOf(plan, id, botNow));
+      tx.set(db.doc(`presence/${id}`), { name: d.name, state: p.state === 'match' ? 'match' : 'online', at: Timestamp.fromMillis(p.lastSeen), level: d.level, archer: d.character, power: botPower(d) });
     }
     // A challenge to a bot that is in its play window: played locally against the AI (room `l:…`) and answered
     // after a short delay. Outside its window nothing changes: the invite just expires, like an offline friend's.
@@ -193,7 +197,8 @@ async function profileCall(uid: string, req: EcoRequest, linked: boolean) {
   if ((await loadRoster(db)).has(target)) {
     const snap = await db.doc(`bots/${target}`).get();
     if (!snap.exists) return notFound;
-    return { result: { ok: true, profile: profileOfBot(target, upgradeBotDoc(target, snap.data() as BotDoc, now), { now, weekRank }) }, state };
+    await loadBotConfig(db, now);
+    return { result: { ok: true, profile: profileOfBot(target, upgradeBotDoc(target, snap.data() as BotDoc, now), { now, weekRank, slot: slotOf(await loadPlanSlots(db, now), target, now) }) }, state };
   }
   const [eco, prof, presence, row, user] = await Promise.all([
     db.doc(`economy/${target}`).get(),
@@ -228,6 +233,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
   const req = (request.data ?? {}) as EcoRequest;
   const ref = db.doc(`economy/${uid}`);
   const roster = await loadRoster(db);
+  if (botsNeeded(req)) await loadBotConfig(db);
 
   if (req.action === 'transferOut') {
     const ticket = randomUUID();
@@ -406,7 +412,12 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       for (const [token, d] of Object.entries(r.purchaseWrites ?? {})) tx.set(db.doc(`purchases/${ledgerId(token)}`), d);
       if (r.adEarnedConsumed) tx.delete(db.doc(`adEarned/${r.adEarnedConsumed}`));
       if (r.newFlag) tx.set(db.doc(`flags/${uid}`), { reason: r.newFlag.reason, at: now, until: r.newFlag.until });
-      return { result: r.result, state };
+      // For bot-sent friend requests (botRequests.ts): who the player just finished against, from the player's side.
+      const botFinished: BotFinished[] = r.botResults.flatMap((b) => {
+        const doc = botWrites.find((w) => w.id === b.botId)?.doc;
+        return doc ? [{ botId: b.botId, doc, humanWon: !b.botWon, margin: b.scores[0] - b.scores[1] }] : [];
+      });
+      return { result: r.result, state, botFinished };
     });
     // Consume after the credit is committed (best-effort: a failure never undoes it; a replay retries it).
     // A consumable is consumed here; the non-consumable Starter Bundle is acknowledged by the app.
@@ -414,6 +425,8 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       await playApi()?.consume(redeem.productId, redeem.token).catch((e) => console.error('consume failed (non-fatal)', e));
     }
     await publishCard(uid, out.state);
+    const finishedBots = (out as { botFinished?: BotFinished[] }).botFinished;
+    if (finishedBots?.length) await queueBotRequests(db, uid, finishedBots, Date.now()).catch((e) => console.error('queueBotRequests failed (non-fatal)', e));
     if (integrity) {
       await db.doc(`integrity/${uid}`).set(
         { [integrity.verdict]: FieldValue.increment(1), lastReason: integrity.reason, lastAt: Date.now() },

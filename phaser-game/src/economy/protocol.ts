@@ -6,6 +6,7 @@ import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
 import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS } from './bots';
+import { skillOnTheWire } from './botLife';
 import { isAdPlacement } from './ads';
 import { isProductId, PurchaseDoc } from './purchases';
 import { powerOf } from './stats';
@@ -524,11 +525,11 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
             ? ctx.bots.find((b) => b.id === friendBot) ?? null
             : a.rematch === true
               ? ctx.bots.find((b) => b.id === last) ?? null
-              : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng);
+              : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng, now);
         if (a.mode === 'bot') eco.useGear();
         tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined, !!friendBot && !!bot);
         if (bot && !friendBot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);
-        result = { ok: true, matchId: id, ...(bot ? { bot: { ...botOpponent(bot.doc), uid: bot.id, play: { s: bot.doc.skill } } } : {}) };
+        result = { ok: true, matchId: id, ...(bot ? { bot: { ...botOpponent(bot.doc), uid: bot.id, play: { s: skillOnTheWire(bot.doc, now, rng) } } } : {}) };
       } else throw new ArgError('bad mode');
       break;
     }

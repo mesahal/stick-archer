@@ -1,8 +1,11 @@
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
-import { loadRoster } from './roster';
+import { BotDoc, botActive, botCoinsEarned, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BOT_BOARD_ALERT_SHARE, botConfig } from '../../phaser-game/src/economy/botConfig';
+import { HOUR_MS, slotOf } from '../../phaser-game/src/economy/botLife';
+import { loadBotConfig, loadRoster } from './roster';
+import { loadPlanSlots } from './botPlan';
 import {
   ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, RARITY_BASE, TOURS, UNLOCK_CARDS, UPGRADE_CARDS, UPGRADE_COINS,
 } from '../../phaser-game/src/economy/data';
@@ -59,7 +62,7 @@ async function botRows(c: ViewCtx) {
     .map((s) => ({ id: s.id, d: upgradeBotDoc(s.id, s.data() as BotDoc, c.now) }))
     .sort((a, b) => b.d.level - a.d.level)
     .map(({ id, d }) => ({
-      uid: id, bot: true, name: d.name, coins: null, gems: null, level: d.level, wins: d.wins, losses: d.losses, character: d.character,
+      uid: id, bot: true, name: d.name, coins: null, earned: botCoinsEarned(d), gems: null, level: d.level, wins: d.wins, losses: d.losses, character: d.character,
       tour: 0, archersOwned: 0, updatedAt: d.lastSeen, flagged: false, banned: false, device: false,
     }));
 }
@@ -243,5 +246,39 @@ export async function catalogGet(c: ViewCtx) {
     deals: DEALS,
     gemPacks: [...GEM_PACKS, STARTER],
     ads: ADS,
+  };
+}
+
+/**
+ * "Do the bots still look like players?" (plan T5.1): what a reader of the game's data could notice. Read-only.
+ * Counts only: no player ids.
+ */
+export async function botTells(c: ViewCtx) {
+  await loadBotConfig(c.db, c.now);
+  const roster = await loadRoster(c.db, c.now);
+  const [snaps, plan, requests, board] = await Promise.all([
+    c.db.getAll(...roster.ids.map((id) => c.db.doc(`bots/${id}`))),
+    loadPlanSlots(c.db, c.now),
+    c.db.collection('botRequests').limit(500).get(),
+    c.db.collection(`leaderboards/${weekKey(c.now)}/players`).orderBy('coins', 'desc').limit(100).get(),
+  ]);
+  const bots = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, d: upgradeBotDoc(s.id, s.data() as BotDoc, c.now) }));
+  const live = bots.filter((b) => !b.d.lapsed);
+  const top = board.docs.slice(0, 20).filter((d) => roster.has(d.id)).length;
+  const topN = Math.min(20, board.size);
+  const hours = Array.from({ length: 24 }, (_, h) => ({
+    hourUtc: new Date(c.now + h * HOUR_MS).getUTCHours(),
+    playing: live.filter((b) => botActive(b.d, c.now + h * HOUR_MS)).length,
+  }));
+  const byStatus = (st: string) => requests.docs.filter((d) => d.get('status') === st).length;
+  return {
+    ok: true,
+    switches: botConfig(),
+    roster: { total: bots.length, lapsed: bots.length - live.length, renamed: bots.filter((b) => b.d.renamedAt).length, joinedLast30Days: bots.filter((b) => c.now - b.d.joinedAt < 30 * 24 * HOUR_MS).length },
+    now: { playing: live.filter((b) => botActive(b.d, c.now)).length, inMatch: live.filter((b) => slotOf(plan, b.id, c.now)).length },
+    hours,
+    board: { week: weekKey(c.now), topN, botsInTop: top, share: topN ? top / topN : 0, alert: topN >= 10 && top / topN > BOT_BOARD_ALERT_SHARE, botWinsShare: board.docs.reduce((a, d) => a + ((d.get('wins') as number) ?? 0) * (roster.has(d.id) ? 1 : 0), 0) / Math.max(1, board.docs.reduce((a, d) => a + ((d.get('wins') as number) ?? 0), 0)) },
+    requests: { queued: byStatus('queued'), sent: byStatus('sent'), skipped: byStatus('skipped') },
+    earned: { total: bots.reduce((a, b) => a + botCoinsEarned(b.d), 0) },
   };
 }

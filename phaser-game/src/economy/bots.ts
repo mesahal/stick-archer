@@ -16,6 +16,8 @@ import { powerOf } from './stats';
 import { NAME_ADJ, NAME_NOUN } from '../state/names';
 import { hashStr, mulberry32 } from './hash';
 import { LEGACY_BOT_IDS, legacyBotId } from './botIds';
+import { botConfig } from './botConfig';
+import { baseMatchesPerHour, botActive, effectiveSkill, lifeSeed, loserPoints, Slot, slotOf, weekFactor } from './botLife';
 
 export const BOT_COUNT = 60;
 /** Seeds the starting stats of the original roster (name, level, skill, ...). Not an id secret; changing it would change every new bot. */
@@ -70,6 +72,20 @@ export interface BotDoc {
   traitSeed?: string;
   /** Friend requests waiting for this bot's answer, by requester uid. */
   pending: Record<string, PendingAnswer>;
+  /** Lifetime coins this bot's wins paid (the admin shows it; there is no wallet). Absent on older bots: `botCoinsEarned` estimates it. */
+  coinsEarned?: number;
+  /** When the bot last gained a level (a short run of form follows). */
+  levelUpAt?: number;
+  /** The week the bot last considered changing its main archer (once a week at most). */
+  archerWeek?: string;
+  /** The main archer before the last switch (the bot may go back to it). */
+  prevCharacter?: ArcherId;
+  /** Archers the bot owns on top of what its seed says (the ones it switched away from). */
+  alsoOwns?: ArcherId[];
+  /** What `botCollection` is derived from, when the name or country has changed since: the original `name|country`. */
+  seedKey?: string;
+  /** When the bot last renamed itself (once at most). */
+  renamedAt?: number;
 }
 
 /** The string a bot's derived behaviour is seeded from (see `BotDoc.traitSeed`). */
@@ -96,8 +112,8 @@ export interface BotOpponent {
 
 export { hashStr, mulberry32 };
 
-/** One seed per bot, from fields that never change. */
-const seedOf = (d: Pick<BotDoc, 'name' | 'country'>) => hashStr(`${d.name}|${d.country}`);
+/** One seed per bot, from fields that never change (a rename or a move keeps the original in `seedKey`). */
+const seedOf = (d: Pick<BotDoc, 'name' | 'country' | 'seedKey'>) => hashStr(d.seedKey ?? `${d.name}|${d.country}`);
 
 /** Handles real players pick for themselves (the rest use the generated "SwiftHawk42" style). */
 const HANDLES = [
@@ -244,7 +260,7 @@ export function botCollection(d: BotDoc): ProfileCollection {
   for (const id of ARCHER_IDS) {
     if (id === d.character) continue;
     const rarity = ARCHERS[id].rarity;
-    if (id === 'adventurer' || (allowed.includes(rarity) && unit(seed, id) < OWN_CHANCE[rarity])) {
+    if (id === 'adventurer' || (d.alsoOwns ?? []).includes(id) || (allowed.includes(rarity) && unit(seed, id) < OWN_CHANCE[rarity])) {
       archers.push({ id, level: Math.max(1, Math.min(MAX_ARCHER_LEVEL, Math.floor(d.archerLevel * (0.3 + 0.6 * unit(seed, `${id}:lv`))))) });
     }
   }
@@ -265,13 +281,20 @@ export function botCollection(d: BotDoc): ProfileCollection {
 
 export const botPower = (d: BotDoc) => powerOf(d.character, d.archerLevel);
 
+/** Coins the bot's wins have paid in all. Stored once it has moved; before that, an estimate from its wins and level. */
+export const botCoinsEarned = (d: BotDoc): number => d.coinsEarned ?? d.wins * botWinCoins(Math.max(1, Math.round(d.level * 0.7)));
+
 export function botOpponent(d: BotDoc): BotOpponent {
   return { name: d.name, level: d.level, character: d.character, archerLevel: d.archerLevel, country: d.country };
 }
 
 /** Matchmaking: a bot near the player's Power, not one they met in their last few matches. */
-export function pickBot(bots: Bot[], playerPower: number, recent: readonly string[], rng: () => number): Bot | null {
-  const awake = bots.filter((b) => !b.doc.lapsed);
+export function pickBot(bots: Bot[], playerPower: number, recent: readonly string[], rng: () => number, now?: number): Bot | null {
+  // A bot that is in its play window when the player meets it (so its profile does not say "offline" a moment later);
+  // only when no bot is in its window does any other awake bot serve.
+  const notLapsed = bots.filter((b) => !b.doc.lapsed);
+  const inWindow = now === undefined ? [] : notLapsed.filter((b) => botActive(b.doc, now));
+  const awake = inWindow.length ? inWindow : notLapsed;
   const pool = awake.filter((b) => !recent.includes(b.id));
   const from = pool.length ? pool : awake;
   if (!from.length) return null;
@@ -295,7 +318,25 @@ function maybeSwitchMain(before: number, d: BotDoc): BotDoc {
   const better = botCollection(d).archers
     .filter((a) => rank(a.id) > rank(d.character))
     .sort((a, b) => rank(b.id) - rank(a.id) || b.level - a.level)[0];
-  return better ? { ...d, character: better.id, archerLevel: better.level } : d;
+  return better ? { ...d, character: better.id, archerLevel: better.level, alsoOwns: [...new Set([...(d.alsoOwns ?? []), d.character])] } : d;
+}
+
+/**
+ * Once a week a bot may swap its main archer for one it owns within one rarity step (either direction), and may go back
+ * to the one before. Pure of (bot, week). The old main stays owned (`alsoOwns`), so the collection never loses an archer.
+ */
+export function weeklyArcherChange(d: BotDoc, now: number): BotDoc {
+  if (!botConfig().archers || d.lapsed) return d;
+  const wk = weekKey(now);
+  if (d.archerWeek === wk) return d;
+  const seed = lifeSeed(d);
+  const roll = unit(seed, `arch:${wk}`);
+  const back = d.prevCharacter && roll < 0.3 && d.prevCharacter !== d.character;
+  const owned = botCollection(d).archers;
+  const options = owned.filter((a) => a.id !== d.character && Math.abs(rank(a.id) - rank(d.character)) <= 1);
+  const to = back ? owned.find((a) => a.id === d.prevCharacter) : roll < 0.04 ? options[Math.floor(unit(seed, `arch-pick:${wk}`) * options.length)] : undefined;
+  if (!to) return { ...d, archerWeek: wk };
+  return { ...d, archerWeek: wk, prevCharacter: d.character, character: to.id, archerLevel: to.level, alsoOwns: [...new Set([...(d.alsoOwns ?? []), d.character])] };
 }
 
 /** One finished match on the bot's record, exactly as a real player's would progress. `entry.scores` = [bot, opponent]. */
@@ -312,6 +353,7 @@ export function recordBotMatch(d: BotDoc, botWon: boolean, now: number, entry?: 
     b.wins++;
     b.weekWins++;
     b.weekCoins = (b.weekCoins ?? 0) + botWinCoins(b.level);
+    b.coinsEarned = botCoinsEarned(d) + botWinCoins(b.level);
     b.lastWinAt = now;
     b.headshots += 2 + (b.wins % 3);
     if (entry && entry.scores[1] === 0) b.flawless++;
@@ -323,31 +365,60 @@ export function recordBotMatch(d: BotDoc, botWon: boolean, now: number, entry?: 
     b.xp -= xpToAdvance(b.level);
     b.level++;
   }
+  if (b.level > levelBefore) b.levelUpAt = now;
   b.lastSeen = now;
   if (entry) b.recent = pushRecent(b.recent, { opponent: entry.opponent, scores: entry.scores, won: botWon, at: now });
   return maybeSwitchMain(levelBefore, b);
 }
 
-/** Is the bot in its daily play window at this time? */
-export function botActive(d: BotDoc, now: number): boolean {
-  const hour = new Date(now).getUTCHours();
-  return (hour - d.activeFrom + 24) % 24 < d.activeHours;
-}
+export { botActive, slotOf };
 
 const playsNow = (d: BotDoc, now: number) => !d.lapsed && botActive(d, now);
 
-/** What a friends list or profile shows for a bot right now. */
-export function botPresence(d: BotDoc, now: number): ProfilePresence {
+/**
+ * What a friends list or profile shows for a bot right now. `slot` = the background match the bot is in at `now`
+ * (botLife.ts `slotOf` on this hour's plan), if any: it then shows `match`, like a player in a duel.
+ */
+export function botPresence(d: BotDoc, now: number, slot?: Slot | null): ProfilePresence {
+  if (!d.lapsed && botConfig().presenceMatch && slot && slot.start <= now && now < slot.end) return { state: 'match', lastSeen: now };
   return playsNow(d, now) ? { state: 'online', lastSeen: now } : { state: 'offline', lastSeen: d.lastSeen };
 }
 
-function matchesThisHour(d: BotDoc, rng: () => number): number {
-  return d.style === 'grinder' ? 1 + (rng() < 0.4 ? 1 : 0) : d.style === 'regular' ? (rng() < 0.6 ? 1 : 0) + (rng() < 0.15 ? 1 : 0) : rng() < 0.3 ? 1 : 0;
+function matchesThisHour(d: BotDoc, rng: () => number, now: number): number {
+  return baseMatchesPerHour(d, rng) * weekFactor(d, now);
+}
+
+/** Applies one finished background match to both bots' records, at `at`. `sa`/`sb` are `a`'s and `b`'s scores. */
+export function recordBackgroundMatch(a: BotDoc, b: BotDoc, sa: number, sb: number, at: number): [BotDoc, BotDoc] {
+  const aWins = sa > sb;
+  return [
+    recordBotMatch(a, aWins, at, { opponent: b.name, scores: [sa, sb] }),
+    recordBotMatch(b, !aWins, at, { opponent: a.name, scores: [sb, sa] }),
+  ];
 }
 
 /**
- * One hour of the bots' lives when no player happens to meet them: each bot in its play window plays a few
- * matches against another bot in its window, so both records and both histories agree. Returns the changed bots.
+ * The hour's planned matches, recorded: both bots' records and histories agree (botLife.ts planHour decided them, so a
+ * profile that said "in a match" during a slot now has that match in its history). Returns the changed bots.
+ */
+export function resolvePlan(bots: Bot[], plan: readonly Slot[]): Bot[] {
+  const docs = new Map(bots.map((b) => [b.id, b.doc]));
+  const changed = new Set<string>();
+  for (const s of plan) {
+    const a = docs.get(s.a);
+    const b = docs.get(s.b);
+    if (!a || !b) continue; // one of them has left the roster since the plan was made
+    const [na, nb] = recordBackgroundMatch(a, b, s.sa, s.sb, s.end);
+    docs.set(s.a, na);
+    docs.set(s.b, nb);
+    changed.add(s.a).add(s.b);
+  }
+  return [...changed].map((id) => ({ id, doc: docs.get(id)! }));
+}
+
+/**
+ * One hour of the bots' lives when no plan is kept (presence `match` switched off): each bot in its play window plays a
+ * few matches against another bot in its window, so both records and both histories agree. Returns the changed bots.
  */
 export function tickRoster(bots: Bot[], now: number, rng: () => number): Bot[] {
   const docs = new Map(bots.map((b) => [b.id, b.doc]));
@@ -355,7 +426,7 @@ export function tickRoster(bots: Bot[], now: number, rng: () => number): Bot[] {
   const awake = () => bots.filter((b) => playsNow(docs.get(b.id)!, now));
   for (const me of awake()) {
     // A match involves two bots, so each one starts about half of its hourly share.
-    const n = Math.floor(matchesThisHour(docs.get(me.id)!, rng) / 2 + rng());
+    const n = Math.floor(matchesThisHour(docs.get(me.id)!, rng, now) / 2 + rng());
     if (n === 0) {
       if (!changed.has(me.id)) {
         docs.set(me.id, { ...docs.get(me.id)!, lastSeen: now - Math.floor(rng() * 50) * 60_000 });
@@ -369,11 +440,13 @@ export function tickRoster(bots: Bot[], now: number, rng: () => number): Bot[] {
       const other = others[Math.floor(rng() * others.length)]!;
       const a = docs.get(me.id)!;
       const o = docs.get(other.id)!;
-      const aWins = rng() < a.skill / (a.skill + o.skill);
-      const lose = Math.floor(rng() * 5);
+      const sa0 = effectiveSkill(a, now);
+      const aWins = rng() < sa0 / (sa0 + effectiveSkill(o, now));
+      const lose = loserPoints(rng);
       const at = now - (n - i) * 600_000;
-      docs.set(me.id, recordBotMatch(a, aWins, at, { opponent: o.name, scores: aWins ? [5, lose] : [lose, 5] }));
-      docs.set(other.id, recordBotMatch(o, !aWins, at, { opponent: a.name, scores: aWins ? [lose, 5] : [5, lose] }));
+      const [na, no] = recordBackgroundMatch(a, o, aWins ? 5 : lose, aWins ? lose : 5, at);
+      docs.set(me.id, na);
+      docs.set(other.id, no);
       changed.add(me.id).add(other.id);
     }
   }

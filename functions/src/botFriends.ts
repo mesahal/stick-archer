@@ -1,6 +1,8 @@
-import { loadRoster } from './roster';
+import { loadBotConfig, loadRoster } from './roster';
+import { loadPlanSlots } from './botPlan';
+import { deliverBotRequests } from './botRequests';
 import { type Firestore, Timestamp } from 'firebase-admin/firestore';
-import { BotDoc, botPresence, traitOf, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, botPresence, slotOf, traitOf, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { challengeChance, friendliness } from '../../phaser-game/src/economy/botFriends';
 import { DAY_MS } from '../../phaser-game/src/economy/economy';
 import { Invite, SOCIAL, SocialDoc } from '../../phaser-game/src/economy/social';
@@ -16,6 +18,10 @@ const ONLINE_WITHIN_MS = 150_000;
  */
 export async function runBotFriendsPing(db: Firestore, now: number, rng: () => number): Promise<number> {
   const roster = await loadRoster(db, now);
+  await loadBotConfig(db, now);
+  const plan = await loadPlanSlots(db, now);
+  // Friend requests that bots decided to send after a match (OFF unless config/bots.friendRequests is on).
+  await deliverBotRequests(db, now, rng).catch((e) => console.error('deliverBotRequests failed (non-fatal)', e));
   const online = await db
     .collection('presence')
     .where('state', '==', 'online')
@@ -43,7 +49,7 @@ export async function runBotFriendsPing(db: Firestore, now: number, rng: () => n
           const snap = botSnaps[i]!;
           if (!snap.exists) continue;
           const d: BotDoc = upgradeBotDoc(ids[i]!, snap.data() as BotDoc, now);
-          if (d.lapsed || botPresence(d, now).state !== 'online') continue;
+          if (d.lapsed || botPresence(d, now, slotOf(plan, ids[i]!, now)).state !== 'online') continue;
           if (rng() >= challengeChance(friendliness(traitOf(ids[i]!, d)))) continue;
           const id = `b${now.toString(36)}${Math.floor(rng() * 2 ** 32).toString(36)}`;
           const invite: Invite = { from: ids[i]!, fromName: d.name, to: p.id, room: `l:${id}`, expiresAt: now + SOCIAL.inviteMs, status: 'open' };

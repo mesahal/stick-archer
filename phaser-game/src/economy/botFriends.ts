@@ -1,5 +1,6 @@
 import { MATCH } from '../config';
 import { botActive, BotDoc, hashStr, mulberry32, PendingAnswer, traitOf } from './bots';
+import { dayOpensAt, intoWindow, nextWindowStart, windowEnd } from './botLife';
 import { DAY_MS } from './economy';
 import { Gift, SOCIAL, SocialDoc } from './social';
 
@@ -42,24 +43,6 @@ export function acceptChance(botId: string, after: AfterMatch | null): number {
   return Math.min(0.95, Math.max(0.05, p));
 }
 
-/** The start (ms) of the bot's next play window, for a bot that is not active at `t`. */
-function nextWindowStart(d: BotDoc, t: number): number {
-  const hour = new Date(t).getUTCHours();
-  return Math.floor(t / HOUR_MS) * HOUR_MS + ((d.activeFrom - hour + 24) % 24) * HOUR_MS;
-}
-
-/** When the window the bot is in at `t` closes. Only meaningful while `botActive(d, t)`. */
-function windowEnd(d: BotDoc, t: number): number {
-  const hour = new Date(t).getUTCHours();
-  const left = d.activeHours - ((hour - d.activeFrom + 24) % 24);
-  return Math.floor(t / HOUR_MS) * HOUR_MS + left * HOUR_MS;
-}
-
-/** `t` if the bot is playing then, otherwise a random moment in its next window. */
-function intoWindow(d: BotDoc, t: number, r: () => number): number {
-  return botActive(d, t) ? t : nextWindowStart(d, t) + Math.floor(r() * d.activeHours * HOUR_MS);
-}
-
 /**
  * How a bot answers a friend request, decided when it arrives. Seeded per (bot, requester, week): asking again
  * the next day cannot re-roll it. Always lands inside the bot's own play hours.
@@ -76,7 +59,7 @@ export function botAnswer(botId: string, requester: string, d: BotDoc, now: numb
     // 3 min – 3 h, from now when awake (never past the window's end), otherwise from the next window start.
     const left = awake ? windowEnd(d, now) - now : 0;
     if (awake && left > 4 * MIN_MS) at = now + 3 * MIN_MS + Math.floor(r() * Math.min(177 * MIN_MS, left - 4 * MIN_MS));
-    else at = nextWindowStart(d, awake ? windowEnd(d, now) : now) + 3 * MIN_MS + Math.floor(r() * Math.min(177 * MIN_MS, d.activeHours * HOUR_MS - 3 * MIN_MS));
+    else at = nextWindowStart(d, awake ? windowEnd(d, now) : now) + 3 * MIN_MS + Math.floor(r() * Math.min(177 * MIN_MS, Math.max(MIN_MS, d.activeHours * HOUR_MS - 3 * MIN_MS)));
   } else {
     at = intoWindow(d, now + (20 + r() * 10) * HOUR_MS, r); // a day later
   }
@@ -90,7 +73,7 @@ export const giftChance = (f: number): number => 0.2 + (f - 0.2) * (0.6 / 0.7);
 export function botGiftDue(d: BotDoc, botId: string, uid: string, now: number, giftedYesterday: boolean): boolean {
   if (d.lapsed) return false;
   const day = Math.floor(now / DAY_MS);
-  if (now < day * DAY_MS + d.activeFrom * HOUR_MS) return false;
+  if (now < dayOpensAt(d, day)) return false;
   const p = Math.min(0.95, giftChance(friendliness(botId)) + (giftedYesterday ? 0.2 : 0));
   return mulberry32(hashStr(`${botId}|${uid}|gift|${day}`))() < p;
 }
@@ -130,3 +113,22 @@ export function applyBotGifts(me: SocialDoc, uid: string, bots: Record<string, B
 
 /** Chance, per 10-minute run, that an online bot friend challenges an online player: 2% up to 6%. */
 export const challengeChance = (f: number): number => 0.02 + (f - 0.2) * (0.04 / 0.7);
+
+/** Share of a bot's friendliness that becomes a friend request after a match (so the friendliest bot asks about one match in four). */
+export const REQUEST_SHARE = 0.28;
+/** A player gets at most this many bot friend requests a day, from all bots together, and at most this many waiting unanswered. */
+export const BOT_REQUESTS_PER_PLAYER_PER_DAY = 1;
+export const BOT_REQUESTS_WAITING_MAX = 5;
+
+/**
+ * Does this bot ask `uid` to be friends after their match, and when? Null = no. Seeded per (bot, player), so a bot that
+ * decided not to once decides the same way for every later match (and the server only ever keeps one request per pair).
+ * The request goes out 5 minutes to about a day later, inside the bot's own play window. `after` is from the player's side.
+ */
+export function botRequestDue(botId: string, d: BotDoc, uid: string, now: number, after: AfterMatch | null): number | null {
+  if (d.lapsed) return null;
+  const r = mulberry32(hashStr(`${botId}|${uid}|asks`));
+  const p = Math.min(0.6, friendliness(botId) * REQUEST_SHARE + (after && (Math.abs(after.margin) <= 1 || after.won) ? 0.04 : 0));
+  if (r() >= p) return null;
+  return intoWindow(d, now + 5 * MIN_MS + Math.floor(r() * 20 * HOUR_MS), r);
+}

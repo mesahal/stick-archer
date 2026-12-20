@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { LEGACY_BOT_IDS } from '../../phaser-game/src/economy/botIds';
+import { BotConfig, DEFAULT_BOT_CONFIG, readBotConfig, setBotConfig } from '../../phaser-game/src/economy/botConfig';
 
 /**
  * Which accounts are server bots. This is DATA (`bots/_roster`, server-only), not code: the app bundle must not be able
@@ -56,4 +57,30 @@ export const newBotId = (): string => {
 /** True while a re-key is running (config/bots.paused, set and cleared by rekey.ts): the bot jobs stand still. */
 export async function botsPaused(db: Firestore): Promise<boolean> {
   return (await db.doc('config/bots').get()).get('paused') === true;
+}
+
+let cachedConfig: { cfg: BotConfig; at: number; db: Firestore } | null = null;
+
+/**
+ * The `config/bots` switches (phaser-game/src/economy/botConfig.ts), read at most once a minute and handed to the pure bot
+ * code. Call it at the start of every request or job that touches bots. A read that fails leaves the last config in force.
+ */
+export async function loadBotConfig(db: Firestore, now = Date.now()): Promise<BotConfig> {
+  // The emulator suites flip switches between calls and cannot wait a minute for the cache.
+  const ttl = process.env.FUNCTIONS_EMULATOR === 'true' ? 500 : TTL_MS;
+  if (cachedConfig && cachedConfig.db === db && now - cachedConfig.at < ttl) return cachedConfig.cfg;
+  let cfg = cachedConfig?.cfg ?? DEFAULT_BOT_CONFIG;
+  try {
+    cfg = readBotConfig((await db.doc('config/bots').get()).data());
+  } catch (e) {
+    console.error('config/bots read failed; keeping the last switches', e);
+  }
+  cachedConfig = { cfg, at: now, db };
+  setBotConfig(cfg);
+  return cfg;
+}
+
+/** Test hook: forget the cached switches. */
+export function resetBotConfigCache() {
+  cachedConfig = null;
 }

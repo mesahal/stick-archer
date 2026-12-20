@@ -313,7 +313,7 @@ function playerList(v) {
       if (reset) body.append(h('p', { class: 'muted', id: 'plist-total' }, kind.value === 'bots' ? `${r.total} server-played accounts` : kind.value === 'all' ? `${r.total} players and bots` : `${r.total} players with a save`));
       const t = body.querySelector('table');
       // Coins and gems sit left-aligned (a plain wrapper keeps them out of the right-aligned number columns).
-      const rows = r.rows.map((p) => [playerCell(p), p.level, p.bot ? h('span', { class: 'left muted', title: 'Bots have no wallet' }, '—') : h('span', { class: 'left' }, coin(p.coins)), p.bot ? h('span', { class: 'left muted', title: 'Bots have no wallet' }, '—') : h('span', { class: 'left' }, gem(p.gems)), `${p.wins} / ${p.losses}`, archerCell(p), p.archersOwned, fmt(p.updatedAt)]);
+      const rows = r.rows.map((p) => [playerCell(p), p.level, p.bot ? h('span', { class: 'left muted', style: 'display:inline-flex;align-items:center;gap:6px;white-space:nowrap', title: 'Lifetime coins this bot\'s wins paid. Bots have no wallet, so there is no balance.' }, p.earned === undefined ? '—' : [coin(p.earned), 'earned']) : h('span', { class: 'left' }, coin(p.coins)), p.bot ? h('span', { class: 'left muted', title: 'Bots have no wallet' }, '—') : h('span', { class: 'left' }, gem(p.gems)), `${p.wins} / ${p.losses}`, archerCell(p), p.archersOwned, fmt(p.updatedAt)]);
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(grid(['Player', 'Level', 'Coins', 'Gems', 'Wins / losses', 'Archer', 'Owned', 'Last active'], rows));
       next = r.next;
@@ -364,8 +364,10 @@ function botCard(p) {
       ])),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Settings (read-only)'),
       table([
-        ['play style / win chance', `${d.style} / ${Math.round(d.skill * 100)}%`],
-        ['plays (UTC hours)', `${d.activeFrom}:00 for ${d.activeHours} h`],
+        ['play style / win chance', `${d.style} / ${Math.round(d.skill * 100)}% (now ${Math.round((d.skillNow ?? d.skill) * 100)}%)`],
+        ['coins earned (lifetime)', d.earned === undefined ? '—' : coin(d.earned)],
+        ['base hours (UTC)', `${d.activeFrom}:00 for ${d.activeHours} h`],
+        ['next play windows (your time)', (d.nextWindows ?? []).length ? (d.nextWindows).map(([a, b]) => `${fmt(a)} – ${new Date(b).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' | ') : 'none in the next 3 days'],
         ['lapsed', d.lapsed ? 'yes (does not play, never matched)' : 'no'],
         ['pending friend requests', Object.keys(d.pending).length ? Object.entries(d.pending).map(([u, a]) => `${short(u)}: ${a.answer} at ${fmt(a.at)}`).join(' | ') : 'none'],
       ])),
@@ -546,8 +548,35 @@ async function configTab(v) {
       ...FEATURE_ROWS.flatMap(([title, blurb, rows]) => [h('h3', null, title), h('p', { class: 'muted', style: 'margin:0 0 8px' }, blurb), ...rows.map(featRow)]),
       h('div', { class: 'row' }, featReason),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('features', Object.fromEntries(Object.entries(featBoxes).map(([key, box]) => [key, box.checked])), featReason) }, 'Save features'))) : '';
+  // Server bots (config/bots): an older admin function sends no `bots` effective config, so the card waits for the new one.
+  const bots = c.effective.bots;
+  const BOT_ROWS = [
+    ['Look like players (on by default)', [
+      ['presenceMatch', 'In a match', 'a bot shows "in a match" on its profile while it plays a background match'],
+      ['schedule', 'Local-time schedules', 'play windows follow the bot\'s country evenings and vary day to day'],
+      ['drift', 'Skill drift', 'win chance moves a little week to week, after a level-up and a losing streak'],
+      ['scores', 'Human score shapes', 'background scores and match lengths follow human-like shapes'],
+      ['rhythm', 'Busy and quiet weeks', 'some weeks a bot plays a lot, some barely at all'],
+      ['archers', 'Archer changes', 'a bot sometimes switches its main archer between weeks']]],
+    ['New to players (off by default)', [
+      ['friendRequests', 'Bots send friend requests', 'after a match a bot may ask the player to be friends (one request per player per bot ever, one a day per player)'],
+      ['rosterGrowth', 'Roster growth', 'new bot accounts join every few days (up to 150), a few stop playing, a few rename once']]],
+  ];
+  const botBoxes = {};
+  const botReason = h('input', { class: 'wide', placeholder: 'Reason (required)', 'aria-label': 'Reason for server bots change' });
+  const botRow = ([key, name, note]) => {
+    const box = h('input', { type: 'checkbox', class: 'switch', 'aria-label': name, ...(bots[key] ? { checked: true } : {}) });
+    botBoxes[key] = box;
+    return h('div', { class: 'row' }, h('label', { class: 'switchrow' }, box, h('span', null, h('b', null, name), ' ', h('span', { class: 'muted' }, note))));
+  };
+  const botsCard = bots ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Server bots (config/bots)'),
+      h('p', { class: 'muted' }, 'How the 60+ server-played accounts behave. Takes effect within a minute on the server; no app update needed. Switching one off returns that behaviour to how it was before.'),
+      ...BOT_ROWS.flatMap(([title, rows]) => [h('h3', null, title), ...rows.map(botRow)]),
+      h('div', { class: 'row' }, botReason),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => save('bots', Object.fromEntries(Object.entries(botBoxes).map(([key, box]) => [key, box.checked])), botReason) }, 'Save server bots'))) : '';
   v.replaceChildren(
     featCard,
+    botsCard,
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Rewarded ads (config/ads)'),
       h('p', { class: 'muted' }, 'Test ads are shown until live is on. Accounts in "tester uids" always get test ads, even when live is on.'),
       h('div', { class: 'row' }, h('label', { class: 'switchrow' }, live, h('span', null, 'Live ads'))),
@@ -681,6 +710,30 @@ const DASH = [
   ['Online matches', (d) => d.matches.online], ['Friend duels', (d) => d.matches.friend], ['New accounts', (d) => d.newAccounts], ['Active players', (d) => d.activePlayers],
   ['New cheat flags', (d) => d.flagsNew], ['New bans', (d) => d.bansNew], ['Purchases', (d) => d.purchases], ['Coins paid by online matches', (d) => d.onlineCoinsPaid],
 ];
+/** "Do the bots still look like players?": counts only, from the server (bots.tells). A failure here must not hide the rest of the dashboard. */
+async function botTellsCard() {
+  try {
+    const t = await call('bots.tells', {});
+    const max = Math.max(1, ...t.hours.map((x) => x.playing));
+    const on = Object.entries(t.switches).filter(([, x]) => x).map(([k]) => k).join(', ') || 'none';
+    return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Server bots'),
+      t.board.alert ? h('p', { class: 'warn' }, `Bots hold ${t.board.botsInTop} of the top ${t.board.topN} on this week\'s board (${Math.round(t.board.share * 100)}%). Above 60% the board starts to look like a bot board.`) : null,
+      table([
+        ['accounts', `${t.roster.total} (${t.roster.lapsed} stopped playing, ${t.roster.renamed} renamed, ${t.roster.joinedLast30Days} joined in 30 days)`],
+        ['right now', `${t.now.playing} playing, ${t.now.inMatch} in a match`],
+        [`board ${t.board.week}`, `${t.board.botsInTop} of the top ${t.board.topN} are bots; bots made ${Math.round(t.board.botWinsShare * 100)}% of the wins on the top 100`],
+        ['friend requests by bots', `${t.requests.sent} sent, ${t.requests.queued} waiting, ${t.requests.skipped} not sent`],
+        ['coins earned by bots', coin(t.earned.total)],
+        ['switches on', on],
+      ]),
+      h('p', { class: 'muted', style: 'margin-bottom:4px' }, 'Bots playing in each of the next 24 hours (UTC hour). It should rise in the evenings of the countries they live in, not stay flat.'),
+      h('div', { class: 'tablewrap' }, h('table', null, h('tbody', null,
+        h('tr', null, t.hours.map((x) => h('td', { style: 'text-align:center;font-size:11px;padding:2px 4px' }, String(x.hourUtc).padStart(2, '0')))),
+        h('tr', null, t.hours.map((x) => h('td', { style: `text-align:center;padding:2px 4px;background:color-mix(in srgb, var(--accent) ${Math.round((x.playing / max) * 70)}%, transparent)` }, String(x.playing))))))));
+  } catch (e) {
+    return h('p', { class: 'muted' }, 'Server bot figures are not available yet (deploy the newest admin function).');
+  }
+}
 async function dashboardTab(v) {
   v.append(loadingEl());
   try {
@@ -689,6 +742,7 @@ async function dashboardTab(v) {
     const why = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
     v.replaceChildren(
       h('p', { class: 'muted' }, 'One row per UTC day, written by the nightly job. Flags and bans totals are as of that run. Crashes, retention and revenue are in the Firebase console (Analytics, Crashlytics, Play Console).'),
+      await botTellsCard(),
       days.length
         ? h('div', null,
           h('div', { class: 'stats' }, DASH.map(([label, f]) => h('div', { class: 'stat' }, h('div', { class: 'lab' }, label), h('div', { class: 'val' }, Number(f(days[days.length - 1])).toLocaleString()), spark(days.map(f))))),

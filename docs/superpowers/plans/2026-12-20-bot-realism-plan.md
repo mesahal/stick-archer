@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-20. **Owner's goal:** server bots should feel exactly like real players, to players and in the admin panel (only the admin may say "bot"). Builds on `specs/2026-12-13-bot-players-design.md` and the bot entries in `Documentation/DECISIONS.md`.
 
+**Status (2026-12-20, end of day):** all of Phases 0 to 5 are built, tested and merged; what each task became, and what deviated, is in `Documentation/DECISIONS.md` "Bot realism release" and `Documentation/PROJECT_DOCUMENTATION.md` §3. Deviations: T0.3 could not sample real matches (production has none), so the score shapes are modelled; T1.1 stays skipped; T3.2 starts new accounts at level 1-3; T4.2 blurs `play.s` instead of renaming it (old builds read it); T4.3 and the friend-duel wait need an Android build; T5.1 is a panel card plus a log warning, not an email.
+
 **How this was made:** from reading `phaser-game/src/economy/bots.ts`, `botFriends.ts`, `profileBuild.ts`, `functions/src/botRoster.ts`, `botFriends.ts` and `index.ts`. Nothing was tested live. Items marked **Verify first** rest on an inference that task 0 must confirm before any code is written.
 
 ## Gap list (G1–G17)

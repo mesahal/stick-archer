@@ -9,6 +9,8 @@ import { BotDoc, BotDocV1, upgradeBotDoc } from '../../phaser-game/src/economy/b
 import { LEGACY_BOT_IDS as BOT_IDS } from '../../phaser-game/src/economy/botIds';
 import { botAnswer } from '../../phaser-game/src/economy/botFriends';
 import { normalizeCode } from '../../phaser-game/src/economy/social';
+import { LEGACY_BOT_CONFIG, setBotConfig } from '../../phaser-game/src/economy/botConfig';
+import { resetBotConfigCache } from '../src/roster';
 import { runBotsTick } from '../src/botRoster';
 import { answerBotInvite } from '../src/botInvite';
 
@@ -46,6 +48,11 @@ const requestsOutOf = async (uid: string) => Object.keys(((await aDb.doc(`social
 const a = mk('bots-a');
 const b = mk('bots-b');
 beforeAll(async () => {
+  // These cases pin the original rules (one fixed UTC window per bot, matches played at once); botRealism.emulator.test.ts covers the new ones.
+  await aDb.doc('config/bots').set({ ...LEGACY_BOT_CONFIG });
+  resetBotConfigCache();
+  setBotConfig(LEGACY_BOT_CONFIG);
+  await new Promise((r) => setTimeout(r, 700)); // the function's copy of the switches is read at most every half second here
   await signInAnonymously(a.auth);
   await signInAnonymously(b.auth);
   await a.eco('load');

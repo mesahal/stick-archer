@@ -27,6 +27,8 @@ const PRIVATE_WAIT_MS = 30_000;
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 const CONNECT_TIMEOUT_MS = 6_000;
+/** How long a friend challenge to a server bot waits before "Opponent found": a human friend's connect + join + level check takes about this long. */
+const FRIEND_BOT_WAIT_MS = [1_800, 5_200] as const;
 /** Ratchet clicks per archer face that rolls past the matchmaking reel. */
 const REEL_TEETH = 3;
 
@@ -389,8 +391,11 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
   /** A challenge to a friend the server plays: a local match with a friendly ticket (XP only, docs ONLINE_AND_ACCOUNTS.md §2.1). */
   private async startFriendBot(friendUid: string) {
     this.state = 'pickingBot';
-    this.status.setText('Opponent found!');
-    const server = await economy.startBotMatch(friendUid);
+    // A human friend has to connect and join the private room first (a second or three, then the level check), so this
+    // path says the same and takes about as long: the server's bot is ready at once, and an instant start gives it away.
+    this.status.setText('Waiting for your friend…');
+    const wait = new Promise<void>((done) => this.time.delayedCall(FRIEND_BOT_WAIT_MS[0] + Math.random() * (FRIEND_BOT_WAIT_MS[1] - FRIEND_BOT_WAIT_MS[0]), done));
+    const [server] = await Promise.all([economy.startBotMatch(friendUid), wait]);
     if (this.state !== 'pickingBot' || !this.scene.isActive()) return; // backed out meanwhile
     if (!server?.bot) return this.showOffline('Could not start the match. Try again soon');
     const b = server.bot;
@@ -399,7 +404,7 @@ export class MatchmakingScene extends Phaser.Scene implements MatchView {
     this.showOpponent(opponent.name, opponent.level, opponent.character);
     const difficulty: Difficulty = opponent.level >= 10 ? 'hard' : opponent.level >= 3 ? 'normal' : 'easy';
     const data: GameSceneData = { mode: 'bot', difficulty, character: profile.character, opponent, tour: economy.tourIndex, ticket: server.matchId };
-    this.time.delayedCall(1200, () => this.state === 'found' && this.go('Game', data));
+    this.time.delayedCall(1200 + Math.random() * 900, () => this.state === 'found' && this.go('Game', data));
   }
 
   private showOffline(message = "You're offline — online duels need an internet connection") {

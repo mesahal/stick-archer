@@ -5,6 +5,7 @@ import { weekIndex } from './league';
 import { MATCH_TTL_MS, MatchDoc, MIN_MATCH_MS, PENDING_TIMEOUT_MS } from './anticheat';
 import { ArgError, botRecordId, isBotRecordId, matchIdsNeeded, matchKeyOf, RANDOM_ACTIONS, runAction, transferredState } from './protocol';
 import { Bot, makeBot } from './bots';
+import { effectiveSkill } from './botLife';
 import { freshSnapshot } from './snapshot';
 
 const T = DAY_MS * 20_000 + 3_600_000;
@@ -286,7 +287,10 @@ describe('runAction (server economy)', () => {
     const bots: Bot[] = [makeBot(0, T), makeBot(1, T)];
     const out = runAction(run(null, 'load').state, 'uid-1', { action: 'startMatch', args: { mode: 'bot' } }, T, rng(), false, { bots });
     const bot = (out.result as { bot: { uid: string; play: { s: number } } }).bot;
-    expect(bot.play.s).toBe(bots.find((b) => b.id === bot.uid)!.doc.skill);
+    // The skill it plays by is its form this week, blurred a little so it is not the roster's number (botLife.ts skillOnTheWire).
+    const doc = bots.find((b) => b.id === bot.uid)!.doc;
+    expect(Math.abs(bot.play.s - effectiveSkill(doc, T))).toBeLessThanOrEqual(0.0201);
+    expect(Math.abs(bot.play.s - doc.skill)).toBeLessThanOrEqual(0.07);
   });
 
   it('online: registered by both, the loser is paid at once and the winner after agreement', () => {

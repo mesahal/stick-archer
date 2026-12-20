@@ -2,15 +2,17 @@ import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_ANTICHEAT, readConfig } from '../../phaser-game/src/economy/guard';
-import { BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
-import { loadRoster } from './roster';
+import { BotDoc, botCoinsEarned, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BOT_CONFIG_KEYS, readBotConfig } from '../../phaser-game/src/economy/botConfig';
+import { effectiveSkill, windowsBetween } from '../../phaser-game/src/economy/botLife';
+import { loadBotConfig, loadRoster } from './roster';
 import { FEATURE_KEYS, readFeatures } from '../../phaser-game/src/economy/featureFlags';
 import { profileOfBot } from '../../phaser-game/src/economy/profileBuild';
 import type { EcoSnapshot } from '../../phaser-game/src/economy/snapshot';
 import { adsConfig } from './ads';
 import { boundsOf, CHEST_FIELDS, defaultTunables, MATCH_FIELDS, parseOverride, readTunables } from '../../phaser-game/src/economy/tunables';
 import { isDayKey, rollupDay, scanCatalog, type DayStats } from './stats';
-import { bansList, catalogGet, leaderboardGet, matchesList, playersList, purchasesList } from './adminViews';
+import { botTells, bansList, catalogGet, leaderboardGet, matchesList, playersList, purchasesList } from './adminViews';
 
 /**
  * Admin panel back end (site/admin.html). One callable, `admin`, dispatches by `action`; the gate is
@@ -92,7 +94,7 @@ const strList = (v: unknown, what: string): string[] => {
   return [...new Set(out)];
 };
 
-export type ConfigDoc = 'ads' | 'anticheat' | 'economy' | 'features';
+export type ConfigDoc = 'ads' | 'anticheat' | 'economy' | 'features' | 'bots';
 /** Strict: the panel refuses what the server's lenient readers would silently turn into a default. */
 export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc; value: Record<string, unknown> } {
   const v = obj(value);
@@ -122,6 +124,17 @@ export function parseConfigValue(doc: unknown, value: unknown): { doc: ConfigDoc
     if (extra.length) bad(`unknown field ${extra[0]}`);
     const out: Record<string, boolean> = {};
     for (const k of FEATURE_KEYS) {
+      if (typeof v[k] !== 'boolean') bad(`${k} must be true or false`);
+      out[k] = v[k] as boolean;
+    }
+    return { doc, value: out };
+  }
+  if (doc === 'bots') {
+    // The server-bot switches (phaser-game/src/economy/botConfig.ts): every key true or false. `paused` is the re-key's, never written here.
+    const extra = Object.keys(v).filter((k) => !(BOT_CONFIG_KEYS as readonly string[]).includes(k));
+    if (extra.length) bad(`unknown field ${extra[0]}`);
+    const out: Record<string, boolean> = {};
+    for (const k of BOT_CONFIG_KEYS) {
       if (typeof v[k] !== 'boolean') bad(`${k} must be true or false`);
       out[k] = v[k] as boolean;
     }
@@ -297,6 +310,7 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
       // A server-played account, looked up by id or exact name: read-only, with the settings players never see.
       const botSnap = (await loadRoster(c.db)).has(q) ? await c.db.doc(`bots/${q}`).get() : (await c.db.collection('bots').where('name', '==', q).limit(1).get()).docs[0];
       if (botSnap?.exists) {
+        await loadBotConfig(c.db, c.now);
         const social = await c.db.doc(`social/${botSnap.id}`).get();
         const d = upgradeBotDoc(botSnap.id, botSnap.data() as BotDoc, c.now);
         return {
@@ -304,7 +318,7 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
           player: {
             uid: botSnap.id, bot: true,
             friendCode: (social.get('code') as string | undefined) ?? null,
-            settings: { skill: d.skill, style: d.style, activeFrom: d.activeFrom, activeHours: d.activeHours, lapsed: d.lapsed, pending: clean(d.pending), joinedAt: d.joinedAt },
+            settings: { skill: d.skill, skillNow: effectiveSkill(d, c.now), earned: botCoinsEarned(d), nextWindows: windowsBetween(d, c.now, c.now + 3 * 86_400_000).map(([a, b]) => [a, b]), style: d.style, activeFrom: d.activeFrom, activeHours: d.activeHours, lapsed: d.lapsed, pending: clean(d.pending), joinedAt: d.joinedAt },
             profile: profileOfBot(botSnap.id, d, { now: c.now, weekRank: null }),
           },
         };
@@ -315,6 +329,8 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
       return { ok: true, player: await playerView(c, found.uid) };
     },
   },
+
+  'bots.tells': { write: false, run: (c) => botTells(c) },
 
   'matches.get': {
     write: false,
@@ -482,9 +498,9 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
     write: false,
     run: async (c) => {
       const out: Record<string, unknown> = {};
-      for (const doc of ['ads', 'anticheat', 'economy', 'features', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
+      for (const doc of ['ads', 'anticheat', 'economy', 'features', 'bots', 'billing']) out[doc] = clean((await c.db.doc(`config/${doc}`).get()).data() ?? null);
       // What the server actually uses (missing or malformed values fall back to these).
-      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy), features: readFeatures(out.features) }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
+      return { ok: true, raw: out, effective: { ads: adsConfig(out.ads), anticheat: readConfig(out.anticheat), economy: readTunables(out.economy), features: readFeatures(out.features), bots: readBotConfig(out.bots) }, defaults: { anticheat: DEFAULT_ANTICHEAT, economy: defaultTunables() }, economyBounds: economyBounds() };
     },
   },
 
@@ -501,7 +517,8 @@ const ACTIONS: Record<string, { write: boolean; owner?: true; run: Handler }> = 
         return bad(`Type ${ADS_GO_LIVE} to switch live ads on`);
       }
       const batch = c.db.batch();
-      batch.set(ref, value);
+      // `config/bots` also holds the re-key's `paused` flag: a save of the switches must not erase it.
+      batch.set(ref, value, { merge: doc === 'bots' });
       batch.set(c.db.collection('adminLog').doc(), auditRow(c, 'config.set', `config/${doc}`, reason, prev, value));
       await batch.commit();
       return { ok: true, value };

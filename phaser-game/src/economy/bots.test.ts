@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { botConfig, LEGACY_BOT_CONFIG, setBotConfig } from './botConfig';
 import { makeRng } from '../util/math';
 import { MIN_MATCH_MS } from './anticheat';
 import { BOT_BOARD_DAILY_CAP, BOT_COUNT, Bot, botActive, botBoardRow, botPower, makeBot, pickBot, traitOf, recordBotMatch, tickRoster } from './bots';
@@ -9,6 +10,11 @@ import { freshSnapshot } from './snapshot';
 import { powerOf } from './stats';
 
 const T = DAY_MS * 20_000 + 3_600_000;
+
+// These cases pin the original rules (one fixed UTC window, random scores, no drift); botLife.test.ts covers the realism switches.
+const before = botConfig();
+beforeAll(() => setBotConfig(LEGACY_BOT_CONFIG));
+afterAll(() => setBotConfig(before));
 import { LEGACY_BOT_IDS as BOT_IDS } from './botIds';
 import { friendliness } from './botFriends';
 const isBotId = (id: string) => BOT_IDS.includes(id);

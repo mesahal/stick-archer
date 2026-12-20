@@ -6,6 +6,8 @@ import { LEGACY_BOT_IDS as BOT_IDS } from '../../phaser-game/src/economy/botIds'
 import { applyBotGifts, BOT_GIFTS_PER_DAY, botGiftDue } from '../../phaser-game/src/economy/botFriends';
 import { DAY_MS } from '../../phaser-game/src/economy/economy';
 import { freshSocial, Invite } from '../../phaser-game/src/economy/social';
+import { LEGACY_BOT_CONFIG, setBotConfig } from '../../phaser-game/src/economy/botConfig';
+import { resetBotConfigCache } from '../src/roster';
 import { ensureBots } from '../src/botRoster';
 import { runBotFriendsPing } from '../src/botFriends';
 
@@ -21,6 +23,10 @@ const loadBots = async () => {
 };
 
 beforeAll(async () => {
+  // These cases pin the original rules (one fixed UTC window per bot); botRealism.emulator.test.ts covers the new ones.
+  await db.doc('config/bots').set({ ...LEGACY_BOT_CONFIG });
+  resetBotConfigCache();
+  setBotConfig(LEGACY_BOT_CONFIG);
   await ensureBots(db, Date.now());
 });
 

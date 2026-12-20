@@ -1,6 +1,12 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
-import { Bot, BOT_COUNT, BotDoc, botBoardRow, fixDuplicateNames, makeBot, tickRoster, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
-import { loadRoster } from './roster';
+import { Bot, BotDoc, botBoardRow, fixDuplicateNames, makeBot, resolvePlan, tickRoster, upgradeBotDoc, weeklyArcherChange } from '../../phaser-game/src/economy/bots';
+import { HOUR_MS, planHour } from '../../phaser-game/src/economy/botLife';
+import { joinHour, joinsOnDay, lapsesNow, makeGrownBot, newBotName, renamesNow, ROSTER_CAP } from '../../phaser-game/src/economy/botGrowth';
+import { hashStr, mulberry32 } from '../../phaser-game/src/economy/hash';
+import { DAY_MS } from '../../phaser-game/src/economy/economy';
+import { BOT_BOARD_ALERT_SHARE } from '../../phaser-game/src/economy/botConfig';
+import { PLAN_DOC, PlanDoc, readPlan } from './botPlan';
+import { loadBotConfig, loadRoster, newBotId, resetRosterCache, ROSTER_DOC } from './roster';
 import { weekKey } from '../../phaser-game/src/economy/league';
 import { freshSocial, newCode } from '../../phaser-game/src/economy/social';
 
@@ -71,20 +77,96 @@ export async function loadBots(db: Firestore, tx: Transaction): Promise<Bot[]> {
   return snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
 }
 
-/** One hour of the bots' lives (economy/bots.ts tickRoster); returns how many bots changed. */
+/**
+ * One hour of the bots' lives; returns how many bots changed.
+ *  1. The matches planned for the previous hour are recorded on both bots (`bots/_plan`), then this hour's are planned.
+ *     With `presenceMatch` off, the older rule plays them straight away instead.
+ *  2. Once a week a bot may swap its main archer.
+ *  3. With `rosterGrowth` on: a new account may join, a bot may stop playing for good, one may rename once.
+ */
 export async function runBotsTick(db: Firestore, now: number, rng: () => number) {
+  const cfg = await loadBotConfig(db, now);
   await ensureBots(db, now);
   await ensureBotCodes(db, rng);
-  const snaps = await db.getAll(...(await loadRoster(db, now)).ids.map((id) => db.doc(`bots/${id}`)));
-  const bots = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
-  const changed = tickRoster(bots, now, rng);
-  const batch = db.batch();
-  for (const b of changed) {
-    batch.set(db.doc(`bots/${b.id}`), b.doc);
-    const row = botBoardRow(b.doc, now);
-    if (row) batch.set(db.doc(`leaderboards/${weekKey(now)}/players/${b.id}`), row);
+  const roster = await loadRoster(db, now);
+  const snaps = await db.getAll(...roster.ids.map((id) => db.doc(`bots/${id}`)));
+  let bots: Bot[] = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, doc: upgradeBotDoc(s.id, s.data() as BotDoc, now) }));
+  const docs = new Map(bots.map((b) => [b.id, b.doc]));
+  const changed = new Set<string>();
+  const apply = (list: Bot[]) => list.forEach((b) => (docs.set(b.id, b.doc), changed.add(b.id)));
+  const hour = Math.floor(now / HOUR_MS) * HOUR_MS;
+
+  let plan: PlanDoc | null = null;
+  let writePlan: PlanDoc | null = null;
+  if (cfg.presenceMatch) {
+    plan = await readPlan(db);
+    if (plan?.hour === hour) writePlan = null; // this hour already ran
+    else {
+      if (plan && plan.hour === hour - HOUR_MS && !plan.resolved) apply(resolvePlan(bots, plan.slots));
+      // The hour's matches are decided from the bots as they are after the last hour's were recorded.
+      bots = [...docs].map(([id, doc]) => ({ id, doc }));
+      writePlan = { hour, slots: planHour(bots, hour), resolved: false };
+    }
+  } else apply(tickRoster(bots, now, rng));
+
+  for (const [id, doc] of docs) {
+    const next = weeklyArcherChange(doc, now);
+    if (next !== doc) apply([{ id, doc: next }]);
   }
-  if (changed.length) await batch.commit();
-  console.log(`botsTick: ${changed.length}/${BOT_COUNT} bots played`);
-  return changed.length;
+
+  const created: { id: string; doc: BotDoc }[] = [];
+  if (cfg.rosterGrowth) {
+    for (const [id, doc] of docs) {
+      if (lapsesNow(doc, now)) apply([{ id, doc: { ...doc, lapsed: true, lastSeen: now - Math.floor(rng() * 3) * HOUR_MS } }]);
+      else if (renamesNow(doc, now)) {
+        const taken = new Set([...docs.values()].map((d) => d.name));
+        const name = newBotName(mulberry32(hashStr(`${id}|rename`)), taken);
+        apply([{ id, doc: { ...doc, name, renamedAt: now, seedKey: doc.seedKey ?? `${doc.name}|${doc.country}` } }]);
+      }
+    }
+    const joined = await maybeJoin(db, now, rng, docs, hour);
+    if (joined) created.push(joined);
+  }
+
+  const batch = db.batch();
+  for (const id of changed) {
+    const doc = docs.get(id)!;
+    batch.set(db.doc(`bots/${id}`), doc);
+    const row = botBoardRow(doc, now);
+    if (row) batch.set(db.doc(`leaderboards/${weekKey(now)}/players/${id}`), row);
+  }
+  if (writePlan) batch.set(db.doc(PLAN_DOC), writePlan);
+  if (changed.size || writePlan) await batch.commit();
+  // A board that is mostly bots looks like one: leave a structured warning a log-based alert can match.
+  try {
+    const top = await db.collection(`leaderboards/${weekKey(now)}/players`).orderBy('coins', 'desc').limit(20).get();
+    const mine = top.docs.filter((d) => docs.has(d.id)).length;
+    if (top.size >= 10 && mine / top.size > BOT_BOARD_ALERT_SHARE) console.warn(JSON.stringify({ severity: 'WARNING', event: 'bot_board_share', message: `bots hold ${mine} of the top ${top.size}`, week: weekKey(now), bots: mine, top: top.size }));
+  } catch (e) {
+    console.error('bot board share check failed (non-fatal)', e);
+  }
+  console.log(`botsTick: ${changed.size}/${docs.size} bots changed, ${writePlan?.slots.length ?? 0} matches planned${created.length ? `, ${created.length} joined` : ''}`);
+  return changed.size;
+}
+
+/** A new account on the days the dice say so, at its hour, while the roster is under its cap. Returns it when one joined. */
+async function maybeJoin(db: Firestore, now: number, rng: () => number, docs: Map<string, BotDoc>, hour: number): Promise<{ id: string; doc: BotDoc } | null> {
+  const day = Math.floor(now / DAY_MS);
+  if (!joinsOnDay(day) || new Date(hour).getUTCHours() !== joinHour(day) || docs.size >= ROSTER_CAP) return null;
+  const rosterRef = db.doc(ROSTER_DOC);
+  const id = newBotId();
+  const names = [...docs.values()].map((d) => d.name);
+  const doc = makeGrownBot(now, rng, new Set(names), names);
+  const ok = await db.runTransaction(async (tx) => {
+    const cur = await tx.get(rosterRef);
+    const ids = (cur.get('ids') as string[]) ?? [];
+    if (cur.get('lastJoinDay') === day || ids.length >= ROSTER_CAP) return false; // a re-run of the hour, or another instance, got there first
+    tx.set(db.doc(`bots/${id}`), doc);
+    tx.update(rosterRef, { ids: [...ids, id], lastJoinDay: day, v: 1 });
+    return true;
+  });
+  if (!ok) return null;
+  resetRosterCache();
+  docs.set(id, doc);
+  return { id, doc };
 }

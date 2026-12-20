@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { botConfig, LEGACY_BOT_CONFIG, setBotConfig } from './botConfig';
 import { botActive, makeBot } from './bots';
 import { acceptChance, AfterMatch, applyBotGifts, BOT_GIFTS_PER_DAY, botAnswer, botGiftDue, challengeChance, friendliness, giftChance, parseAfter } from './botFriends';
 import { DAY_MS } from './economy';
@@ -6,6 +7,11 @@ import { freshSocial, SOCIAL } from './social';
 
 const HOUR = 3_600_000;
 const T = DAY_MS * 20_000 + 12 * HOUR; // noon UTC
+
+// These cases pin the original rules (one fixed UTC window, random scores, no drift); botLife.test.ts covers the realism switches.
+const before = botConfig();
+beforeAll(() => setBotConfig(LEGACY_BOT_CONFIG));
+afterAll(() => setBotConfig(before));
 const d = { ...makeBot(2, T).doc, lapsed: false, activeFrom: 8, activeHours: 6 }; // awake 08–14 UTC
 const ids = Array.from({ length: 60 }, (_, i) => `bot${i}`);
 

@@ -41,6 +41,8 @@ export interface SocialDoc {
   botGifts?: Record<string, number>;
   /** UTC day a bot last challenged me (at most one a day; absent on older docs). */
   botChallengeDay?: number;
+  /** UTC day a bot last sent me a friend request (at most one a day from all bots together). */
+  botRequestDay?: number;
 }
 
 /** `invites/{id}` — readable by its two players. */
