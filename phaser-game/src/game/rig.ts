@@ -17,8 +17,10 @@ export interface RigDef {
   neck: Pt;
   frontShoulder: Pt;
   backShoulder: Pt;
-  /** Where the string hand rests at full draw, relative to the neck. */
+  /** Where the string wrist rests at full draw, relative to the neck. */
   cheek: Pt;
+  /** Direction of the front arm in the rest sprite, degrees above horizontal (the charge art is not exactly level). */
+  restArmDeg: number;
   frontUpperLen: number;
   frontForeLen: number;
   backUpperLen: number;
@@ -51,7 +53,7 @@ export const HEAD_GAIN = 0.2;
 /** The painted arm covers less angle than the shot (the sway is wide); 0.6 keeps it believable. */
 export const ARM_GAIN = 0.6;
 /** Fraction of full arm length the front fist is held at when aiming. */
-export const REACH = 0.97;
+export const REACH = 0.99;
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -90,7 +92,7 @@ export function solveRig(def: RigDef, input: RigInput): RigPose {
   const frontShoulder = rot(def.frontShoulder);
   const backShoulder = rot(def.backShoulder);
 
-  const armDeg = input.pose === 'idle' ? idleArmDeg(input.aimDeg) : ARM_GAIN * input.aimDeg;
+  const armDeg = input.pose === 'idle' ? idleArmDeg(input.aimDeg) : def.restArmDeg + ARM_GAIN * rel;
   const reach = (def.frontUpperLen + def.frontForeLen) * REACH;
   const dir = { x: Math.cos(rad(armDeg)), y: -Math.sin(rad(armDeg)) };
   const gripTarget = { x: frontShoulder.x + dir.x * reach, y: frontShoulder.y + dir.y * reach };
@@ -105,9 +107,10 @@ export function solveRig(def: RigDef, input: RigInput): RigPose {
     const t = clamp(input.charge01, 0, 1);
     drawTarget = { x: lerp(front.hand.x, cheek.x, t), y: lerp(front.hand.y, cheek.y, t) };
   }
-  const back = twoBone(backShoulder, drawTarget, def.backUpperLen, def.backForeLen, 1);
+  // The back elbow points out behind the archer (to the left when facing right), above the line is wrong for this art.
+  const back = twoBone(backShoulder, drawTarget, def.backUpperLen, def.backForeLen, -1);
 
   // The bow stands perpendicular to the arm's line, so a higher aim tilts it back (counter-clockwise).
-  const bowTiltDeg = -armDeg;
+  const bowTiltDeg = -(armDeg - (input.pose === 'idle' ? 0 : def.restArmDeg));
   return { torsoDeg, headDeg, neck, frontShoulder, frontElbow: front.elbow, grip: front.hand, backShoulder, backElbow: back.elbow, draw: back.hand, bowTiltDeg };
 }

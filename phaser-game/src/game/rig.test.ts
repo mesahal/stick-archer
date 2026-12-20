@@ -2,13 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import { SWAY } from '../config';
 import { AIM_MID, RigDef, solveRig } from './rig';
+import { rigFor, RIGS } from './rigData';
 
 const def: RigDef = {
   waist: { x: 190, y: 290 },
   neck: { x: 200, y: 140 },
   frontShoulder: { x: 215, y: 160 },
   backShoulder: { x: 185, y: 165 },
-  cheek: { x: 8, y: -4 },
+  cheek: { x: -44, y: -2 },
+  restArmDeg: 0,
   frontUpperLen: 55,
   frontForeLen: 60,
   backUpperLen: 55,
@@ -52,5 +54,34 @@ describe('solveRig', () => {
     const high = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'idle', charge01: 0 });
     expect(low.grip.y).toBeGreaterThan(low.frontShoulder.y);
     expect(high.grip.y).toBeLessThan(low.grip.y);
+  });
+});
+
+
+describe('rig data', () => {
+  it('every rigged archer has all seven parts with unique draw orders and sane bone lengths', () => {
+    for (const [art, r] of Object.entries(RIGS)) {
+      expect(r.parts.map((p) => p.name).sort(), art).toEqual(['backFore', 'backUpper', 'frontFore', 'frontUpper', 'head', 'legs', 'torso']);
+      expect(new Set(r.parts.map((p) => p.z)).size, art).toBe(7);
+      for (const len of [r.def.frontUpperLen, r.def.frontForeLen, r.def.backUpperLen, r.def.backForeLen]) {
+        expect(len, art).toBeGreaterThan(20);
+        expect(len, art).toBeLessThan(120);
+      }
+    }
+  });
+  it('rigFor finds the Adventurer and nobody else yet', () => {
+    expect(rigFor('adventurer')).toBeDefined();
+    expect(rigFor('nobody')).toBeUndefined();
+  });
+});
+
+describe('Adventurer rig reproduces the sprite at rest', () => {
+  it('at the middle aim and full draw the joints land near where the art has them', () => {
+    const r = rigFor('adventurer')!;
+    const p = solveRig(r.def, { aimDeg: AIM_MID, pose: 'charge', charge01: 1 });
+    expect(dist(p.grip, r.joints.frontWrist)).toBeLessThan(8);
+    expect(dist(p.draw, r.joints.backWrist)).toBeLessThan(4);
+    expect(dist(p.backElbow, r.joints.backElbow)).toBeLessThan(8);
+    expect(dist(p.frontElbow, r.joints.frontElbow)).toBeLessThan(8);
   });
 });
