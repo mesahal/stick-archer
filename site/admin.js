@@ -109,12 +109,12 @@ async function act(fn, okText) {
 }
 
 // ── tabs ──────────────────────────────────────────────────────────────────────
-const ALL_TABS = { players: 'Players', games: 'Games', shop: 'Shop', catalog: 'Catalog', board: 'Leaderboard', dashboard: 'Dashboard', config: 'Config', audit: 'Audit log' };
+const ALL_TABS = { dashboard: 'Dashboard', players: 'Players', games: 'Games', board: 'Leaderboard', shop: 'Shop', catalog: 'Catalog', audit: 'Audit log', config: 'Config' };
 // The server enforces the role; the page just doesn't offer what the support role would be refused.
 let role = 'owner';
 const owner = () => role === 'owner';
 const tabs = () => Object.fromEntries(Object.entries(ALL_TABS).filter(([k]) => owner() || k !== 'config'));
-let tab = 'players';
+let tab = 'dashboard';
 const ICONS = {
   players: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
   games: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 10.5v4M5 12.5h4M16 11.5h.01M18 13.5h.01"/>',
@@ -299,6 +299,29 @@ function tile(p) {
 }
 const archerCell = (p) => h('span', { class: 'archer' }, h('img', { class: 'aicon', alt: '', loading: 'lazy', width: 28, height: 28, src: ART(p.art) }), p.character);
 const playerCell = (p) => h('span', { class: 'pcell' }, tile(p), uidLink(p.uid, p.name), tags(p));
+
+// ── item cards (Catalog, Shop): the Players look for things instead of people ──
+const RARITY = { starter: 'Starter', common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
+const rarityTag = (r) => h('span', { class: `tag rar ${RARITY[r] ? r : 'common'}` }, RARITY[r] ?? String(r ?? '—'));
+const GLYPHS = {
+  bow: '<path d="M7 3c8 3 8 15 0 18M7 3v18M7 12h11M15 9l3 3-3 3"/>',
+  arrow: '<path d="M4 20 20 4M20 4h-6M20 4v6M4 20l-1-4M4 20l4 1"/>',
+  chest: '<path d="M3 11h18v8H3zM3 11a9 5 0 0 1 18 0M12 14v3"/>',
+  tour: '<path d="M3 20 9 8l4 7 3-4 5 9zM6 5h.01"/>',
+  pack: '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',
+  card: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6"/>',
+};
+function itemTile(kind, item) {
+  if (kind === 'archer') return h('img', { class: 'ptile big', alt: '', loading: 'lazy', width: 44, height: 44, src: ART(item.id) });
+  const t = h('span', { class: `itile ${RARITY[item.rarity] ? item.rarity : ''}`, 'aria-hidden': 'true' });
+  t.innerHTML = `<svg viewBox="0 0 24 24">${GLYPHS[kind] ?? GLYPHS.pack}</svg>`; // static strings only, never server text
+  return t;
+}
+const itemCard = ({ tile: t, title, tags: tg, rows, foot }) => h('div', { class: 'icard' },
+  h('div', { class: 'ihead' }, t, h('b', null, title), h('span', { class: 'chips' }, tg ?? [])),
+  rows?.length ? table(rows) : null, foot ?? null);
+const cardGrid = (cards) => h('div', { class: 'cgrid' }, cards);
+const prod = ({ tile: t, title, sub, price }) => h('div', { class: 'prod' }, t, h('div', { class: 'pbody' }, h('b', null, title), sub ? h('small', null, sub) : null), h('div', { class: 'pprice' }, price));
 
 function playerList(v) {
   const sort = h('select', { 'aria-label': 'Sort players' }, ['recent', 'coins', 'gems', 'level', 'wins', 'flagged'].map((k) => h('option', { value: k }, { recent: 'Most recently active', coins: 'Most coins', gems: 'Most gems', level: 'Highest level', wins: 'Most wins', flagged: 'Cheat-flagged' }[k])));
@@ -799,7 +822,7 @@ onAuthStateChanged(auth, async (user) => {
     $('who-role').textContent = role;
     $('who').title = `${me.email} (${role})`;
     $('avatar').textContent = (me.email || '?').slice(0, 1).toUpperCase();
-    if (!tabs()[tab]) tab = 'players';
+    if (!tabs()[tab]) tab = 'dashboard';
     $('app').hidden = false;
     drawTabs();
     show();
