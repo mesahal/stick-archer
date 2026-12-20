@@ -1,0 +1,56 @@
+// src/game/rig.test.ts
+import { describe, expect, it } from 'vitest';
+import { SWAY } from '../config';
+import { AIM_MID, RigDef, solveRig } from './rig';
+
+const def: RigDef = {
+  waist: { x: 190, y: 290 },
+  neck: { x: 200, y: 140 },
+  frontShoulder: { x: 215, y: 160 },
+  backShoulder: { x: 185, y: 165 },
+  cheek: { x: 8, y: -4 },
+  frontUpperLen: 55,
+  frontForeLen: 60,
+  backUpperLen: 55,
+  backForeLen: 55,
+};
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+describe('solveRig', () => {
+  it('keeps the front arm two bones long at every aim', () => {
+    for (const aimDeg of [SWAY.minDeg, AIM_MID, SWAY.maxDeg]) {
+      const p = solveRig(def, { aimDeg, pose: 'charge', charge01: 1 });
+      expect(dist(p.frontShoulder, p.frontElbow)).toBeCloseTo(def.frontUpperLen, 3);
+      expect(dist(p.frontElbow, p.grip)).toBeCloseTo(def.frontForeLen, 3);
+    }
+  });
+  it('leans the torso back and tilts the bow back when aiming up, forward and forward when aiming down', () => {
+    const up = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'charge', charge01: 1 });
+    const down = solveRig(def, { aimDeg: SWAY.minDeg, pose: 'charge', charge01: 1 });
+    expect(up.torsoDeg).toBeLessThan(0);
+    expect(down.torsoDeg).toBeGreaterThan(0);
+    expect(up.bowTiltDeg).toBeLessThan(down.bowTiltDeg);
+  });
+  it('raises the fist when aiming up', () => {
+    const up = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'charge', charge01: 1 });
+    const down = solveRig(def, { aimDeg: SWAY.minDeg, pose: 'charge', charge01: 1 });
+    expect(up.grip.y).toBeLessThan(down.grip.y);
+  });
+  it('pulls the string hand from the bow to the cheek as the draw grows', () => {
+    const none = solveRig(def, { aimDeg: AIM_MID, pose: 'charge', charge01: 0 });
+    const full = solveRig(def, { aimDeg: AIM_MID, pose: 'charge', charge01: 1 });
+    expect(dist(none.draw, none.grip)).toBeLessThan(dist(full.draw, full.grip));
+    expect(dist(full.draw, { x: full.neck.x + def.cheek.x, y: full.neck.y + def.cheek.y })).toBeLessThan(40);
+  });
+  it('keeps the back arm two bones long even when the hand is out of reach', () => {
+    const p = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'charge', charge01: 1 });
+    expect(dist(p.backShoulder, p.backElbow)).toBeCloseTo(def.backUpperLen, 3);
+    expect(dist(p.backElbow, p.draw)).toBeCloseTo(def.backForeLen, 3);
+  });
+  it('idle: the arm hangs below the shoulder at the lowest aim and rises with it', () => {
+    const low = solveRig(def, { aimDeg: SWAY.minDeg, pose: 'idle', charge01: 0 });
+    const high = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'idle', charge01: 0 });
+    expect(low.grip.y).toBeGreaterThan(low.frontShoulder.y);
+    expect(high.grip.y).toBeLessThan(low.grip.y);
+  });
+});
