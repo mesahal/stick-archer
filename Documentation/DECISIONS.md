@@ -2128,3 +2128,12 @@ The risk is a standoff: arrows take time to fly, so if ducking were free the bes
 - **Drift and form** now clamp to 0.06-0.95. New accounts from roster growth are rebalanced too.
 - **Matchmaking is unchanged:** it still picks by archer Power, not skill, so a player can meet a bot much stronger or weaker than themselves at the same level, as with people. A brand-new player can therefore meet a 0.9 bot; if first matches feel too harsh, add a skill ceiling for low-level players in `pickBot`.
 - **Economy:** win coins go to the player who wins, so harder bots pay out less and easier bots more; the average is unchanged (mean skill 0.52) but the spread is wider.
+
+## The top of the bot skill scale is set by hand-play, and bots aim for the head
+
+**Date:** 2026-12-21. Owner played the hardest bots in the dev build and won every match against the first version of skill 0.92.
+
+- **Why the simulator was wrong for strong bots:** `game/duelSim.ts` gives a round to whoever lands the first hit on any zone. In the game a head hit kills (`DAMAGE.head` 100; body 30, legs 15), and the bot used to aim at the middle of whatever it could hit, so it mostly hit bodies. Tightening aim, mistimes and reaction alone (owner's runs: 9-0, then 5-0 with extreme values) barely changed the round share (about 26-29% for the bot).
+- **Head aim:** `PlayStyle.headAim` (0 / 0.05 / 0.2 / 0.9 at skill 0.10 / 0.42 / 0.62 / 0.92) makes a bot solve for the head only, falling back to the old body shot when the sway cannot reach it. Mid bots get a little harder as a result; the `headAim` knots for 0.42 and 0.62 are an estimate, not a measurement.
+- **Top knot by hand-play:** with head aim on, tolerance 1.5, mistime 0.01, reaction 0.8, the owner won 6 of 10 matches and 56% of rounds against skill 0.92, and 3 of 3 against the earlier default (tolerance 5, mistime 0.055, reaction 1.26, head 0.85). The final knots are the tested set (head 0.9). A strong player should expect roughly an even fight; most players will lose most matches.
+- **Not re-measured:** skills between 0.10 and 0.92 are interpolated, and the simulator calibration of the 2026-12-13 middle (43 / 52 / 62 %) still stands only as "against the Normal AI, first hit wins". A damage-aware simulator would be needed to calibrate the whole scale; until then the dev switches `?botSkill=` plus `?botTol`, `?botMis`, `?botReact`, `?botHead` are the way to rate a bot by playing it.

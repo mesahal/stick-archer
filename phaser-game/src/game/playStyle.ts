@@ -48,13 +48,17 @@ export const MAX_HOLD_S = 2.5;
  * bots that win most duels (calibrated with `scripts/calibrate-ai.ts` too, see the note on each).
  */
 export const CALIBRATION = {
-  // Outer knots, measured 2026-12-20 with `scripts/_probe`-style runs (400 duels per skill): skill 0.10 won 12.8%, 0.25 won 26.5%,
-  // 0.77 won 77.0%, 0.92 won 88.8% against the Normal AI (the unchanged middle still gives 43 / 52 / 62%).
+  // Low knot, measured 2026-12-20 with the duel simulator (400 duels per skill): skill 0.10 won 12.8% and 0.25 won 26.5% against
+  // the Normal AI (the unchanged middle still gives 43 / 52 / 62%).
+  // High knot, set by hand-play 2026-12-21: the simulator counts any hit as a round win, but in the game a head hit kills
+  // (DAMAGE.head 100, body 30, legs 15), so it cannot rate a bot that aims for the head. The owner (a strong player) played 10
+  // practice matches against skill 0.92 with tolerance 1.5, mistime 0.01, reaction 0.8 and head aim 0.9 and won 6 of 10 matches
+  // and 56% of the rounds (38 of 68): roughly an even fight for the best tester, much harder for everyone else.
   // Middle, measured 2026-12-13 with `CAL="7.9 6.9 0.09 0.072 1.45 1.4 40 10" npm run calibrate:ai` (400 duels per skill):
   // skill 0.42 won 44.3%, 0.52 won 54.0%, 0.62 won 60.0% against the Normal AI.
-  tolerance: [9.3, 7.9, 6.9, 5.0] as [number, number, number, number],
-  mistime: [0.15, 0.09, 0.072, 0.055] as [number, number, number, number],
-  reaction: [1.62, 1.45, 1.4, 1.28] as [number, number, number, number],
+  tolerance: [9.3, 7.9, 6.9, 1.5] as [number, number, number, number],
+  mistime: [0.15, 0.09, 0.072, 0.01] as [number, number, number, number],
+  reaction: [1.62, 1.45, 1.4, 0.8] as [number, number, number, number],
 };
 
 const KNOTS = [SKILL_FLOOR, SKILL_MIN, SKILL_MAX, SKILL_CEIL] as const;
@@ -83,7 +87,7 @@ export function playStyleFor(skill: number, uid: string): PlayStyle {
     duckReact: 0.3 + r() * 0.3,
     falseDuck: 0.02 + r() * 0.06,
     // Not part of the 2026-12-13 calibration (the duel simulator counts any hit): in the real game a head hit kills (DAMAGE.head 100, body 30, legs 15).
-    headAim: along(skill, [0, 0.05, 0.2, 0.85]),
+    headAim: along(skill, [0, 0.05, 0.2, 0.9]),
   };
 }
 
