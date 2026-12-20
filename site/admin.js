@@ -433,7 +433,7 @@ function playerCard(p, reload) {
           h('tbody', null, p.matches.map((m) => h('tr', null,
             h('td', null, fmt(m.when)), h('td', null, h('code', null, short(m.id))), h('td', null, m.mode || '—'), h('td', null, m.players.map(short).join(' vs ')),
             h('td', null, matchResult(m)),
-            h('td', null, Object.entries(m.payouts).map(([u, o]) => `${short(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`).join(' | ') || '—'),
+            h('td', null, paidCell(m.payouts, short)),
             h('td', null, Object.entries(m.reports).map(([u, r]) => `${short(u)}: ${r.conceded ? 'conceded' : r.won ? 'won' : 'lost'} ${JSON.stringify(r.scores ?? '')}`).join(' | ') || 'none yet')))))
         : h('p', { class: 'muted' }, 'No online matches recorded.')),
     e ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Archers, gear and progress'),
@@ -455,6 +455,12 @@ function playerCard(p, reload) {
         ? table(p.purchases.map((x) => [fmt(x.createdAt), `${x.productId} ${x.voidedAt ? `(voided ${fmt(x.voidedAt)})` : ''} ${x.token}`]))
         : h('p', { class: 'muted' }, 'None.')));
 }
+
+/** One line per player so a long payout never squeezes into a tall sliver of a column. */
+const paidCell = (payouts, name) => {
+  const e = Object.entries(payouts);
+  return e.length ? h('div', { class: 'lines' }, e.map(([u, o]) => h('div', null, `${name(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`))) : '—';
+};
 
 /** Winner and how the match ended; old records (before match logging) have neither. */
 function matchResult(m, names = {}) {
@@ -579,7 +585,7 @@ async function gamesTab(v) {
       const r = await call('matches.list', { limit: 50, ...(mode.value ? { mode: mode.value } : {}), ...(reason.value ? { reason: reason.value } : {}), ...(next ? { before: next } : {}) });
       const isBot = new Set(r.bots ?? []);
       const nm = (u) => (isBot.has(u) ? h('span', null, uidLink(u, r.names[u]), ' ', botTag()) : uidLink(u, r.names[u]));
-      const rows = r.rows.map((m) => [fmt(m.when), h('code', null, short(m.id)), m.mode || '—', h('span', null, nm(m.players[0]), ' vs ', nm(m.players[1])), matchResult(m, r.names), Object.entries(m.payouts).map(([u, o]) => `${r.names[u] || short(u)}: ${o.verdict} ${o.coins}c ${o.xp}xp`).join(' | ') || '—']);
+      const rows = r.rows.map((m) => [fmt(m.when), h('code', null, short(m.id)), m.mode || '—', h('span', { class: 'nw' }, nm(m.players[0]), ' vs ', nm(m.players[1])), matchResult(m, r.names), paidCell(m.payouts, (u) => r.names[u] || short(u))]);
       const t = body.querySelector('table');
       if (t) t.tBodies[0].append(...grid([], rows).querySelectorAll('tbody tr'));
       else body.append(rows.length ? grid(['When', 'Match', 'Mode', 'Players', 'Result', 'Paid'], rows) : h('p', { class: 'muted' }, 'No matches recorded.'));
