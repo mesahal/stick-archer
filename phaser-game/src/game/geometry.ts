@@ -1,5 +1,6 @@
 import type { Vec } from '../util/math';
 import type { HitZones } from './ballistics';
+import type { AimBand, AimPose } from './aimPose';
 
 /**
  * Character geometry in world units, relative to the feet (facing right). Pure data so the
@@ -226,6 +227,28 @@ export const DUCK_ANCHORS: Record<string, PoseAnchor> = {
   warlock: { grip: { x: 298, y: 307 }, tilt: 0, scale: 0.8 },
   woodsman: { grip: { x: 302, y: 303 }, tilt: 0, scale: 0.8 },
 };
+
+/**
+ * Archers that have the four extra aim frames (`<art>_idle_up`, `_idle_down`, `_charge_up`, `_charge_down`).
+ * Others keep the single image with the bow pivoting in the hand. Grows as the art is installed
+ * (docs/superpowers/plans/2026-12-21-aim-body-swing.md).
+ */
+export const AIM_ART: string[] = [];
+
+export interface AimFrameAnchor {
+  /** Front fist, sprite canvas px. */
+  grip: { x: number; y: number };
+  /** String hand at full draw (charge frames; the idle frames repeat the grip). */
+  draw: { x: number; y: number };
+}
+
+/** Measured per frame (scripts/measure-aim-grip.py, then checked by eye). */
+export const AIM_ANCHORS: Record<string, Partial<Record<'idle_up' | 'idle_down' | 'charge_up' | 'charge_down', AimFrameAnchor>>> = {};
+
+export function aimAnchor(art: string, pose: AimPose, band: AimBand): AimFrameAnchor | undefined {
+  if (band === 'level') return undefined;
+  return AIM_ANCHORS[art]?.[`${pose}_${band}`];
+}
 
 export function anchorsFor(art: string) {
   return BOW_ANCHORS_BY_ART[art] ?? BOW_ANCHORS;
