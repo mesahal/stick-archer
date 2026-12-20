@@ -160,6 +160,16 @@ and enable Cloud Tasks for the challenge delay (ONLINE_AND_ACCOUNTS.md §2.1). O
 
 Paste into the Play Console "Release notes" box (max 500 characters per language).
 
+**1.3.0** (versionCode 10300) — built 2026-12-20, signed AAB at `phaser-game/android/app/build/outputs/bundle/release/app-release.aab` (35 MB), **not uploaded yet**. Replaces 1.2.0, which was never uploaded; upload 1.3.0 only. Adds everything on `main` since 1.2.0: Sit (duck), add friend after a match, friendlier bot friends, and a friend duel against a server bot that waits like a human friend instead of starting at once. Online protocol `sa-5`.
+
+```text
+<en-US>
+New: duck under arrows with Sit (hold the left side of the screen), add a friend right after a match, and friends can now challenge you and send daily gifts.
+Every archer has a signature ability, and wind shows on the pennant and drifting leaves.
+Online play needs this update: older versions can no longer match with it.
+</en-US>
+```
+
 **1.2.0** (versionCode 10200) — drafted 2026-12-16, not uploaded yet:
 
 ```text
