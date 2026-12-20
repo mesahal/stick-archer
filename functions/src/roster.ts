@@ -52,3 +52,8 @@ export const newBotId = (): string => {
   while (s.length < 28) for (const b of randomBytes(40)) if (b < 248 && s.length < 28) s += alphabet[b % 62];
   return s;
 };
+
+/** True while a re-key is running (config/bots.paused, set and cleared by rekey.ts): the bot jobs stand still. */
+export async function botsPaused(db: Firestore): Promise<boolean> {
+  return (await db.doc('config/bots').get()).get('paused') === true;
+}

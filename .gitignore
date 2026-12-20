@@ -29,3 +29,7 @@ _downloads/
 
 # Firebase Hosting deploy cache
 .firebase/
+
+# Output of functions/scripts/rekey-bots.ts: old player documents. Never commit.
+rekey-backup/
+**/rekey-backup/

@@ -10,7 +10,7 @@ import * as authV1 from 'firebase-functions/v1';
 import { BotDoc, traitOf, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { applyBotGifts, botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
-import { loadRoster } from './roster';
+import { botsPaused, loadRoster } from './roster';
 import { runBotFriendsPing } from './botFriends';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
@@ -444,15 +444,17 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
 /** The delayed answer to a challenge sent to a server bot (botInvite.ts); scheduled by the invite call. */
 export const botAnswerInvite = onTaskDispatched({ region: 'asia-south1', retryConfig: { maxAttempts: 2 }, rateLimits: { maxConcurrentDispatches: 20 } }, async (req) => {
   const id = (req.data as { inviteId?: unknown } | undefined)?.inviteId;
-  if (typeof id === 'string' && id.length <= 64) await answerBotInvite(db, id, Date.now(), rng);
+  if (typeof id === 'string' && id.length <= 64 && !(await botsPaused(db))) await answerBotInvite(db, id, Date.now(), rng);
 });
 
 export const botsTick = onSchedule({ schedule: 'every 60 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
+  if (await botsPaused(db)) return console.log('botsTick: paused (a re-key is running)');
   await runBotsTick(db, Date.now(), rng);
 });
 
 /** Every 10 minutes: an online bot friend may challenge an online player (botFriends.ts). Capped at 100 players a run. */
 export const botFriendsPing = onSchedule({ schedule: 'every 10 minutes', region: 'asia-south1', maxInstances: 1 }, async () => {
+  if (await botsPaused(db)) return;
   await runBotFriendsPing(db, Date.now(), rng);
 });
 
