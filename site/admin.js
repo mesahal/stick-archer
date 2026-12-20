@@ -697,15 +697,15 @@ async function catalogTab(v) {
     const ck = (o) => `${o.owned} / ${o.selected} / ${o.maxed}`;
     const eq = (kind, id) => `${own(kind, id).owned} / ${own(kind, id).equipped}`;
     const archerCard = (a) => itemCard({ tile: itemTile('archer', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [
-      ['HP', a.base.hp], ['Body damage', a.base.body], ['Arrow speed', a.base.speed],
+      ['Stats', pretty({ HP: a.base.hp, Body: a.base.body, Speed: a.base.speed })],
       ['Unlock', h('span', { class: 'chips' }, coin(a.unlockCoins), a.unlockGems ? gem(a.unlockGems) : null)],
-      ['Unlock cards', a.unlockCards], ['Found in tour', a.unlockTour ?? '—'],
-      ['Owned / selected / maxed', ck(own('archers', a.id))]] });
-    const bowCard = (b) => itemCard({ tile: itemTile('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Extra HP', b.hp], ['Speed ×', b.speed], ['Owned / equipped', eq('bows', b.id)]] });
-    const arrowCard = (a) => itemCard({ tile: itemTile('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Damage ×', a.dmg], ['Wind ×', a.wind], ['Owned / equipped', eq('arrows', a.id)]] });
+      ['Cards, tour', `${a.unlockCards} cards, tour ${a.unlockTour ?? '—'}`],
+      ['Own / sel / max', ck(own('archers', a.id))]] });
+    const bowCard = (b) => itemCard({ tile: itemTile('bow', b), title: b.name, tags: [rarityTag(b.rarity)], rows: [['Stats', pretty({ 'Extra HP': b.hp, 'Speed ×': b.speed })], ['Own / equipped', eq('bows', b.id)]] });
+    const arrowCard = (a) => itemCard({ tile: itemTile('arrow', a), title: a.name, tags: [rarityTag(a.rarity)], rows: [['Stats', pretty({ 'Damage ×': a.dmg, 'Wind ×': a.wind })], ['Own / equipped', eq('arrows', a.id)]] });
     const CHEST_RARITY = { basic: 'common', silver: 'rare', gold: 'epic', epic: 'legendary' };
-    const chestCard = (x) => itemCard({ tile: itemTile('chest', { rarity: CHEST_RARITY[x.tier] }), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', `${x.minutes} min`], ['Coins', coin(x.coins)], ['Gems', gem(x.gems)], ['Cards', x.cards]] });
-    const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Unlocks at level', t.level], ['Chest / ad multiplier', `×${t.mult}`], ['Match coin multiplier', `×${t.matchMult}`]] });
+    const chestCard = (x) => itemCard({ tile: itemTile('chest', { rarity: CHEST_RARITY[x.tier] }), title: x.label, tags: [h('span', { class: 'tag' }, x.tier)], rows: [['Opens in', `${x.minutes} min`], ['Holds', h('span', { class: 'chips' }, coin(x.coins), gem(x.gems), h('span', { class: 'chip' }, `${x.cards} cards`))]] });
+    const tourCard = (t, i) => itemCard({ tile: itemTile('tour', {}), title: t.name, tags: [h('span', { class: 'tag' }, `Tour ${i + 1}`)], rows: [['Unlocks at', `level ${t.level}`], ['Multipliers', pretty({ 'Chest / ad': `×${t.mult}`, Match: `×${t.matchMult}` })]] });
     const section = (title, cards, note) => h('div', { class: 'card' }, h('h2', null, title), note ?? null, cardGrid(cards));
     const reason = h('input', { class: 'grow', placeholder: 'Reason (saved in the audit log)', 'aria-label': 'Reason' });
     v.replaceChildren(
