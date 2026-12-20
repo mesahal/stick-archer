@@ -63,7 +63,7 @@
 
 ## Phase 4: hard parts (only if the audits show a tell)
 
-- **T4.1 Take the seed out of the client (G14).** If T0.1 finds `ROSTER_SEED`, the handle list or `botId` in the bundle: move roster generation to `functions/` only, keep a thin client type, ship a build. Old builds already contain it, so existing ids stay known to anyone who looked. A full fix needs re-keying the 60 bots (new ids, rewrite every `social/*.friends` and `matches` reference, keep codes): propose separately with a migration script and a dry run, only if the owner wants it.
+- **T4.1 Re-key the 60 bots (G14): decided, migrate.** The bundle audit (2026-12-20) found the id formula and seed in the shipped web bundle, so the ids are computable. Owner said do the migration. Full design: `specs/2026-12-20-bot-rekey-design.md`. It moves from Phase 4 to the front of the queue (it is the roster-as-data work T3.2 needs): Release A (roster doc, `traitSeed`, seed out of the bundle, no behaviour change), then the rewrite script (dry run, emulator test, owner-approved live apply).
 - **T4.2 Skill in traffic (G12).** The phone simulates the bot, so the parameters must reach it. Rename and quantise (`play.s` becomes an opaque trait bundle, skill folded with others), and add small noise so it does not equal the roster value. This hides it from casual packet reading only; say so in DECISIONS.md.
 - **T4.3 Bot friend duel handshake (G13).** From T0.2: add the missing waits and screens (same delay distribution as a human acceptance, the "opponent is getting ready" step) so the two paths are indistinguishable by timing.
 
@@ -85,4 +85,4 @@
 1. ~~Photo source~~ Answered: a guest shows the archer portrait, so T1.1 is skipped.
 2. Roster size cap and growth pace for T3.2 (150, one per 3–5 days proposed).
 3. Whether bots may send friend requests (T3.1) at all.
-4. Whether to re-key the existing 60 bots (T4.1) if the bundle audit finds the seed.
+4. ~~Re-key~~ Answered: yes, migrate (audit found the seed in the bundle). Still needed: the owner's go on the live apply, at a quiet hour.
