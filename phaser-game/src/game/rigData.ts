@@ -76,8 +76,8 @@ function build(s: SheetRig): RigData {
 export const RIGS: Record<string, RigData> = {
   adventurer: build({
     parts: {
-      head: { crop: { x: 82, y: 47 }, pivot: { x: 178, y: 300 }, scale: 0.37, z: 4 },
-      torso: { crop: { x: 16, y: 320 }, pivot: { x: 215, y: 680 }, scale: 0.36, z: 3, joint: { x: 196, y: 236 } },
+      head: { crop: { x: 82, y: 47 }, pivot: { x: 178, y: 300 }, scale: 0.37, z: 3 },
+      torso: { crop: { x: 16, y: 320 }, pivot: { x: 215, y: 680 }, scale: 0.36, z: 4, joint: { x: 196, y: 236 } },
       legs: { crop: { x: 344, y: 628 }, pivot: { x: 457, y: 640 }, scale: 0.29, z: 0, joint: { x: 190, y: 305 } },
       backUpper: { crop: { x: 456, y: 87 }, pivot: { x: 510, y: 142 }, scale: 0.2, z: 5 },
       backFore: { crop: { x: 603, y: 248 }, pivot: { x: 654, y: 299 }, scale: 0.28, z: 6 },
@@ -89,7 +89,7 @@ export const RIGS: Record<string, RigData> = {
       back: { upper: 265, fore: 136 },
     },
     torso: { frontShoulder: { x: 230, y: 500 }, backShoulder: { x: 170, y: 515 } },
-    neck: { x: 198, y: 126 },
+    neck: { x: 198, y: 134 },
     cheek: { x: 10, y: -10 },
   }),
 };
