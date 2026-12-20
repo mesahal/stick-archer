@@ -25,6 +25,9 @@ export interface RigDef {
   frontForeLen: number;
   backUpperLen: number;
   backForeLen: number;
+  /** Wrist to the middle of the fist, along the forearm (the bow is held there; the string hand ends there). */
+  frontHandLen: number;
+  backHandLen: number;
 }
 export type RigPoseName = 'idle' | 'charge' | 'fire';
 export interface RigInput {
@@ -39,10 +42,16 @@ export interface RigPose {
   neck: Pt;
   frontShoulder: Pt;
   frontElbow: Pt;
+  /** Front wrist. */
   grip: Pt;
+  /** Middle of the front fist: where the bow is held. */
+  fist: Pt;
   backShoulder: Pt;
   backElbow: Pt;
+  /** Back wrist. */
   draw: Pt;
+  /** Middle of the back hand: where the string is pulled. */
+  hand: Pt;
   bowTiltDeg: number;
 }
 
@@ -80,9 +89,6 @@ export function twoBone(shoulder: Pt, target: Pt, l1: number, l2: number, bend: 
   return { elbow, hand };
 }
 
-/** Relaxed carry: the front arm hangs and lifts with the aim (degrees above horizontal, negative = below). */
-const idleArmDeg = (aimDeg: number) => lerp(-70, 35, clamp((aimDeg - SWAY.minDeg) / (SWAY.maxDeg - SWAY.minDeg), 0, 1));
-
 export function solveRig(def: RigDef, input: RigInput): RigPose {
   const rel = input.aimDeg - AIM_MID;
   const torsoDeg = -TORSO_GAIN * rel;
@@ -92,25 +98,37 @@ export function solveRig(def: RigDef, input: RigInput): RigPose {
   const frontShoulder = rot(def.frontShoulder);
   const backShoulder = rot(def.backShoulder);
 
-  const armDeg = input.pose === 'idle' ? idleArmDeg(input.aimDeg) : def.restArmDeg + ARM_GAIN * rel;
+  // Idle is the ready stance: the drawn pose with the string still at the bow, so the archer sways the same way before and during a draw.
+  const armDeg = def.restArmDeg + ARM_GAIN * rel;
   const reach = (def.frontUpperLen + def.frontForeLen) * REACH;
   const dir = { x: Math.cos(rad(armDeg)), y: -Math.sin(rad(armDeg)) };
   const gripTarget = { x: frontShoulder.x + dir.x * reach, y: frontShoulder.y + dir.y * reach };
   const front = twoBone(frontShoulder, gripTarget, def.frontUpperLen, def.frontForeLen, 1);
 
-  let drawTarget: Pt;
-  if (input.pose === 'idle') {
-    const hang = (def.backUpperLen + def.backForeLen) * 0.92;
-    drawTarget = { x: backShoulder.x + hang * 0.12, y: backShoulder.y + hang };
-  } else {
-    const cheek = rotateAbout({ x: neck.x + def.cheek.x, y: neck.y + def.cheek.y }, neck, headDeg);
-    const t = clamp(input.charge01, 0, 1);
-    drawTarget = { x: lerp(front.hand.x, cheek.x, t), y: lerp(front.hand.y, cheek.y, t) };
-  }
+  const cheek = rotateAbout({ x: neck.x + def.cheek.x, y: neck.y + def.cheek.y }, neck, headDeg);
+  const t = input.pose === 'fire' ? 0 : clamp(input.charge01, 0, 1);
+  const drawTarget: Pt = { x: lerp(front.hand.x, cheek.x, t), y: lerp(front.hand.y, cheek.y, t) };
   // The back elbow points out behind the archer (to the left when facing right), above the line is wrong for this art.
   const back = twoBone(backShoulder, drawTarget, def.backUpperLen, def.backForeLen, -1);
 
-  // The bow stands perpendicular to the arm's line, so a higher aim tilts it back (counter-clockwise).
-  const bowTiltDeg = -(armDeg - (input.pose === 'idle' ? 0 : def.restArmDeg));
-  return { torsoDeg, headDeg, neck, frontShoulder, frontElbow: front.elbow, grip: front.hand, backShoulder, backElbow: back.elbow, draw: back.hand, bowTiltDeg };
+  // The bow stands perpendicular to the arm's line, so a higher aim tilts it back.
+  const bowTiltDeg = -(armDeg - def.restArmDeg);
+  const along = (from: Pt, to: Pt, len: number): Pt => {
+    const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return { x: to.x + ((to.x - from.x) / d) * len, y: to.y + ((to.y - from.y) / d) * len };
+  };
+  return {
+    torsoDeg,
+    headDeg,
+    neck,
+    frontShoulder,
+    frontElbow: front.elbow,
+    grip: front.hand,
+    fist: along(front.elbow, front.hand, def.frontHandLen),
+    backShoulder,
+    backElbow: back.elbow,
+    draw: back.hand,
+    hand: along(back.elbow, back.hand, def.backHandLen),
+    bowTiltDeg,
+  };
 }

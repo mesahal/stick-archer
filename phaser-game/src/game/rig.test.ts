@@ -15,6 +15,8 @@ const def: RigDef = {
   frontForeLen: 60,
   backUpperLen: 55,
   backForeLen: 55,
+  frontHandLen: 17,
+  backHandLen: 17,
 };
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -49,11 +51,11 @@ describe('solveRig', () => {
     expect(dist(p.backShoulder, p.backElbow)).toBeCloseTo(def.backUpperLen, 3);
     expect(dist(p.backElbow, p.draw)).toBeCloseTo(def.backForeLen, 3);
   });
-  it('idle: the arm hangs below the shoulder at the lowest aim and rises with it', () => {
-    const low = solveRig(def, { aimDeg: SWAY.minDeg, pose: 'idle', charge01: 0 });
-    const high = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'idle', charge01: 0 });
-    expect(low.grip.y).toBeGreaterThan(low.frontShoulder.y);
-    expect(high.grip.y).toBeLessThan(low.grip.y);
+  it('idle is the ready stance: the same arm as the drawn pose with the string at the bow', () => {
+    const idle = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'idle', charge01: 0 });
+    const charge = solveRig(def, { aimDeg: SWAY.maxDeg, pose: 'charge', charge01: 0 });
+    expect(idle.grip).toEqual(charge.grip);
+    expect(idle.draw).toEqual(charge.draw);
   });
 });
 

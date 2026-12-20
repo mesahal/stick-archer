@@ -73,7 +73,7 @@ def fill_from(name, region, reach=40):
 
 
 fills = {}
-for name, region in [('head', head), ('torso', ~head & ~legs)]:
+for name, region in [('head', head & (xx >= J['headFillMinX'])), ('torso', ~head & ~legs)]:
     hole, idx = fill_from(name, region)
     fills[name] = (hole, idx)
 

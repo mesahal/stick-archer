@@ -54,6 +54,7 @@
     "bodyBox": [
       140,
       228
-    ]
+    ],
+    "headFillMinX": 165
   }
 }

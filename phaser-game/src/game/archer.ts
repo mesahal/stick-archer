@@ -8,8 +8,10 @@ import { arrowSprite } from '../ui/gear';
 import { AbilityId, abilityOf, shotWindMul, STEADY } from './abilities';
 import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
 import { DUCK, DuckState, duckedZonesFor } from './duck';
-import { aimBlend, AimBlend, aimTexture, fadeAlpha } from './aimPose';
-import { AIM_ART, aimAnchor, anchorsFor, DUCK_ANCHORS, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
+import { solveRig } from './rig';
+import { rigFor } from './rigData';
+import { ArcherRig } from './archerRig';
+import { anchorsFor, DUCK_ANCHORS, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
  * Sprite geometry, measured from the imported 360×480 canvases (public/assets/characters):
@@ -111,8 +113,8 @@ export class Archer {
   private nock: number = BOW_ANCHORS.bulge;
   private stringG?: Phaser.GameObjects.Graphics;
   private pose: Pose = 'idle';
-  /** Second painted frame laid over the first while the aim blends between two frames (aim-frame art only). */
-  private aimOverlay?: Phaser.GameObjects.Image;
+  /** Cut-out body parts moved by the rig (archers that have them); the single sprite shows otherwise. */
+  private rig?: ArcherRig;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -133,15 +135,7 @@ export class Archer {
       .setFlipX(this.screenFacing === -1)
       .setDepth(20);
     this.applyBaseTint(this.sprite);
-    if (AIM_ART.includes(ARCHERS[character].art)) {
-      this.aimOverlay = scene.add
-        .image(0, 0, `${ARCHERS[character].art}_idle`)
-        .setScale(SPRITE_SCALE)
-        .setOrigin(this.sprite.originX, this.sprite.originY)
-        .setFlipX(this.sprite.flipX)
-        .setDepth(20.1)
-        .setVisible(false);
-    }
+    if (rigFor(ARCHERS[character].art)) this.rig = new ArcherRig(scene, ARCHERS[character].art, 20);
     if (BOWLESS_ART.includes(ARCHERS[character].art)) {
       const art = BOW_ART[gear.bow] ?? BOW_ART.training;
       if (scene.textures.exists(art.key)) {
@@ -163,28 +157,6 @@ export class Archer {
     return { x: this.sprite.x + (cx - ORIGIN_X * 360) * SPRITE_SCALE * sf, y: this.sprite.y + (cy - 450) * this.sprite.scaleY };
   }
 
-  /** Show the two painted frames around the current aim and fade between them; null when this archer has none. */
-  private applyAimFrames(): AimBlend | null {
-    const o = this.aimOverlay;
-    if (!o) return null;
-    if (this.dead || (this.pose !== 'idle' && this.pose !== 'charge')) {
-      o.setVisible(false);
-      return null;
-    }
-    const art = ARCHERS[this.character].art;
-    const blend = aimBlend(this.aimDeg);
-    this.sprite.setTexture(aimTexture(art, this.pose, blend.a));
-    const alpha = fadeAlpha(blend.t) * this.sprite.alpha;
-    o.setTexture(aimTexture(art, this.pose, blend.b))
-      .setPosition(this.sprite.x, this.sprite.y)
-      .setScale(this.sprite.scaleX, this.sprite.scaleY)
-      .setAlpha(alpha)
-      .setVisible(alpha > 0);
-    if (this.sprite.isTinted) o.setTint(this.sprite.tintTopLeft);
-    else o.clearTint();
-    return blend;
-  }
-
   /** Place the bow at this pose's grip and redraw the string (bent toward the draw hand while charging). */
   private layoutBow() {
     if (!this.bowImg || !this.stringG) return;
@@ -192,25 +164,31 @@ export class Archer {
     const pose = this.pose;
     const art = ARCHERS[this.character].art;
     const A = pose === 'duck' ? (DUCK_ANCHORS[art] ?? anchorsFor(art).idle) : anchorsFor(art)[pose];
-    const frames = this.applyAimFrames();
     let gripPx = A.grip;
-    let drawPx = anchorsFor(art).draw;
     let tiltDeg = A.tilt;
-    if (frames && (pose === 'idle' || pose === 'charge')) {
-      const { a, b, t } = frames;
-      const lvl = { grip: A.grip, draw: drawPx, tilt: A.tilt };
-      const pa = aimAnchor(art, pose, a) ?? lvl;
-      const pb = aimAnchor(art, pose, b) ?? lvl;
-      gripPx = { x: lerp(pa.grip.x, pb.grip.x, t), y: lerp(pa.grip.y, pb.grip.y, t) };
-      drawPx = { x: lerp(pa.draw.x, pb.draw.x, t), y: lerp(pa.draw.y, pb.draw.y, t) };
-      // The painted arm carries the aim; each frame says how the bow sits against its arm.
-      tiltDeg = lerp(pa.tilt, pb.tilt, t);
-    } else if (pose !== 'duck') {
-      // The bow follows the aim: it rises and falls with the sway like a real bow in the hand (not while ducked).
-      tiltDeg = A.tilt - AIM_SWING * (this.aimDeg - (SWAY.minDeg + SWAY.maxDeg) / 2);
+    let bowA = A;
+    let rigHand: Vec | null = null;
+    const rd = rigFor(art);
+    if (this.rig && rd && !this.dead && (pose === 'idle' || pose === 'charge' || pose === 'fire')) {
+      const rp = solveRig(rd.def, { aimDeg: this.aimDeg, pose, charge01: pose === 'charge' ? this.charge01 : 0 });
+      this.sprite.setVisible(false);
+      this.rig.setVisible(true);
+      this.rig.update({ pose: rp, place: (p) => this.canvasToScreen(p.x, p.y), sf, scale: { x: SPRITE_SCALE, y: this.sprite.scaleY } });
+      gripPx = rp.fist;
+      // The rig holds the bow as in the drawn pose in every pose, so it uses the drawn pose's bow size and tilt.
+      bowA = anchorsFor(art).charge;
+      tiltDeg = bowA.tilt + rp.bowTiltDeg;
+      if (pose === 'charge') rigHand = this.canvasToScreen(rp.hand.x, rp.hand.y);
+    } else {
+      this.rig?.setVisible(false);
+      if (this.rig && !this.dead) this.sprite.setVisible(true);
+      if (pose !== 'duck') {
+        // The bow follows the aim: it rises and falls with the sway like a real bow in the hand (not while ducked).
+        tiltDeg = A.tilt - AIM_SWING * (this.aimDeg - (SWAY.minDeg + SWAY.maxDeg) / 2);
+      }
     }
     const grip = this.canvasToScreen(gripPx.x, gripPx.y);
-    const k = A.scale * SPRITE_SCALE;
+    const k = bowA.scale * SPRITE_SCALE;
     const ki = k * this.bowUnit;
     const tilt = Phaser.Math.DegToRad(tiltDeg) * sf;
     this.bowImg.setPosition(grip.x, grip.y).setScale(ki * sf, ki).setRotation(tilt);
@@ -225,9 +203,13 @@ export class Archer {
     let hand: Vec | null = null;
     if (pose === 'charge') {
       const rest = this.tipPoint(grip, 0, -B, k, tilt, sf);
-      const full = this.canvasToScreen(drawPx.x, drawPx.y);
-      const t = this.charge01;
-      hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
+      if (rigHand) hand = rigHand;
+      else {
+        const d = anchorsFor(art).draw;
+        const full = this.canvasToScreen(d.x, d.y);
+        const t = this.charge01;
+        hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
+      }
     }
     this.stringG.lineStyle(3, 0xf5f0dc, 0.95).beginPath().moveTo(top.x, top.y);
     if (hand) this.stringG.lineTo(hand.x, hand.y);
@@ -321,6 +303,7 @@ export class Archer {
       this.sprite.setTint(0xff7070);
       if (this.hitFlashT <= 0) this.applyBaseTint(this.sprite);
     }
+    this.rig?.setTint(this.sprite.isTinted ? this.sprite.tintTopLeft : null);
     this.layoutBow();
     this.layoutPins();
   }
@@ -442,6 +425,7 @@ export class Archer {
     this.duck.reset();
     this.charging = false;
     this.sprite.setVisible(false);
+    this.rig?.setVisible(false);
     this.layoutBow();
     this.dropBow(push);
     const center = { x: this.feet.x, y: this.feet.y + CORPSE_LIFT };
@@ -497,12 +481,13 @@ export class Archer {
     this.sprite.setVisible(true).setAlpha(0);
     this.applyBaseTint(this.sprite);
     this.layoutBow();
-    this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 250 });
+    this.rig?.setAlpha(0);
+    this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: 250, onUpdate: () => this.rig?.setAlpha(this.sprite.alpha) });
   }
 
   destroy() {
     this.sprite.destroy();
-    this.aimOverlay?.destroy();
+    this.rig?.destroy();
     this.bowImg?.destroy();
     this.stringG?.destroy();
     this.corpse?.destroy();
