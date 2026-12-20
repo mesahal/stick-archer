@@ -1,7 +1,7 @@
 // src/game/windTells.test.ts
 import { describe, expect, it } from 'vitest';
 import { ENV } from '../config';
-import { CALM, windTell } from './windTells';
+import { CALM, FLUTTER_DEG, MAX_LEAN_DEG, windLean, windTell } from './windTells';
 
 describe('wind tells', () => {
   it('calm air: no direction, flag hangs, leaves barely move', () => {
@@ -44,4 +44,31 @@ describe('wind tells', () => {
   });
 
   it('clamps beyond the max', () => expect(windTell(99).strength).toBe(1));
+});
+
+describe('wind lean', () => {
+  const phases = Array.from({ length: 64 }, (_, i) => (i / 64) * Math.PI * 2);
+
+  it('is zero in calm air', () => {
+    for (const p of phases) expect(windLean(windTell(0.2), p)).toBe(0);
+  });
+
+  it('braces into the wind: a wind toward +x leans the head toward -x, and the other way round', () => {
+    const mean = (w: number) => phases.reduce((a, p) => a + windLean(windTell(w), p), 0) / phases.length;
+    expect(mean(5)).toBeLessThan(-1);
+    expect(mean(-5)).toBeGreaterThan(1);
+    expect(mean(5)).toBeCloseTo(-mean(-5), 6);
+  });
+
+  it('grows with the wind and stays small', () => {
+    const mean = (w: number) => Math.abs(phases.reduce((a, p) => a + windLean(windTell(w), p), 0) / phases.length);
+    expect(mean(7)).toBeGreaterThan(mean(2));
+    expect(mean(ENV.maxWind)).toBeCloseTo(MAX_LEAN_DEG, 6);
+    for (const w of [-ENV.maxWind, -4, 3, ENV.maxWind]) for (const p of phases) expect(Math.abs(windLean(windTell(w), p))).toBeLessThanOrEqual(MAX_LEAN_DEG + FLUTTER_DEG * 1.3 + 1e-9);
+  });
+
+  it('flutters: the lean is not constant, but has no net drift', () => {
+    const vals = phases.map((p) => windLean(windTell(6), p));
+    expect(Math.max(...vals) - Math.min(...vals)).toBeGreaterThan(1);
+  });
 });

@@ -15,7 +15,7 @@ import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, envForArrow, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
 import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, limbDamage, METER, meterAfterHit, shotsFor, shotWindMul } from '../game/abilities';
-import { windTell, WindTell } from '../game/windTells';
+import { windLean, windTell, WindTell } from '../game/windTells';
 import { GhostTrails } from '../game/ghostTrail';
 import { AI_DUCK_CHANCE, AI_DUCK_REACT_SEC, duckedZone, predictHit, SIT_NET_GRACE_SEC } from '../game/duck';
 import { zonesFor } from '../game/geometry';
@@ -177,6 +177,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private leaves: { x: number; y: number; phase: number; size: number }[] = [];
   private leafDebt = 0;
   private flagT = 0;
+  /** Running flutter phase of the archers' wind lean (radians). */
+  private leanT = 0;
   private abilityMeters: [number, number] = [0, 0];
   /** The seat the computer plays (practice/bot: 1; ?autoplay online: mine); null = none. */
   private aiSeat: Seat | null = null;
@@ -849,6 +851,9 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.roundPending = false;
       this.roundLive = true;
     }
+    // Wind lean (visual only): each archer braces into the wind, with its own flutter phase; off with Settings → Wind cues.
+    this.leanT += dt * this.tell.flutterHz * Math.PI * 2 * (this.archers[0]?.fxScale ?? 1);
+    this.archers.forEach((a, i) => a.setLean(settings.windCues ? windLean(this.tell, this.leanT + i * 2.1) : 0));
     this.archers.forEach((a) => a.update(dt));
     if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.liveOpponent) && !this.netBlocked) this.ai.update(dt);
     // The computer arms its ability as soon as it can — Heavy and Split only (DECISIONS "Archer abilities").
@@ -904,6 +909,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       }
       if (resolve) (resolve as () => void)();
       else if (a.age > ARROW.lifetime || Math.abs(a.pos.x) > 14 || a.pos.y < -9) {
+        this.noteAiShot(a, false);
         this.ghosts.end(a.shotId);
         a.age = Infinity;
       }
@@ -939,7 +945,13 @@ export class GameScene extends Phaser.Scene implements MatchView {
     a.trail.destroy();
   }
 
+  /** Tells the computer how its arrow ended (a server-played bot gives up the head after misses). */
+  private noteAiShot(a: ArrowState, hit: boolean) {
+    if (this.aiSeat !== null && a.seat === this.aiSeat) this.ai?.noteShot(hit);
+  }
+
   private stick(a: ArrowState, at: Vec) {
+    this.noteAiShot(a, false);
     this.ghosts.end(a.shotId, at);
     a.stuck = true;
     a.pos = at;
@@ -951,6 +963,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
 
   private onArcherHit(a: ArrowState, victimSeat: Seat, zone: ZoneName, prev: Vec) {
     a.age = Infinity; // the arrow is consumed either way
+    this.noteAiShot(a, victimSeat !== a.seat);
     const at = { x: (prev.x + a.pos.x) / 2, y: (prev.y + a.pos.y) / 2 };
     this.ghosts.end(a.shotId, at);
     // Visual on every phone: the arrow stays in the archer it hit (online too, before HIT arrives).
@@ -1114,6 +1127,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
   }
 
   private onBirdHit(a: ArrowState, b: BirdSpec, p: Vec) {
+    this.noteAiShot(a, false);
     this.ghosts.end(a.shotId, p);
     a.age = Infinity;
     if (a.seat === this.mySeat) this.stats.birds++;

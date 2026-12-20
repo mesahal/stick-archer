@@ -291,17 +291,35 @@ export function botOpponent(d: BotDoc): BotOpponent {
 }
 
 /** Matchmaking: a bot near the player's Power, not one they met in their last few matches. */
-export function pickBot(bots: Bot[], playerPower: number, recent: readonly string[], rng: () => number, now?: number): Bot | null {
-  // A bot that is in its play window when the player meets it (so its profile does not say "offline" a moment later);
-  // only when no bot is in its window does any other awake bot serve.
+export function pickBot(bots: Bot[], playerPower: number, recent: readonly string[], rng: () => number, now?: number, maxSkill?: number): Bot | null {
   const notLapsed = bots.filter((b) => !b.doc.lapsed);
-  const inWindow = now === undefined ? [] : notLapsed.filter((b) => botActive(b.doc, now));
-  const awake = inWindow.length ? inWindow : notLapsed;
+  // A new player is not handed a very strong bot (skillCapFor), even if that bot is out of its play window: being crushed
+  // matters more than a profile that says "offline". If too few bots are weak enough, take the weakest few instead.
+  const skillOf = (b: Bot) => effectiveSkill(b.doc, now ?? 0);
+  const capped = maxSkill === undefined ? notLapsed : notLapsed.filter((b) => skillOf(b) <= maxSkill);
+  const base = capped.length >= NEAREST ? capped : [...notLapsed].sort((a, b) => skillOf(a) - skillOf(b)).slice(0, NEAREST);
+  // Then a bot that is in its play window when the player meets it (so its profile does not say "offline" a moment later);
+  // only when none is in its window does any other bot in the pool serve.
+  const inWindow = now === undefined ? [] : base.filter((b) => botActive(b.doc, now));
+  const awake = inWindow.length ? inWindow : base;
   const pool = awake.filter((b) => !recent.includes(b.id));
   const from = pool.length ? pool : awake;
   if (!from.length) return null;
   const near = [...from].sort((a, b) => Math.abs(botPower(a.doc) - playerPower) - Math.abs(botPower(b.doc) - playerPower)).slice(0, NEAREST);
   return near[Math.floor(rng() * near.length)] ?? null;
+}
+
+/**
+ * The strongest bot (win chance) a player with this record is matched with: a beginner meets beginners, and the cap lifts as
+ * they play and win. Undefined = no cap. A player who wins most of their first matches is not held back.
+ */
+export function skillCapFor(wins: number, losses: number): number | undefined {
+  const played = wins + losses;
+  if (played >= 12 && wins / played >= 0.7) return undefined; // clearly strong already
+  if (played < 6) return 0.4;
+  if (played < 15) return 0.55;
+  if (played < 30) return 0.7;
+  return undefined;
 }
 
 /** Coins a win pays a bot of this level: the same formula as a player on the best tour they'd have unlocked. */

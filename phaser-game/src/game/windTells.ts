@@ -35,3 +35,19 @@ export function windTell(wind: number): WindTell {
     leavesPerSec: lerp(1, 9, strength),
   };
 }
+
+/** How far an archer braces into the strongest wind, degrees (docs/superpowers/specs/2026-12-21-wind-lean-design.md). */
+export const MAX_LEAN_DEG = 6;
+/** The flutter riding on the lean, degrees, at full strength (less in a light wind). */
+export const FLUTTER_DEG = 1;
+
+/**
+ * The lean of an archer in the world frame, degrees: positive = the head toward +x. A person braces into the wind, so it
+ * leans against the way the wind blows; a light gust leans about 1°, the strongest 6°, with a small flutter on top that
+ * quickens with the wind (`phase` is the caller's running flutter phase, radians; give each archer its own offset).
+ * Zero in calm air. Visual only: nothing in the physics reads it.
+ */
+export function windLean(t: WindTell, phase: number): number {
+  if (t.dir === 0) return 0;
+  return -t.dir * lerp(1, MAX_LEAN_DEG, t.strength) + Math.sin(phase) * FLUTTER_DEG * (0.3 + t.strength);
+}

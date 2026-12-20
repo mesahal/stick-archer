@@ -5,7 +5,7 @@ import { activeFlag, AntiCheatConfig, countPair, DEFAULT_ANTICHEAT, detectCheat,
 import { Economy, EcoProfile, MatchEvent, MatchReward } from './economy';
 import { LOADOUT_TTL_MS, LoadoutClaim } from './loadout';
 import { EcoSnapshot, applySnapshot, freshSnapshot, snapshotOf } from './snapshot';
-import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS } from './bots';
+import { Bot, BOT_BOARD_DAILY_CAP, botOpponent, pickBot, RECENT_BOTS, skillCapFor } from './bots';
 import { skillOnTheWire } from './botLife';
 import { isAdPlacement } from './ads';
 import { isProductId, PurchaseDoc } from './purchases';
@@ -525,7 +525,7 @@ export function runAction(prev: EcoSnapshot | null, uid: string, req: EcoRequest
             ? ctx.bots.find((b) => b.id === friendBot) ?? null
             : a.rematch === true
               ? ctx.bots.find((b) => b.id === last) ?? null
-              : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng, now);
+              : pickBot(ctx.bots, powerOf(prof.character, eco.archer(prof.character).level, eco.gear), recentBots, rng, now, skillCapFor(prof.wins, prof.losses));
         if (a.mode === 'bot') eco.useGear();
         tickets = issueTicket(tickets, a.mode, id, now, bot?.id, a.mode === 'bot' ? ctx.integrity?.verdict : undefined, !!friendBot && !!bot);
         if (bot && !friendBot) recentBots = [...recentBots.filter((b) => b !== bot.id), bot.id].slice(-RECENT_BOTS);

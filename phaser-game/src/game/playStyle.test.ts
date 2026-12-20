@@ -193,6 +193,27 @@ describe('aiming for the head', () => {
     for (let seed = 1; seed <= 10; seed++) expect(Math.abs(aimOf(style, solve, seed) - 20)).toBeLessThan(3);
   });
 
+  it('after two misses in a row it mostly stops asking for the head, and a hit brings it back', () => {
+    const style = { ...playStyleFor(0.9, 'k'), headAim: 1 };
+    const asks = (misses: number, then?: boolean) => {
+      let asked = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        const planner = new ShotPlanner({ ...style, mistime: 0, habitShort: 0 }, makeRng(seed));
+        for (let i = 0; i < misses; i++) planner.noteShot(false);
+        if (then !== undefined) planner.noteShot(then);
+        const solve: ShotCtx['solve'] = (_c, head) => {
+          if (head) asked++;
+          return centre;
+        };
+        playOne(planner, solve, seed);
+      }
+      return asked;
+    };
+    expect(asks(0)).toBeGreaterThan(100); // with no misses it nearly always asks (some asks come from re-solves)
+    expect(asks(2)).toBeLessThan(asks(0) * 0.5);
+    expect(asks(3, true)).toBeGreaterThan(100); // a hit resets the streak
+  });
+
   it('with headAim 0 it never asks for the head (the old behaviour)', () => {
     const style = { ...playStyleFor(0.3, 'k'), headAim: 0 };
     let asked = 0;

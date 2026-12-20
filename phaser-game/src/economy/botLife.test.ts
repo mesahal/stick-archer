@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeRng } from '../util/math';
-import { Bot, SKILL_SPREAD, botCollection, rebalanceSkill, spreadSkill, botCoinsEarned, botPresence, makeBot, pickBot, recordBotMatch, resolvePlan, tickRoster, weeklyArcherChange, BotDoc } from './bots';
+import { Bot, skillCapFor, SKILL_SPREAD, botCollection, rebalanceSkill, spreadSkill, botCoinsEarned, botPresence, makeBot, pickBot, recordBotMatch, resolvePlan, tickRoster, weeklyArcherChange, BotDoc } from './bots';
 import { botConfig, DEFAULT_BOT_CONFIG, LEGACY_BOT_CONFIG, readBotConfig, setBotConfig } from './botConfig';
 import { botRequestDue } from './botFriends';
 import { joinsOnDay, lapsesNow, makeGrownBot, newBotName, renamesNow } from './botGrowth';
@@ -515,5 +515,46 @@ describe('skill across the whole scale (2026-12-20)', () => {
     const weak = rs.filter((r) => r.skill <= 0.25).flatMap((r) => r.recent);
     expect(strong.filter((m) => m.won).length / strong.length).toBeGreaterThan(0.65);
     expect(weak.filter((m) => m.won).length / weak.length).toBeLessThan(0.35);
+  });
+});
+
+describe('new players meet beginner bots', () => {
+  it('the cap lifts as a player plays, and a strong start is not held back', () => {
+    expect(skillCapFor(0, 0)).toBe(0.4);
+    expect(skillCapFor(2, 3)).toBe(0.4);
+    expect(skillCapFor(4, 4)).toBe(0.55);
+    expect(skillCapFor(10, 10)).toBe(0.7);
+    expect(skillCapFor(20, 20)).toBeUndefined();
+    expect(skillCapFor(9, 3)).toBeUndefined(); // 12 played at 75%: clearly strong already
+    expect(skillCapFor(7, 3)).toBe(0.55); // 10 played at 70%: not enough games yet to lift it
+  });
+
+  const spread = (): Bot[] => Array.from({ length: 60 }, (_, i) => {
+    const b = makeBot(i, T, `id${i}`).doc;
+    return { id: `id${i}`, doc: rebalanceSkill({ ...b, lapsed: false, level: 1 + (i % 36) }) };
+  });
+
+  it('never hands a capped player a bot above the cap while enough weaker bots exist', () => {
+    const bots = spread();
+    const now = T + 5 * HOUR_MS;
+    for (let i = 0; i < 300; i++) {
+      const got = pickBot(bots, 100 + (i % 7) * 40, [], makeRng(i), now, 0.4)!;
+      expect(effectiveSkill(got.doc, now)).toBeLessThanOrEqual(0.4 + 1e-9);
+    }
+  });
+
+  it('with the cap off it still hands out strong bots', () => {
+    const bots = spread();
+    const skills = Array.from({ length: 300 }, (_, i) => {
+      const at = T + (i % 24) * HOUR_MS;
+      return effectiveSkill(pickBot(bots, 100 + (i % 9) * 60, [], makeRng(i), at)!.doc, at);
+    });
+    expect(Math.max(...skills)).toBeGreaterThan(0.7);
+  });
+
+  it('when almost no bot is weak enough it falls back to the weakest few', () => {
+    const bots = spread().map((b) => ({ ...b, doc: { ...b.doc, skill: 0.8 } }));
+    const now = T + 5 * HOUR_MS;
+    expect(pickBot(bots, 300, [], makeRng(1), now, 0.4)).not.toBeNull();
   });
 });
