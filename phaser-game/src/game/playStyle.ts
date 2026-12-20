@@ -1,5 +1,5 @@
 import { SWAY } from '../config';
-import { hashStr } from '../economy/bots';
+import { hashStr } from '../economy/hash';
 import { clamp, lerp, makeRng } from '../util/math';
 
 /**

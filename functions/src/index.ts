@@ -7,9 +7,10 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import * as authV1 from 'firebase-functions/v1';
-import { BOT_IDS, BotDoc, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, traitOf, botBoardRow, botPower, botPresence, recordBotMatch, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { applyBotGifts, botAnswer, parseAfter } from '../../phaser-game/src/economy/botFriends';
 import { ensureBots, loadBots, runBotsTick } from './botRoster';
+import { loadRoster } from './roster';
 import { runBotFriendsPing } from './botFriends';
 import { answerBotInvite, enqueueBotAnswer } from './botInvite';
 import { PRESENCE_STALE_MS, pushRecent } from '../../phaser-game/src/economy/profile';
@@ -63,6 +64,7 @@ async function publishCard(uid: string, s: EcoSnapshot) {
 /** Friends, gifts and invites: one transaction over both players' social docs (socialServer.ts). */
 async function socialCall(uid: string, req: EcoRequest) {
   const t = socialTarget(req);
+  const roster = await loadRoster(db);
   return db.runTransaction(async (tx) => {
     const ecoSnap = await tx.get(db.doc(`economy/${uid}`));
     const ecoNow = ecoSnap.exists ? (ecoSnap.data() as EcoSnapshot) : null;
@@ -92,7 +94,7 @@ async function socialCall(uid: string, req: EcoRequest) {
     }
     // Bots I asked, befriended or am about to ask: their answers may be due and their presence needs a top-up.
     const botNow = Date.now();
-    const botIds = [...new Set([...Object.keys(mine?.requestsOut ?? {}), ...Object.keys(mine?.friends ?? {}), ...(otherUid ? [otherUid] : [])])].filter((id) => BOT_IDS.includes(id));
+    const botIds = [...new Set([...Object.keys(mine?.requestsOut ?? {}), ...Object.keys(mine?.friends ?? {}), ...(otherUid ? [otherUid] : [])])].filter((id) => roster.has(id));
     const botSnaps = botIds.length ? await tx.getAll(...botIds.map((id) => db.doc(`bots/${id}`)), ...botIds.map((id) => db.doc(`social/${id}`))) : [];
     const botDocs: Record<string, BotDoc> = {};
     const botSocial: Record<string, SocialDoc> = {};
@@ -140,7 +142,7 @@ async function socialCall(uid: string, req: EcoRequest) {
       const d = botWrites[otherUid] ?? botDocs[otherUid]!;
       botWrites[otherUid] = {
         ...d,
-        pending: { ...d.pending, [uid]: botAnswer(otherUid, uid, botDocs[otherUid]!, botNow, parseAfter((req.args as { after?: unknown } | undefined)?.after)) },
+        pending: { ...d.pending, [uid]: botAnswer(traitOf(otherUid, botDocs[otherUid]!), uid, botDocs[otherUid]!, botNow, parseAfter((req.args as { after?: unknown } | undefined)?.after)) },
       };
     }
     tx.set(db.doc(`economy/${uid}`), { ...out.state, updatedAt: FieldValue.serverTimestamp() });
@@ -188,7 +190,7 @@ async function profileCall(uid: string, req: EcoRequest, linked: boolean) {
   const notFound = { result: { ok: false, reason: 'Player not found' }, state };
   if (typeof target !== 'string' || !target || target.length > 128 || target.includes('/')) return notFound;
   const weekRank = await weekRankOf(target, now);
-  if (BOT_IDS.includes(target)) {
+  if ((await loadRoster(db)).has(target)) {
     const snap = await db.doc(`bots/${target}`).get();
     if (!snap.exists) return notFound;
     return { result: { ok: true, profile: profileOfBot(target, upgradeBotDoc(target, snap.data() as BotDoc, now), { now, weekRank }) }, state };
@@ -225,6 +227,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
   const linked = request.auth?.token.firebase?.sign_in_provider === 'google.com';
   const req = (request.data ?? {}) as EcoRequest;
   const ref = db.doc(`economy/${uid}`);
+  const roster = await loadRoster(db);
 
   if (req.action === 'transferOut') {
     const ticket = randomUUID();
@@ -350,7 +353,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
       const bots = botsNeeded(req) ? await loadBots(db, tx) : undefined;
       // A challenge to a friend the server plays: only bots already on my friend list may be asked for by id.
       const friendBotIds = req.action === 'startMatch' && typeof (req.args as { friendBot?: unknown } | undefined)?.friendBot === 'string'
-        ? Object.keys(((await tx.get(db.doc(`social/${uid}`))).get('friends') ?? {}) as object).filter((id) => BOT_IDS.includes(id))
+        ? Object.keys(((await tx.get(db.doc(`social/${uid}`))).get('friends') ?? {}) as object).filter((id) => roster.has(id))
         : undefined;
       const ledgerSnap = redeem ? await tx.get(db.doc(`purchases/${ledgerId(redeem.token)}`)) : null;
       const purchase = redeem ? { ledger: ledgerSnap!.exists ? (ledgerSnap!.data() as PurchaseDoc) : null } : undefined;
@@ -367,7 +370,7 @@ export const eco = onCall({ region: 'asia-south1', maxInstances: 10, enforceAppC
         board = { ref: bRef, row: { name, coins, wins, level: r.state.level, archer: r.state.character, at: now, photo: pic } };
       }
       // Server bots this call finished matches with: their records move exactly like a player's.
-      const botIds = [...new Set(r.botResults.map((b) => b.botId))].filter((id) => BOT_IDS.includes(id));
+      const botIds = [...new Set(r.botResults.map((b) => b.botId))].filter((id) => roster.has(id));
       const botSnaps = botIds.length ? await tx.getAll(...botIds.map((id) => db.doc(`bots/${id}`))) : [];
       const botWrites: { id: string; doc: BotDoc }[] = [];
       // Names for the history rings (reads happen before any write).

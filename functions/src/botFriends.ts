@@ -1,5 +1,6 @@
+import { loadRoster } from './roster';
 import { type Firestore, Timestamp } from 'firebase-admin/firestore';
-import { BOT_IDS, BotDoc, botPresence, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, botPresence, traitOf, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
 import { challengeChance, friendliness } from '../../phaser-game/src/economy/botFriends';
 import { DAY_MS } from '../../phaser-game/src/economy/economy';
 import { Invite, SOCIAL, SocialDoc } from '../../phaser-game/src/economy/social';
@@ -14,6 +15,7 @@ const ONLINE_WITHIN_MS = 150_000;
  * while the player is in a match, never while one invite is still open. Safe to re-run. Returns the invites created.
  */
 export async function runBotFriendsPing(db: Firestore, now: number, rng: () => number): Promise<number> {
+  const roster = await loadRoster(db, now);
   const online = await db
     .collection('presence')
     .where('state', '==', 'online')
@@ -22,7 +24,7 @@ export async function runBotFriendsPing(db: Firestore, now: number, rng: () => n
     .get();
   let sent = 0;
   for (const p of online.docs) {
-    if (BOT_IDS.includes(p.id)) continue;
+    if (roster.has(p.id)) continue;
     try {
       sent += await db.runTransaction(async (tx) => {
         const socialRef = db.doc(`social/${p.id}`);
@@ -32,7 +34,7 @@ export async function runBotFriendsPing(db: Firestore, now: number, rng: () => n
         const day = Math.floor(now / DAY_MS);
         if (s.botChallengeDay === day) return 0;
         if (s.openInvite && s.openInvite.expiresAt > now) return 0; // their own "Waiting for…" modal is up
-        const ids = Object.keys(s.friends).filter((id) => BOT_IDS.includes(id));
+        const ids = Object.keys(s.friends).filter((id) => roster.has(id));
         if (!ids.length) return 0;
         const open = await tx.get(db.collection('invites').where('to', '==', p.id).where('status', '==', 'open'));
         if (open.docs.some((i) => (i.get('expiresAt') as number) > now)) return 0;
@@ -42,7 +44,7 @@ export async function runBotFriendsPing(db: Firestore, now: number, rng: () => n
           if (!snap.exists) continue;
           const d: BotDoc = upgradeBotDoc(ids[i]!, snap.data() as BotDoc, now);
           if (d.lapsed || botPresence(d, now).state !== 'online') continue;
-          if (rng() >= challengeChance(friendliness(ids[i]!))) continue;
+          if (rng() >= challengeChance(friendliness(traitOf(ids[i]!, d)))) continue;
           const id = `b${now.toString(36)}${Math.floor(rng() * 2 ** 32).toString(36)}`;
           const invite: Invite = { from: ids[i]!, fromName: d.name, to: p.id, room: `l:${id}`, expiresAt: now + SOCIAL.inviteMs, status: 'open' };
           tx.set(db.doc(`invites/${id}`), invite);

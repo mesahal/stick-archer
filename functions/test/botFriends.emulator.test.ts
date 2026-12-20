@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initializeApp as initAdmin } from 'firebase-admin/app';
 import { getFirestore as adminDb, Timestamp } from 'firebase-admin/firestore';
-import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { LEGACY_BOT_IDS as BOT_IDS } from '../../phaser-game/src/economy/botIds';
 import { applyBotGifts, BOT_GIFTS_PER_DAY, botGiftDue } from '../../phaser-game/src/economy/botFriends';
 import { DAY_MS } from '../../phaser-game/src/economy/economy';
 import { freshSocial, Invite } from '../../phaser-game/src/economy/social';

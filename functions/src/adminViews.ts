@@ -1,7 +1,8 @@
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { BOT_IDS, BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { BotDoc, upgradeBotDoc } from '../../phaser-game/src/economy/bots';
+import { loadRoster } from './roster';
 import {
   ARCHER_IDS, ARCHERS, ARROW_IDS, ARROWS, BOW_IDS, BOWS, CHESTS, DEALS, MATCH_REWARDS, OVERFLOW_COINS, RARITY_BASE, TOURS, UNLOCK_CARDS, UPGRADE_CARDS, UPGRADE_COINS,
 } from '../../phaser-game/src/economy/data';
@@ -38,8 +39,9 @@ const idOf = (v: unknown, what: string): string | undefined => {
 export async function namesOf(db: Firestore, uids: string[]): Promise<Record<string, string>> {
   const ids = [...new Set(uids.filter((u) => u && u !== 'deleted'))].slice(0, 300);
   if (!ids.length) return {};
-  const bots = ids.filter((u) => BOT_IDS.includes(u));
-  const people = ids.filter((u) => !BOT_IDS.includes(u));
+  const roster = await loadRoster(db);
+  const bots = ids.filter((u) => roster.has(u));
+  const people = ids.filter((u) => !roster.has(u));
   const [docs, botDocs] = await Promise.all([people.length ? db.getAll(...people.map((u) => db.doc(`profiles/${u}`))) : [], bots.length ? db.getAll(...bots.map((u) => db.doc(`bots/${u}`))) : []]);
   const out: Record<string, string> = {};
   for (const d of docs) if (d.exists && d.get('displayName')) out[d.id] = String(d.get('displayName'));
@@ -51,7 +53,7 @@ export const PLAYER_SORTS = { recent: 'updatedAt', coins: 'coins', gems: 'gems',
 
 /** The server-played accounts as list rows (admin only: the BOT tag exists nowhere else). */
 async function botRows(c: ViewCtx) {
-  const snaps = await c.db.getAll(...BOT_IDS.map((id) => c.db.doc(`bots/${id}`)));
+  const snaps = await c.db.getAll(...(await loadRoster(c.db)).ids.map((id) => c.db.doc(`bots/${id}`)));
   return snaps
     .filter((s) => s.exists)
     .map((s) => ({ id: s.id, d: upgradeBotDoc(s.id, s.data() as BotDoc, c.now) }))
@@ -193,7 +195,8 @@ export async function matchesList(c: ViewCtx) {
   const page = rows.slice(0, n);
   const names = await namesOf(c.db, page.flatMap((r) => r.players));
   // Which of the players are server bots (the panel tags them BOT; a record against a bot is shown like any duel).
-  const bots = [...new Set(page.flatMap((r) => r.players).filter((p) => BOT_IDS.includes(p)))];
+  const roster = await loadRoster(c.db);
+  const bots = [...new Set(page.flatMap((r) => r.players).filter((p) => roster.has(p)))];
   return { ok: true, rows: page, names, bots, next: more && page.length ? page[page.length - 1]!.when : null };
 }
 
@@ -217,7 +220,8 @@ export async function leaderboardGet(c: ViewCtx) {
   const current = weekKey(c.now);
   const week = typeof c.data.week === 'string' && /^w\d+$/.test(c.data.week) ? c.data.week : current;
   const s = await c.db.collection(`leaderboards/${week}/players`).orderBy('coins', 'desc').limit(100).get();
-  const rows = s.docs.map((d, i) => ({ rank: i + 1, id: d.id, bot: BOT_IDS.includes(d.id), ...clean(d.data()) }));
+  const roster = await loadRoster(c.db);
+  const rows = s.docs.map((d, i) => ({ rank: i + 1, id: d.id, bot: roster.has(d.id), ...clean(d.data()) }));
   return { ok: true, week, current, weeks: ids.slice(0, 12), rows };
 }
 
