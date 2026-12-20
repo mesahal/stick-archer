@@ -1,6 +1,6 @@
 # Admin panel: sidebar order, player-style views, editable shop/catalog (design, 2026-12-21)
 
-**Status:** design. Owner request: fix the sidebar order; make Shop, Catalog and Games look like the Players section
+**Status:** Stage 1 built and deployed 2026-12-21; Stages 2 to 4 built 2026-12-21 (one registry for all three, see DECISIONS.md and ECONOMY.md §14.1c). Original status: design. Owner request: fix the sidebar order; make Shop, Catalog and Games look like the Players section
 (icons, components); make shop, catalog stats and tours/chests editable from the panel (today only match payouts and
 chest contents are). Built in four stages, each merged and deployed on its own (CLAUDE.md §5).
 Related: `2026-12-13-economy-overrides-design.md` (the whitelist/bounds/tunables pattern this extends),

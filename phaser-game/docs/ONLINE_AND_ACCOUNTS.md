@@ -280,12 +280,12 @@ checking, so a public page is safe. Spec: `docs/superpowers/specs/2026-12-13-adm
     (who owns, selected, maxed each archer; owns, equipped each bow and arrow). `catalog.rescan {reason}`
     (owner, audited) refreshes the counts with a capped scan (20,000 saves, then `truncated`); the nightly
     `statsRollup` does it too.
-  - Needs the `mode`+`createdAt` (descending) index in `firestore.indexes.json`. Changing the shop and
-    economy numbers from the page is not built (see the economy-overrides design).
+  - Needs the `mode`+`createdAt` (descending) index in `firestore.indexes.json`. Shop and
+    catalog numbers are edited from the Shop and Catalog tabs (2026-12-21, see the economy-overrides design and ECONOMY.md §14.1c).
 - **Economy numbers (built 2026-12-13, first slice):** `config/economy` holds owner-set match payouts and chest
   contents (ECONOMY.md §14.1b); `config.get` returns `raw`, `effective`, `defaults` and `economyBounds`, `config.set`
   accepts `doc: 'economy'` (owner only, strict, audited), and the Config tab has a form with each number's default
-  and allowed range, plus a reset. Shop prices and upgrade costs are not editable yet.
+  and allowed range, plus a reset. **2026-12-21:** `config/economy` also takes `n` (shop prices, tour numbers, unlock costs, chest timers, duel stats, by dotted path; ECONOMY.md §14.1c), `catalog.get` returns `economy: { effective, defaults, fields, raw }` for the Shop and Catalog forms, and `config.set` merges them like the rest. Upgrade costs are still not editable.
 - **Game features (built 2026-12-19, split into eight switches 2026-12-19):** `config/features` holds the owner's
   game-wide on/off switches. Sit has one per match type, `sitPractice`, `sitBot`, `sitOnline`, `sitFriend`
   (off unless exactly `true`); four game parts, `spinWin`, `targetSmash`, `challenges`, `online` (on unless

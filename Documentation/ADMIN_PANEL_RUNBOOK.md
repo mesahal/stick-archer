@@ -551,7 +551,7 @@ fill in each line after checking the real page, then re-run the A9 check.
 - **Device reset:** a button to reset a player's device binding. Placeholder: _when to use it, what the player sees_.
 - **Admin alerts:** notices that something needs attention. Placeholder: _what triggers one, where it appears_.
 - **Support roles:** a lower-power role for helpers. Placeholder: _how to give or remove it, what it can and cannot do_.
-- **Editable economy numbers:** economy values changed from the Config tab. Placeholder: _which numbers, safe ranges, how to undo_.
+- **Editable economy numbers:** match and chest numbers in Settings; since 2026-12-21 also the **Shop** and **Catalog** tabs (owner only): type a new number in a box (hover for its default and allowed range), write a reason in the bar that appears at the top, press **Save changes**. The server charges the new price at once; players' apps show it after their next start, and an app build from before 2026-12-21 keeps showing the old price. **To undo:** type the shipped number back (a box that differs shows "was <default>") and save, or delete the `n` field of `config/economy` in the Firebase console. Duel stats (Catalog: base stats, bows, arrows) have narrow ranges; change them rarely.
 
 Until then, treat Part A's deploy steps as covering only what is on `main`: deploying the other branch
 means redoing A3 to A5, and the new features also need their own entries in A11.
