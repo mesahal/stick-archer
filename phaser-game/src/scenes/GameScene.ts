@@ -328,7 +328,11 @@ export class GameScene extends Phaser.Scene implements MatchView {
     } else {
       // A server-played account shoots like a person (sway-riding release, by its skill and id); the rest use the tiers.
       const o = this.d.opponent;
-      const style = this.d.mode === 'bot' && o?.play && o.uid ? playStyleFor(o.play.s, o.uid) : undefined;
+      // Dev builds only: ?botSkill=0.92 makes any bot or computer opponent shoot like a bot of that skill (0.10 beginner .. 0.92 hardest).
+      const devSkill = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('botSkill')) : NaN;
+      const style = Number.isFinite(devSkill) && devSkill > 0 && (this.d.mode === 'bot' || this.d.mode === 'cpu')
+        ? playStyleFor(devSkill, o?.uid ?? 'dev-bot')
+        : this.d.mode === 'bot' && o?.play && o.uid ? playStyleFor(o.play.s, o.uid) : undefined;
       this.aiStyle = style;
       this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids, style);
       this.ai.fire = () => this.fire(1);

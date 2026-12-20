@@ -45,6 +45,7 @@ npm --prefix phaser-game run dev:emulator      # second terminal; the game signs
 The `demo-` project id can never reach a real Firebase project. Emulator data is wiped on
 restart. Two tabs `?profile=a&autoplay=1` and `?profile=b&autoplay=1` are two signed-in players
 (each `?profile=` slot has its own Firebase sign-in), for online duels against the server economy.
+`?botSkill=0.92` (dev server only) makes any bot or VS COMPUTER opponent shoot like a bot of that skill: 0.10 is a beginner, 0.5 about the Normal AI, 0.92 the hardest (wins about 89% of duels against the Normal AI).
 Loadouts are signed with a committed dev key there; `npm --prefix functions run gen-loadout-key`
 makes the production pair.
 
