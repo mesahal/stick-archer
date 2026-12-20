@@ -95,3 +95,6 @@ export const RIGS: Record<string, RigData> = {
 };
 
 export const rigFor = (art: string): RigData | undefined => RIGS[art];
+
+/** The parts rig is off unless the page is opened with `?rig=1` (the lean-with-platform look is the default; see DECISIONS). */
+export const rigOn = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('rig') === '1';

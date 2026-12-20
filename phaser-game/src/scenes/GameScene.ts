@@ -143,6 +143,8 @@ export class GameScene extends Phaser.Scene implements MatchView {
   private layout!: ArenaLayout;
   private env!: Env;
   private arenaLayer!: Phaser.GameObjects.Container;
+  /** One container per platform, origin at the archer's feet, tipped with the archer's lean. */
+  private platformTilt: Phaser.GameObjects.Container[] = [];
   private bg!: Phaser.GameObjects.Image;
   private worldCam!: Phaser.Cameras.Scene2D.Camera;
   private unsorted: Phaser.GameObjects.GameObject[] = [];
@@ -488,15 +490,23 @@ export class GameScene extends Phaser.Scene implements MatchView {
     // Art only: the column runs a little below the ground line so its foot is past the bottom
     // crop (WORLD_BOTTOM) and the pillar rises out of the frame. Collisions keep the logical rect.
     this.arenaLayer.add(rectImage('platform_pillar', { ...L.pillar, y: L.pillar.y - PILLAR_SINK / 2, h: L.pillar.h + PILLAR_SINK }));
-    L.platforms.forEach((p) => {
+    this.platformTilt = [];
+    L.platforms.forEach((p, i) => {
       // platform_top.png paints a top face (rows 2–41 of 110) above its front edge. Lift the art so
       // the middle of that face sits on the platform's top line, where the archers' boots are —
       // otherwise they stand on the back rim and look like they float. Art only: collisions and
       // hit zones keep the logical rect.
       const artH = p.h * 1.08;
       const lift = p.h / 2 - (artH / 2 - artH * (21.5 / 110));
-      this.arenaLayer.add(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2 + lift) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25));
-      this.arenaLayer.add(rectImage('platform_top', { ...p, y: p.y + lift, h: artH }));
+      // The platform art sits in a container whose origin is the archer's feet, so tipping the container tips the platform about them.
+      const feetX = sx(p.x);
+      const feetY = sy(this.layout.surfaces[i]);
+      const tilt = this.add.container(feetX, feetY);
+      const local = (img: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse) => img.setPosition(img.x - feetX, img.y - feetY);
+      tilt.add(local(this.add.ellipse(sx(p.x), sy(p.y - p.h / 2 + lift) + 6, p.w * PPU * 0.85, 18, 0x000000, 0.25)));
+      tilt.add(local(rectImage('platform_top', { ...p, y: p.y + lift, h: artH })));
+      this.arenaLayer.add(tilt);
+      this.platformTilt.push(tilt);
     });
     L.crates.forEach((cr) => this.arenaLayer.add(rectImage('crate', cr)));
   }
@@ -842,6 +852,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
       this.roundLive = true;
     }
     this.archers.forEach((a) => a.update(dt));
+    this.archers.forEach((a, i) => this.platformTilt[i]?.setRotation(Phaser.Math.DegToRad(a.leanDeg * viewSign())));
     if (this.ai && this.roundLive && !this.matchOver && !this.ending && (!this.paused || this.liveOpponent) && !this.netBlocked) this.ai.update(dt);
     // The computer arms its ability as soon as it can — Heavy and Split only (DECISIONS "Archer abilities").
     if (this.aiSeat !== null && this.roundLive && !this.ending) {
