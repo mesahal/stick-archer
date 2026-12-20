@@ -233,17 +233,26 @@ export const DUCK_ANCHORS: Record<string, PoseAnchor> = {
  * Others keep the single image with the bow pivoting in the hand. Grows as the art is installed
  * (docs/superpowers/plans/2026-12-21-aim-body-swing.md).
  */
-export const AIM_ART: string[] = [];
+export const AIM_ART: string[] = ['adventurer'];
 
 export interface AimFrameAnchor {
   /** Front fist, sprite canvas px. */
   grip: { x: number; y: number };
   /** String hand at full draw (charge frames; the idle frames repeat the grip). */
   draw: { x: number; y: number };
+  /** Bow tilt in degrees (clockwise, facing right) with the painted arm in this frame; the level frame uses its own anchor's tilt. */
+  tilt: number;
 }
 
 /** Measured per frame (scripts/measure-aim-grip.py, then checked by eye). */
-export const AIM_ANCHORS: Record<string, Partial<Record<'idle_up' | 'idle_down' | 'charge_up' | 'charge_down', AimFrameAnchor>>> = {};
+export const AIM_ANCHORS: Record<string, Partial<Record<'idle_up' | 'idle_down' | 'charge_up' | 'charge_down', AimFrameAnchor>>> = {
+  adventurer: {
+    idle_up: { grip: { x: 278, y: 117 }, draw: { x: 278, y: 117 }, tilt: -8 },
+    idle_down: { grip: { x: 262, y: 247 }, draw: { x: 262, y: 247 }, tilt: 20 },
+    charge_up: { grip: { x: 298, y: 79 }, draw: { x: 163, y: 138 }, tilt: -24 },
+    charge_down: { grip: { x: 312, y: 195 }, draw: { x: 162, y: 132 }, tilt: 22 },
+  },
+};
 
 export function aimAnchor(art: string, pose: AimPose, band: AimBand): AimFrameAnchor | undefined {
   if (band === 'level') return undefined;

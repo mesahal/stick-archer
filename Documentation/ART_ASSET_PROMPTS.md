@@ -1448,3 +1448,7 @@ Nano Banana 2.1, 3:4, x1, one new image per generation, 0 credits. Nothing edite
    (front-most opaque column between chest and knee, 16 px in) into `DUCK_ANCHORS`; checked on a contact sheet with the grip marked.
    Sources (JPG 80) in `designs/generated_duck/` with `contact_duck_src.jpg`.
 
+
+## Aim poses (2026-12-21) — Flow, installed (Adventurer pilot)
+
+For the body that swings with the aim (plan `docs/superpowers/plans/2026-12-21-aim-body-swing.md`, handoff `…-flow-handoff.md`). Account mdsahal.info@gmail.com (`/u/0`), project **Stick Archer**, Nano Banana 2.1, 3:4, x1. References: the bow-less `adventurer_idle.png` / `adventurer_charge.png` on magenta. Four poses (`idle_up`, `idle_down`, `charge_up`, `charge_down`), each accepted on the first try, keyed and fitted with `scripts/fit-sprite.sh` at the default figure height 416. Anchors measured with `scripts/measure-aim-grip.py`; the string hand and the bow tilt per frame were set by eye (`AIM_ANCHORS` in `geometry.ts`). The other 19 archers are not generated yet.

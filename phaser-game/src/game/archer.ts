@@ -8,7 +8,7 @@ import { arrowSprite } from '../ui/gear';
 import { AbilityId, abilityOf, shotWindMul, STEADY } from './abilities';
 import { launchRagdoll, RagdollBody, stepRagdoll } from './ragdoll';
 import { DUCK, DuckState, duckedZonesFor } from './duck';
-import { AIM_MID, aimBlend, AimBlend, aimTexture, fadeAlpha } from './aimPose';
+import { aimBlend, AimBlend, aimTexture, fadeAlpha } from './aimPose';
 import { AIM_ART, aimAnchor, anchorsFor, DUCK_ANCHORS, BOW_ANCHORS, BOW_ART, BOW_ART_H, BOWLESS_ART, bowPointFor, centerFor, FIGURE_UNITS, zonesFor } from './geometry';
 
 /**
@@ -198,13 +198,13 @@ export class Archer {
     let tiltDeg = A.tilt;
     if (frames && (pose === 'idle' || pose === 'charge')) {
       const { a, b, t } = frames;
-      const lvl = { grip: A.grip, draw: drawPx };
+      const lvl = { grip: A.grip, draw: drawPx, tilt: A.tilt };
       const pa = aimAnchor(art, pose, a) ?? lvl;
       const pb = aimAnchor(art, pose, b) ?? lvl;
       gripPx = { x: lerp(pa.grip.x, pb.grip.x, t), y: lerp(pa.grip.y, pb.grip.y, t) };
       drawPx = { x: lerp(pa.draw.x, pb.draw.x, t), y: lerp(pa.draw.y, pb.draw.y, t) };
-      // The painted arm carries the aim, so the bow turns the whole angle with it.
-      tiltDeg = A.tilt - (this.aimDeg - AIM_MID);
+      // The painted arm carries the aim; each frame says how the bow sits against its arm.
+      tiltDeg = lerp(pa.tilt, pb.tilt, t);
     } else if (pose !== 'duck') {
       // The bow follows the aim: it rises and falls with the sway like a real bow in the hand (not while ducked).
       tiltDeg = A.tilt - AIM_SWING * (this.aimDeg - (SWAY.minDeg + SWAY.maxDeg) / 2);
