@@ -201,6 +201,9 @@ export class Archer {
     const k = bowA.scale * SPRITE_SCALE;
     const ki = k * this.bowUnit;
     const tilt = Phaser.Math.DegToRad(tiltDeg) * sf + this.leanRad;
+    // Standing, the bow hangs across the body: draw it in front of the figure like its string, so the two match. While aiming or
+    // sitting the front fist wraps the grip, so the bow stays behind the sprite.
+    this.bowImg.setDepth(pose === 'idle' ? 20.4 : 19.5);
     this.bowImg.setPosition(grip.x, grip.y).setScale(ki * sf, ki).setRotation(tilt);
     this.bowImg.setVisible(!this.dead);
     this.stringG.clear();
@@ -221,7 +224,7 @@ export class Archer {
         hand = { x: rest.x + (full.x - rest.x) * t, y: rest.y + (full.y - rest.y) * t };
       }
     }
-    this.stringG.lineStyle(3, 0xf5f0dc, 0.95).beginPath().moveTo(top.x, top.y);
+    this.stringG.lineStyle(2, 0xf5f0dc, 0.95).beginPath().moveTo(top.x, top.y);
     if (hand) this.stringG.lineTo(hand.x, hand.y);
     this.stringG.lineTo(bot.x, bot.y).strokePath();
   }
