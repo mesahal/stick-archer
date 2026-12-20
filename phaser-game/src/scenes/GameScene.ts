@@ -333,6 +333,14 @@ export class GameScene extends Phaser.Scene implements MatchView {
       const style = Number.isFinite(devSkill) && devSkill > 0 && (this.d.mode === 'bot' || this.d.mode === 'cpu')
         ? playStyleFor(devSkill, o?.uid ?? 'dev-bot')
         : this.d.mode === 'bot' && o?.play && o.uid ? playStyleFor(o.play.s, o.uid) : undefined;
+      // Dev builds only, with ?botSkill=: ?botTol=2 &botMis=0.02 &botReact=1 override the aim spread (degrees), the mistimed-release chance and the reaction time (seconds).
+      if (style && import.meta.env.DEV) {
+        const q = new URLSearchParams(location.search);
+        const num = (k: string) => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : undefined);
+        style.tolerance = num('botTol') ?? style.tolerance;
+        style.mistime = num('botMis') ?? style.mistime;
+        style.reactionCentre = num('botReact') ?? style.reactionCentre;
+      }
       this.aiStyle = style;
       this.ai = new AIController(this.archers[1], this.archers[0], this.d.difficulty, () => this.env, () => this.layout.solids, style);
       this.ai.fire = () => this.fire(1);
