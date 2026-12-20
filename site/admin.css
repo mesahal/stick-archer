@@ -456,3 +456,16 @@ td .left { display:flex; justify-content:flex-start; }
 .iart .aimg.bow { height:124px; width:auto; filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
 .iart .aimg.arrow { width:78%; max-width:240px; height:auto; transform:rotate(-12deg); filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
 .iart .aimg.chest { height:116px; width:auto; filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+
+/* the game's tour card */
+.tcard { border-radius:20px; padding:10px; background:linear-gradient(180deg,var(--ttop),var(--tbot)); box-shadow:0 0 0 3px #fff, var(--shadow); display:flex; flex-direction:column; gap:8px; min-width:0; }
+.tart { height:132px; border-radius:12px; background-size:cover; background-position:center; display:flex; align-items:flex-end; justify-content:center; padding:0 6px 8px; overflow:hidden; }
+.tart b { font-family:var(--display); font-weight:700; font-size:24px; letter-spacing:.02em; color:#fff; text-shadow:0 2px 0 rgba(0,0,0,.55), 0 0 6px rgba(0,0,0,.5); }
+.tband { align-self:center; padding:3px 26px; border-radius:6px; background:var(--tinset); border:2px solid rgba(255,255,255,.5); font-family:var(--display); font-weight:700; color:#fff; }
+.tbox, .trow, .tlevel { background:color-mix(in srgb, var(--tinset) 60%, transparent); border-radius:8px; padding:8px 12px; color:#fff; }
+.tbox { display:flex; flex-direction:column; align-items:center; gap:4px; }
+.tbox small { font-weight:700; letter-spacing:.05em; }
+.trow, .tlevel { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; }
+.tlevel { background:linear-gradient(180deg,#9be34a,#4fae24); color:#0e2a06; box-shadow:0 3px 0 #2c7414; }
+.tlevel .numin { background:rgba(255,255,255,.9); color:#0e2a06; }
+.tcard .nin .was { color:#fff; }
