@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
     "android:assets": "node scripts/make-native-assets.mjs && capacitor-assets generate --android --iconBackgroundColor '#1d4fb8' --iconBackgroundColorDark '#1d4fb8' --splashBackgroundColor '#1d4fb8' --splashBackgroundColorDark '#1d4fb8' && rm -rf android/app/src/main/res/drawable-port-*",
     "android:sync": "npm run build && cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
@@ -19,7 +20,8 @@
     "android:open": "cap open android",
     "calibrate:ai": "vite-node scripts/calibrate-ai.ts",
     "e2e": "playwright test",
-    "e2e:install": "playwright install --with-deps chromium"
+    "e2e:install": "playwright install --with-deps chromium",
+    "e2e:emulator": "playwright test -c playwright.emulator.config.ts"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.5.1",
@@ -39,6 +41,8 @@
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.6.3",
     "@playwright/test": "^1.49.1",
+    "@vitest/coverage-v8": "2.1.8",
+    "firebase-admin": "14.5.1",
     "typescript": "5.6.3",
     "vite": "5.4.11",
     "vitest": "2.1.8"

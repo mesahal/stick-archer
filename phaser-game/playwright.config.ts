@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // E2E for the game (canvas, driven through the Phaser scene graph — see e2e/helpers.ts) and the
 // admin page. The game runs on a dev server with Firebase blanked (no live project is touched).
 // Admin specs stub Firebase in the page; the emulator-backed specs are opt-in (E2E_EMULATOR=1).
-const PORT = 5199;
+const PORT = Number(process.env.E2E_PORT ?? 5199);
 const GAME_VIEWPORT = process.env.CI ? { width: 640, height: 360 } : { width: 1280, height: 720 };
 
 export default defineConfig({

@@ -186,7 +186,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | ID | Pri | Run | Steps | Expected |
 |---|---|---|---|---|
 | R1 | P0 | B | Win a bot match (tour 1) | +50 coins (owner ladder), +100 XP, chest if a slot is free; WINNER over the right player |
-| R2 | P0 | B | Lose a bot match | 0 coins, +25 XP, no chest |
+| R2 | P0 | B | Lose a bot match | 0 coins, +50 XP, no chest |
 | R3 | P0 | B | Win in tours 2 to 8 (Canyon, Fortress, Duel Grounds, Frozen Pass, Desert Ruins, Volcano Rim, Sky Citadel; dev: raise the level) | Coins 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 (the tour card shows the same number; tour 1 pays 50) |
 | R4 | P0 | B | Practice win | 0 coins, 0 XP, no chest, not in the win/loss record |
 | R5 | P0 | B | Win with all 4 chest slots full | No chest; result says so; no crash |
@@ -300,7 +300,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | S-5 | P1 | B | Refresh for 20 gems, twice in a day | Works once, then refused |
 | S-6 | P1 | B | Gem purchase tiles and the Featured tiles | Say "Google Play version" / toast; nothing is bought |
 | S-7 | P0 | B | Scroll the whole Shop (wheel / drag), top to the Coins section | Featured → Daily deals → Wild cards → Gear → Gems → Coins; first column not clipped; nav bar stays visible; a drag never presses a button |
-| S-8 | P0 | B | Buy a Rare wild card for Ranger with ≥ 750 gems | −750 gems, +10 Ranger cards, tile shows SOLD, scroll position unchanged |
+| S-8 | P0 | B | Buy a Rare wild card for Ranger with ≥ 600 gems | −600 gems, +4 Ranger cards, tile shows SOLD, scroll position unchanged |
 | S-9 | P0 | B | Try a second Rare wild card the same day; and one of another rarity | Rare refused (SOLD); Epic still buyable; next UTC day Rare is available again |
 | S-10 | P0 | B | Buy the 5,000-coin pack twice | −100 gems each time, +5,000 coins each time, no SOLD mark |
 | S-11 | P0 | B | Buy an Oak Longbow pack with ≥ 600 coins | −600 coins, Oak ×5 in Archers → Bows, no SOLD mark; Starter gear is not in the list |
@@ -343,7 +343,7 @@ Run on the local hub (`?net=local`) for speed, then over Photon before release.
 | FR2 | P1 | E | Add by a wrong / own code | Clear error; nothing sent |
 | FR3 | P0 | E2 | Gift → COLLECT ALL | +100 coins once; can't gift the same friend twice a day |
 | FR4 | P1 | E2 | Receive 11 gifts in a day | Only 10 collectable |
-| FR5 | P0 | E2 | Challenge → accept within 60 s | Private duel; XP only; winner +100, loser +25 XP |
+| FR5 | P0 | E2 | Challenge → accept within 60 s | Private duel; XP only; winner +100, loser +50 XP |
 | FR6 | P1 | E2 | Challenge not answered for 60 s | Invite expires on both sides |
 | FR7 | P1 | E2 | Challenge arrives while the friend is in a match | Declined automatically |
 | FR8 | P0 | E2 | After a friend duel, press PLAY | Normal matchmaking, **not** the old private room |
@@ -477,19 +477,19 @@ achievements (R1–R9, C-*, A-*, S-*, G-*), anti-cheat tickets and agreed report
 friends/gifts/invites rules (FR1–FR6), admin gate, roles, input checks, bans, grants and their daily cap, flags, device reset, match records, stats rollup, write log line and config editor (AD1–AD10, AD12–AD18; `functions/test/admin*.test.ts`, `anticheat.test.ts`, `protocol.test.ts`), leaderboard ranking (G-6), local hub + Photon client
 reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–O25, `src/net/chaos.test.ts`), match referee, cloud-save merge and account flow (AC3–AC5).
 
-**Browser E2E (Playwright, `npm run e2e`, `phaser-game/e2e/`)** — added 2026-12-22, drives the real game and the real `site/admin.js`:
-- `smoke.spec.ts`: S1-S7 (launch, practice match played to the result, PLAY to a bot match, every tab, Settings, Pause/Resume/Quit, reload keeps the save).
-- `flows.spec.ts`: L4 (corrupt save), L8 (`?canvas`), Free Rewards claim and reload, Shop/Archers/Rank/Friends open, N10 (spam on Practice), F5 (spam on Collect now).
-- `online.spec.ts`: two tabs pair on the local hub, play a whole match with `?autoplay`, and end on mirrored scores with one winner (O1-O3).
-- `admin.spec.ts`: sign-in wall, non-admin refusal, owner vs support tabs, every tab opens, names shown as text not HTML (XSS), server refusal shown, sign out. Firebase is **stubbed** in the page (`e2e/adminStub.ts`), so the server side is covered only by the `functions` emulator tests.
-- Unit: `src/net/refereeParity.test.ts` (both referees use `hitDamage`; online hits equal the written rule, O3 for damage), `src/economy/spam.test.ts` (F5, S-3, A-7, chests, deals).
-- CI: `.github/workflows/ci.yml` runs typecheck + unit, the functions emulator tests (JDK 21) and the E2E on every push and pull request.
+**Browser E2E (Playwright)**, added 2026-12-22, drives the real game and the real `site/admin.js`:
+- **No emulators** (`npm run e2e`, `phaser-game/e2e/`, about 116 tests): Smoke S1-S7; game flows (L4, L8, F5, N10); a two-tab online duel on the local hub (O1-O3); the admin page with Firebase stubbed; and breadth specs by area (`archers`, `shop`, `goals`, `daily`, `settings`, `match`, `referee`, `tours`, `layout`: archers and unlocks, shop buys and SOLD marks, challenges and achievements, spin and Smash, settings persistence, Sit and abilities, the local referee's damage and scoring rules, tours and screen shapes).
+- **Against the Firebase emulators, several browser contexts as several players** (`npm run e2e:emulator`, `phaser-game/e2e-emulator/`, needs Java 21): `economy*.spec.ts` (server-authoritative wallet, tamper-then-reload L3, hourly claim, archer unlock and upgrade, shop, bot-match rewards, chests, spin, achievements, leaderboard entry); `social.spec.ts`, `duels.spec.ts`, `accounts.spec.ts`, `onlineMatch.spec.ts` (friend codes, requests, gifts, private duels, Google link/sign-out/delete account, one device per account, a matchmade online duel with one payout each); `admin.spec.ts` (the real admin page against the real `admin` function: gate, roles, grants with audit and daily cap, ban with the effect on the player, config edit and restore, Games tab, feature switch, live-ads guard, HTML names).
+- **Server and load** (`functions/test/`): `rules.emulator.test.ts` (Firestore rules by collection and by who is asking), `abuse.emulator.test.ts` (about 70 malformed payloads, banned users, replays, one-device rule, parallel claims pay once), `load.emulator.test.ts` (100 concurrent `eco` calls); `src/net/load.test.ts` (50 simultaneous matches with random drops).
+- **Unit**: `refereeParity.test.ts` (both referees use `hitDamage`), `economy/spam.test.ts`. **Coverage** (`npm run coverage`, uploaded by CI): economy 96%, net 90%, game 67%, overall 43%; scenes and `ui` read 0% because only Playwright runs them and the tool does not count that.
+- **CI**: `.github/workflows/ci.yml` runs typecheck and unit, the functions emulator tests, the E2E and the emulator E2E on every push and pull request.
 
 **Still not automated:**
-1. Anything on a real phone: touch, sound, vibration, rotation, Android back button, mobile data.
-2. The browser against the Firebase emulators: signed-in economy, cloud save, friends, leaderboard, and the admin page against the real `admin` function.
-3. The long tail of §5-§15 cases (every archer, every shop row, abilities, Sit, gifts, private duels).
-4. A full local-vs-online replay of the same scripted shots (only damage is shared and tested; the arrow flight is shared code in `src/game/ballistics.ts`).
+1. Anything on a real phone: touch and drag feel, sound, vibration, rotation, the Android back button, mobile data, performance on a low-end device. (The Android emulator shows the rooted-device wall.)
+2. Ads (no ads on the web build), Google Play purchases, real Photon online play, the AdMob callback signature.
+3. Clock-dependent flows (device clock change C-9, F3/F4/F9 timers, daily rollover S-4, the 60 s friend-duel timeout is covered), the daily cap R8, all-slots-full R5, league prize G-9/G-10, challenges on the server, offline paths A-6/A-12.
+4. A real-input full match decided by physics (matches are finished through the scene for speed; physics and damage are covered by unit tests and the referee spec), chest reveal animation steps, Target Smash prizes.
+5. Fun, balance and bot feel (real players), crash alerts and monitoring in the Firebase console.
 
 ## 17. Bugs found
 
@@ -521,6 +521,16 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 | B25 | FR13 | 2026-12-13 | **P1.** The bot-challenge task was queued with `taskQueue('botAnswerInvite')`, which targets `us-central1`; the function is in `asia-south1`, so the answer would never run (found in the browser: invite stayed open) | Fixed 2026-12-13 — queue path `locations/asia-south1/functions/botAnswerInvite`; delayed accept checked on a fresh emulator |
 | B23 | — | 2026-12-13 | **P2.** Five server emulator tests expect the old coin sizes: `eco.emulator.test.ts` (fresh player 250 coins, a stats-only match, a gift claim of 20) and `ads.emulator.test.ts` (ladder pays 150, 250). The economy was rescaled 10x in `4b2dbcf`, so the server now gives 2500, 1500 and 200 | Fixed 2026-12-13 — the expected values now come from the economy code (`STARTING.coins` 2500, `ADS.ladderCoins` 1500 / 2500, `SOCIAL.giftCoins` 200) instead of old literals, so the next rescale cannot leave them stale. Full emulator suite passes (36 tests incl. admin) |
 
+**Found by the 2026-12-22 emulator and security tests (open unless noted):**
+- **E1 (P2):** HOME is drawn once from the local save before the server state arrives and is not redrawn: the chest slots stay stale until the player leaves HOME and returns (wallet text does update). Shows on a new device, after clearing site data, or after a win on another device. Kept as a `test.fail` in `e2e-emulator/economyChestSpin.spec.ts`.
+- **E2 (P3):** `transferIn` builds `transfers/${ticket}` from the raw string, so a ticket like `../economy/x` throws an invalid-path error: the caller gets `functions/internal` after about 6 s of retries (nothing changes). Fix: validate the ticket's shape. `it.fails` in `functions/test/abuse.emulator.test.ts`.
+- **E3 (P3):** a hostile `action` object such as `{toString: 'x'}` makes `String(req.action)` throw in `runAction` (`economy/protocol.ts`): `functions/internal` instead of `invalid-argument`. Nothing changes. `it.fails` in the same file.
+- **E4 (P2, robustness):** several `eco` calls at once from one account (a fast double-tap) abort Firestore transactions and surface as `functions/internal` (3-14 of 20 in the test). Nothing is paid twice. Fix: serialise `eco` calls on the client or retry on the server.
+- **E5 (P3):** a practice match reported as finished within 20 s of its ticket is recorded as a win; a real match cannot end that fast.
+- **E6 (note):** a banned player sees no banned screen: `eco` answers permission-denied "This account is suspended", the game treats it as offline and the red "No connection" strip shows, bot matches stop working.
+- **E7 (note):** every Friends action redraws the Friends screen about 300 ms later and wipes any popup opened in that window.
+- Docs that disagreed with the code (tests follow the code, now corrected here): R2 and FR5 loser XP is 50, not 25; the Rare wild card is 600 gems for 4 cards (S-8). ECONOMY.md still has a slice (b) banner saying a tour-1 win pays 100 coins (it pays 50, `matchMult` 0.5) and gifts at 100 coins in one place and 200 in another (code: 100).
+
 **Observations (not bugs, worth a look):**
 - R8: past the 40-match daily cap a win still advances daily challenges ("Win 2 duels", "Flawless"), which then pay coins on claim. ECONOMY.md §7 says "XP only" for matches but doesn't say whether challenges keep counting.
 - S-6: the GEMS tab shows real prices ($0.99 … $49.99) that only toast "Gem purchases come with the Google Play release" — on the Play Store build a reviewer may treat non-working purchase buttons as misleading; consider hiding the tab until billing exists.
@@ -533,6 +543,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-22 | Emulator E2E, admin E2E, breadth, security and load (branch `e2e-emulator`, five parallel agents merged) | Desktop Chrome via Playwright; Firebase Auth/Firestore/Functions/Hosting emulators on JDK 21; each player a separate browser context | See §16; about 116 browser tests without emulators, about 55 with them, 133 emulator security/load tests, 3 load seeds | Plain E2E 116 of 116; emulator E2E 48 passed, 1 failed once in the 40-minute run (R1 bot-match win, passes alone 2 of 2: slow shared emulator), 1 known-bug `test.fail`; functions emulator 264 of 266 (the 2 admin list-paging tests assume a near-empty emulator, which the shared one no longer was) | 2 flaky/env | Real bugs found: E1-E5 above. **Not run:** a phone, real Photon, ads and purchases, clock-dependent flows |
 | 2026-12-22 | Playwright E2E, CI workflow, shared `hitDamage` (branch `e2e-playwright`) | Desktop Chrome via Playwright against the dev server (Firebase blanked) and `site/` with stubbed Firebase | S1-S7, L4, L8, F5, N10, O1-O3, AD (sign-in, roles, every tab, XSS, refusal, sign-out); unit: referee parity, economy spam | 23 E2E + 759 unit | 0 | First full run was 21/22: N10 failed once under 3 parallel workers (taps landing on the popup's dim closed it), passes repeatedly alone (16 of 16); the check now asserts never two popups at once. GitHub Actions: first run failed (functions emulator race, E2E too slow on the runner); after the fixes run 51007831254 passed all three jobs. **Not run:** a phone, the emulator-backed admin |
 | 2026-12-21 | archer and platform tip with the aim; bowstring restyle; leaves and wind bars removed (branch `wind-lean`) | desktop browser pane, dev server :5176, throwaway `?profile=swing`, hidden pane with `__game.loop.step`, frames saved from the renderer | AD59 (partly), D29/D31 wording | Typecheck, 736 unit tests | none found | Checked in the browser: both archers forced to the lowest / middle / highest aim, standing and drawing: lean direction right for both seats (-3.08 degrees for the left archer and +3.08 for the right at the top of the sway), platform tips with them, bow and string meet at the tips, no console errors. **Not checked:** sitting, dying and respawning, hit flash, a full sway at real speed, online (two tabs), a phone, the Smoke set. |
 | 2026-12-21 | per-archer level settings (branch `admin-archer-levels`) | Browser pane against `admin.js` with a stubbed Firebase (form, copy, payload); the game tab with edited live numbers (Ranger vs Hunter upgrade cost, HP at level 3, Archers screen); JDK 21 emulators | AD62; unit tests 734, emulator tests 133 | 1 | 0 | Not exercised live, signed in or on a phone; bots keep the shipped card table |
