@@ -19,6 +19,7 @@ npm run dev        # http://localhost:5173
 | `npm run dev` | Dev server with hot reload |
 | `npm run dev:emulator` | Dev server against the local Firebase emulators (`.env.emulator`; start them first, below) |
 | `npm test` | Vitest (228 tests): paint helpers, arena, ballistics, AI, economy engine, server economy logic + device facade, anti-cheat (tickets, matched reports, signed loadouts), friends/gifts/invites (rules, server, device client), networking (local hub + Photon client), match referee, cloud-save merge, accounts |
+| `npm run e2e` | Playwright (browser): the Smoke set, game flows, a two-tab online duel, and the admin page with Firebase stubbed. First time: `npm run e2e:install` (downloads Chromium); on a machine with Chrome, `PW_CHANNEL=chrome npm run e2e` uses it instead. It starts its own dev server on :5199 and a static server for `site/` on :5198, with Firebase blanked, so nothing touches a live project. The suite takes about 3 minutes (a full practice match and a full online match are played). Specs and helpers are in `e2e/`; the canvas is driven through `window.__game` (`e2e/helpers.ts`) |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run build` | Type-check + production bundle in `dist/` (static files, host anywhere) |
 

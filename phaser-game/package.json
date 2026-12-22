@@ -17,7 +17,9 @@
     "release:check": "node scripts/release-check.mjs",
     "android:release": "node scripts/release-check.mjs && npm run android:aab",
     "android:open": "cap open android",
-    "calibrate:ai": "vite-node scripts/calibrate-ai.ts"
+    "calibrate:ai": "vite-node scripts/calibrate-ai.ts",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.5.1",
@@ -36,6 +38,7 @@
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.6.3",
+    "@playwright/test": "^1.49.1",
     "typescript": "5.6.3",
     "vite": "5.4.11",
     "vitest": "2.1.8"

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ARENA, ARROW, CharacterId, DAMAGE, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
+import { ARENA, ARROW, CharacterId, Difficulty, GAME_H, GAME_W, MATCH, PPU } from '../config';
 import { economy } from '../economy';
 import { social } from '../social';
 import { ARCHERS, Gear, STARTER_GEAR, TOURS } from '../economy/data';
@@ -14,7 +14,7 @@ import { fxTimeScale, hitStopMs, KILLCAM, killCamBlend, KillCamKind, killCamFor,
 import { ArenaLayout, generateArena } from '../game/arena';
 import { Env, envFor, envForArrow, firstSolid, segmentZones, SIM_DT, speedForCharge, step, tracePath, velocityFor, ZoneName } from '../game/ballistics';
 import { BIRD_RADIUS, birdPos, BirdSpec, birdSchedule } from '../game/birds';
-import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, limbDamage, METER, meterAfterHit, shotsFor, shotWindMul } from '../game/abilities';
+import { ABILITIES, AbilityId, AI_ARMS, HAWKEYE, hitDamage, METER, meterAfterHit, shotsFor, shotWindMul } from '../game/abilities';
 import { windTell, WindTell } from '../game/windTells';
 import { GhostTrails } from '../game/ghostTrail';
 import { AI_DUCK_CHANCE, AI_DUCK_REACT_SEC, duckedZone, predictHit, SIT_NET_GRACE_SEC } from '../game/duck';
@@ -983,8 +983,7 @@ export class GameScene extends Phaser.Scene implements MatchView {
     }
     // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
     const shooter = this.archers[a.seat];
-    const base = Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * shooter.stats.dmg);
-    const dmg = zone === 'head' ? victim.hp : limbDamage(base, a.ability);
+    const dmg = hitDamage(zone, shooter.stats.dmg, victim.hp, a.ability);
     const hpBefore = victim.hp;
     if (a.seat === this.mySeat && victimSeat === this.oppSeat) {
       this.stats.hits++;

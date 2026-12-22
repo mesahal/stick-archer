@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { configDefaults } from 'vitest/config';
 import { defineConfig } from 'vite';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
@@ -12,5 +13,7 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 2000 },
   // photon-realtime's npm build requires Node's `ws`; the browser's WebSocket stands in (src/shims/ws.ts).
   resolve: { alias: { ws: fileURLToPath(new URL('./src/shims/ws.ts', import.meta.url)) } },
+  // e2e/*.spec.ts belong to Playwright (npm run e2e), not vitest.
+  test: { exclude: [...configDefaults.exclude, 'e2e/**'] },
   optimizeDeps: { include: ['photon-realtime'] },
 });

@@ -33,3 +33,7 @@ _downloads/
 # Output of functions/scripts/rekey-bots.ts: old player documents. Never commit.
 rekey-backup/
 **/rekey-backup/
+
+# Playwright
+phaser-game/test-results/
+phaser-game/playwright-report/

@@ -170,7 +170,7 @@ export function makeIconButton(scene: Phaser.Scene, x: number, y: number, icon: 
  * shadow, no plate. The tap target is larger than the glyph so it's easy to hit on a phone.
  */
 export function closeButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void, size = 56) {
-  const c = scene.add.container(x, y);
+  const c = scene.add.container(x, y).setName('close'); // named so the E2E tests (e2e/helpers.ts tapNamed) can find it
   const arm = size;
   const thick = Math.round(size * 0.26);
   // Draw a "+" and rotate the graphics 45° — a plus of rounded bars becomes a clean ✕.
@@ -204,7 +204,7 @@ export function closeButton(scene: Phaser.Scene, x: number, y: number, onClick: 
  * with a white left-pointing triangle. Bottom-left on full-screen pages.
  */
 export function backButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void, size = 104) {
-  const c = scene.add.container(x, y);
+  const c = scene.add.container(x, y).setName('back');
   const h = Math.round(size * 0.94);
   const plate = scene.add.image(0, 0, buttonTexture(scene, size, h, BUTTON_COLORS.primary));
   const lip = Math.max(4, Math.round(h * 0.1));
