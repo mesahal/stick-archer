@@ -14,6 +14,6 @@ export default defineConfig({
   // photon-realtime's npm build requires Node's `ws`; the browser's WebSocket stands in (src/shims/ws.ts).
   resolve: { alias: { ws: fileURLToPath(new URL('./src/shims/ws.ts', import.meta.url)) } },
   // e2e/*.spec.ts belong to Playwright (npm run e2e), not vitest.
-  test: { exclude: [...configDefaults.exclude, 'e2e/**'] },
+  test: { exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-emulator/**'] },
   optimizeDeps: { include: ['photon-realtime'] },
 });
