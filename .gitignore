@@ -37,3 +37,6 @@ rekey-backup/
 # Playwright
 phaser-game/test-results/
 phaser-game/playwright-report/
+
+# Test coverage output (npm run coverage)
+coverage/
