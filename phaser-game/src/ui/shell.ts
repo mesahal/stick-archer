@@ -132,7 +132,7 @@ function buildNav(scene: Phaser.Scene, active: Tab) {
       showBadge(social.pendingCount());
       off = social.onChange(() => dot.active && showBadge(social.pendingCount()));
     } else showBadge(badgeFor[t.key] ?? 0);
-    const hit = scene.add.rectangle(x, y, w, NAV_H, 0xffffff, 0.001).setDepth(44).setInteractive({ useHandCursor: true });
+    const hit = scene.add.rectangle(x, y, w, NAV_H, 0xffffff, 0.001).setDepth(44).setName(`tab:${t.key}`).setInteractive({ useHandCursor: true });
     hit.on('pointerup', () => {
       if (on) return;
       Sfx.click();
