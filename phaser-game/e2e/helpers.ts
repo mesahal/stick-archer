@@ -15,13 +15,13 @@ export async function boot(page: Page, profile: string, query = ''): Promise<str
   });
   await page.goto(`/?profile=${profile}${query}`);
   await waitForScene(page, 'Menu');
-  // A fresh save has a free chest to claim, so HOME opens the Free Rewards popup ~0.5 s in; close it.
+  // A fresh save has a free chest to claim, so HOME opens the Free Rewards popup shortly after it appears
+  // (a slow machine takes longer: wait for it rather than for a fixed time), then close it.
   if (!query.includes('keepdaily')) {
-    await page.waitForTimeout(1200);
-    if ((await screenText(page)).includes('free rewards')) {
-      await tapNamed(page, 'close');
-      await expect.poll(async () => (await screenText(page)).includes('free rewards')).toBe(false);
-    }
+    await expect.poll(async () => (await screenText(page)).includes('free rewards'), { timeout: 20_000, message: 'the Free Rewards popup never opened' }).toBe(true);
+    await page.waitForTimeout(400); // the popup ignores a close in its first 250 ms
+    await tapNamed(page, 'close');
+    await expect.poll(async () => (await screenText(page)).includes('free rewards')).toBe(false);
   }
   return errors;
 }
@@ -30,8 +30,11 @@ export async function activeScenes(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as any).__game.scene.getScenes(true).map((s: any) => s.scene.key));
 }
 
+/** CI runners draw WebGL in software, so everything is slower there. */
+export const SLOW = process.env.CI ? 3 : 1;
+
 export async function waitForScene(page: Page, key: string, timeout = 30_000) {
-  await expect.poll(() => activeScenes(page), { timeout, message: `scene ${key} never became active` }).toContain(key);
+  await expect.poll(() => activeScenes(page), { timeout: timeout * SLOW, message: `scene ${key} never became active` }).toContain(key);
 }
 
 /** All visible text in the active scenes (lower-cased, one entry per Text object). */

@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openAdmin } from './adminStub';
 
+// The admin layout needs desktop width (a phone width hides the tabs in a drawer).
+test.use({ viewport: { width: 1280, height: 720 } });
+
 const TABS = ['Dashboard', 'Players', 'Games', 'Leaderboard', 'Shop', 'Catalog', 'Audit log'];
 
 test('signed out: only the sign-in card shows, no data is requested', async ({ page }) => {

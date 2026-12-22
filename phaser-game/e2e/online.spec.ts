@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, tap, waitForScene } from './helpers';
+import { boot, SLOW, tap, waitForScene } from './helpers';
 
 // Two players on the in-browser local hub (SharedWorker): ?net=local&autoplay=1 lets the computer
 // play each side. Both tabs share one browser context, which is what shares the hub.
 
 test('O1-O3 two tabs pair, play the same match and finish on the same score', async ({ context }) => {
-  test.setTimeout(480_000);
+  test.setTimeout(480_000 * SLOW);
   const a = await context.newPage();
   const b = await context.newPage();
   const errA = await boot(a, 'e2e-qa-a', '&net=local&autoplay=1');
