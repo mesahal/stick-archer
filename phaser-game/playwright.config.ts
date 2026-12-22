@@ -18,5 +18,7 @@ export default defineConfig({
     // Firebase env blanked: the game falls back to the local hub and bots, never the live project.
     { command: `npx vite --port ${PORT} --strictPort`, port: PORT, reuseExistingServer: !process.env.CI, timeout: 120_000,
       env: { VITE_FIREBASE_API_KEY: '', VITE_FIREBASE_PROJECT_ID: '', VITE_FIREBASE_APP_ID: '' } },
+    // The site/ folder, for the admin page (its Firebase modules are stubbed in the specs).
+    { command: 'node e2e/static-server.mjs 5198', port: 5198, reuseExistingServer: !process.env.CI },
   ],
 });
