@@ -48,24 +48,25 @@ export async function uidOf(page: Page): Promise<string> {
   return (await read())!;
 }
 
-/** Make a Google-style admin account in the Auth emulator and sign the admin page in as it (no popup). */
+/**
+ * Make a Google-style admin account in the Auth emulator and sign the REAL admin page in as it (no popup).
+ * The claim is set from a throwaway page first, then the real page signs in as the same Google identity, so its
+ * very first `whoami` already succeeds (the page signs a claim-less account out at once, which raced before).
+ */
 export async function signInAdminPage(page: Page, role: 'owner' | 'support', email = `${uniq(role)}@example.com`) {
-  await page.goto(ADMIN_URL);
-  // The Auth emulator accepts a fake Google credential; the page's own auth instance is the default app's.
-  await page.evaluate(
-    async ({ email, role }) => {
+  const cred = JSON.stringify({ sub: `sub-${email}`, email, email_verified: true });
+  const signIn = (p: Page) =>
+    p.evaluate(async (cred) => {
       const mod = await import('https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js');
-      const a = mod.getAuth();
-      const cred = mod.GoogleAuthProvider.credential(JSON.stringify({ sub: `sub-${email}`, email, email_verified: true }));
-      const res = await mod.signInWithCredential(a, cred);
-      return res.user.uid + role;
-    },
-    { email, role },
-  );
-  const user = await auth.getUserByEmail(email);
-  await auth.setCustomUserClaims(user.uid, role === 'owner' ? { admin: true } : { adminRole: 'support' });
-  // The page asks for a refreshed token on load; reload so it picks the claim up.
-  await page.reload();
+      return (await mod.signInWithCredential(mod.getAuth(), mod.GoogleAuthProvider.credential(cred))).user.uid;
+    }, cred);
+  const scratch = await (await page.context().browser()!.newContext()).newPage();
+  await scratch.goto(ADMIN_URL);
+  const uid = await signIn(scratch);
+  await auth.setCustomUserClaims(uid, role === 'owner' ? { admin: true } : { adminRole: 'support' });
+  await scratch.context().close();
+  await page.goto(ADMIN_URL);
+  expect(await signIn(page)).toBe(uid);
   await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
-  return { email, uid: user.uid };
+  return { email, uid };
 }
