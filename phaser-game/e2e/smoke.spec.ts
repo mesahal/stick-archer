@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { activeScenes, autoShoot, boot, expectText, savedProfile, screenText, tap, tapIcon, tapNamed, waitForResult, waitForScene } from './helpers';
+import { activeScenes, autoShoot, boot, expectText, savedProfile, screenText, tap, tapIcon, tapNamed, waitForResult, waitForScene, SLOW } from './helpers';
 
 // The Smoke set (QA_TEST_PLAN §3, S1-S7) as automated flows.
 
@@ -12,7 +12,7 @@ test('S1 launch: HOME draws with no console errors', async ({ page }) => {
 });
 
 test('S2 practice match runs to the result and Continue returns HOME', async ({ page }) => {
-  test.setTimeout(420_000); // a hand-less shooter never hits, so the match is decided by the computer: ~3-4 min
+  test.setTimeout(420_000 * SLOW); // a hand-less shooter never hits, so the match is decided by the computer: ~3-4 min
   const errors = await boot(page, 'e2e-s2');
   await tap(page, 'practice');
   await tap(page, 'easy');
@@ -26,7 +26,7 @@ test('S2 practice match runs to the result and Continue returns HOME', async ({ 
 });
 
 test('S3 PLAY on a tour falls back to a bot match', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(120_000 * SLOW);
   await boot(page, 'e2e-s3', '&net=local');
   await tap(page, 'play');
   await waitForScene(page, 'Tours');
