@@ -1,6 +1,6 @@
-import { DAMAGE, MATCH } from '../config';
+import { MATCH } from '../config';
 import { statsFor } from '../economy/stats';
-import { AbilityId, abilityOf, isAbilityId, limbDamage, METER, meterAfterHit, shotsFor } from '../game/abilities';
+import { AbilityId, abilityOf, isAbilityId, hitDamage, METER, meterAfterHit, shotsFor } from '../game/abilities';
 import { archerOrUnknown, Gear, isArrowId, isBowId, STARTER_GEAR } from '../economy/data';
 import type { ZoneName } from '../game/ballistics';
 import type { Vec } from '../util/math';
@@ -300,8 +300,7 @@ export class OnlineMatch {
     zone = duckedZone(zone, this.sitOn && this.ducks[victim].down);
 
     // Headshots always kill; body/leg damage scales with the shooter's archer (ECONOMY.md §4.2).
-    const base = Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * this.statsOf(shot.seat).dmg);
-    const dmg = zone === 'head' ? this.state.hp[victim] : limbDamage(base, shot.ability);
+    const dmg = hitDamage(zone, this.statsOf(shot.seat).dmg, this.state.hp[victim], shot.ability);
     const hp: [number, number] = [...this.state.hp] as [number, number];
     const before = hp[victim];
     hp[victim] = Math.max(0, hp[victim] - dmg);

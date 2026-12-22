@@ -173,3 +173,34 @@ export async function tapNamed(page: Page, name: string, nth = 0) {
   );
   expect(ok, `no pressable "${name}" on screen`).toBe(true);
 }
+
+/**
+ * Click with the real mouse at the centre of a button (found by its label), so Phaser's own hit
+ * test runs: a popup's dim layer blocks the tap exactly as it would for a finger. `tap` skips that.
+ */
+export async function clickReal(page: Page, label: string, nth = 0, times = 1, delayMs = 0) {
+  const pos = await page.evaluate(
+    ({ label, nth }) => {
+      const want = label.toLowerCase();
+      const hits: any[] = [];
+      const walk = (o: any, parent: any) => {
+        if (o.type === 'Text' && o.visible !== false && String(o.text).toLowerCase().includes(want)) hits.push({ o, parent });
+        if (o.list) o.list.forEach((c: any) => walk(c, o));
+      };
+      const game = (window as any).__game;
+      [...game.scene.getScenes(true)].reverse().forEach((s: any) => s.children.list.forEach((c: any) => walk(c, null)));
+      const hit = hits[nth];
+      if (!hit) return null;
+      const m = hit.o.getWorldTransformMatrix();
+      const r = game.canvas.getBoundingClientRect();
+      const ds = game.scale.displayScale;
+      return { x: r.left + m.tx / ds.x, y: r.top + m.ty / ds.y };
+    },
+    { label, nth },
+  );
+  expect(pos, `no "${label}" on screen to click`).not.toBeNull();
+  for (let i = 0; i < times; i++) {
+    await page.mouse.click(pos!.x, pos!.y);
+    if (delayMs) await page.waitForTimeout(delayMs);
+  }
+}

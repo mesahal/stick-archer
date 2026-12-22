@@ -477,12 +477,19 @@ achievements (R1–R9, C-*, A-*, S-*, G-*), anti-cheat tickets and agreed report
 friends/gifts/invites rules (FR1–FR6), admin gate, roles, input checks, bans, grants and their daily cap, flags, device reset, match records, stats rollup, write log line and config editor (AD1–AD10, AD12–AD18; `functions/test/admin*.test.ts`, `anticheat.test.ts`, `protocol.test.ts`), leaderboard ranking (G-6), local hub + Photon client
 reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–O25, `src/net/chaos.test.ts`), match referee, cloud-save merge and account flow (AC3–AC5).
 
-**Not automated yet (worth adding, in order):**
-1. Playwright smoke flows for §3 (boot, practice to result, bot match, tabs, settings, reload).
-2. A test that runs the same scripted shots through the local referee and `match.ts` and checks
-   identical outcomes (O3), so the two referees can't drift.
-3. Double-tap / spam tests on paying buttons (F5, S-3, A-7, N10).
-4. CI (GitHub Actions) running typecheck + unit + Playwright on every push.
+**Browser E2E (Playwright, `npm run e2e`, `phaser-game/e2e/`)** — added 2026-12-22, drives the real game and the real `site/admin.js`:
+- `smoke.spec.ts`: S1-S7 (launch, practice match played to the result, PLAY to a bot match, every tab, Settings, Pause/Resume/Quit, reload keeps the save).
+- `flows.spec.ts`: L4 (corrupt save), L8 (`?canvas`), Free Rewards claim and reload, Shop/Archers/Rank/Friends open, N10 (spam on Practice), F5 (spam on Collect now).
+- `online.spec.ts`: two tabs pair on the local hub, play a whole match with `?autoplay`, and end on mirrored scores with one winner (O1-O3).
+- `admin.spec.ts`: sign-in wall, non-admin refusal, owner vs support tabs, every tab opens, names shown as text not HTML (XSS), server refusal shown, sign out. Firebase is **stubbed** in the page (`e2e/adminStub.ts`), so the server side is covered only by the `functions` emulator tests.
+- Unit: `src/net/refereeParity.test.ts` (both referees use `hitDamage`; online hits equal the written rule, O3 for damage), `src/economy/spam.test.ts` (F5, S-3, A-7, chests, deals).
+- CI: `.github/workflows/ci.yml` runs typecheck + unit, the functions emulator tests (JDK 21) and the E2E on every push and pull request.
+
+**Still not automated:**
+1. Anything on a real phone: touch, sound, vibration, rotation, Android back button, mobile data.
+2. The browser against the Firebase emulators: signed-in economy, cloud save, friends, leaderboard, and the admin page against the real `admin` function.
+3. The long tail of §5-§15 cases (every archer, every shop row, abilities, Sit, gifts, private duels).
+4. A full local-vs-online replay of the same scripted shots (only damage is shared and tested; the arrow flight is shared code in `src/game/ballistics.ts`).
 
 ## 17. Bugs found
 
@@ -526,6 +533,7 @@ reconnect (O4–O8, O16), chaos/lifecycle scenarios and random sequences (O19–
 
 | Date | Build (commit) | Device | Cases run | Pass | Fail | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-22 | Playwright E2E, CI workflow, shared `hitDamage` (branch `e2e-playwright`) | Desktop Chrome via Playwright against the dev server (Firebase blanked) and `site/` with stubbed Firebase | S1-S7, L4, L8, F5, N10, O1-O3, AD (sign-in, roles, every tab, XSS, refusal, sign-out); unit: referee parity, economy spam | 23 E2E + 759 unit | 0 | First full run was 21/22: N10 failed once under 3 parallel workers (taps landing on the popup's dim closed it), passes repeatedly alone (16 of 16); the check now asserts never two popups at once. **Not run:** the GitHub Actions workflow itself (not pushed through GitHub), the functions emulator job (JDK 17 here, needs 21), a phone, the emulator-backed admin |
 | 2026-12-21 | archer and platform tip with the aim; bowstring restyle; leaves and wind bars removed (branch `wind-lean`) | desktop browser pane, dev server :5176, throwaway `?profile=swing`, hidden pane with `__game.loop.step`, frames saved from the renderer | AD59 (partly), D29/D31 wording | Typecheck, 736 unit tests | none found | Checked in the browser: both archers forced to the lowest / middle / highest aim, standing and drawing: lean direction right for both seats (-3.08 degrees for the left archer and +3.08 for the right at the top of the sway), platform tips with them, bow and string meet at the tips, no console errors. **Not checked:** sitting, dying and respawning, hit flash, a full sway at real speed, online (two tabs), a phone, the Smoke set. |
 | 2026-12-21 | per-archer level settings (branch `admin-archer-levels`) | Browser pane against `admin.js` with a stubbed Firebase (form, copy, payload); the game tab with edited live numbers (Ranger vs Hunter upgrade cost, HP at level 3, Archers screen); JDK 21 emulators | AD62; unit tests 734, emulator tests 133 | 1 | 0 | Not exercised live, signed in or on a phone; bots keep the shipped card table |
 | 2026-12-21 | admin tour cards in the game's design (branch `admin-tour-art`) | Browser pane at 1440 px against the real `admin.js` with a stubbed Firebase | AD58 | 1 | 0 | Hosting only; not seen signed in or on a phone |

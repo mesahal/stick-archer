@@ -1,5 +1,7 @@
 // src/game/abilities.ts
+import { DAMAGE } from '../config';
 import { ARCHERS, ArcherId, Rarity } from '../economy/data';
+import type { ZoneName } from './ballistics';
 import { clamp, DEG, Vec } from '../util/math';
 
 /**
@@ -38,6 +40,17 @@ export const SPLIT = { spreadDeg: 5 } as const;
 
 export const shotWindMul = (base: number, ability?: AbilityId) => (ability === 'heavy' ? 0 : base);
 export const limbDamage = (base: number, ability?: AbilityId) => (ability === 'heavy' ? Math.round(base * HEAVY.dmgMul) : base);
+
+/**
+ * Damage of one arrow that hit `zone` (ECONOMY.md §4.2): a headshot always kills, body/leg damage scales
+ * with the shooter's archer (`dmgMul`) and a Heavy arrow hits harder. The ONE formula both referees use
+ * (the local one in GameScene, the online host in net/match.ts), so they cannot drift apart.
+ */
+export const hitDamage = (zone: ZoneName, dmgMul: number, victimHp: number, ability?: AbilityId): number => {
+  if (zone === 'head') return victimHp;
+  const base = Math.round((zone === 'body' ? DAMAGE.body : DAMAGE.limb) * dmgMul);
+  return limbDamage(base, ability);
+};
 
 const rotate = (v: Vec, deg: number): Vec => {
   const c = Math.cos(deg * DEG);

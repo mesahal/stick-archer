@@ -5,13 +5,20 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-21 (admin shop and catalog editing).
+**Last updated:** 2026-12-22 (E2E and CI).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
 
 ---
+
+## E2E drives the canvas through the scene graph, and damage has one formula (2026-12-22)
+**Date:** 2026-12-22. Owner asked whether every scenario was tested end to end with Playwright; it was not.
+- **Playwright talks to `window.__game`, not to pixels.** The game is one canvas, so `e2e/helpers.ts` finds a button by its label (or texture, or `name`) in the Phaser display list and fires `pointerdown`/`pointerup` on it. Pixel clicks would break on every layout change; reading the scene graph breaks only when a label disappears, which a player would notice too. `clickReal` uses the real mouse where the popup's dim layer must block the tap (spam tests). `closeButton`, `backButton` and the bottom tabs got `name`s (`close`, `back`, `tab:<Scene>`) because they have no text.
+- **The admin E2E stubs Firebase in the page.** The real `admin.js` runs, but its three gstatic imports are replaced (`e2e/adminStub.ts`), so no emulator or JDK is needed in the browser job. Server behaviour stays covered by `functions/test/admin*.test.ts`.
+- **`hitDamage` is the one damage formula.** Local (`GameScene`) and online (`net/match.ts`) each had their own copy of head/body/limb/Heavy; they are now one function in `game/abilities.ts`, and `refereeParity.test.ts` also fails if either file inlines `DAMAGE.body` again. Behaviour is unchanged.
+- **CI never deploys and holds no secrets.** The workflow only tests; shipping stays the manual step in AGENTS.md §5.
 
 ## Shop, tour, unlock and duel-stat numbers are editable from the admin panel, by dotted path (2026-12-21)
 **Date:** 2026-12-21. Owner: "the things that i want to configurable like shop, catalog needs to be editable from admin panel", then all of shop prices, archer/bow/arrow stats and tours/chests. Design: `docs/superpowers/specs/2026-12-21-admin-views-and-editing-design.md`.

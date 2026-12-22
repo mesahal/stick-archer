@@ -1,0 +1,65 @@
+name: CI
+
+# Typecheck + unit tests, the Cloud Functions emulator tests, and the Playwright E2E suite on every
+# push and pull request. Nothing here touches the live Firebase project: no secrets, no deploy.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    name: Game - typecheck and unit tests
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: phaser-game } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: phaser-game/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  functions:
+    name: Functions - typecheck and emulator tests
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: functions } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: functions/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      # The functions bundle imports shared code from phaser-game/src, so it needs those dependencies too.
+      - run: npm ci
+        working-directory: phaser-game
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx --yes firebase-tools@14 emulators:exec --only auth,firestore,functions --project demo-stick-archer "npm --prefix functions test"
+        working-directory: .
+
+  e2e:
+    name: E2E - Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: phaser-game } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: phaser-game/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: |
+            phaser-game/playwright-report/
+            phaser-game/test-results/
+          retention-days: 7
