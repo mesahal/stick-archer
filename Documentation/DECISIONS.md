@@ -5,13 +5,20 @@
 > reverse a prior approach or pick a non-default setting that isn't self-explanatory
 > from the code around it. Newest first.
 
-**Last updated:** 2026-12-22 (E2E and CI).
+**Last updated:** 2026-12-26 (numbers from Cricket League's shipped config).
 
 > Entries dated before 2026-11-27 mostly describe the **removed Unity project** (C# classes,
 > prefabs, `Assets/…` paths, Unity-era docs). Those files live in git history before the
 > "Remove the Unity project" commit.
 
 ---
+
+## Upgrade steps and chest timers come from Cricket League's shipped config; Rare and Epic coins stay ours (2026-12-26)
+**Date:** 2026-12-26. Owner approved the three low-risk items in `designs/research/cricket-league-numbers-vs-stick-archer.md` §4.
+- **Source:** the default `gameConfig` bundled in Cricket League 1.38.0 (static read of the APK's assets; `designs/research/cricket-league-teardown.md` §5), not screenshots. It agrees with every screenshot we had, so where they differed the screenshot was the odd one out.
+- **Changed:** card steps for Common / Rare / Epic are CL's (`upgradeTemplates` stores running totals; we store the steps); Common coins are CL's **cheapest** of three Common tables (CL picks one per card by the city it unlocks in). The old "3,000 coins at Lv2→3" screenshot was a card on CL's mid table, so the first steps are now 500 / 1,000 / 3,000. Gold and Platinum chests unlock in 8 h and 12 h (CL's boxes are exactly 3 / 8 / 12 h; the 4 h 4 m and 8 h 12 m readings were countdowns already running).
+- **Kept on purpose:** Rare and Epic coin tables stay 3-8x below CL's. CL charges an entry fee of half the prize, so a 50% player earns nothing from matches there; we charge none (halal rule), so every win is new coins. Copying CL's costs without its fees would make those archers far slower than in CL. Legendary stays (CL has none). One table per rarity, not three.
+- **Not re-run:** the §12 pacing model. Rare cards to level 10 rose 283 → 340, Epic fell 193 → 162, and early Common coins fell; admin overrides of these fields (`config/economy`), if any, still win over the new defaults.
 
 ## E2E drives the canvas through the scene graph, and damage has one formula (2026-12-22)
 **Date:** 2026-12-22. Owner asked whether every scenario was tested end to end with Playwright; it was not.

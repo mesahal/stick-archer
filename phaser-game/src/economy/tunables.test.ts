@@ -235,7 +235,7 @@ describe('tunables: per-archer level settings', () => {
   it('ranges: costs a quarter to four times (cards at least 1), stats half to double, steps 0 up', () => {
     const by = (p: string) => tunableFields().find((f) => f.path === p)!;
     expect(by('archers.adventurer.upgradeCards.0')).toMatchObject({ lo: 1, hi: 16 });
-    expect(by('archers.adventurer.upgradeCoins.0')).toMatchObject({ lo: 375, hi: 6000 });
+    expect(by('archers.adventurer.upgradeCoins.0')).toMatchObject({ lo: 125, hi: 2000 });
     expect(by('archers.adventurer.hp')).toMatchObject({ lo: 50, hi: 200 });
     expect(by('archers.adventurer.hpStep')).toMatchObject({ lo: 0, hi: 10 });
     expect(by('archers.adventurer.bodyStep')).toMatchObject({ lo: 0, hi: 3 });

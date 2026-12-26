@@ -888,12 +888,22 @@ describe('purchases credited by the engine (ECONOMY.md §11.2)', () => {
 describe('Cricket League upgrade steps and skill (parity slice d)', () => {
   it('the upgrade tables carry the steps seen in Cricket League', () => {
     expect([1, 2, 4, 8].map((l) => upgradeCards('common', l))).toEqual([4, 6, 20, 200]); // Lv1→2, 2→3, 4→5, 8→9
-    expect(upgradeCoins('common', 2)).toBe(3000);
     expect(upgradeCoins('common', 8)).toBe(150_000);
+    // CL 1.38.0's shipped upgradeTemplates (2026-12-26): card steps, and Common coins from CL's cheapest table.
+    // (The 3,000 at Lv2→3 seen earlier was a card on CL's mid Common table.)
+    const steps = (r: 'common' | 'rare' | 'epic', f: typeof upgradeCards) => Array.from({ length: 9 }, (_, i) => f(r, i + 1));
+    expect(steps('common', upgradeCards)).toEqual([4, 6, 10, 20, 50, 100, 150, 200, 250]);
+    expect(steps('rare', upgradeCards)).toEqual([4, 6, 10, 15, 25, 40, 60, 80, 100]);
+    expect(steps('epic', upgradeCards)).toEqual([3, 4, 6, 10, 14, 20, 25, 30, 50]);
+    expect(steps('common', upgradeCoins)).toEqual([500, 1000, 3000, 8000, 20_000, 40_000, 80_000, 150_000, 220_000]);
     expect(upgradeCards('rare', 1)).toBe(4);
     expect(upgradeCoins('rare', 1)).toBe(50_000);
     expect(upgradeCards('epic', 2)).toBe(4);
     expect(upgradeCoins('epic', 2)).toBe(150_000);
+  });
+
+  it('chest timers are Cricket League\'s 3 h / 8 h / 12 h boxes, Epic 12 h', () => {
+    expect([CHESTS.basic.minutes, CHESTS.silver.minutes, CHESTS.gold.minutes, CHESTS.epic.minutes]).toEqual([180, 480, 720, 720]);
   });
 
   it('every table has 9 steps and never gets cheaper going up', () => {

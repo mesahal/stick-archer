@@ -8,6 +8,13 @@
 > `src/economy/data.ts`), IAP and ads (§11).
 > Modelled on Miniclip's *Cricket League*, with the changes in §1.
 >
+> **2026-12-26, numbers from CL's shipped config:** Cricket League 1.38.0's bundled default config replaced three sets of estimates
+> (designs/research/cricket-league-numbers-vs-stick-archer.md §4, items 1–3): card steps for Common / Rare / Epic (Common Lv5→6
+> is 50, not 40), Common upgrade coins at CL's cheapest table (500 / 1,000 / 3,000 … 220,000, so the first upgrades are cheaper),
+> and chest timers Gold **8 h** and Platinum **12 h** (CL's boxes are exactly 3 h / 8 h / 12 h; 4 h 4 m and 8 h 12 m were countdowns
+> caught mid-timer). A chest already unlocking keeps the time it started with. Rare / Epic coins stay below CL's, because we charge
+> no entry fees. The §12 pacing model was not re-run for this change.
+>
 > **2026-12-15, roster phase A (supersedes the older "roster of 7", "four tours" and tour 5–8 notes below):** the roster is **20 archers, 7 bows, 8 arrows and 8 tours** (target 60 archers in three phases; DECISIONS "Roster size"). 13 new archers (names our own): Common SCOUT, WOODSMAN, TRAPPER, SAILOR, NOMAD, MILITIA; Rare FALCONER, DUELIST, MERCENARY; Epic SAMURAI, WARLOCK, ASSASSIN; Legendary DRAGOON, so the rarities are **Common 8 / Rare 6 / Epic 4 / Legendary 2**. Duel stats still depend on rarity only (§4.2), so a new archer changes the collection and the look, not the balance. **No draw gating:** any archer can drop at any tour; "Find it in Tour N" on a locked roster card is a display hint (`unlockTour`), not a rule. Chests, wild cards and daily gem cards pick uniformly inside a rarity, so with the bigger pools **each single archer's card is rarer**: a given Rare archer gets about 1 card in 6 of the Rare cards (was 1 in 3), a Common 1 in 8 (was 1 in 2), an Epic 1 in 4 (was every Epic card, there was one), a Legendary 1 in 2 (was all). Collecting the whole roster takes longer; the days to max one archer you already own do not change. Pacing was **not** re-run (see §12). New bows ASHWOOD (Common, +2 HP, +1 speed) and GALE (Epic, +8 HP, +5.5 speed) and new arrows FLINT (Common), BRONZE (Rare), THUNDER (Epic); gear draws pick uniformly inside a rarity too. Tours 5–8 (frozen pass, desert ruins, volcano rim, sky citadel) are built (§5). Art: the new archers, gear and arenas are generated separately; until their files land the game ships placeholders only on dev machines (art.test.ts is the guard).
 >
 > **2026-12-15, the owner's tour prize ladder (supersedes slice (b) at tours 1–4 and the "tours 5–8 payouts decided" note):** a win pays **50 / 100 / 200 / 500 / 1,000 / 2,000 / 5,000 / 10,000 coins at tours 1–8** (a loss pays 0), `matchMult` 0.5 / 1 / 2 / 5 / 10 / 20 / 50 / 100 on `coinsPerWin` 100. CL's net wins (100 … 240,000) assume an entry fee that cancels most of a prize; we stake nothing (§11.6), so copying them floods coins and makes coin-bought items too easy, and the gem coin packs (50 coins a gem) would stop mattering. Tour 8 pays 20 times tour 4. Chests, ads and the wheel use `mult`, not `matchMult`, so they do not change. Engaged income from wins at tour 4 falls (about 30,000 to 5,000 coins a day at 10 wins) and at tour 1 from 1,000 to 500, while a tour 7–8 player earns more than the old 4,500–5,000. Every coin-gated step (upgrades, unlocks) is slower for a tour 1–4 player and faster for a tour 7–8 player. **Pacing was not re-run**; the figures quoted in §12 for tours 1–8 are history. Existing saves are untouched (coins are balances). A client built before this change shows the old amount on its Tours cards while the server pays the new one.
@@ -114,7 +121,7 @@ balance can go negative; every gem sink has a free route.
 | Sink | Cost |
 |---|---|
 | Archer unlock (coin route) | Common 5,000 · Rare 50,000 each · Epic 150,000 · Legendary 400,000 (§4.4) |
-| Archer upgrade | a per-level table, Common 1,500 … 250,000 up to Legendary 200,000 … 1,300,000 (§4.4) |
+| Archer upgrade | a per-level table, Common 500 … 220,000 up to Legendary 200,000 … 1,300,000 (§4.4) |
 | Daily deal: targeted cards | 400–3,000 (§9.2) |
 
 ### 3.2 Gems (hard)
@@ -236,17 +243,18 @@ The Archers screen shows `SKILL: n +gain (out of max)` on Cricket League's small
 
 ### 4.4 Unlock and upgrade costs
 
-Cricket League's steps (parity slice d, 2026-12-14). Index = the level you are leaving (Lv1→2 first).
-`est.` = not seen in a CL screenshot, fitted between the seen steps.
+Cricket League's steps (parity slice d, 2026-12-14; CL's shipped config 2026-12-26). Index = the level you are leaving (Lv1→2 first).
+Card steps for Common, Rare and Epic and the Common coin steps are **CL 1.38.0's bundled `upgradeTemplates`** (designs/research/
+cricket-league-numbers-vs-stick-archer.md). `est.` = our own number, not taken from CL.
 
 ```
-cards  Common     4 · 6 · 10est · 20 · 40est · 70est · 120est · 200 · 300est   = 770
-       Rare       4 · 6 · 8est · 12est · 20est · 30est · 45est · 65est · 90est = 280
-       Epic       3est · 4 · 6est · 10est · 15est · 20est · 30est · 45est · 60est = 193
-       Legendary  2 · 3 · 4 · 6 · 8 · 12 · 18 · 25 · 35 (all est.)             = 113
-coins  Common     1,500est · 3,000 · 6,000est · 12,000est · 24,000est · 50,000est · 80,000est · 150,000 · 250,000est = 576,500
-       Rare       50,000 · 55,000est · 65,000est · 80,000est · 100,000est · 130,000est · 170,000est · 220,000est · 300,000est = 1,170,000
-       Epic       100,000est · 150,000 · 190,000est · 240,000est · 300,000est · 380,000est · 480,000est · 600,000est · 750,000est = 3,190,000
+cards  Common     4 · 6 · 10 · 20 · 50 · 100 · 150 · 200 · 250               = 790
+       Rare       4 · 6 · 10 · 15 · 25 · 40 · 60 · 80 · 100                  = 340
+       Epic       3 · 4 · 6 · 10 · 14 · 20 · 25 · 30 · 50                    = 162
+       Legendary  2 · 3 · 4 · 6 · 8 · 12 · 18 · 25 · 35 (all est.; CL has no Legendary) = 113
+coins  Common     500 · 1,000 · 3,000 · 8,000 · 20,000 · 40,000 · 80,000 · 150,000 · 220,000 = 522,500 (CL's cheapest Common table)
+       Rare       50,000 · 55,000 · 65,000 · 100,000 · 120,000 · 140,000 · 170,000 · 220,000 · 300,000 (est.) = 1,220,000
+       Epic       150,000 · 150,000 · 190,000 · 240,000 · 300,000 · 380,000 · 480,000 · 600,000 · 750,000 (est.) = 3,240,000
        Legendary  200,000 · 260,000 · 330,000 · 420,000 · 530,000 · 670,000 · 840,000 · 1,050,000 · 1,300,000 (all est.) = 5,600,000
 unlock by cards      removed (2026-12-06): archers are unlocked with coins or gems only. The engine and
                      server reject the route ("Bad route"); locked cards show LOCKED, no progress bar
@@ -429,8 +437,8 @@ and saved data keep the original keys `basic · silver · gold · epic`, so the 
 | Tier (shown / key) | CL pack | Unlock time | Coins (× tour) | Gems | Cards |
 |---|---|---|---|---|---|
 | Silver / `basic` | Basic | 3 h | 100 | — | 3 |
-| Gold / `silver` | Deluxe | 4 h 4 m | 170 | 2 to 3 | 9 |
-| Platinum / `gold` | Elite | 8 h 12 m | 600 | 3 to 4 | 13 |
+| Gold / `silver` | Deluxe | 8 h | 170 | 2 to 3 | 9 |
+| Platinum / `gold` | Elite | 12 h | 600 | 3 to 4 | 13 |
 | Epic / `epic` | Superstar (est.) | 12 h | 1,500 | 15 | 45 |
 
 - **4 slots.** A win earns a chest if a slot is free. One chest unlocks at a time; the rest wait.
